@@ -129,6 +129,20 @@ struct acoustic_game_channel
 	struct acoustic_reflection reflections[ACOUSTIC_REFLECTIONS];
 	/* (S5) its room when it is not the listener's and heard through doorways */
 	short coupled_cluster;
+	/* the doors' count of changes it was last worked out with */
+	unsigned long doors_seen;
+};
+
+/* a cluster's room worked out on its own thread (3 ms or so: a hitch on the
+game's), one at a time; the scene is only read, and kept until it is done */
+struct acoustic_game_room_job
+{
+	struct acoustic_scene const *scene;
+	float point[3];
+	short cluster;
+	struct acoustic_room room;
+	unsigned long long took_ns;
+	int done; /* (__atomic) */
 };
 
 static struct
@@ -165,7 +179,10 @@ static struct
 	struct acoustic_room *rooms;
 	unsigned char *room_known;
 	int room_count;
-	unsigned long long room_estimated_at;
+	/* the room being worked out (its thread running: room_working) */
+	boolean room_working;
+	pthread_t room_thread;
+	struct acoustic_game_room_job *room_job;
 	short shaped_cluster;
 	boolean shaped;
 	struct acoustic_game_channel channels[ACOUSTIC_GAME_CHANNELS];
@@ -332,8 +349,11 @@ static void acoustic_game_build_end(boolean keep)
 	acoustic_game.build = NULL;
 }
 
+static void acoustic_game_room_end(boolean keep);
+
 static void acoustic_game_rooms_free(void)
 {
+	acoustic_game_room_end(FALSE);
 	free(acoustic_game.rooms);
 	free(acoustic_game.room_known);
 	acoustic_game.rooms = NULL;
@@ -481,40 +501,89 @@ static short acoustic_game_cluster(real_point3d const *point)
 
 /* ---------- rooms (S5) */
 
-/* the cluster's room, worked out from point if it is not yet (and none was
-this update): NULL while unknown */
-static struct acoustic_room const *acoustic_game_room(short cluster, float const *point, unsigned long long now)
+/* (the room's own thread) */
+static void *acoustic_game_room_thread(void *argument)
 {
+	struct acoustic_game_room_job *job = argument;
+	unsigned long long started = SDL_GetTicksNS();
+
+	acoustic_room_estimate(job->scene, job->point, ACOUSTIC_GAME_ROOM_RAYS, ACOUSTIC_GAME_ROOM_BOUNCES, &job->room);
+	job->took_ns = SDL_GetTicksNS() - started;
+	__atomic_store_n(&job->done, 1, __ATOMIC_RELEASE);
+	return NULL;
+}
+
+/* the room job let go of (waited for, if its thread runs); keep: its room
+kept as its cluster's */
+static void acoustic_game_room_end(boolean keep)
+{
+	struct acoustic_game_room_job *job = acoustic_game.room_job;
+
+	if (!job)
+		return;
+	if (acoustic_game.room_working)
+		pthread_join(acoustic_game.room_thread, NULL);
+	acoustic_game.room_working = FALSE;
+	if (keep && acoustic_game.rooms && job->cluster >= 0 && job->cluster < acoustic_game.room_count)
+	{
+		acoustic_game.rooms[job->cluster] = job->room;
+		acoustic_game.room_known[job->cluster] = 1;
+		platform_log("audio.propagation: cluster %d's room: decay %.2f / %.2f / %.2f s, mean free path %.1f m, "
+			"%.0f%% open (%.2f ms on its own thread)", job->cluster, job->room.decay[0], job->room.decay[1],
+			job->room.decay[2], job->room.mean_free_path, 100.0f * job->room.open, (double)job->took_ns / 1e6);
+	}
+	free(job);
+	acoustic_game.room_job = NULL;
+}
+
+/* the cluster's room: NULL while unknown (worked out from point on its own
+thread, one at a time, the first time it is asked for) */
+static struct acoustic_room const *acoustic_game_room(short cluster, float const *point)
+{
+	struct acoustic_game_room_job *job = acoustic_game.room_job;
+
 	if (cluster < 0 || cluster >= acoustic_game.room_count || !acoustic_game.rooms)
 		return NULL;
-	if (!acoustic_game.room_known[cluster])
+	if (acoustic_game.room_known[cluster])
+		return &acoustic_game.rooms[cluster];
+	/* (one done: taken) */
+	if (job && (!acoustic_game.room_working || __atomic_load_n(&job->done, __ATOMIC_ACQUIRE)))
 	{
-		unsigned long long started;
-
-		if (acoustic_game.room_estimated_at == now)
-			return NULL;
-		started = SDL_GetTicksNS();
-		acoustic_room_estimate(&acoustic_game.scene, point, ACOUSTIC_GAME_ROOM_RAYS, ACOUSTIC_GAME_ROOM_BOUNCES,
-			&acoustic_game.rooms[cluster]);
-		acoustic_game.room_known[cluster] = 1;
-		acoustic_game.room_estimated_at = now;
-		platform_log("audio.propagation: cluster %d's room: decay %.2f / %.2f / %.2f s, mean free path %.1f m, "
-			"%.0f%% open (%.2f ms)", cluster, acoustic_game.rooms[cluster].decay[0], acoustic_game.rooms[cluster].decay[1],
-			acoustic_game.rooms[cluster].decay[2], acoustic_game.rooms[cluster].mean_free_path,
-			100.0f * acoustic_game.rooms[cluster].open, (double)(SDL_GetTicksNS() - started) / 1e6);
+		acoustic_game_room_end(TRUE);
+		job = NULL;
+		if (acoustic_game.room_known[cluster])
+			return &acoustic_game.rooms[cluster];
 	}
-	return &acoustic_game.rooms[cluster];
+	if (!job)
+	{
+		job = calloc(1, sizeof(*job));
+		if (!job)
+			return NULL;
+		job->scene = &acoustic_game.scene;
+		memcpy(job->point, point, sizeof(job->point));
+		job->cluster = cluster;
+		acoustic_game.room_job = job;
+		acoustic_game.room_working = pthread_create(&acoustic_game.room_thread, NULL, acoustic_game_room_thread, job) == 0;
+		/* (no thread to be had: worked out here) */
+		if (!acoustic_game.room_working)
+		{
+			acoustic_game_room_thread(job);
+			acoustic_game_room_end(TRUE);
+			return &acoustic_game.rooms[cluster];
+		}
+	}
+	return NULL;
 }
 
 /* the mixer's room shaped by the listener's (once it is known) */
-static void acoustic_game_shape_room(float const *listener_point, unsigned long long now)
+static void acoustic_game_shape_room(float const *listener_point)
 {
 	struct acoustic_room const *room;
 	short cluster = acoustic_game.listener_cluster;
 
 	if (acoustic_game.shaped && acoustic_game.shaped_cluster == cluster)
 		return;
-	room = acoustic_game_room(cluster, listener_point, now);
+	room = acoustic_game_room(cluster, listener_point);
 	if (room && room->decay[1] > 0.0f)
 	{
 		float shape[4];
@@ -598,7 +667,7 @@ void acoustic_game_channel(
 	if (acoustic_game.doors_checked_at != now)
 	{
 		acoustic_game.doors_checked_at = now;
-		doors_changed = acoustic_game_doors();
+		acoustic_game_doors();
 	}
 	if (!acoustic_game.listener_found || memcmp(&acoustic_game.listener_position, &listener->position,
 		sizeof(real_point3d)))
@@ -617,7 +686,12 @@ void acoustic_game_channel(
 	{
 		memset(state, 0, sizeof(*state));
 		state->sound_index = sound_index;
+		state->doors_seen = acoustic_game.doors_changed;
 	}
+	/* (each voice worked out again at once when a door has moved since its
+	last: not only the first one asked after it) */
+	doors_changed = state->doors_seen != acoustic_game.doors_changed;
+	state->doors_seen = acoustic_game.doors_changed;
 	/* its path again: a new sound, each in turn about fifteen times a
 	second (the channels spread over the updates), or a door moved */
 	if (!state->voice.started || doors_changed ||
@@ -639,10 +713,10 @@ void acoustic_game_channel(
 			state->reflections, ACOUSTIC_REFLECTIONS);
 		/* S5: the listener's room, and the sound's own when it is in
 		another, heard through the doorways */
-		acoustic_game_shape_room(heard_from, now);
+		acoustic_game_shape_room(heard_from);
 		state->coupled_cluster = NONE;
 		if (source_cluster != NONE && source_cluster != acoustic_game.listener_cluster &&
-			state->path.portals_crossed > 0 && acoustic_game_room(source_cluster, source, now))
+			state->path.portals_crossed > 0 && acoustic_game_room(source_cluster, source))
 		{
 			state->coupled_cluster = source_cluster;
 		}
