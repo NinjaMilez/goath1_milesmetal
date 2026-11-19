@@ -414,8 +414,14 @@ static boolean acoustic_game_scene(void)
 			return TRUE;
 		/* (its thread done: the scene taken) */
 		build = acoustic_game.build;
-		if (acoustic_game.building && !__atomic_load_n(&build->done, __ATOMIC_ACQUIRE) && !acoustic_game_paced())
-			return FALSE;
+		if (acoustic_game.building && !__atomic_load_n(&build->done, __ATOMIC_ACQUIRE))
+		{
+			/* (in step with the frames: waited for) */
+			if (!acoustic_game_paced())
+				return FALSE;
+			pthread_join(acoustic_game.thread, NULL);
+			acoustic_game.building = FALSE;
+		}
 		acoustic_game.scene = build->scene;
 		platform_log("audio.propagation: bsp %d, %d triangles, %d clusters, %d portals (copied in %.1f ms on the "
 			"game's thread, built in %.1f ms on its own)", bsp_index, acoustic_game.scene.triangle_count,
