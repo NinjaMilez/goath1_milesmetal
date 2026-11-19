@@ -56,6 +56,8 @@ void platform_log(const char *format, ...);
 void console_printf(boolean clear, const char *format, ...);
 /* SDL's clock */
 unsigned long long SDL_GetTicksNS(void);
+/* port/linux/game/frames_clock.c */
+int frames_clock(unsigned long *milliseconds);
 /* port/linux/game/door_portals.c */
 boolean door_portals_portal_shut(short portal_index);
 /* source/sound/sound_dsound_xbox.c: a voice's path (on FALSE: the Xbox's
@@ -187,6 +189,26 @@ static struct
 	boolean shaped;
 	struct acoustic_game_channel channels[ACOUSTIC_GAME_CHANNELS];
 } acoustic_game;
+
+/* ---------- the clock
+
+With the frames' time fixed (debug.fixed_step, debug.frame_time: the tests,
+footage), the paths are timed by the frames' clock and the scene's and
+rooms' threads are waited for, so that two runs of the same input hear the
+same (frames_clock.c); otherwise by the computer's clock, not waited for */
+static boolean acoustic_game_paced(void)
+{
+	return frames_clock(NULL) ? TRUE : FALSE;
+}
+
+static unsigned long long acoustic_game_now(void)
+{
+	unsigned long milliseconds;
+
+	if (frames_clock(&milliseconds))
+		return (unsigned long long)milliseconds * 1000000ULL;
+	return SDL_GetTicksNS();
+}
 
 /* ---------- the setting */
 
@@ -392,7 +414,7 @@ static boolean acoustic_game_scene(void)
 			return TRUE;
 		/* (its thread done: the scene taken) */
 		build = acoustic_game.build;
-		if (acoustic_game.building && !__atomic_load_n(&build->done, __ATOMIC_ACQUIRE))
+		if (acoustic_game.building && !__atomic_load_n(&build->done, __ATOMIC_ACQUIRE) && !acoustic_game_paced())
 			return FALSE;
 		acoustic_game.scene = build->scene;
 		platform_log("audio.propagation: bsp %d, %d triangles, %d clusters, %d portals (copied in %.1f ms on the "
@@ -462,7 +484,8 @@ static boolean acoustic_game_scene(void)
 	/* (no thread to be had: built here, the hitch and all) */
 	if (!acoustic_game.building)
 		acoustic_game_build_thread(build);
-	return FALSE;
+	/* (in step with the frames: taken at once, waited for) */
+	return acoustic_game_paced() ? acoustic_game_scene() : FALSE;
 }
 
 /* the portals the doors shut this frame closed (door_portals.c): whether
@@ -564,10 +587,12 @@ static struct acoustic_room const *acoustic_game_room(short cluster, float const
 		job->cluster = cluster;
 		acoustic_game.room_job = job;
 		acoustic_game.room_working = pthread_create(&acoustic_game.room_thread, NULL, acoustic_game_room_thread, job) == 0;
-		/* (no thread to be had: worked out here) */
-		if (!acoustic_game.room_working)
+		/* (no thread to be had: worked out here; in step with the frames:
+		waited for) */
+		if (!acoustic_game.room_working || acoustic_game_paced())
 		{
-			acoustic_game_room_thread(job);
+			if (!acoustic_game.room_working)
+				acoustic_game_room_thread(job);
 			acoustic_game_room_end(TRUE);
 			return &acoustic_game.rooms[cluster];
 		}
@@ -662,7 +687,7 @@ void acoustic_game_channel(
 		}
 		return;
 	}
-	now = SDL_GetTicksNS();
+	now = acoustic_game_now();
 	/* (the doors looked at once an update of the sound manager's) */
 	if (acoustic_game.doors_checked_at != now)
 	{
