@@ -442,40 +442,20 @@ static boolean acoustic_game_scene(void)
 		acoustic_game.listener_found = FALSE;
 		return TRUE;
 	}
-	/* (none found for this BSP lately: tried again at most twice a second,
-	its geometry perhaps not yet in place when the first sound played) */
+	acoustic_game_dispose_scene();
+	started = SDL_GetTicksNS();
+	build = structure ? calloc(1, sizeof(*build)) : NULL;
+	if (!build)
+		return FALSE;
+	if ( !world_scene_static_triangles(bsp_index, &build->triangles))
 	{
-		static void const *tried_structure;
-		static short tried_bsp_index = -2;
-		static unsigned long long tried_at;
-		unsigned long long now = acoustic_game_now();
+		static short logged_bsp_index = -2;
 
-		if (structure && tried_structure == structure && tried_bsp_index == bsp_index &&
-			now - tried_at < 500000000ULL)
-		{
-			return FALSE;
-		}
-		tried_structure = NULL;
-		tried_bsp_index = -2;
-		acoustic_game_dispose_scene();
-		started = SDL_GetTicksNS();
-		build = structure ? calloc(1, sizeof(*build)) : NULL;
-		if (!build)
-			return FALSE;
-		if (!world_scene_static_triangles(bsp_index, &build->triangles) || build->triangles.count <= 0)
-		{
-			static short logged_bsp_index = -2;
-
-			if (logged_bsp_index != bsp_index)
-				platform_log("audio.propagation: bsp %d has no collision geometry yet (heard as \"xbox\")", bsp_index);
-			logged_bsp_index = bsp_index;
-			world_scene_triangles_free(&build->triangles);
-			free(build);
-			tried_structure = structure;
-			tried_bsp_index = bsp_index;
-			tried_at = now;
-			return FALSE;
-		}
+		if (structure && logged_bsp_index != bsp_index)
+			platform_log("audio.propagation: bsp %d has no collision geometry (heard as \"xbox\")", bsp_index);
+		logged_bsp_index = structure ? bsp_index : -2;
+		free(build);
+		return FALSE;
 	}
 	build->materials = malloc((size_t)(build->triangles.count ? build->triangles.count : 1) * sizeof(int));
 	if (!build->materials)
