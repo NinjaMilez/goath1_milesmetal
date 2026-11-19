@@ -1665,6 +1665,20 @@ static double near_field_sphere(double distance, double angle, double frequency)
 		p1 = p;
 		old_ratio = new_ratio;
 		new_ratio = near_abs(term) / near_abs(sum);
+		/* (both recursions scaled down alike, their terms' ratios kept: at
+		low frequencies near the head they grow past a double before the
+		series has converged, which made the table's nearest cells NaN) */
+		if (fabs(qa1.re) > 1.0e100 || fabs(qa1.im) > 1.0e100)
+		{
+			qr2.re *= 1.0e-100;
+			qr2.im *= 1.0e-100;
+			qr1.re *= 1.0e-100;
+			qr1.im *= 1.0e-100;
+			qa2.re *= 1.0e-100;
+			qa2.im *= 1.0e-100;
+			qa1.re *= 1.0e-100;
+			qa1.im *= 1.0e-100;
+		}
 	}
 	return rho * near_abs(sum) / mu;
 }
@@ -1688,6 +1702,9 @@ static void near_field_initialize(void)
 				double here = near_field_sphere(NEAR_FIELD_NEAREST + d * NEAR_FIELD_STEP, angle, near_field_centres[band]);
 				float decibels = (float)(20.0 * log10(here / far));
 
+				/* (no correction where the series gives none) */
+				if (!isfinite(decibels))
+					decibels = 0.0f;
 				near_field_table[d][a][band] = decibels > NEAR_FIELD_LIMIT ? NEAR_FIELD_LIMIT :
 					decibels < -NEAR_FIELD_LIMIT ? -NEAR_FIELD_LIMIT : decibels;
 			}

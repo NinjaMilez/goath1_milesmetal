@@ -997,6 +997,26 @@ static int near_checks(void)
 		printf("FAILED: the near table\n");
 		failures++;
 	}
+	/* every cell finite (at 250 Hz, 10 cm the series' recursions once
+	overflowed: NaN there, and every sound within a meter, then the mix,
+	silent), the nearest low cells as the series' (18 dB, its limit, on the
+	ear's axis; -8.10 dB opposite it) */
+	{
+		int bad = 0;
+
+		for (d = 0; d < NEAR_FIELD_DISTANCES; d++)
+			for (a = 0; a < NEAR_FIELD_ANGLES; a++)
+				for (b = 0; b < HRTF_BANDS; b++)
+					bad += !isfinite(near_field_table[d][a][b]);
+		printf("the near table: %d cells not finite; nearest at 250 Hz %.2f dB on the axis, %.2f dB opposite\n", bad,
+			near_field_table[0][0][0], near_field_table[0][NEAR_FIELD_ANGLES - 1][0]);
+		if (bad || fabsf(near_field_table[0][0][0] - 18.0f) > 0.1f ||
+			fabsf(near_field_table[0][NEAR_FIELD_ANGLES - 1][0] + 8.10f) > 0.1f)
+		{
+			printf("FAILED: the near table's nearest cells\n");
+			failures++;
+		}
+	}
 	/* at a meter (in the game's units, 3.048 m each), 30 degrees right and
 	20 up: the near path as the far */
 	listener.distance_factor = 3.048f;
