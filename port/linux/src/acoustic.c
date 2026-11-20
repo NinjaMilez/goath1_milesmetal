@@ -500,11 +500,14 @@ static const float reflectance[ACOUSTIC_MATERIALS][ACOUSTIC_BANDS] = {
 
 float acoustic_speed_of_sound = 343.0f;
 float acoustic_reflection_range = 30.0f;
+float acoustic_echo_range = 0.0f;
+int acoustic_up_axis = 2;
 
 /* the planes of the walls round the listener, from probes evenly over the
 sphere (a Fibonacci spiral) to acoustic_reflection_range, one per plane */
 static int reflection_planes(const struct acoustic_scene *scene, const float listener[3], struct acoustic_wall *planes)
 {
+	const float range = acoustic_reflection_range;
 	int count = 0, n, m;
 
 	for (n = 0; n < REFLECTION_PROBES; n++)
@@ -514,9 +517,9 @@ static int reflection_planes(const struct acoustic_scene *scene, const float lis
 		const struct acoustic_triangle *triangle;
 		int index, same = 0;
 
-		to[0] = listener[0] + acoustic_reflection_range * r * cosf(angle);
-		to[1] = listener[1] + acoustic_reflection_range * r * sinf(angle);
-		to[2] = listener[2] + acoustic_reflection_range * z;
+		to[0] = listener[0] + range * r * cosf(angle);
+		to[1] = listener[1] + range * r * sinf(angle);
+		to[2] = listener[2] + range * z;
 		index = acoustic_nearest(scene, listener, to, &fraction);
 		if (index < 0)
 			continue;
@@ -540,6 +543,43 @@ void acoustic_listener_walls(const struct acoustic_scene *scene, const float lis
 {
 	memcpy(walls->listener, listener, sizeof(walls->listener));
 	walls->count = reflection_planes(scene, listener, walls->walls);
+	walls->far_count = 0;
+	/* inhouse: the distant walls, from rings of probes at 0, 10 and 20
+	degrees up (each 10 degrees deep, the ground's own far hits below them
+	left out), each probe its ring's share of the band's solid angle */
+	if (acoustic_inhouse && acoustic_echo_range > acoustic_reflection_range)
+	{
+		int ring, k, axis;
+
+		for (ring = 0; ring < ACOUSTIC_FAR_RINGS; ring++)
+		{
+			float up = 0.17453293f * ring, low = up - 0.08726646f, high = up + 0.08726646f;
+			float solid = 6.28318531f * (sinf(high) - sinf(low)) / ACOUSTIC_FAR_AZIMUTHS;
+
+			for (k = 0; k < ACOUSTIC_FAR_AZIMUTHS; k++)
+			{
+				/* (each ring turned half a step from the last) */
+				float angle = 6.28318531f * (k + 0.5f * ring) / ACOUSTIC_FAR_AZIMUTHS, to[3], fraction;
+				struct acoustic_far_wall *wall;
+				int index;
+
+				int vertical = acoustic_up_axis == 1 ? 1 : 2, across = vertical == 1 ? 2 : 1;
+
+				to[0] = listener[0] + acoustic_echo_range * cosf(up) * cosf(angle);
+				to[across] = listener[across] + acoustic_echo_range * cosf(up) * sinf(angle);
+				to[vertical] = listener[vertical] + acoustic_echo_range * sinf(up);
+				index = acoustic_nearest(scene, listener, to, &fraction);
+				if (index < 0 || fraction * acoustic_echo_range <= acoustic_reflection_range)
+					continue;
+				wall = &walls->far[walls->far_count++];
+				for (axis = 0; axis < 3; axis++)
+					wall->point[axis] = listener[axis] + (to[axis] - listener[axis]) * fraction;
+				memcpy(wall->normal, scene->triangles[index].normal, sizeof(wall->normal));
+				wall->material = scene->triangles[index].material;
+				wall->solid_angle = solid;
+			}
+		}
+	}
 }
 
 int acoustic_early_reflections(const struct acoustic_scene *scene, const float source[3], const float listener[3],
@@ -609,6 +649,99 @@ int acoustic_early_reflections_from(const struct acoustic_scene *scene, const st
 				continue;
 		}
 		reflections[slot] = found;
+	}
+	/* inhouse: distant walls' echoes (a cliff past the near range). Each
+	far probe's patch scatters as a Lambertian surface: its energy of the
+	direct sound's is R^2 solid angle cos(the source's slant) direct^2 /
+	(pi the source's distance^2), the listener's own slant cancelling the
+	patch's, and the
+	air's over the longer way. They are gathered round the two strongest by
+	delay (within 50 ms), each heard as one echo that takes a slot from the
+	weakest near reflection */
+	if (acoustic_inhouse && walls->far_count > 0 && maximum >= 3)
+	{
+		float energy[ACOUSTIC_FAR_PROBES][ACOUSTIC_BANDS], delay[ACOUSTIC_FAR_PROBES];
+		float air_direct[ACOUSTIC_BANDS], air_far[ACOUSTIC_BANDS];
+		int used[ACOUSTIC_FAR_PROBES], group, echo_slot = -1, axis;
+
+		acoustic_air(direct, air_direct);
+		for (n = 0; n < walls->far_count; n++)
+		{
+			const struct acoustic_far_wall *wall = &walls->far[n];
+			float toward[3], along[3], to_source, to_listener, facing;
+
+			used[n] = 1;
+			subtract(source, wall->point, toward);
+			to_source = sqrtf(dot(toward, toward));
+			to_listener = distance_between(wall->point, listener);
+			facing = to_source > 1e-4f ? dot(toward, wall->normal) / to_source : 0.0f;
+			delay[n] = (to_source + to_listener - direct) / acoustic_speed_of_sound;
+			if (facing <= 0.0f || delay[n] > ACOUSTIC_ECHO_SECONDS)
+				continue;
+			for (axis = 0; axis < 3; axis++)
+				along[axis] = wall->point[axis] + wall->normal[axis] * 0.01f;
+			if (acoustic_segment(scene, source, along, 1, NULL))
+				continue;
+			acoustic_air(to_source + to_listener, air_far);
+			for (band = 0; band < ACOUSTIC_BANDS; band++)
+			{
+				float r = reflectance[wall->material][band], a = air_far[band] / air_direct[band];
+
+				energy[n][band] = r * r * walls->far[n].solid_angle * facing * direct * direct /
+					(3.14159265f * to_source * to_source) * a * a;
+			}
+			used[n] = 0;
+		}
+		for (group = 0; group < 2; group++)
+		{
+			struct acoustic_reflection echo;
+			float total[ACOUSTIC_BANDS] = { 0.0f, 0.0f, 0.0f }, when = 0.0f;
+			int strongest = -1, slot;
+
+			for (n = 0; n < walls->far_count; n++)
+			{
+				if (!used[n] && (strongest < 0 || energy[n][1] > energy[strongest][1]))
+					strongest = n;
+			}
+			if (strongest < 0)
+				break;
+			memset(&echo, 0, sizeof(echo));
+			for (n = 0; n < walls->far_count; n++)
+			{
+				float toward[3];
+
+				if (used[n] || fabsf(delay[n] - delay[strongest]) > 0.05f)
+					continue;
+				used[n] = 1;
+				for (band = 0; band < ACOUSTIC_BANDS; band++)
+					total[band] += energy[n][band];
+				when += energy[n][1] * delay[n];
+				subtract(walls->far[n].point, listener, toward);
+				normalize(toward);
+				for (axis = 0; axis < 3; axis++)
+					echo.arrival[axis] += energy[n][1] * toward[axis];
+			}
+			/* (quieter than -60 dB of the direct sound: none) */
+			if (total[1] < 1e-6f)
+				break;
+			echo.delay = when / total[1];
+			normalize(echo.arrival);
+			for (band = 0; band < ACOUSTIC_BANDS; band++)
+				echo.gain[band] = sqrtf(total[band]);
+			if (count < maximum)
+				slot = count++;
+			else
+			{
+				slot = -1;
+				for (n = 0; n < count; n++)
+				{
+					if (n != echo_slot && (slot < 0 || reflections[n].gain[1] < reflections[slot].gain[1]))
+						slot = n;
+				}
+			}
+			reflections[slot] = echo;
+			echo_slot = slot;
+		}
 	}
 	return count;
 }

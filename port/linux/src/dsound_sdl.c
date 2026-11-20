@@ -105,10 +105,12 @@ and gains (record, voices_log).
 #define MAXIMUM_STREAM_PACKETS 64
 #define MIX_CHUNK_FRAMES 1024
 /* audio.propagation "enhanced" (S4): a voice's signal kept for its early
-reflections (a power of two over ECHO_LONGEST and a mix's frames), and the
-latest a reflection comes after the direct sound (80 ms) */
-#define ECHO_FRAMES 8192
+reflections (a power of two over ECHO_FARTHEST and a mix's frames), and the
+latest a reflection comes after the direct sound (80 ms; inhouse, a distant
+wall's echo, as the voice's echo_longest asks, at most ECHO_FARTHEST) */
+#define ECHO_FRAMES 32768
 #define ECHO_LONGEST 3840
+#define ECHO_FARTHEST 28672
 /* the frames a voice cut off fades out over (voice_cut): 5 ms */
 #define CUT_FADE_FRAMES 240
 
@@ -261,6 +263,9 @@ struct voice_acoustic
 	either side of its place as a placed stereo voice's channels are, the
 	second side decorrelated (dsound_sdl.c, the stereo spread) */
 	float width;
+	/* inhouse: the latest its reflections may come, seconds (a distant
+	wall's echo; 0: 80 ms) */
+	float echo_longest;
 };
 #endif
 
@@ -3278,8 +3283,14 @@ static void echo_mix(struct sdl_stream *stream, const float *input, unsigned lon
 		{
 			const float *arrival = acoustic->reflection_arrival[reflection];
 			long delay = (long)(acoustic->reflection_delay[reflection] * OUTPUT_RATE + 0.5f);
+			long longest = ECHO_LONGEST;
 
-			target_delay[reflection] = delay < 1 ? 1 : delay > ECHO_LONGEST ? ECHO_LONGEST : delay;
+			if (acoustic->echo_longest > 0.0f)
+			{
+				longest = (long)(acoustic->echo_longest * OUTPUT_RATE);
+				longest = longest < ECHO_LONGEST ? ECHO_LONGEST : longest > ECHO_FARTHEST ? ECHO_FARTHEST : longest;
+			}
+			target_delay[reflection] = delay < 1 ? 1 : delay > longest ? longest : delay;
 			target_gain[reflection] = base * acoustic->reflection_gain[reflection];
 			target_high[reflection] = acoustic->reflection_high[reflection] < 0.0f ? 0.0f :
 				acoustic->reflection_high[reflection] > 1.0f ? 1.0f : acoustic->reflection_high[reflection];

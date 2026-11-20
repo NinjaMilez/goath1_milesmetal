@@ -175,12 +175,14 @@ always dead ahead of the chase camera at one level, dry in the middle of
 the head. Its place stays where the game puts it (the vehicle's origin) */
 #define ACOUSTIC_GAME_ENGINE_WIDTH 2.0f
 #define ACOUSTIC_GAME_ENGINE_ROOM_LIFT 1400
-/* inhouse: gunfire within its minimum distance (the player's own gun, 0.25
-wu off the eye) is played at the minimum distance's level, so its early
-reflections are reckoned from there (the sound's own minimum distance in
-place of S4's 0.5 wu floor): a small room answers the player's own shot
-as it answers a gun at that distance. No reflection louder than the shot */
+/* inhouse: a sound within its minimum distance (the player's own gun, 0.25
+wu off the eye; footsteps, a grenade at the feet) is played at the minimum
+distance's level, so its early reflections are reckoned from there (the
+sound's own minimum distance in place of S4's 0.5 wu floor): a small room
+answers the player's own shot as it answers a gun at that distance. No
+reflection louder than the sound */
 #define ACOUSTIC_GAME_REFLECTION_FLOOR 0.5f
+static int acoustic_game_left_out(char part);
 /* "steam": how often its simulation is given the sources (its thread runs a
 pass each time), and how long a channel not heard of is kept */
 #define ACOUSTIC_GAME_STEAM_SECONDS (1.0f / 33.0f)
@@ -600,9 +602,11 @@ static boolean acoustic_game_scene(void)
 		acoustic_game_build_end(TRUE);
 		acoustic_adaptive_rays = 1;
 		/* (a world unit is 10 feet: sound's 343 m/s, and the walls looked for
-		to 30 m) */
+		to 30 m; inhouse, distant walls' echoes to 95 m, the mixer's longest
+		echo, ACOUSTIC_ECHO_SECONDS, there and back) */
 		acoustic_speed_of_sound = 343.0f / 3.048f;
 		acoustic_reflection_range = 30.0f / 3.048f;
+		acoustic_echo_range = acoustic_game_left_out('d') ? 0.0f : 95.0f / 3.048f;
 		acoustic_game.built = TRUE;
 		acoustic_game.steam_scene_sent = FALSE;
 		acoustic_game.walls_found = FALSE;
@@ -1030,8 +1034,8 @@ static void acoustic_game_steam_trace(short channel_index, long sound_index, str
 "inhouse" its letters name left out, r the early reflections, c the coupled
 tail, n the near field, s the room's shape, l the listener's room's own
 tail (inhouse), e the vehicles' engines' width and room (inhouse), g
-gunfire's reflections from its minimum distance (inhouse), w the way
-round's reflected share (inhouse) */
+reflections from a sound's minimum distance (inhouse), w the way round's
+reflected share (inhouse), d distant walls' echoes (inhouse) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;
@@ -1103,7 +1107,7 @@ void acoustic_game_channel(
 	long direct, direct_hf, room;
 	real_point3d place_point, relative;
 	boolean doors_changed = FALSE;
-	float reflections[ACOUSTIC_REFLECTIONS * 6], coupled[8];
+	float reflections[ACOUSTIC_REFLECTIONS * 6], coupled[9];
 	struct acoustic_room const *coupled_room;
 	int n;
 
@@ -1308,9 +1312,7 @@ void acoustic_game_channel(
 	reflections made "enhanced" 2.1 dB louder than "xbox" on a10 and
 	clipped it (108 samples against 12); the room's late send is left as
 	it was */
-	if (state->reflection_count > 0 && acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('g') &&
-		acoustic_game.class_sounds[channel_index] == sound_index &&
-		acoustic_game.classes[channel_index] == _sound_class_weapon_fire)
+	if (state->reflection_count > 0 && acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('g'))
 	{
 		float distance = sqrtf((source[0] - heard_from[0]) * (source[0] - heard_from[0]) +
 			(source[1] - heard_from[1]) * (source[1] - heard_from[1]) +
@@ -1435,6 +1437,8 @@ void acoustic_game_channel(
 		coupled[7] = ACOUSTIC_GAME_ENGINE_WIDTH;
 		room = room + ACOUSTIC_GAME_ENGINE_ROOM_LIFT > 0 ? 0 : room + ACOUSTIC_GAME_ENGINE_ROOM_LIFT;
 	}
+	/* inhouse: distant walls' echoes come late (acoustic_echo_range) */
+	coupled[8] = acoustic_inhouse && !acoustic_game.steam ? ACOUSTIC_ECHO_SECONDS : 0.0f;
 	dsound_port_set_channel_acoustic(channel_index, TRUE, place, direct, direct_hf, room, state->reflection_count,
 		reflections, coupled);
 	state->on = TRUE;

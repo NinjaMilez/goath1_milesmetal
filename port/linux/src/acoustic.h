@@ -164,11 +164,26 @@ struct acoustic_wall
 	float normal[3], offset; /* normal . p = offset */
 	int triangle;
 };
+/* (inhouse: a distant wall, a cliff, a far probe met past
+acoustic_reflection_range out to acoustic_echo_range: its point, normal and
+material, and the probe's solid angle, which it scatters back as a
+Lambertian patch. The far probes are rings near the horizon, where distant
+walls stand: ACOUSTIC_FAR_RINGS of ACOUSTIC_FAR_AZIMUTHS) */
+#define ACOUSTIC_FAR_RINGS 3
+#define ACOUSTIC_FAR_AZIMUTHS 24
+#define ACOUSTIC_FAR_PROBES (ACOUSTIC_FAR_RINGS * ACOUSTIC_FAR_AZIMUTHS)
+struct acoustic_far_wall
+{
+	float point[3], normal[3], solid_angle;
+	int material;
+};
 struct acoustic_walls
 {
 	float listener[3];
 	int count;
 	struct acoustic_wall walls[ACOUSTIC_WALL_PROBES];
+	int far_count;
+	struct acoustic_far_wall far[ACOUSTIC_FAR_PROBES];
 };
 void acoustic_listener_walls(const struct acoustic_scene *scene, const float listener[3], struct acoustic_walls *walls);
 int acoustic_early_reflections_from(const struct acoustic_scene *scene, const struct acoustic_walls *walls,
@@ -177,6 +192,12 @@ int acoustic_early_reflections_from(const struct acoustic_scene *scene, const st
 112.5, a world unit 10 feet) and how far the walls are looked for (30) */
 extern float acoustic_speed_of_sound;
 extern float acoustic_reflection_range;
+/* inhouse: how far distant walls (cliffs) are looked for, their echoes
+heard (0: none; at most the mixer's longest echo, ACOUSTIC_ECHO_SECONDS) */
+extern float acoustic_echo_range;
+/* the scene's up axis (the far probes' horizon): 2, z (the game's), or 1 */
+extern int acoustic_up_axis;
+#define ACOUSTIC_ECHO_SECONDS 0.58f
 
 /* S5: a room's reverberation from a point in it: rays bounced diffusely off
 its walls give its mean free path (4 V / S) and the share of the sound its

@@ -2109,6 +2109,8 @@ void dsound_port_set_channel_acoustic(
 			acoustic.coupled_decay_hf= coupled[2];
 			/* inhouse: its width (a vehicle's engine: acoustic_game.c) */
 			acoustic.width= coupled[7]>0.f ? coupled[7] : 0.f;
+			/* inhouse: the latest its echoes come (distant walls) */
+			acoustic.echo_longest= coupled[8]>0.f ? coupled[8] : 0.f;
 			/* inhouse: the listener's room's own tail, for a sound the
 			class sends to the room at all */
 			if (room_gain>0.f)

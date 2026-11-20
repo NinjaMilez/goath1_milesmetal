@@ -51,6 +51,9 @@ struct voice_acoustic
 	either side of its place as a placed stereo voice's channels are, the
 	second side decorrelated (dsound_sdl.c, the stereo spread) */
 	float width;
+	/* inhouse: the latest its reflections may come, seconds (a distant
+	wall's echo; 0: 80 ms) */
+	float echo_longest;
 };
 #endif
 

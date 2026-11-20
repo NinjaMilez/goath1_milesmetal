@@ -1845,6 +1845,86 @@ static int dump(int which)
 	return 0;
 }
 
+/* ("distant_echo") a cliff's echo: open stone ground, one cliff 20 m high
+across the way at 40, 60 and 90 m, a sound 2 and 10 m from the listener;
+inhouse with its distant walls (acoustic_echo_range 95 m) against the
+cliff's own image (specular: R direct / the image's way, its delay), and
+the near walls alone */
+static int distant_echo(void)
+{
+	static const float cliffs[] = { 40.0f, 60.0f, 90.0f }, sources[] = { 2.0f, 10.0f };
+	int c, k, n;
+
+	acoustic_inhouse = 1;
+	acoustic_echo_range = 95.0f;
+	acoustic_up_axis = 1;
+	for (c = 0; c < 3; c++)
+	{
+		struct acoustic_scene scene;
+		float ground_min[3] = { -150.0f, -1.0f, -150.0f }, ground_max[3] = { 150.0f, 0.0f, 150.0f };
+		float cliff_min[3] = { cliffs[c], 0.0f, -100.0f }, cliff_max[3] = { cliffs[c] + 5.0f, 20.0f, 100.0f };
+		float space_min[3] = { -150.0f, 0.0f, -150.0f }, space_max[3] = { 150.0f, 40.0f, 150.0f };
+
+		memset(&scene, 0, sizeof(scene));
+		acoustic_scene_add_cluster(&scene, space_min, space_max);
+		acoustic_scene_add_box(&scene, ground_min, ground_max, ACOUSTIC_STONE);
+		acoustic_scene_add_box(&scene, cliff_min, cliff_max, ACOUSTIC_STONE);
+		acoustic_scene_build(&scene);
+		for (k = 0; k < 2; k++)
+		{
+			struct acoustic_walls walls;
+			struct acoustic_reflection found[ACOUSTIC_REFLECTIONS];
+			float listener[3], source[3], image[3], direct, way;
+			int count;
+
+			set3(listener, 0.0f, 1.7f, 0.0f);
+			set3(source, -sources[k] * 0.6f, 1.7f, sources[k] * 0.8f);
+			set3(image, 2.0f * cliffs[c] - source[0], source[1], source[2]);
+			direct = distance_between(source, listener);
+			way = distance_between(image, listener);
+			acoustic_listener_walls(&scene, listener, &walls);
+			count = acoustic_early_reflections_from(&scene, &walls, source, found, ACOUSTIC_REFLECTIONS);
+			printf("cliff %g m source %g m: %d far probes; image %.1f ms %+.1f dB (mid)\n", cliffs[c], sources[k],
+				walls.far_count, 1000.0f * (way - direct) / acoustic_speed_of_sound,
+				20.0f * log10f(0.92f * direct / way));
+			for (n = 0; n < count; n++)
+			{
+				printf("  tap %.1f ms  %+.1f %+.1f %+.1f dB  from %+.2f %+.2f %+.2f\n", 1000.0f * found[n].delay,
+					20.0f * log10f(fmaxf(found[n].gain[0], 1e-9f)), 20.0f * log10f(fmaxf(found[n].gain[1], 1e-9f)),
+					20.0f * log10f(fmaxf(found[n].gain[2], 1e-9f)), found[n].arrival[0], found[n].arrival[1],
+					found[n].arrival[2]);
+			}
+			/* (the cost: the listener's walls, and a sound's reflections off
+			them, with the distant walls and without) */
+			{
+				double started, walls_ms, each_ms, near_ms;
+				int repeat;
+
+				started = seconds_now();
+				for (repeat = 0; repeat < 200; repeat++)
+					acoustic_listener_walls(&scene, listener, &walls);
+				walls_ms = (seconds_now() - started) * 1000.0 / 200;
+				started = seconds_now();
+				for (repeat = 0; repeat < 2000; repeat++)
+					acoustic_early_reflections_from(&scene, &walls, source, found, ACOUSTIC_REFLECTIONS);
+				each_ms = (seconds_now() - started) * 1000.0 / 2000;
+				walls.far_count = 0;
+				started = seconds_now();
+				for (repeat = 0; repeat < 2000; repeat++)
+					acoustic_early_reflections_from(&scene, &walls, source, found, ACOUSTIC_REFLECTIONS);
+				near_ms = (seconds_now() - started) * 1000.0 / 2000;
+				printf("  cost: walls %.3f ms (once a listener move), a sound %.4f ms (near only %.4f)\n", walls_ms,
+					each_ms, near_ms);
+			}
+		}
+		acoustic_scene_dispose(&scene);
+	}
+	acoustic_echo_range = 0.0f;
+	acoustic_up_axis = 2;
+	acoustic_inhouse = 0;
+	return 0;
+}
+
 /* ("corner_energy") is the sound round a corner carried by its reflections
 as well as by the edge? The corner's corridor closed (floor, ceiling and
 walls of stone, 3 m wide and high), a sound in its second leg and listeners
@@ -2166,6 +2246,8 @@ int main(int argc, char **argv)
 		return checks();
 	if (argc >= 2 && !strcmp(argv[1], "bench"))
 		return bench();
+	if (argc >= 2 && !strcmp(argv[1], "distant_echo"))
+		return distant_echo();
 	if (argc >= 2 && !strcmp(argv[1], "corner_energy"))
 		return corner_energy();
 	if (argc >= 2 && !strcmp(argv[1], "bend"))
