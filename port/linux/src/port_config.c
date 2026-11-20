@@ -804,7 +804,9 @@ static const struct config_setting config_settings[] =
 		"rock, and fading smoothly as a corner comes between you; \"steam\"\n"
 		"(Windows, a test) through Valve's Steam Audio (phonon.dll next to the\n"
 		"game): its occlusion, walls' transmission, reverberation and HRTF,\n"
-		"else \"enhanced\"." },
+		"else \"enhanced\"; \"inhouse\" (a test) \"enhanced\" with the in-tree\n"
+		"engine's newer parts: the air's absorption over distance, and what\n"
+		"stands in the way graded by the share of the sound it hides." },
 	{ "audio.listening_mode", _config_string, "\"default\"", "HALO_AUDIO_LISTENING_MODE", _environment_value,
 		_platform_all,
 		"How wide the sound's range of loudness is: \"default\" plays the mix as\n"
@@ -3320,7 +3322,8 @@ static const struct config_setting config_settings[] =
 		"enhanced dynamic lights)." },
 	{ "debug.audio_propagation_key", _config_boolean, "false", "HALO_AUDIO_PROPAGATION_KEY", _environment_value,
 		_platform_all,
-		"F8 switches audio.propagation between \"xbox\", \"enhanced\" and \"steam\"\n"
+		"F8 switches audio.propagation between \"xbox\", \"enhanced\", \"inhouse\"\n"
+		"and \"steam\" "
 		"for the run (not saved), to compare them while playing; the switch is\n"
 		"logged." },
 	{ "debug.doors_pass_light", _config_boolean, "false", "HALO_DOORS_PASS_LIGHT", _environment_value, _platform_all,
@@ -5096,7 +5099,7 @@ static const struct
 	{ "display.shield_color", { "default", "white", "black", "red", "blue", "gray", "yellow", "green", "pink",
 		"purple", "cyan", "cobalt", "orange", "teal", "sage", "brown", "tan", "maroon", "salmon", NULL }, NULL },
 	{ "audio.resampler", { "xbox", "sinc", "linear", NULL }, NULL },
-	{ "audio.propagation", { "xbox", "enhanced", "steam", NULL }, NULL },
+	{ "audio.propagation", { "xbox", "enhanced", "inhouse", "steam", NULL }, NULL },
 	{ "audio.spatial", { "auto", "headphones", "speakers", NULL }, "auto" },
 	{ "audio.listening_mode", { "default", "night", NULL }, "default" },
 	{ "debug.audio_record_format", { "float", "stereo16", NULL }, "float" },

@@ -250,6 +250,11 @@ def generated(source=None, fault=None, scalar=False):
     tap by tap if scalar"""
     text = source if source is not None else read(SOURCE)
     code = text[text.index("#define OUTPUT_RATE"):text.index("/* ---------- output")]
+    # (Steam Audio's binaural hook, "steam": its types, from dsound_acoustic.h)
+    if "dsound_steam_binaural" in code:
+        header = read("port/linux/src/dsound_acoustic.h")
+        start = header.index("typedef void (*dsound_steam_binaural)")
+        code = header[start:header.index("void dsound_sdl_set_steam_binaural")] + code
     code += "\n" + function(text, "sound_device_wanted") + "\n"
     # (a voice's I3DL2 source, as the game sets it, for mixer.c's obstruction)
     setter = text[text.index("#define STREAM_SETTER(body)"):]

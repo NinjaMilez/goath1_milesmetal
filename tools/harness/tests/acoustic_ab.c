@@ -8,7 +8,8 @@ of rooms, a doorway, a door and a corner, each heard as the Xbox heard it (the
 game's one obstruction ray, game_sound.c compute_sound_obstruction, through
 its I3DL2 source) and as "enhanced" hears it, to 16-bit WAV files.
 
-	scene <name> xbox|enhanced <file.wav>   a scene (scene_names)
+	scene <name> xbox|enhanced|inhouse <file.wav>   a scene (scene_names)
+	impulse <name> <mode> <t> <file.wav>    the scene held at t, a click 1 s in
 	checks                                  the scene's own checks
 	bench                                   the scene's cost, 64 voices
 	trace <name>                            each tick's levels, both ways
@@ -272,6 +273,10 @@ static void pending_from_stream(struct sdl_stream *stream)
 	pending->room_hf = stream->room_hf;
 }
 
+/* ("impulse": the scene held still at this time, s, and the voice one click
+a second in, for the room's decay: EDT, RT60, C50) */
+static double impulse_time = -1.0;
+
 /* footsteps of noise, four a second, and a low hum under them */
 static struct sdl_stream *voice_make(unsigned long frames)
 {
@@ -296,7 +301,8 @@ static struct sdl_stream *voice_make(unsigned long frames)
 		double hum = 0.12 * (sin(2.0 * PI * 90.0 * time) + 0.5 * sin(2.0 * PI * 180.0 * time + 0.3) +
 			0.25 * sin(2.0 * PI * 270.0 * time + 1.1));
 
-		stream->mixing[0].samples[n] = (short)(22000.0 * (0.8 * envelope * random_uniform() + hum));
+		stream->mixing[0].samples[n] = impulse_time >= 0.0 ? (short)(n == OUTPUT_RATE ? 32767 : 0) :
+			(short)(22000.0 * (0.8 * envelope * random_uniform() + hum));
 	}
 	stream->packets[0] = stream->mixing[0];
 	stream->packet_count = 1;
@@ -513,7 +519,7 @@ static const DSI3DL2LISTENER hall = { -1000, -100, 0.0f, 1.49f, 0.83f, -2602, 0.
 /* the scene through the mixer, both ears interleaved */
 static float *scene_render(int which, BOOL enhanced, unsigned long *frames_out)
 {
-	unsigned long frames = (unsigned long)(scene_seconds[which] * OUTPUT_RATE), done;
+	unsigned long frames = (unsigned long)((impulse_time >= 0.0 ? 4.0 : scene_seconds[which]) * OUTPUT_RATE), done;
 	float *output = calloc(frames * 2 + BLOCK * 2, sizeof(float));
 	struct sdl_stream *stream;
 	struct acoustic_voice state;
@@ -544,14 +550,14 @@ static float *scene_render(int which, BOOL enhanced, unsigned long *frames_out)
 	near_field_on = enhanced && !near_off;
 #endif
 	stream = voice_make(frames + OUTPUT_RATE);
-	scene_at(which, 0.0, &moment);
+	scene_at(which, impulse_time >= 0.0 ? impulse_time : 0.0, &moment);
 	memcpy(stream->position, moment.source, sizeof(stream->position));
 	streams = stream;
 	for (done = 0; done < frames; done += BLOCK)
 	{
 		if (done % TICK_FRAMES == 0)
 		{
-			scene_at(which, (double)done / OUTPUT_RATE, &moment);
+			scene_at(which, impulse_time >= 0.0 ? impulse_time : (double)done / OUTPUT_RATE, &moment);
 			tick(stream, &moment, enhanced, &state, &levels);
 		}
 		mix(output + done * 2, BLOCK, TRUE);
@@ -1732,6 +1738,7 @@ int main(int argc, char **argv)
 		scenes_build();
 		if (!strncmp(argv[3], "replay:", 7) && !replay_load(argv[3] + 7))
 			return 2;
+		acoustic_inhouse = !strcmp(argv[3], "inhouse");
 		reflections_off = !strcmp(argv[3], "s3");
 		rooms_off = reflections_off || !strcmp(argv[3], "s4");
 		near_off = rooms_off || !strcmp(argv[3], "s5");
@@ -1740,6 +1747,18 @@ int main(int argc, char **argv)
 			peak = fmaxf(peak, fabsf(output[n]));
 		printf("%s %s: peak %.3f\n", argv[2], argv[3], peak);
 		return wav_write(argv[4], output, frames, argc > 5 ? (float)atof(argv[5]) : 1.0f);
+	}
+	if (argc >= 6 && !strcmp(argv[1], "impulse"))
+	{
+		/* the click and what follows it, 0.05 s before it on */
+		unsigned long frames, from = OUTPUT_RATE - OUTPUT_RATE / 20;
+		float *output;
+
+		scenes_build();
+		impulse_time = atof(argv[4]);
+		acoustic_inhouse = !strcmp(argv[3], "inhouse");
+		output = scene_render(scene_index(argv[2]), strcmp(argv[3], "xbox") != 0, &frames);
+		return wav_write(argv[5], output + from * 2, frames - from, 1.0f);
 	}
 	if (argc >= 4 && !strcmp(argv[1], "raw"))
 	{
@@ -1771,6 +1790,6 @@ int main(int argc, char **argv)
 		scenes_build();
 		return trace(scene_index(argv[2]));
 	}
-	fprintf(stderr, "scene <name> xbox|s3|s4|s5|enhanced|replay:<rows> <file.wav> [gain] | raw <name> <file> | checks | bench | trace <name>\n");
+	fprintf(stderr, "scene <name> xbox|s3|s4|s5|enhanced|inhouse|replay:<rows> <file.wav> [gain] | impulse <name> <mode> <t> <file.wav> | raw <name> <file> | checks | bench | trace <name>\n");
 	return 2;
 }

@@ -915,6 +915,56 @@ static void portal_point(const struct acoustic_portal *portal, const float *befo
 
 int acoustic_adaptive_rays = 0;
 long acoustic_rays_traced = 0;
+int acoustic_inhouse = 0;
+
+/* the air's absorption, dB a metre, by band: ISO 9613-1 at 20 C, 50%
+humidity, standard pressure, at 500 Hz, 2 kHz and 5 kHz (the mixer's high
+frequency reference) */
+static const float air_decibels[ACOUSTIC_BANDS] = { 0.00273f, 0.00989f, 0.04424f };
+
+void acoustic_air(float distance, float air[ACOUSTIC_BANDS])
+{
+	float metres = distance * (343.0f / acoustic_speed_of_sound);
+	int band;
+
+	for (band = 0; band < ACOUSTIC_BANDS; band++)
+		air[band] = powf(10.0f, -air_decibels[band] * fmaxf(metres, 0.0f) / 20.0f);
+}
+
+/* a point of the source for ray of ACOUSTIC_RAYS: "enhanced", on a sphere
+of radius about it (a Fibonacci spiral); "inhouse", on the disc of radius
+it shows the listener, square to the line between them (Vogel's
+sunflower, each ray the same share of the disc's area) */
+static void source_point(const float *source, float radius, const float *toward_source, int ray, float *point)
+{
+	float angle = 2.39996323f * ray;
+
+	if (acoustic_inhouse)
+	{
+		float u[3], v[3], r = radius * sqrtf((ray + 0.5f) / ACOUSTIC_RAYS);
+		float axis[3] = { 0.0f, 1.0f, 0.0f };
+		int k;
+
+		if (fabsf(toward_source[1]) > 0.9f)
+		{
+			axis[0] = 1.0f;
+			axis[1] = 0.0f;
+		}
+		cross(toward_source, axis, u);
+		normalize(u);
+		cross(toward_source, u, v);
+		for (k = 0; k < 3; k++)
+			point[k] = source[k] + r * (cosf(angle) * u[k] + sinf(angle) * v[k]);
+	}
+	else
+	{
+		float z = 1.0f - 2.0f * (ray + 0.5f) / ACOUSTIC_RAYS, ring = sqrtf(1.0f - z * z);
+
+		point[0] = source[0] + radius * ring * cosf(angle);
+		point[1] = source[1] + radius * z;
+		point[2] = source[2] + radius * ring * sinf(angle);
+	}
+}
 
 void acoustic_propagate(const struct acoustic_scene *scene, const float source[3], float radius,
 	const float listener[3], struct acoustic_path *path)
@@ -946,13 +996,10 @@ void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float
 		{
 			for (ray = start; ray < ACOUSTIC_RAYS; ray += step)
 			{
-				float z = 1.0f - 2.0f * (ray + 0.5f) / ACOUSTIC_RAYS, ring = sqrtf(1.0f - z * z);
-				float angle = 2.39996323f * ray, point[3], through[ACOUSTIC_BANDS], heard[ACOUSTIC_BANDS];
+				float point[3], through[ACOUSTIC_BANDS], heard[ACOUSTIC_BANDS];
 				int blocked;
 
-				point[0] = source[0] + radius * ring * cosf(angle);
-				point[1] = source[1] + radius * z;
-				point[2] = source[2] + radius * ring * sinf(angle);
+				source_point(source, radius, straight, ray, point);
 				blocked = acoustic_segment(scene, point, listener, 0, through);
 				traced++;
 				if (!blocked)
@@ -1034,6 +1081,19 @@ void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float
 			/* (heard from the doorway nearest the listener) */
 			subtract(points[count - 1], listener, via);
 			normalize(via);
+		}
+	}
+	/* "inhouse": the air's share over each way's own length */
+	if (acoustic_inhouse)
+	{
+		float air_straight[ACOUSTIC_BANDS], air_around[ACOUSTIC_BANDS];
+
+		acoustic_air(distance, air_straight);
+		acoustic_air(path->portals_crossed > 0 ? path->path_length : distance, air_around);
+		for (band = 0; band < ACOUSTIC_BANDS; band++)
+		{
+			path->direct[band] *= air_straight[band];
+			path->around[band] *= air_around[band];
 		}
 	}
 	for (band = 0; band < ACOUSTIC_BANDS; band++)

@@ -3794,9 +3794,9 @@ void platform_pump_events(void)
 				config_boolean("debug.audio_propagation_key"))
 			{
 				const char *propagation = config_string("audio.propagation");
-				/* (xbox, enhanced, steam, and round again) */
+				/* (xbox, enhanced, inhouse, steam, and round again) */
 				const char *next = !propagation || !strcmp(propagation, "xbox") ? "enhanced" :
-					!strcmp(propagation, "enhanced") ? "steam" : "xbox";
+					!strcmp(propagation, "enhanced") ? "inhouse" : !strcmp(propagation, "inhouse") ? "steam" : "xbox";
 
 				config_set_for_run("audio.propagation", next);
 				platform_log("audio.propagation: %s (F8)", next);

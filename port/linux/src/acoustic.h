@@ -185,6 +185,19 @@ sixteen); the rays traced so far, for the bench */
 extern int acoustic_adaptive_rays;
 extern long acoustic_rays_traced;
 
+/* audio.propagation "inhouse" (groundwork for the in-tree engine, on top of
+"enhanced"; 0 is "enhanced" as it was):
+- the source's points spread evenly over the disc it shows the listener (a
+  Vogel sunflower), not over a sphere's surface, whose outline the rays
+  crowd: what a pillar hides is graded by the share of the source's face it
+  covers;
+- the air's absorption by band over the way the sound travels (ISO 9613-1,
+  20 C, 50% humidity), the straight line and the way round each their own */
+extern int acoustic_inhouse;
+/* the air's absorption over a distance in the scene's units, by band (the
+amplitude's share left) */
+void acoustic_air(float distance, float air[ACOUSTIC_BANDS]);
+
 /* the path of a sound of radius at source to the listener */
 void acoustic_propagate(const struct acoustic_scene *scene, const float source[3], float radius,
 	const float listener[3], struct acoustic_path *path);

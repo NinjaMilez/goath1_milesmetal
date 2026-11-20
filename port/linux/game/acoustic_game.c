@@ -236,6 +236,9 @@ static struct
 	unsigned long read_at;
 	boolean enhanced; /* "enhanced" or "steam": the scene wanted */
 	boolean steam; /* "steam", and Steam Audio to be had */
+	/* (for the bench: the in-tree engine's own time, ns, and its calls:
+	paths, reflections, rooms) */
+	unsigned long long costs[3], cost_counts[3];
 	/* "steam": whether it was started (and is to be had), the scene it was
 	given, its sources and results, the room it shaped the mixer's by */
 	boolean steam_tried, steam_ready, steam_scene_sent;
@@ -312,7 +315,8 @@ static boolean acoustic_game_enhanced(void)
 	{
 		char const *value = config_string("audio.propagation");
 		boolean steam = value && !strcmp(value, "steam");
-		boolean enhanced = steam || (value && !strcmp(value, "enhanced"));
+		boolean inhouse = value && !strcmp(value, "inhouse");
+		boolean enhanced = steam || inhouse || (value && !strcmp(value, "enhanced"));
 
 		/* "steam": Steam Audio started the first time it is asked for;
 		not to be had (no phonon.dll): "enhanced", said once */
@@ -332,10 +336,27 @@ static boolean acoustic_game_enhanced(void)
 		}
 		steam = steam && acoustic_game.steam_ready;
 		/* (switched while playing, F8: said on the screen) */
-		if (acoustic_game.read && (enhanced != acoustic_game.enhanced || steam != acoustic_game.steam))
-			console_printf(FALSE, "3D audio: %s", steam ? "steam audio" : enhanced ? "enhanced" : "xbox (original)");
-		if (!acoustic_game.read || enhanced != acoustic_game.enhanced || steam != acoustic_game.steam)
-			platform_log("audio.propagation: %s", steam ? "steam" : enhanced ? "enhanced" : "xbox");
+		inhouse = inhouse && !steam;
+		if (acoustic_game.read && (enhanced != acoustic_game.enhanced || steam != acoustic_game.steam ||
+			inhouse != (acoustic_inhouse != 0)))
+		{
+			console_printf(FALSE, "3D audio: %s", steam ? "steam audio" : inhouse ? "inhouse" : enhanced ? "enhanced" :
+				"xbox (original)");
+		}
+		if (!acoustic_game.read || enhanced != acoustic_game.enhanced || steam != acoustic_game.steam ||
+			inhouse != (acoustic_inhouse != 0))
+		{
+			platform_log("audio.propagation: %s", steam ? "steam" : inhouse ? "inhouse" : enhanced ? "enhanced" : "xbox");
+			/* (the paths worked out again the new way) */
+			if (inhouse != (acoustic_inhouse != 0))
+			{
+				int n;
+
+				for (n = 0; n < ACOUSTIC_GAME_CHANNELS; n++)
+					acoustic_game.channels[n].computed_at = 0;
+			}
+		}
+		acoustic_inhouse = inhouse ? 1 : 0;
 		if (steam != acoustic_game.steam)
 		{
 			int n;
@@ -930,15 +951,15 @@ static void acoustic_game_steam_path(struct acoustic_path *path, float const *so
 }
 
 /* HALO_STEAM_AUDIO_TRACE set: each channel's Steam result, and what
-"enhanced" makes of the same sound, logged every quarter second (to find
-where they part) */
+"enhanced" and "inhouse" make of the same sound, logged every quarter
+second (to find where they part) */
 static void acoustic_game_steam_trace(short channel_index, long sound_index, struct sound_location const *location,
 	float const *source, float const *listener, unsigned long long now)
 {
 	static int tracing = -1;
 	static unsigned long long logged_at[ACOUSTIC_GAME_STEAM_SOURCES];
 	float const *result = acoustic_game.steam_results[channel_index];
-	struct acoustic_path enhanced;
+	struct acoustic_path enhanced, inhouse;
 	short source_cluster;
 	float distance;
 
@@ -952,15 +973,58 @@ static void acoustic_game_steam_trace(short channel_index, long sound_index, str
 		source_cluster = acoustic_game_cluster(&location->position);
 	acoustic_propagate_clusters(&acoustic_game.scene, source, source_cluster, ACOUSTIC_GAME_SOURCE_RADIUS,
 		listener, acoustic_game.listener_cluster, &enhanced);
+	/* (the in-tree engine's newer way, the air's absorption in it as in
+	Steam's) */
+	acoustic_inhouse = 1;
+	acoustic_propagate_clusters(&acoustic_game.scene, source, source_cluster, ACOUSTIC_GAME_SOURCE_RADIUS,
+		listener, acoustic_game.listener_cluster, &inhouse);
+	acoustic_inhouse = 0;
 	distance = sqrtf((source[0] - listener[0]) * (source[0] - listener[0]) +
 		(source[1] - listener[1]) * (source[1] - listener[1]) + (source[2] - listener[2]) * (source[2] - listener[2]));
 	platform_log("steam trace: t %.3f ch %d sound %ld at %.2f %.2f %.2f cl %d/%d dist %.2f valid %.0f occ %.3f "
-		"trans %.3f %.3f %.3f air %.3f %.3f %.3f -> steam %.3f %.3f %.3f | enhanced %.3f %.3f %.3f open %.2f portals %d",
+		"trans %.3f %.3f %.3f air %.3f %.3f %.3f -> steam %.3f %.3f %.3f | enhanced %.3f %.3f %.3f open %.2f portals %d"
+		" | inhouse %.3f %.3f %.3f open %.2f",
 		(double)now / 1e9, channel_index, sound_index, source[0], source[1], source[2], source_cluster,
 		acoustic_game.listener_cluster, distance, result[0], result[1], result[2], result[3], result[4], result[5],
 		result[6], result[7], acoustic_game.channels[channel_index].path.gain[0],
 		acoustic_game.channels[channel_index].path.gain[1], acoustic_game.channels[channel_index].path.gain[2],
-		enhanced.gain[0], enhanced.gain[1], enhanced.gain[2], enhanced.open, enhanced.portals_crossed);
+		enhanced.gain[0], enhanced.gain[1], enhanced.gain[2], enhanced.open, enhanced.portals_crossed, inhouse.gain[0],
+		inhouse.gain[1], inhouse.gain[2], inhouse.open);
+}
+
+/* HALO_ACOUSTIC_TRACE set: each channel's path in "enhanced" or "inhouse"
+as it is worked out, a quarter second apart at most (the comparison
+harness lines these up with "steam trace") */
+static void acoustic_game_trace(short channel_index, long sound_index, float const *source, short source_cluster,
+	float const *listener, struct acoustic_path const *path, unsigned long long now)
+{
+	static int tracing = -1;
+	static unsigned long long logged_at[ACOUSTIC_GAME_CHANNELS];
+	float distance, air[ACOUSTIC_BANDS] = { 1.0f, 1.0f, 1.0f };
+
+	if (tracing < 0)
+		tracing = getenv("HALO_ACOUSTIC_TRACE") && *getenv("HALO_ACOUSTIC_TRACE") ? 1 : 0;
+	if (!tracing || now - logged_at[channel_index] < 250000000ull)
+		return;
+	logged_at[channel_index] = now;
+	distance = sqrtf((source[0] - listener[0]) * (source[0] - listener[0]) +
+		(source[1] - listener[1]) * (source[1] - listener[1]) + (source[2] - listener[2]) * (source[2] - listener[2]));
+	if (acoustic_inhouse)
+		acoustic_air(path->portals_crossed > 0 ? path->path_length : distance, air);
+	platform_log("acoustic trace: mode %s t %.3f ch %d sound %ld at %.2f %.2f %.2f cl %d/%d dist %.2f -> gain %.3f %.3f "
+		"%.3f open %.2f portals %d air %.3f %.3f %.3f", acoustic_inhouse ? "inhouse" : "enhanced", (double)now / 1e9,
+		channel_index, sound_index, source[0], source[1], source[2], source_cluster, acoustic_game.listener_cluster,
+		distance, path->gain[0], path->gain[1], path->gain[2], path->open, path->portals_crossed, air[0], air[1], air[2]);
+}
+
+/* (the in-tree engine's own time so far, for the bench: every 2000 paths
+and when the map goes, as Steam Audio's) */
+static void acoustic_game_log_costs(void)
+{
+	platform_log("audio.propagation: %s's costs: paths %.1f ms in %llu, reflections %.1f ms in %llu, rooms %.1f ms "
+		"in %llu", acoustic_inhouse ? "inhouse" : "enhanced", acoustic_game.costs[0] / 1e6, acoustic_game.cost_counts[0],
+		acoustic_game.costs[1] / 1e6, acoustic_game.cost_counts[1], acoustic_game.costs[2] / 1e6,
+		acoustic_game.cost_counts[2]);
 }
 
 /* ---------- each channel */
@@ -1090,8 +1154,13 @@ void acoustic_game_channel(
 		}
 		else
 		{
+			unsigned long long started = SDL_GetTicksNS(), reflected;
+
 			acoustic_propagate_clusters(&acoustic_game.scene, source, source_cluster, ACOUSTIC_GAME_SOURCE_RADIUS,
 				heard_from, acoustic_game.listener_cluster, &state->path);
+			reflected = SDL_GetTicksNS();
+			acoustic_game.costs[0] += reflected - started;
+			acoustic_game.cost_counts[0]++;
 			if (!acoustic_game.walls_found || (memcmp(acoustic_game.walls.listener, heard_from, sizeof(heard_from)) &&
 				now - acoustic_game.walls_at >= (unsigned long long)(ACOUSTIC_GAME_UPDATE_SECONDS * 1e9f)))
 			{
@@ -1101,6 +1170,9 @@ void acoustic_game_channel(
 			}
 			state->reflection_count = acoustic_early_reflections_from(&acoustic_game.scene, &acoustic_game.walls, source,
 				state->reflections, ACOUSTIC_REFLECTIONS);
+			started = SDL_GetTicksNS();
+			acoustic_game.costs[1] += started - reflected;
+			acoustic_game.cost_counts[1]++;
 			/* S5: the listener's room, and the sound's own when it is in
 			another, heard through the doorways */
 			acoustic_game_shape_room(heard_from);
@@ -1110,6 +1182,10 @@ void acoustic_game_channel(
 			{
 				state->coupled_cluster = source_cluster;
 			}
+			acoustic_game.costs[2] += SDL_GetTicksNS() - started;
+			if (++acoustic_game.cost_counts[2] % 2000 == 0)
+				acoustic_game_log_costs();
+			acoustic_game_trace(channel_index, sound_index, source, source_cluster, heard_from, &state->path, now);
 			/* (the next a little sooner or later by channel, so they spread) */
 			state->computed_at = state->voice.started ? now :
 				now - (unsigned long long)((channel_index % 4) * (ACOUSTIC_GAME_UPDATE_SECONDS * 1e9f) / 4.0f);
@@ -1205,6 +1281,12 @@ void acoustic_game_dispose(void)
 			"%.0f, HRTF %.1f ms in %.0f blocks, scenes %.1f ms", costs[0], costs[4], costs[1], costs[5], costs[2],
 			costs[6], costs[3]);
 		acoustic_game.steam_scene_sent = FALSE;
+	}
+	if (acoustic_game.cost_counts[0])
+	{
+		acoustic_game_log_costs();
+		memset(acoustic_game.costs, 0, sizeof(acoustic_game.costs));
+		memset(acoustic_game.cost_counts, 0, sizeof(acoustic_game.cost_counts));
 	}
 	acoustic_game_dispose_scene();
 	memset(acoustic_game.channels, 0, sizeof(acoustic_game.channels));
