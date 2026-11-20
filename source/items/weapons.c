@@ -1158,8 +1158,10 @@ boolean weapon_handle_potential_inventory_item(
 				{
 					item_magazine->rounds_total -= rounds_taken;
 
+					/* port: (at the hand, in audio.propagation "inhouse") */
 					if (weapon_definition->weapon.pickup_sound.index!=NONE && local_player_index!=NONE)
-						unspatialized_impulse_sound_new(weapon_definition->weapon.pickup_sound.index, 1.0f);
+						hand_impulse_sound_new(weapon_definition->weapon.pickup_sound.index,
+							weapon->object.parent_object_index, 1.0f);
 
 					if (item_magazine->rounds_total==0)
 						object_delete(item_object_index);
@@ -1182,7 +1184,8 @@ boolean weapon_handle_potential_inventory_item(
 						if (rounds_taken>0)
 						{
 							if (local_player_index!=NONE)
-								equipment_definition_handle_pickup(ammunition_object->object.index);
+								equipment_definition_handle_pickup(ammunition_object->object.index,
+									weapon->object.parent_object_index);
 
 							object_delete(item_object_index);
 							handled = TRUE;

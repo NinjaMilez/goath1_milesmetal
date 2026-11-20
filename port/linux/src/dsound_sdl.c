@@ -182,6 +182,14 @@ to behind, at 40, 20 and 0 degrees below and above. Measured on an Xbox
 channels are heard either side of it, 45 degrees (stereo_spread_angle) */
 #define STEREO_SPREAD_DEFAULT 0.5f
 #define STEREO_SPREAD_MAXIMUM_ANGLE 0.78539816f
+/* a wide mono voice's second side (inhouse: a vehicle's engine,
+voice_acoustic's width): the voice through two allpasses in series (their
+delays, frames, about 1.4 and 3.1 ms at 48 kHz, and gain), so that the two
+sides are heard as two parts of a body, not one sound twice, each at
+1/sqrt 2 so that the voice's power is the point's at any width */
+#define WIDTH_LINE_FIRST 67
+#define WIDTH_LINE_SECOND 151
+#define WIDTH_ALLPASS_GAIN 0.5f
 #if defined(__GNUC__) || defined(__clang__)
 #define RESAMPLER_ALIGNED __attribute__((aligned(16)))
 #else
@@ -248,6 +256,11 @@ struct voice_acoustic
 	float late_area, late_decay, late_decay_hf;
 	/* (its headroom share, millibels: direct, reflections and tail alike) */
 	float late_trim;
+	/* inhouse: a mono voice heard as a body, not a point (a vehicle's
+	engine): how wide it is, world units (0: a point); its sound spread
+	either side of its place as a placed stereo voice's channels are, the
+	second side decorrelated (dsound_sdl.c, the stereo spread) */
+	float width;
 };
 #endif
 
@@ -412,6 +425,10 @@ struct sdl_stream
 	last mix, and its right channel's own gains through the pan and its way
 	through the HRTF, as those above are its left channel's (mix_voice) */
 	BOOL spread_on;
+	/* a wide mono voice's (mono_width_on) second side's decorrelation: its
+	two allpasses' lines and where each is (width_decorrelate) */
+	float width_lines[WIDTH_LINE_FIRST + WIDTH_LINE_SECOND];
+	unsigned long width_at[2];
 	float current_second_left, current_second_right, target_second_left, target_second_right;
 	struct hrtf_parameters hrtf_second_current, hrtf_second_target;
 	float hrtf_second_frames[2][HRTF_FRAMES];
@@ -2046,6 +2063,36 @@ static BOOL stereo_spread_on(const struct sdl_stream *stream)
 	return stream->channels == 2 && stream->stereo_positioned && stereo_spread > 0.0f;
 }
 
+/* whether a mono 3D voice is heard as a body (inhouse: a vehicle's engine,
+voice_acoustic's width): spread as a placed stereo voice's channels are, the
+width its own (stereo_spread_angle), its second side decorrelated
+(width_decorrelate). Never in "xbox": its acoustic record is never on */
+static BOOL mono_width_on(const struct sdl_stream *stream)
+{
+	return stream->channels == 1 && stream->has_3d && stream->acoustic.on && stream->acoustic.width > 0.0f;
+}
+
+/* a wide mono voice's second side: the voice through two Schroeder
+allpasses in series (flat in level, its phase scattered) */
+static float width_decorrelate(struct sdl_stream *stream, float sample)
+{
+	static const unsigned long lengths[2] = { WIDTH_LINE_FIRST, WIDTH_LINE_SECOND };
+	float *line = stream->width_lines;
+	int stage;
+
+	for (stage = 0; stage < 2; stage++)
+	{
+		unsigned long at = stream->width_at[stage];
+		float delayed = line[at], w = flush_denormal(sample + WIDTH_ALLPASS_GAIN * delayed);
+
+		line[at] = w;
+		stream->width_at[stage] = (at + 1) % lengths[stage];
+		sample = delayed - WIDTH_ALLPASS_GAIN * w;
+		line += lengths[stage];
+	}
+	return sample;
+}
+
 /* a spread voice's channels' angle either side of its place (radians) at
 distance: at most STEREO_SPREAD_MAXIMUM_ANGLE, the whole of it at the head
 (no divide by its distance there) */
@@ -2055,7 +2102,10 @@ static float stereo_spread_angle(const struct sdl_stream *stream, float distance
 
 	if (distance < 1.0e-4f)
 		return STEREO_SPREAD_MAXIMUM_ANGLE;
-	angle = atanf(stereo_spread * stream->minimum_distance / (2.0f * distance));
+	if (mono_width_on(stream))
+		angle = atanf(stream->acoustic.width / (2.0f * distance));
+	else
+		angle = atanf(stereo_spread * stream->minimum_distance / (2.0f * distance));
 	return angle < STEREO_SPREAD_MAXIMUM_ANGLE ? angle : STEREO_SPREAD_MAXIMUM_ANGLE;
 }
 
@@ -2229,7 +2279,7 @@ static void voice_gains_spread(const struct sdl_stream *stream, float *left, flo
 	if (second)
 	{
 		memset(second, 0, sizeof(*second));
-		second->on = voice_in_world(stream) && stereo_spread_on(stream);
+		second->on = voice_in_world(stream) && (stereo_spread_on(stream) || mono_width_on(stream));
 	}
 	pair[0] = 1.0f;
 	pair[1] = 0.0f;
@@ -3561,7 +3611,13 @@ static void mix_voice(struct sdl_stream *stream, float *output, float *send, uns
 		echo_send && send >= echo_send && send + frames <= echo_send + MIX_CHUNK_FRAMES;
 	echo_restart = echoing && (!stream->gains_valid || !stream->echo_on);
 	downmixed = stream->channels == 2 && voice_in_world(stream) && !spread;
-	one_channel = stream->channels == 1 || downmixed;
+	/* (a wide mono voice, spread, has two sides: mono_width_on) */
+	one_channel = (stream->channels == 1 && !spread) || downmixed;
+	if (spread && stream->channels == 1 && (!stream->gains_valid || !stream->spread_on))
+	{
+		memset(stream->width_lines, 0, sizeof(stream->width_lines));
+		stream->width_at[0] = stream->width_at[1] = 0;
+	}
 	if (mix_profile_on)
 	{
 		mix_profile.mixed++;
@@ -3799,6 +3855,15 @@ static void mix_voice(struct sdl_stream *stream, float *output, float *send, uns
 		mono voice's are) */
 		if (downmixed)
 			sample_left = sample_right = 0.5f * (sample_left + sample_right);
+		/* (a wide mono voice: its two sides, the second decorrelated, each
+		at 1/sqrt 2; its echoes are the voice's own) */
+		else if (spread && stream->channels == 1)
+		{
+			if (echoing)
+				echo_input[frame] = sample_left;
+			sample_right = 0.70710678f * width_decorrelate(stream, sample_left);
+			sample_left *= 0.70710678f;
+		}
 		/* (spread: each channel at half, so that at one place they are
 		their mean) */
 		else if (spread)
@@ -3806,7 +3871,7 @@ static void mix_voice(struct sdl_stream *stream, float *output, float *send, uns
 			sample_left *= 0.5f;
 			sample_right *= 0.5f;
 		}
-		if (echoing)
+		if (echoing && !(spread && stream->channels == 1))
 			echo_input[frame] = one_channel ? sample_left : sample_left + sample_right;
 		/* the room send, with its own low pass, through the Xbox's resampler
 		(send_phases), not the mixer's: the reverb folds the send's top

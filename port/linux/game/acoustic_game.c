@@ -37,6 +37,7 @@ debug.audio_propagation_key: F8 switches audio.propagation for the run
 #include "objects/objects.h"
 #include "scenario/scenario.h"
 #include "sound/game_sound.h"
+#include "sound/sound_classes.h"
 #include "structures/structures.h"
 #include "structures/structure_bsp_definitions.h"
 #include "tag_files/tag_groups.h"
@@ -164,6 +165,22 @@ sound, through an open way) */
 #define ACOUSTIC_GAME_LOUDNESS_POINTS 16
 /* a sound's size, world units (30 cm): the rays start over it */
 #define ACOUSTIC_GAME_SOURCE_RADIUS 0.1f
+/* inhouse: a vehicle's engine (sound class vehicle_engine) is heard as the
+body it comes from, not a point: its sound spread over the vehicle's width
+(world units, 6 m: a Warthog's or a Ghost's, seen from the chase camera
+about 40 degrees across, narrowing with distance; the mixer, the voice's
+width), and sent to the room as the world's other sounds are (wet 0.5, -12
+dB) in place of the class's -26 dB, which left the driven Warthog's engine,
+always dead ahead of the chase camera at one level, dry in the middle of
+the head. Its place stays where the game puts it (the vehicle's origin) */
+#define ACOUSTIC_GAME_ENGINE_WIDTH 2.0f
+#define ACOUSTIC_GAME_ENGINE_ROOM_LIFT 1400
+/* inhouse: gunfire within its minimum distance (the player's own gun, 0.25
+wu off the eye) is played at the minimum distance's level, so its early
+reflections are reckoned from there (the sound's own minimum distance in
+place of S4's 0.5 wu floor): a small room answers the player's own shot
+as it answers a gun at that distance. No reflection louder than the shot */
+#define ACOUSTIC_GAME_REFLECTION_FLOOR 0.5f
 /* "steam": how often its simulation is given the sources (its thread runs a
 pass each time), and how long a channel not heard of is kept */
 #define ACOUSTIC_GAME_STEAM_SECONDS (1.0f / 33.0f)
@@ -287,6 +304,11 @@ static struct
 	short shaped_cluster;
 	boolean shaped;
 	struct acoustic_game_channel channels[ACOUSTIC_GAME_CHANNELS];
+	/* each channel's sound and its class, as it started
+	(acoustic_game_voice_started) */
+	long class_sounds[ACOUSTIC_GAME_CHANNELS];
+	short classes[ACOUSTIC_GAME_CHANNELS];
+	float minimums[ACOUSTIC_GAME_CHANNELS];
 } acoustic_game;
 
 /* ---------- the clock
@@ -1001,7 +1023,8 @@ static void acoustic_game_steam_trace(short channel_index, long sound_index, str
 /* HALO_ACOUSTIC_OFF (the bench's level check): the parts of "enhanced" and
 "inhouse" its letters name left out, r the early reflections, c the coupled
 tail, n the near field, s the room's shape, l the listener's room's own
-tail (inhouse) */
+tail (inhouse), e the vehicles' engines' width and room (inhouse), g
+gunfire's reflections from its minimum distance (inhouse) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;
@@ -1073,7 +1096,7 @@ void acoustic_game_channel(
 	long direct, direct_hf, room;
 	real_point3d place_point, relative;
 	boolean doors_changed = FALSE;
-	float reflections[ACOUSTIC_REFLECTIONS * 6], coupled[7];
+	float reflections[ACOUSTIC_REFLECTIONS * 6], coupled[8];
 	struct acoustic_room const *coupled_room;
 	int n;
 
@@ -1271,6 +1294,26 @@ void acoustic_game_channel(
 	reflections made "enhanced" 2.1 dB louder than "xbox" on a10 and
 	clipped it (108 samples against 12); the room's late send is left as
 	it was */
+	if (state->reflection_count > 0 && acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('g') &&
+		acoustic_game.class_sounds[channel_index] == sound_index &&
+		acoustic_game.classes[channel_index] == _sound_class_weapon_fire)
+	{
+		float distance = sqrtf((source[0] - heard_from[0]) * (source[0] - heard_from[0]) +
+			(source[1] - heard_from[1]) * (source[1] - heard_from[1]) +
+			(source[2] - heard_from[2]) * (source[2] - heard_from[2]));
+		float floored = distance > ACOUSTIC_GAME_REFLECTION_FLOOR ? distance : ACOUSTIC_GAME_REFLECTION_FLOOR;
+		float level = distance > acoustic_game.minimums[channel_index] ? distance : acoustic_game.minimums[channel_index];
+
+		if (level > floored)
+		{
+			for (n = 0; n < state->reflection_count; n++)
+			{
+				float gain = reflections[n * 6 + 4] * level / floored;
+
+				reflections[n * 6 + 4] = gain < 1.0f ? gain : 1.0f;
+			}
+		}
+	}
 	if (state->reflection_count > 0)
 	{
 		static float const edges[2][2] = { { 20.0f, 5000.0f }, { 5000.0f, 12000.0f } };
@@ -1368,17 +1411,42 @@ void acoustic_game_channel(
 			coupled[2] = result[10] > 0.0f ? result[10] / result[9] : 1.0f;
 		}
 	}
+	/* inhouse: a vehicle's engine as a body in the room
+	(ACOUSTIC_GAME_ENGINE_WIDTH) */
+	coupled[7] = 0.0f;
+	if (acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('e') &&
+		acoustic_game.class_sounds[channel_index] == sound_index &&
+		acoustic_game.classes[channel_index] == _sound_class_vehicle_engine)
+	{
+		coupled[7] = ACOUSTIC_GAME_ENGINE_WIDTH;
+		room = room + ACOUSTIC_GAME_ENGINE_ROOM_LIFT > 0 ? 0 : room + ACOUSTIC_GAME_ENGINE_ROOM_LIFT;
+	}
 	dsound_port_set_channel_acoustic(channel_index, TRUE, place, direct, direct_hf, room, state->reflection_count,
 		reflections, coupled);
 	state->on = TRUE;
 }
 
-/* the map unloaded: the scene let go (the voices are stopped with it) */
+/* inhouse: whether audio.propagation is "inhouse" (not "xbox", "enhanced"
+or "steam"): the sounds it places that the Xbox played in the head
+(sound_manager.c, sound_stereo_placed; game_sound.c) */
+boolean acoustic_game_inhouse(void)
+{
+	return acoustic_game_enhanced() && !acoustic_game.steam && acoustic_inhouse ? TRUE : FALSE;
+}
+
+/* a channel's sound started (sound_manager.c): its class kept for its path
+(the vehicles' engines, inhouse), and with HALO_ACOUSTIC_TRACE logged */
 void acoustic_game_voice_started(short channel_index, long sound_index, char const *name, short sound_class,
-	short encoding, short spatialization_mode, unsigned long channel_type_flags)
+	short encoding, short spatialization_mode, unsigned long channel_type_flags, float minimum_distance)
 {
 	static int tracing = -1;
 
+	if (channel_index >= 0 && channel_index < ACOUSTIC_GAME_CHANNELS)
+	{
+		acoustic_game.class_sounds[channel_index] = sound_index;
+		acoustic_game.classes[channel_index] = sound_class;
+		acoustic_game.minimums[channel_index] = minimum_distance;
+	}
 	if (tracing < 0)
 		tracing = getenv("HALO_ACOUSTIC_TRACE") && *getenv("HALO_ACOUSTIC_TRACE") ? 1 : 0;
 	if (!tracing)
@@ -1388,6 +1456,7 @@ void acoustic_game_voice_started(short channel_index, long sound_index, char con
 		channel_type_flags, name ? name : "?");
 }
 
+/* the map unloaded: the scene let go (the voices are stopped with it) */
 void acoustic_game_dispose(void)
 {
 	if (acoustic_game.steam_ready)

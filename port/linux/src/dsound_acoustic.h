@@ -46,6 +46,11 @@ struct voice_acoustic
 	float late_area, late_decay, late_decay_hf;
 	/* (its headroom share, millibels: direct, reflections and tail alike) */
 	float late_trim;
+	/* inhouse: a mono voice heard as a body, not a point (a vehicle's
+	engine): how wide it is, world units (0: a point); its sound spread
+	either side of its place as a placed stereo voice's channels are, the
+	second side decorrelated (dsound_sdl.c, the stereo spread) */
+	float width;
 };
 #endif
 
