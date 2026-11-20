@@ -204,6 +204,9 @@ struct acoustic_game_channel
 	long sound_index;
 	unsigned long long computed_at, smoothed_at;
 	struct acoustic_path path;
+	/* "steam": the game's own way to it, through the portals (Steam Audio's
+	pathing not wired), worked out with its path */
+	struct acoustic_path portals;
 	struct acoustic_voice voice;
 	/* its early reflections (S4), worked out with its path: world space */
 	int reflection_count;
@@ -858,11 +861,15 @@ static void acoustic_game_steam_room(void)
 
 /* a channel's path as Steam Audio has it: straight from where it is, what
 of it is not occluded, the rest through the walls (by band), less the air's
-absorption; heard straight until its first result */
+absorption; heard straight until its first result. Steam Audio's direct
+path does not bend, so the game's own way is added as "enhanced" adds it:
+in another room, round through the doorways (heard from them); in the
+listener's, muffled no more than the Xbox's obstruction let it be (a pillar,
+a door frame) */
 static void acoustic_game_steam_path(struct acoustic_path *path, float const *source, float const *listener,
-	float const *result)
+	float const *result, struct acoustic_path const *portals)
 {
-	float size = 0.0f;
+	float size = 0.0f, energy_direct = 0.0f, energy_around = 0.0f;
 	int axis, band;
 
 	memset(path, 0, sizeof(*path));
@@ -885,9 +892,75 @@ static void acoustic_game_steam_path(struct acoustic_path *path, float const *so
 		float gain = 1.0f;
 
 		if (result[0] > 0.0f)
-			gain = (result[1] + (1.0f - result[1]) * result[2 + band]) * result[5 + band];
+		{
+			float direct = result[1] + (1.0f - result[1]) * result[2 + band];
+			float around = 0.0f;
+
+			if (portals->portals_crossed > 0)
+				around = portals->around[band];
+			else if (portals->direct[band] > direct)
+				direct = portals->direct[band];
+			energy_direct += direct * direct;
+			energy_around += around * around;
+			gain = sqrtf(direct * direct + around * around) * result[5 + band];
+			path->around[band] = around * result[5 + band];
+		}
 		path->direct[band] = path->gain[band] = gain < 0.0f ? 0.0f : gain > 1.0f ? 1.0f : gain;
 	}
+	/* (heard from the doorway as much as the way round carries it) */
+	if (energy_around > 0.0f)
+	{
+		float arrival[3];
+
+		size = 0.0f;
+		for (axis = 0; axis < 3; axis++)
+		{
+			arrival[axis] = energy_direct * path->arrival[axis] + energy_around * portals->arrival[axis];
+			size += arrival[axis] * arrival[axis];
+		}
+		size = sqrtf(size);
+		if (size > 1e-6f)
+		{
+			for (axis = 0; axis < 3; axis++)
+				path->arrival[axis] = arrival[axis] / size;
+		}
+		path->path_length = portals->path_length;
+		path->portals_crossed = portals->portals_crossed;
+	}
+}
+
+/* HALO_STEAM_AUDIO_TRACE set: each channel's Steam result, and what
+"enhanced" makes of the same sound, logged every quarter second (to find
+where they part) */
+static void acoustic_game_steam_trace(short channel_index, long sound_index, struct sound_location const *location,
+	float const *source, float const *listener, unsigned long long now)
+{
+	static int tracing = -1;
+	static unsigned long long logged_at[ACOUSTIC_GAME_STEAM_SOURCES];
+	float const *result = acoustic_game.steam_results[channel_index];
+	struct acoustic_path enhanced;
+	short source_cluster;
+	float distance;
+
+	if (tracing < 0)
+		tracing = getenv("HALO_STEAM_AUDIO_TRACE") && *getenv("HALO_STEAM_AUDIO_TRACE") ? 1 : 0;
+	if (!tracing || now - logged_at[channel_index] < 250000000ull)
+		return;
+	logged_at[channel_index] = now;
+	source_cluster = location->game_location.cluster_index;
+	if (source_cluster == NONE)
+		source_cluster = acoustic_game_cluster(&location->position);
+	acoustic_propagate_clusters(&acoustic_game.scene, source, source_cluster, ACOUSTIC_GAME_SOURCE_RADIUS,
+		listener, acoustic_game.listener_cluster, &enhanced);
+	distance = sqrtf((source[0] - listener[0]) * (source[0] - listener[0]) +
+		(source[1] - listener[1]) * (source[1] - listener[1]) + (source[2] - listener[2]) * (source[2] - listener[2]));
+	platform_log("steam trace: t %.3f ch %d sound %ld at %.2f %.2f %.2f cl %d/%d dist %.2f valid %.0f occ %.3f "
+		"trans %.3f %.3f %.3f air %.3f %.3f %.3f -> steam %.3f %.3f %.3f | enhanced %.3f %.3f %.3f open %.2f portals %d",
+		(double)now / 1e9, channel_index, sound_index, source[0], source[1], source[2], source_cluster,
+		acoustic_game.listener_cluster, distance, result[0], result[1], result[2], result[3], result[4], result[5],
+		result[6], result[7], acoustic_game.channels[channel_index].path.gain[0],
+		acoustic_game.channels[channel_index].path.gain[1], acoustic_game.channels[channel_index].path.gain[2],
+		enhanced.gain[0], enhanced.gain[1], enhanced.gain[2], enhanced.open, enhanced.portals_crossed);
 }
 
 /* ---------- each channel */
@@ -1002,9 +1075,12 @@ void acoustic_game_channel(
 			source_cluster = acoustic_game_cluster(&location->position);
 		if (acoustic_game.steam)
 		{
-			/* (its path below, each update; its reflections in Steam
+			/* (its path below, each update, with the game's way round
+			through the portals from here; its reflections in Steam
 			Audio's reverberation; its own room's tail when it is in
 			another) */
+			acoustic_propagate_clusters(&acoustic_game.scene, source, source_cluster, ACOUSTIC_GAME_SOURCE_RADIUS,
+				heard_from, acoustic_game.listener_cluster, &state->portals);
 			state->reflection_count = 0;
 			acoustic_game_steam_room();
 			state->coupled_cluster = source_cluster != NONE && source_cluster != acoustic_game.listener_cluster ?
@@ -1040,7 +1116,11 @@ void acoustic_game_channel(
 		}
 	}
 	if (acoustic_game.steam)
-		acoustic_game_steam_path(&state->path, source, heard_from, acoustic_game.steam_results[channel_index]);
+	{
+		acoustic_game_steam_path(&state->path, source, heard_from, acoustic_game.steam_results[channel_index],
+			&state->portals);
+		acoustic_game_steam_trace(channel_index, sound_index, location, source, heard_from, now);
+	}
 	acoustic_smooth(&state->voice, &state->path,
 		state->voice.started ? (float)((double)(now - state->smoothed_at) / 1e9) : 0.0f);
 	state->smoothed_at = now;
