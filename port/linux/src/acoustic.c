@@ -496,6 +496,33 @@ static const float reflectance[ACOUSTIC_MATERIALS][ACOUSTIC_BANDS] = {
 	{ 0.95f, 0.96f, 0.97f }, /* wood */
 };
 
+/* (inhouse, round 7 step 6) Steam Audio's own absorption presets, the share
+of the energy a bounce takes, low, mid and high (concrete; metal for both
+metals; glass; wood), as the steam backend gives its scene: the table above
+was taken from them as amplitudes and is more reflective than they are, the
+metals' lows most (3% taken, not 20%), which left the metal levels' rooms
+ringing nine seconds in the lows. Inhouse a reflection's amplitude is the
+square root of what is kept, a room's energy what is kept */
+static const float steam_absorption[ACOUSTIC_MATERIALS][ACOUSTIC_BANDS] = {
+	{ 0.05f, 0.07f, 0.08f },
+	{ 0.20f, 0.07f, 0.06f },
+	{ 0.20f, 0.07f, 0.06f },
+	{ 0.06f, 0.03f, 0.02f },
+	{ 0.11f, 0.07f, 0.06f },
+};
+
+/* the share of a material's amplitude, and of its energy, a bounce keeps
+(steam: Steam's presets, whatever the mode) */
+static float material_amplitude(int material, int band)
+{
+	return acoustic_inhouse ? sqrtf(1.0f - steam_absorption[material][band]) : reflectance[material][band];
+}
+
+static float material_energy(int material, int band, int steam)
+{
+	return steam || acoustic_inhouse ? 1.0f - steam_absorption[material][band] : reflectance[material][band];
+}
+
 #define REFLECTION_PROBES ACOUSTIC_WALL_PROBES
 
 float acoustic_speed_of_sound = 343.0f;
@@ -633,7 +660,7 @@ int acoustic_early_reflections_from(const struct acoustic_scene *scene, const st
 		normalize(found.arrival);
 		found.delay = (length - direct) / acoustic_speed_of_sound;
 		for (band = 0; band < ACOUSTIC_BANDS; band++)
-			found.gain[band] = direct / length * reflectance[scene->triangles[hit].material][band];
+			found.gain[band] = direct / length * material_amplitude(scene->triangles[hit].material, band);
 		/* (the strongest kept) */
 		if (count < maximum)
 			slot = count++;
@@ -685,7 +712,7 @@ int acoustic_early_reflections_from(const struct acoustic_scene *scene, const st
 			acoustic_air(to_source + to_listener, air_far);
 			for (band = 0; band < ACOUSTIC_BANDS; band++)
 			{
-				float r = reflectance[wall->material][band], a = air_far[band] / air_direct[band];
+				float r = material_amplitude(wall->material, band), a = air_far[band] / air_direct[band];
 
 				energy[n][band] = r * r * walls->far[n].solid_angle * facing * direct * direct /
 					(3.14159265f * to_source * to_source) * a * a;
@@ -805,7 +832,7 @@ void acoustic_room_estimate(const struct acoustic_scene *scene, const float poin
 			hits++;
 			travelled += fraction * far;
 			for (band = 0; band < ACOUSTIC_BANDS; band++)
-				absorbed[band] += 1.0f - reflectance[wall->material][band];
+				absorbed[band] += 1.0f - material_energy(wall->material, band, 0);
 			for (k = 0; k < 3; k++)
 				from[k] = from[k] + direction[k] * far * fraction + wall->normal[k] * far * 2.0f * SEGMENT_EPSILON;
 			/* (a Lambertian bounce off the wall's front) */
@@ -950,7 +977,7 @@ void acoustic_room_trace(const struct acoustic_scene *scene, const float point[3
 			acoustic_air(leg, air);
 			for (band = 0; band < ACOUSTIC_BANDS; band++)
 			{
-				double kept = (double)reflectance[wall->material][band] * air[band] * air[band];
+				double kept = (double)material_energy(wall->material, band, 1) * air[band] * air[band];
 
 				energy[band] *= (float)kept;
 				/* (the rate from the chords between walls, as Eyring's: the
@@ -958,7 +985,7 @@ void acoustic_room_trace(const struct acoustic_scene *scene, const float point[3
 				escape a bounce that takes it all) */
 				if (bounce > 0)
 				{
-					absorbed[band] += 1.0 - reflectance[wall->material][band];
+					absorbed[band] += 1.0 - material_energy(wall->material, band, 1);
 					loss[band] -= 2.0 * log(fmax((double)air[band], low));
 				}
 			}

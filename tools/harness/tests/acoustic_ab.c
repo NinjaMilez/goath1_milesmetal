@@ -1324,6 +1324,11 @@ static int room_checks(void)
 		{
 			static const float traced_air[ACOUSTIC_BANDS] = { 0.00273f / 4.3429448f, 0.00989f / 4.3429448f,
 				0.04424f / 4.3429448f };
+			/* (the tracer's walls: Steam's absorption presets, round 7 step 6) */
+			static const float steam_kept[ACOUSTIC_MATERIALS][ACOUSTIC_BANDS] = {
+				{ 0.95f, 0.93f, 0.92f }, { 0.80f, 0.93f, 0.94f }, { 0.80f, 0.93f, 0.94f }, { 0.94f, 0.97f, 0.98f },
+				{ 0.89f, 0.93f, 0.94f },
+			};
 			struct acoustic_room traced;
 
 			started = seconds_now();
@@ -1338,7 +1343,7 @@ static int room_checks(void)
 					int axis = face / 2;
 					float area = size[(axis + 1) % 3] * size[(axis + 2) % 3];
 
-					absorbed += area * (walls[face] < 0 ? 1.0f : 1.0f - kept[walls[face]][band]);
+					absorbed += area * (walls[face] < 0 ? 1.0f : 1.0f - steam_kept[walls[face]][band]);
 				}
 				/* (the air as the tracer has it: acoustic_air's, 5 kHz the high band) */
 				eyring = 0.161 * volume / (-surface * log(1.0 - absorbed / surface) + 4.0 * traced_air[band] * volume);
