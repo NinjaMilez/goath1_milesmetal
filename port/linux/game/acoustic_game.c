@@ -730,6 +730,38 @@ static short acoustic_game_cluster(real_point3d const *point)
 	return location.cluster_index;
 }
 
+/* inhouse (round 7 step 5): a sound's size by its class, world units, the
+disc its occlusion is graded over: a vehicle, a door, a machine or a
+waterfall half a unit (1.5 m) across the middle, an explosion 0.3 (as
+Steam's volumetric occlusion is given here), a console 0.2; the rest (a
+gun, a voice, a footstep, an impact) ACOUSTIC_GAME_SOURCE_RADIUS. The
+classes are the sound tag's (mod_sounds.c); the size the class's, not the
+object's, so a sound keeps one size as it plays */
+static float acoustic_game_source_radius(short channel_index, long sound_index)
+{
+	if (!acoustic_inhouse || acoustic_game.class_sounds[channel_index] != sound_index)
+		return ACOUSTIC_GAME_SOURCE_RADIUS;
+	switch (acoustic_game.classes[channel_index])
+	{
+	case 22: /* vehicle collision */
+	case 23: /* vehicle engine */
+	case 26: /* device door */
+	case 27: /* device force field */
+	case 28: /* device machinery */
+	case 29: /* device nature */
+	case 33: /* ambient nature */
+	case 34: /* ambient machinery */
+		return 0.5f;
+	case 1: /* projectile detonation */
+		return 0.3f;
+	case 30: /* device computers */
+	case 35: /* ambient computers */
+		return 0.2f;
+	default:
+		return ACOUSTIC_GAME_SOURCE_RADIUS;
+	}
+}
+
 /* ---------- rooms (S5) */
 
 /* (the room's own thread) */
@@ -1172,8 +1204,8 @@ static void acoustic_game_steam_trace(short channel_index, long sound_index, str
 	/* (the in-tree engine's newer way, the air's absorption in it as in
 	Steam's) */
 	acoustic_inhouse = 1;
-	acoustic_propagate_clusters(&acoustic_game.scene, source, source_cluster, ACOUSTIC_GAME_SOURCE_RADIUS,
-		listener, acoustic_game.listener_cluster, &inhouse);
+	acoustic_propagate_clusters(&acoustic_game.scene, source, source_cluster,
+		acoustic_game_source_radius(channel_index, sound_index), listener, acoustic_game.listener_cluster, &inhouse);
 	acoustic_inhouse = 0;
 	distance = sqrtf((source[0] - listener[0]) * (source[0] - listener[0]) +
 		(source[1] - listener[1]) * (source[1] - listener[1]) + (source[2] - listener[2]) * (source[2] - listener[2]));
@@ -1372,7 +1404,8 @@ void acoustic_game_channel(
 		{
 			unsigned long long started = SDL_GetTicksNS(), reflected;
 
-			acoustic_propagate_clusters(&acoustic_game.scene, source, source_cluster, ACOUSTIC_GAME_SOURCE_RADIUS,
+			acoustic_propagate_clusters(&acoustic_game.scene, source, source_cluster,
+				acoustic_game_source_radius(channel_index, sound_index),
 				heard_from, acoustic_game.listener_cluster, &state->path);
 			reflected = SDL_GetTicksNS();
 			acoustic_game.costs[0] += reflected - started;

@@ -1580,7 +1580,11 @@ it shows the listener, square to the line between them (Vogel's
 sunflower, each ray the same share of the disc's area) */
 static void source_point(const float *source, float radius, const float *toward_source, int ray, float *point)
 {
-	float angle = 2.39996323f * ray;
+	/* (inhouse: a ray past ACOUSTIC_RAYS, the second sixteen of a graded
+	path's thirty-two: the first's radii, turned half a circle) */
+	float angle = 2.39996323f * (ray % ACOUSTIC_RAYS) + (ray >= ACOUSTIC_RAYS ? 3.14159265f : 0.0f);
+
+	ray %= ACOUSTIC_RAYS;
 
 	if (acoustic_inhouse)
 	{
@@ -1718,9 +1722,42 @@ void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float
 				break;
 			}
 		}
+		/* (inhouse, round 7 step 5) a graded path (open a tenth to nine
+		tenths: at an edge) traced again with as many rays more, the
+		first's radii turned half a circle, so an edge's grading steps by
+		a thirty-second, not a sixteenth; the share stays the rays' mean */
+		path->open = (float)open / ACOUSTIC_RAYS;
+		if (acoustic_inhouse && path->open >= 0.1f && path->open <= 0.9f)
+		{
+			float more[ACOUSTIC_BANDS] = { 0.0f, 0.0f, 0.0f };
+			int more_open = 0;
+
+			for (ray = ACOUSTIC_RAYS; ray < 2 * ACOUSTIC_RAYS; ray++)
+			{
+				float point[3], through[ACOUSTIC_BANDS];
+				int blocked;
+
+				source_point(source, radius, straight, ray, point);
+				if (acoustic_segment(scene, source, point, 1, NULL))
+					memcpy(point, source, sizeof(point));
+				blocked = acoustic_segment(scene, point, listener, 0, through);
+				if (!same && source_cluster >= 0 && listener_cluster >= 0)
+					blocked += shut_doors_crossed(scene, point, listener, through);
+				traced++;
+				if (!blocked)
+					more_open++;
+				for (band = 0; band < ACOUSTIC_BANDS; band++)
+				{
+					more[band] += !blocked ? 1.0f
+						: same && through[band] < cluster_floor[band] ? cluster_floor[band] : through[band];
+				}
+			}
+			path->open = (float)(open + more_open) / (2 * ACOUSTIC_RAYS);
+			for (band = 0; band < ACOUSTIC_BANDS; band++)
+				path->direct[band] = 0.5f * (path->direct[band] + more[band]);
+		}
 		acoustic_rays_traced += traced;
 	}
-	path->open = (float)open / ACOUSTIC_RAYS;
 	for (band = 0; band < ACOUSTIC_BANDS; band++)
 		path->direct[band] /= ACOUSTIC_RAYS;
 	/* around it through the portals: the shortest way, pulled taut through

@@ -2154,6 +2154,50 @@ static int corner_energy(void)
 listeners in its first (world units, x z): each mode's around gain, its open
 share and the two lengths, for bend_reference.py to set against an exact
 wedge */
+/* (round 7 step 5) a sound swept across the corner's edge, seen from the
+first arm: its open share step by step at sizes 0.1 and 0.5 (inhouse: 32
+rays while graded), the largest step and the distinct shares */
+static int graded(void)
+{
+	static const float radii[] = { 0.1f, 0.5f };
+	struct acoustic_scene scene;
+	int r, step;
+
+	corner(&scene);
+	acoustic_speed_of_sound = 343.0f / 3.048f;
+	acoustic_inhouse = 1;
+	for (r = 0; r < 2; r++)
+	{
+		float last = -1.0f, largest = 0.0f, seen[64];
+		int distinct = 0, k;
+		long before = acoustic_rays_traced;
+
+		for (step = 0; step <= 60; step++)
+		{
+			struct acoustic_path path;
+			float source[3], listener[3];
+
+			set3(listener, 0.5f, 0.5f, 0.5f);
+			set3(source, 3.5f, 0.5f, 1.05f + step * 0.03f);
+			acoustic_propagate(&scene, source, radii[r], listener, &path);
+			if (last >= 0.0f && fabsf(path.open - last) > largest)
+				largest = fabsf(path.open - last);
+			last = path.open;
+			for (k = 0; k < distinct && seen[k] != path.open; k++)
+				;
+			if (k == distinct && distinct < 64)
+				seen[distinct++] = path.open;
+			printf("graded radius %.1f z %.2f open %.4f direct %.3f around %.3f\n", radii[r], source[2], path.open,
+				path.direct[1], path.around[1]);
+		}
+		printf("graded radius %.1f: largest step %.4f, %d distinct shares, %.1f rays a path\n", radii[r], largest,
+			distinct, (double)(acoustic_rays_traced - before) / 61.0);
+	}
+	acoustic_inhouse = 0;
+	acoustic_scene_dispose(&scene);
+	return 0;
+}
+
 static int bend(void)
 {
 	static const float sources[][2] = { { 3.5f, 4.0f }, { 3.2f, 2.0f }, { 3.8f, 1.6f }, { 3.5f, 3.0f } };
@@ -2288,6 +2332,8 @@ int main(int argc, char **argv)
 		return distant_echo();
 	if (argc >= 2 && !strcmp(argv[1], "corner_energy"))
 		return corner_energy();
+	if (argc >= 2 && !strcmp(argv[1], "graded"))
+		return graded();
 	if (argc >= 2 && !strcmp(argv[1], "bend"))
 		return bend();
 	if (argc >= 3 && !strcmp(argv[1], "dump"))
