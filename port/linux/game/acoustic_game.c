@@ -919,8 +919,12 @@ static void acoustic_game_steam_path(struct acoustic_path *path, float const *so
 			float direct = result[1] + (1.0f - result[1]) * result[2 + band];
 			float around = 0.0f;
 
+			/* (the way round carries what Steam's own straight way does
+			not: the game's way round is weighed by "enhanced"'s open share,
+			taken out, and by Steam's put in) */
 			if (portals->portals_crossed > 0)
-				around = portals->around[band];
+				around = portals->open < 1.0f ? portals->around[band] / (1.0f - portals->open) * (1.0f - result[1])
+					: portals->around[band];
 			else if (portals->direct[band] > direct)
 				direct = portals->direct[band];
 			energy_direct += direct * direct;
