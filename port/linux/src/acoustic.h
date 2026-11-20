@@ -216,9 +216,19 @@ struct acoustic_room
 	4 V / mean free path x its loss a bounce), the diffuse field's level
 	from it (acoustic_room_diffuse_ratio) */
 	float volume, absorption_area;
+	/* (acoustic_room_trace) the early decay (seconds, 0 to -10 dB times 6)
+	and the clarity (dB, the first 50 ms over the rest) by band; decay is
+	then T30 */
+	float edt[ACOUSTIC_BANDS], c50[ACOUSTIC_BANDS];
 };
 void acoustic_room_estimate(const struct acoustic_scene *scene, const float point[3], int rays, int bounces,
 	struct acoustic_room *room);
+/* inhouse: the room round point as heard at it: rays (at most 1024) of
+bounces each from point, their energy rained back on it into a histogram
+by band and time; decay its T30, edt and c50 from Schroeder's integral of
+it; seed turns the rays (a new one each time, the noise averages out) */
+void acoustic_room_trace(const struct acoustic_scene *scene, const float point[3], int rays, int bounces,
+	unsigned long seed, struct acoustic_room *room);
 /* the room's reverberant energy over a source's direct energy at a
 distance (metres; a diffuse field, Q 1): 16 pi r^2 / A */
 float acoustic_room_diffuse_ratio(const struct acoustic_room *room, float distance);

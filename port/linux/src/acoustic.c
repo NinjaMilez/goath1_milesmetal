@@ -853,6 +853,242 @@ void acoustic_room_estimate(const struct acoustic_scene *scene, const float poin
 	}
 }
 
+/* (inhouse) the listener's room traced: rays from the point bounce
+diffusely, each bounce's energy rained back on the point (a sphere of
+ACOUSTIC_TRACE_RECEIVER metres: a Lambertian patch sends cos r^2 / d^2 of
+it there, if it sees the point), into a histogram by band and time; past
+the time most rays have run out of bounces it goes on at the rays' own rate
+of loss (their walls' and the air's, an escape taking it all). Schroeder's
+backward integral of that gives the early decay (0 to -10 dB), the late
+(T30: -5 to -35 dB) and the clarity (C50) */
+#define ACOUSTIC_TRACE_BIN 0.005f
+#define ACOUSTIC_TRACE_BINS 400
+#define ACOUSTIC_TRACE_RECEIVER 1.0f
+
+static float trace_decay_fit(const double *level, int bins, double top, double bottom)
+{
+	double sx = 0.0, sy = 0.0, sxx = 0.0, sxy = 0.0, slope;
+	int k, n = 0;
+
+	for (k = 0; k < bins; k++)
+	{
+		if (level[k] > top)
+			continue;
+		if (level[k] < bottom)
+			break;
+		sx += k * ACOUSTIC_TRACE_BIN;
+		sy += level[k];
+		sxx += (double)k * k * ACOUSTIC_TRACE_BIN * ACOUSTIC_TRACE_BIN;
+		sxy += k * ACOUSTIC_TRACE_BIN * level[k];
+		n++;
+	}
+	if (n < 2)
+		return 0.0f;
+	slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+	return slope < -1e-3 ? (float)(-60.0 / slope) : 0.0f;
+}
+
+void acoustic_room_trace(const struct acoustic_scene *scene, const float point[3], int rays, int bounces,
+	unsigned long seed, struct acoustic_room *room)
+{
+	static const double low = 1e-6;
+	double histogram[ACOUSTIC_BANDS][ACOUSTIC_TRACE_BINS], loss[ACOUSTIC_BANDS] = { 0.0, 0.0, 0.0 };
+	double absorbed[ACOUSTIC_BANDS] = { 0.0, 0.0, 0.0 };
+	long chords = 0, escapes_first = 0;
+	double travelled = 0.0, time_total = 0.0, volume = 0.0, ends[1024];
+	float far = acoustic_reflection_range * 4.0f, metres = 343.0f / acoustic_speed_of_sound;
+	float receiver = ACOUSTIC_TRACE_RECEIVER / metres, turn = 6.28318531f * (float)(seed % 997) / 997.0f;
+	long hits = 0, escapes = 0;
+	unsigned long state = 12345 + seed * 7919;
+	int ray, bounce, band, ended = 0;
+
+	memset(room, 0, sizeof(*room));
+	memset(histogram, 0, sizeof(histogram));
+	if (rays > 1024)
+		rays = 1024;
+	for (ray = 0; ray < rays; ray++)
+	{
+		float z = 1.0f - 2.0f * (ray + 0.5f) / rays, r = sqrtf(fmaxf(0.0f, 1.0f - z * z));
+		float angle = 2.39996323f * ray + turn, from[3], direction[3], energy[ACOUSTIC_BANDS];
+		double length = 0.0, last = 0.0;
+
+		memcpy(from, point, sizeof(from));
+		direction[0] = r * cosf(angle);
+		direction[1] = r * sinf(angle);
+		direction[2] = z;
+		for (band = 0; band < ACOUSTIC_BANDS; band++)
+			energy[band] = 1.0f / rays;
+		for (bounce = 0; bounce < bounces; bounce++)
+		{
+			const struct acoustic_triangle *wall;
+			float to[3], fraction, tangent[3], other[3], back[3], u, phi, s, h, leg, air[ACOUSTIC_BANDS], d, cosine;
+			int hit, k;
+
+			for (k = 0; k < 3; k++)
+				to[k] = from[k] + direction[k] * far;
+			hit = acoustic_nearest(scene, from, to, &fraction);
+			if (bounce == 0)
+			{
+				double first = (hit < 0 ? 1.0 : fraction) * far * metres;
+
+				volume += 4.18879020 * first * first * first;
+			}
+			if (hit < 0)
+			{
+				escapes++;
+				escapes_first += bounce == 0;
+				for (band = 0; band < ACOUSTIC_BANDS; band++)
+					absorbed[band] += bounce > 0 ? 1.0 : 0.0;
+				chords += bounce > 0;
+				break;
+			}
+			wall = &scene->triangles[hit];
+			hits++;
+			leg = fraction * far;
+			length += leg;
+			travelled += leg;
+			acoustic_air(leg, air);
+			for (band = 0; band < ACOUSTIC_BANDS; band++)
+			{
+				double kept = (double)reflectance[wall->material][band] * air[band] * air[band];
+
+				energy[band] *= (float)kept;
+				/* (the rate from the chords between walls, as Eyring's: the
+				first leg, from inside the room, is shorter than they are; an
+				escape a bounce that takes it all) */
+				if (bounce > 0)
+				{
+					absorbed[band] += 1.0 - reflectance[wall->material][band];
+					loss[band] -= 2.0 * log(fmax((double)air[band], low));
+				}
+			}
+			if (bounce > 0)
+			{
+				time_total += leg / acoustic_speed_of_sound;
+				chords++;
+			}
+			for (k = 0; k < 3; k++)
+				from[k] = from[k] + direction[k] * leg + wall->normal[k] * far * 2.0f * SEGMENT_EPSILON;
+			/* (rained back on the point, if it sees it) */
+			subtract(point, from, back);
+			d = normalize(back);
+			cosine = dot(back, wall->normal);
+			if (cosine > 0.0f && !acoustic_segment(scene, from, point, 1, NULL))
+			{
+				float share, when;
+				int bin;
+
+				d = fmaxf(d, 2.0f * receiver);
+				share = cosine * receiver * receiver / (d * d);
+				acoustic_air(d, air);
+				when = (float)(length + d) / acoustic_speed_of_sound;
+				last = when;
+				bin = (int)(when / ACOUSTIC_TRACE_BIN);
+				if (bin < ACOUSTIC_TRACE_BINS)
+				{
+					for (band = 0; band < ACOUSTIC_BANDS; band++)
+						histogram[band][bin] += energy[band] * share * air[band] * air[band];
+				}
+			}
+			/* (a Lambertian bounce off the wall's front) */
+			if (fabsf(wall->normal[0]) < 0.9f)
+			{
+				float x[3] = { 1.0f, 0.0f, 0.0f };
+
+				cross(wall->normal, x, tangent);
+			}
+			else
+			{
+				float y[3] = { 0.0f, 1.0f, 0.0f };
+
+				cross(wall->normal, y, tangent);
+			}
+			normalize(tangent);
+			cross(wall->normal, tangent, other);
+			u = room_random(&state);
+			phi = 6.28318531f * room_random(&state);
+			s = sqrtf(u);
+			h = sqrtf(1.0f - u);
+			for (k = 0; k < 3; k++)
+				direction[k] = tangent[k] * s * cosf(phi) + other[k] * s * sinf(phi) + wall->normal[k] * h;
+		}
+		if (bounce == bounces)
+			ends[ended++] = last > 0.0 ? last : length / acoustic_speed_of_sound;
+	}
+	room->rays = rays;
+	room->open = hits + escapes ? (float)escapes / (hits + escapes) : 1.0f;
+	room->mean_free_path = hits ? (float)(travelled / hits) * metres : 0.0f;
+	room->volume = rays ? (float)(volume / rays) : 0.0f;
+	if (!hits || time_total <= 0.0)
+		return;
+	{
+		/* (the rays that ran out of bounces by each bin: the histogram
+		after it is short of them, so made up for; past the time half of
+		them have, it goes on at the rays' rate) */
+		double out[ACOUSTIC_TRACE_BINS], gone = 0.0;
+		int i, cover_bin = ACOUSTIC_TRACE_BINS;
+
+		memset(out, 0, sizeof(out));
+		for (i = 0; i < ended; i++)
+		{
+			int bin = (int)(ends[i] / ACOUSTIC_TRACE_BIN);
+
+			if (bin < ACOUSTIC_TRACE_BINS)
+				out[bin] += 1.0;
+		}
+		for (i = 0; i < ACOUSTIC_TRACE_BINS; i++)
+		{
+			double alive = 1.0 - gone / rays;
+
+			if (alive < 0.5)
+			{
+				cover_bin = i;
+				break;
+			}
+			for (band = 0; band < ACOUSTIC_BANDS; band++)
+				histogram[band][i] /= alive;
+			gone += out[i];
+		}
+		if (cover_bin < 8)
+			cover_bin = 8;
+		for (band = 0; band < ACOUSTIC_BANDS; band++)
+		{
+			/* (the rays' rate of loss, energy a second: the late decay) */
+			double alpha = chords ? absorbed[band] / chords : 1.0;
+			double walls = (double)(hits - (rays - escapes_first));
+			double rate = walls > 0.0 ? (-log(fmax(1.0 - alpha, low)) * walls + loss[band]) / time_total : 0.0;
+			double level = 0.0, step = exp(-rate * ACOUSTIC_TRACE_BIN);
+			double schroeder[ACOUSTIC_TRACE_BINS], decibels[ACOUSTIC_TRACE_BINS], sum, early = 0.0;
+			int k;
+
+			room->decay[band] = rate > 0.0 ? (float)(13.8155106 / rate) : 0.0f;
+			room->absorption[band] = (float)alpha;
+			for (k = cover_bin - 4; k < cover_bin; k++)
+				level += histogram[band][k] / 4.0;
+			/* (on from the cover at that rate: the tail's sum, a geometric series) */
+			sum = step < 1.0 ? level * step / (1.0 - step) : 0.0;
+			for (k = cover_bin - 1; k >= 0; k--)
+			{
+				sum += histogram[band][k];
+				schroeder[k] = sum;
+			}
+			for (k = 0; k < (int)(0.05f / ACOUSTIC_TRACE_BIN + 0.5f) && k < cover_bin; k++)
+				early += histogram[band][k];
+			if (schroeder[0] <= 0.0)
+				continue;
+			for (k = 0; k < cover_bin; k++)
+				decibels[k] = 10.0 * log10(fmax(schroeder[k] / schroeder[0], 1e-12));
+			room->edt[band] = trace_decay_fit(decibels, cover_bin, 0.0, -10.0);
+			if (room->edt[band] <= 0.0f)
+				room->edt[band] = room->decay[band];
+			room->c50[band] = schroeder[0] - early > 0.0 ?
+				(float)(10.0 * log10(fmax(early, 1e-30) / (schroeder[0] - early))) : 30.0f;
+		}
+		if (room->decay[1] > 0.0f)
+			room->absorption_area = (float)(0.161 * room->volume / room->decay[1]);
+	}
+}
+
 float acoustic_room_diffuse_ratio(const struct acoustic_room *room, float distance)
 {
 	if (!room || room->absorption_area <= 0.0f)

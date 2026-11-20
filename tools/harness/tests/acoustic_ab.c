@@ -1318,6 +1318,42 @@ static int room_checks(void)
 		}
 		printf(" [4V/S %.2f, escaped %.4f, absorbed mid %.4f]\n", 4.0f * volume / surface, room.open,
 			room.absorption[1]);
+		/* (inhouse: the listener's room traced as the game does it, 256 rays of
+		6 bounces, its T30 by band against Eyring's, within 15%; its EDT and
+		C50 beside, and C50 of a pure exponential decay of that T30) */
+		{
+			static const float traced_air[ACOUSTIC_BANDS] = { 0.00273f / 4.3429448f, 0.00989f / 4.3429448f,
+				0.04424f / 4.3429448f };
+			struct acoustic_room traced;
+
+			started = seconds_now();
+			acoustic_room_trace(&scene, point, 256, 6, (unsigned long)n, &traced);
+			printf("  traced (256 x 6, %.2f ms):", 1000.0 * (seconds_now() - started));
+			for (band = 0; band < ACOUSTIC_BANDS; band++)
+			{
+				double absorbed = 0.0, eyring, ideal;
+
+				for (face = 0; face < 6; face++)
+				{
+					int axis = face / 2;
+					float area = size[(axis + 1) % 3] * size[(axis + 2) % 3];
+
+					absorbed += area * (walls[face] < 0 ? 1.0f : 1.0f - kept[walls[face]][band]);
+				}
+				/* (the air as the tracer has it: acoustic_air's, 5 kHz the high band) */
+				eyring = 0.161 * volume / (-surface * log(1.0 - absorbed / surface) + 4.0 * traced_air[band] * volume);
+				ideal = traced.decay[band] > 0.0f ? 10.0 * log10(exp(13.8155106 * 0.05 / traced.decay[band]) - 1.0) :
+					0.0;
+				printf(" %s T30 %.2f EDT %.2f C50 %.1f (exp %.1f) [Eyring %.2f]", band == 0 ? "low" :
+					band == 1 ? "mid" : "high", traced.decay[band], traced.edt[band], traced.c50[band], ideal, eyring);
+				if (n < 3 && fabs(traced.decay[band] / eyring - 1.0) > 0.15)
+				{
+					printf(" FAILED");
+					failures++;
+				}
+			}
+			printf("\n");
+		}
 		acoustic_scene_dispose(&scene);
 	}
 	return failures;
