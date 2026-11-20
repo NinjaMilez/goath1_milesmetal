@@ -238,6 +238,7 @@ static struct
 	boolean steam_tried, steam_ready, steam_scene_sent;
 	unsigned long long steam_simulated_at;
 	boolean steam_simulated;
+	unsigned long steam_passes;
 	float steam_sources[ACOUSTIC_GAME_STEAM_SOURCES][ACOUSTIC_GAME_STEAM_SOURCE];
 	unsigned long long steam_seen_at[ACOUSTIC_GAME_STEAM_SOURCES];
 	float steam_results[ACOUSTIC_GAME_STEAM_SOURCES + 1][ACOUSTIC_GAME_STEAM_RESULT];
@@ -820,6 +821,16 @@ static void acoustic_game_steam_simulate(unsigned long long now, real_matrix4x3 
 	}
 	host_steam_audio_simulate(heard, &acoustic_game.steam_sources[0][0], &acoustic_game.steam_results[0][0],
 		acoustic_game_paced() ? 1 : 0);
+	/* (its own time so far, every 300 passes: for the bench) */
+	if (++acoustic_game.steam_passes % 300 == 0)
+	{
+		float costs[8];
+
+		host_steam_audio_costs(costs);
+		platform_log("audio.propagation: steam audio's costs: direct %.1f ms in %.0f passes, reflections %.1f ms in "
+			"%.0f, HRTF %.1f ms in %.0f blocks, scenes %.1f ms", costs[0], costs[4], costs[1], costs[5], costs[2],
+			costs[6], costs[3]);
+	}
 }
 
 /* the mixer's room shaped by the listener's own reverberation as Steam
