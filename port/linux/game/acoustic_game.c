@@ -160,6 +160,8 @@ sound, through an open way) */
 #define ACOUSTIC_GAME_ROOM_BOUNCES 16
 #define ACOUSTIC_GAME_ROOM_BLEND 0.5f
 #define ACOUSTIC_GAME_TAIL_LEVEL 0.03f
+/* (S4) the frequencies an octave band's loudness is averaged over */
+#define ACOUSTIC_GAME_LOUDNESS_POINTS 16
 /* a sound's size, world units (30 cm): the rays start over it */
 #define ACOUSTIC_GAME_SOURCE_RADIUS 0.1f
 /* "steam": how often its simulation is given the sources (its thread runs a
@@ -992,6 +994,18 @@ static void acoustic_game_steam_trace(short channel_index, long sound_index, str
 		inhouse.gain[1], inhouse.gain[2], inhouse.open);
 }
 
+/* HALO_ACOUSTIC_OFF (the bench's level check): the parts of "enhanced" and
+"inhouse" its letters name left out, r the early reflections, c the coupled
+tail, n the near field, s the room's shape */
+static int acoustic_game_left_out(char part)
+{
+	static char const *off = (char const *)-1;
+
+	if (off == (char const *)-1)
+		off = getenv("HALO_ACOUSTIC_OFF");
+	return off && strchr(off, part) ? 1 : 0;
+}
+
 /* HALO_ACOUSTIC_TRACE set: each channel's path in "enhanced" or "inhouse"
 as it is worked out, a quarter second apart at most (the comparison
 harness lines these up with "steam trace") */
@@ -1064,7 +1078,7 @@ void acoustic_game_channel(
 	/* S6: near sounds with the setting (whether or not there is a scene) */
 	{
 		static int near_field = -1;
-		int enhanced = acoustic_game_enhanced() && !acoustic_game.steam ? 1 : 0;
+		int enhanced = acoustic_game_enhanced() && !acoustic_game.steam && !acoustic_game_left_out('n') ? 1 : 0;
 
 		if (enhanced != near_field)
 		{
@@ -1170,14 +1184,17 @@ void acoustic_game_channel(
 			}
 			state->reflection_count = acoustic_early_reflections_from(&acoustic_game.scene, &acoustic_game.walls, source,
 				state->reflections, ACOUSTIC_REFLECTIONS);
+			if (acoustic_game_left_out('r'))
+				state->reflection_count = 0;
 			started = SDL_GetTicksNS();
 			acoustic_game.costs[1] += started - reflected;
 			acoustic_game.cost_counts[1]++;
 			/* S5: the listener's room, and the sound's own when it is in
 			another, heard through the doorways */
-			acoustic_game_shape_room(heard_from);
+			if (!acoustic_game_left_out('s'))
+				acoustic_game_shape_room(heard_from);
 			state->coupled_cluster = NONE;
-			if (source_cluster != NONE && source_cluster != acoustic_game.listener_cluster &&
+			if (!acoustic_game_left_out('c') && source_cluster != NONE && source_cluster != acoustic_game.listener_cluster &&
 				state->path.portals_crossed > 0 && acoustic_game_room(source_cluster, source))
 			{
 				state->coupled_cluster = source_cluster;
@@ -1236,6 +1253,54 @@ void acoustic_game_channel(
 		to[3] = reflection->delay;
 		to[4] = reflection->gain[1];
 		to[5] = reflection->gain[1] > 1e-6f ? reflection->gain[2] / reflection->gain[1] : 1.0f;
+	}
+	/* S4's reflections share the voice's early sound, they do not add to it:
+	an open voice's direct sound and its first reflections together carry
+	the energy the Xbox's direct sound carries alone (the ear sums the first
+	80 ms or so into one loudness), direct and reflections lowered by the
+	same share. The sum is the response's own, |1 + sum g e^(-i w delay)|^2,
+	averaged per octave (equal energy an octave) over the mixer's two bands,
+	20 Hz to its 5 kHz HF reference for the direct level and 5-12 kHz for its
+	high one: a reflection a few milliseconds late adds in phase at low
+	frequencies, so its energy alone undercounts it. Added on top, the
+	reflections made "enhanced" 2.1 dB louder than "xbox" on a10 and
+	clipped it (108 samples against 12); the room's late send is left as
+	it was */
+	if (state->reflection_count > 0)
+	{
+		static float const edges[2][2] = { { 20.0f, 5000.0f }, { 5000.0f, 12000.0f } };
+		float share[2];
+		long trim[2];
+		int part, k;
+
+		for (part = 0; part < 2; part++)
+		{
+			float energy = 0.0f;
+
+			for (k = 0; k < ACOUSTIC_GAME_LOUDNESS_POINTS; k++)
+			{
+				float frequency = edges[part][0] * powf(edges[part][1] / edges[part][0],
+					(k + 0.5f) / ACOUSTIC_GAME_LOUDNESS_POINTS), w = 6.28318531f * frequency, re = 1.0f, im = 0.0f;
+
+				for (n = 0; n < state->reflection_count; n++)
+				{
+					float g = reflections[n * 6 + 4] * (part ? reflections[n * 6 + 5] : 1.0f);
+
+					re += g * cosf(w * reflections[n * 6 + 3]);
+					im -= g * sinf(w * reflections[n * 6 + 3]);
+				}
+				energy += re * re + im * im;
+			}
+			share[part] = 1.0f / sqrtf(fmaxf(energy / ACOUSTIC_GAME_LOUDNESS_POINTS, 1.0f));
+			trim[part] = (long)(2000.0f * log10f(share[part]));
+		}
+		for (n = 0; n < state->reflection_count; n++)
+		{
+			reflections[n * 6 + 4] *= share[0];
+			reflections[n * 6 + 5] *= share[1] / share[0];
+		}
+		direct = direct + trim[0] < -10000 ? -10000 : direct + trim[0];
+		direct_hf = direct_hf + trim[1] < -10000 ? -10000 : direct_hf + trim[1];
 	}
 	coupled_room = state->coupled_cluster != NONE && state->coupled_cluster < acoustic_game.room_count &&
 		acoustic_game.room_known[state->coupled_cluster] ? &acoustic_game.rooms[state->coupled_cluster] : NULL;

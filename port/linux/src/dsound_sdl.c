@@ -2931,8 +2931,11 @@ fixed directions about the head (echo_bus: right, left, up, down, ahead,
 behind), each direction turned into the head's own frame as the mix starts
 (spatialize's orientation), so they turn with the head every mix. A
 reflection is panned onto the directions by its positive parts along them
-(their squares sum to one: its energy kept, and one from straight ahead is
-heard from there alone). The six are heard once a mix, after the reverb
+(scaled so they sum to one, not their squares: the six are fed the same
+signal, and at the ears, low in the band, where the HRTF barely tells
+the directions apart, they add as amplitudes, so a reflection from a
+diagonal kept by its squares would be heard up to 4.8 dB too loud; one
+from straight ahead is heard from there alone). The six are heard once a mix, after the reverb
 (echo_decode), each through the HRTF as a 3D voice is (or panned, without
 it): the cost is the voices' taps and six HRTF runs a mix, not six a
 voice. A reflection whose delay changes (another wall, or the same one
@@ -2963,6 +2966,19 @@ static struct echo_speaker
 } echo_speakers[ECHO_SPEAKERS];
 static unsigned long echo_placed_channels;
 static BOOL echo_placed, echo_placed_hrtf;
+
+/* a direction's six weights scaled to sum to one (the note above) */
+static void echo_weights_sum_to_one(float weights[ECHO_SPEAKERS])
+{
+	float sum = 0.0f;
+	int speaker;
+
+	for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
+		sum += weights[speaker];
+	if (sum > 1e-6f)
+		for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
+			weights[speaker] /= sum;
+}
 
 /* S5, audio.propagation "enhanced": a sound in another room is heard with
 that room's own reverberation, through the doorway it arrives by. The
@@ -3026,6 +3042,7 @@ static void coupled_run(unsigned long frames)
 			weights[axis * 2] = part > 0.0f ? part : 0.0f;
 			weights[axis * 2 + 1] = part < 0.0f ? -part : 0.0f;
 		}
+		echo_weights_sum_to_one(weights);
 		if (!coupled.active)
 			memcpy(coupled.weights, weights, sizeof(weights));
 		coupled.active = TRUE;
@@ -3252,6 +3269,8 @@ static void echo_mix(struct sdl_stream *stream, const float *input, unsigned lon
 				to_weights[axis * 2] = to[axis] > 0.0f ? to[axis] : 0.0f;
 				to_weights[axis * 2 + 1] = to[axis] < 0.0f ? -to[axis] : 0.0f;
 			}
+			echo_weights_sum_to_one(from_weights);
+			echo_weights_sum_to_one(to_weights);
 			for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
 			{
 				float weight = from_weights[speaker], end_weight = to_weights[speaker];
