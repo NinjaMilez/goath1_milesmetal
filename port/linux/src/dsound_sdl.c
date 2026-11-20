@@ -1905,11 +1905,49 @@ static void hrtf_run(struct hrtf_parameters *current, float kept[2][HRTF_FRAMES]
 	memcpy(bands, state, sizeof(state));
 }
 
+/* audio.propagation "steam" (dsound_sdl_set_steam_binaural): a voice with
+its path (acoustic.on) on headphones through Steam Audio's HRTF, the host's
+(port/windows/host/host_steam_audio.c), in place of hrtf_run's; its frames
+come out a block (256 frames) later. NULL: none (every other mode, and a
+build of the mixer alone) */
+static dsound_steam_binaural steam_binaural;
+static dsound_steam_voice_end steam_voice_end;
+
 /* (the voice's own way, its one channel's or a spread voice's left's:
 hrtf_run; a spread voice's right channel takes its second, mix_voice) */
 static void hrtf_process(struct sdl_stream *stream, const float *direct, float *output, unsigned long frames,
 	unsigned long ramp_frames, const struct hrtf_parameters *target, float mix, float ramp_mix, float mix_end)
 {
+	dsound_steam_binaural binaural = __atomic_load_n(&steam_binaural, __ATOMIC_ACQUIRE);
+
+	if (binaural && stream->acoustic.on && !stream->spread_on && output_channels == 2 && frames <= MIX_CHUNK_FRAMES)
+	{
+		float input[MIX_CHUNK_FRAMES], heard[MIX_CHUNK_FRAMES * 2];
+		float gain = stream->hrtf_current.gain;
+		float step = ramp_frames ? (target->gain - gain) / (float)ramp_frames : 0.0f;
+		unsigned long frame;
+
+		/* (its gain and the crossfade with the pan before the HRTF: the
+		effect is linear) */
+		for (frame = 0; frame < frames; frame++)
+		{
+			input[frame] = direct[frame] * gain * mix;
+			if (frame + 1 == ramp_frames)
+			{
+				gain = target->gain;
+				step = 0.0f;
+			}
+			else
+				gain += step;
+			mix = hrtf_mix_step(mix, ramp_mix, mix_end);
+		}
+		binaural((unsigned int)(size_t)stream, input, (int)frames, stream->acoustic.position, heard);
+		for (frame = 0; frame < frames * 2; frame++)
+			output[frame] += heard[frame];
+		stream->hrtf_current = *target;
+		stream->hrtf_current.gain = gain;
+		return;
+	}
 	hrtf_run(&stream->hrtf_current, stream->hrtf_frames, stream->hrtf_bands, direct, output, frames, ramp_frames,
 		target, mix, ramp_mix, mix_end);
 }
@@ -6651,6 +6689,13 @@ static ULONG STDMETHODCALLTYPE stream_release(IDirectSoundStream *object)
 			break;
 		}
 	}
+	/* (audio.propagation "steam": its HRTF's state let go) */
+	{
+		dsound_steam_voice_end voice_end = __atomic_load_n(&steam_voice_end, __ATOMIC_ACQUIRE);
+
+		if (voice_end)
+			voice_end((unsigned int)(size_t)stream);
+	}
 	/* (the mixer may hold it until its next hand-off) */
 	retire(stream->echo);
 	retire(stream);
@@ -7025,6 +7070,12 @@ void dsound_sdl_set_room_shape(const float *shape)
 		memset(room_shape_set, 0, sizeof(room_shape_set));
 	room_shape_changed = TRUE;
 	pthread_mutex_unlock(&voices_lock);
+}
+
+void dsound_sdl_set_steam_binaural(dsound_steam_binaural binaural, dsound_steam_voice_end voice_end)
+{
+	__atomic_store_n(&steam_voice_end, voice_end, __ATOMIC_RELEASE);
+	__atomic_store_n(&steam_binaural, binaural, __ATOMIC_RELEASE);
 }
 
 void dsound_sdl_set_near_field(int on)

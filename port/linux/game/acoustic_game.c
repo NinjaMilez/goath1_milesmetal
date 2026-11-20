@@ -19,6 +19,14 @@ the game simulates is untouched (its own obstruction, game_sound.c, is
 still worked out and still drives the "xbox" mix and anything else that
 reads it); nothing is saved or goes between machines.
 
+audio.propagation "steam" (prototype): the same scene handed to Valve's Steam
+Audio (the host's, port/windows/host/host_steam_audio.c; only the Windows
+build has it), which works out each sound's direct path (occlusion,
+transmission through the walls' materials, air absorption) and its
+reverberation on its own thread, and turns the voices on headphones through
+its own HRTF; heard as "enhanced" when phonon.dll is not to be had (said
+once in halo.log).
+
 debug.audio_propagation_key: F8 switches audio.propagation for the run
 (sdl_platform.c), for listening tests.
 */
@@ -69,11 +77,75 @@ void dsound_port_set_channel_acoustic(short virtual_channel_index, boolean on, f
 void dsound_port_set_room_shape(float const *shape);
 /* (S6) sounds within a meter heard near */
 void dsound_port_set_near_field(boolean on);
+/* port/linux/src/dsound_sdl.c (dsound_acoustic.h): "steam"'s HRTF for the
+voices on headphones (NULL: the mixer's own) */
+typedef void (*acoustic_game_binaural)(unsigned int key, const float *input, int frames, const float *direction,
+	float *output);
+typedef void (*acoustic_game_voice_end)(unsigned int key);
+void dsound_sdl_set_steam_binaural(acoustic_game_binaural binaural, acoustic_game_voice_end voice_end);
+
+/* audio.propagation "steam": the host's Steam Audio (guest_windows.c,
+host_steam_audio.c); none but on Windows */
+#ifdef HALO_WINDOWS
+int host_steam_audio_start(void);
+void host_steam_audio_status(char *text, int size);
+int host_steam_audio_scene(const void *triangles, int triangle_count, const void *portals, int portal_count);
+void host_steam_audio_doors(const unsigned char *shut, int count);
+void host_steam_audio_simulate(const float *listener, const float *sources, float *results, int wait);
+void host_steam_audio_binaural(unsigned int key, const float *input, int frames, const float *direction, float *output);
+void host_steam_audio_voice_end(unsigned int key);
+void host_steam_audio_costs(float *costs);
+#else
+static int host_steam_audio_start(void)
+{
+	return 0;
+}
+static void host_steam_audio_status(char *text, int size)
+{
+	if (size > 0)
+		strncpy(text, "steam audio: only the Windows build has it", (unsigned long)size);
+}
+static int host_steam_audio_scene(const void *triangles, int triangle_count, const void *portals, int portal_count)
+{
+	(void)triangles, (void)triangle_count, (void)portals, (void)portal_count;
+	return 0;
+}
+static void host_steam_audio_doors(const unsigned char *shut, int count)
+{
+	(void)shut, (void)count;
+}
+static void host_steam_audio_simulate(const float *listener, const float *sources, float *results, int wait)
+{
+	(void)listener, (void)sources, (void)wait;
+	memset(results, 0, sizeof(float) * (ACOUSTIC_GAME_STEAM_SOURCES + 1) * ACOUSTIC_GAME_STEAM_RESULT);
+}
+static void host_steam_audio_binaural(unsigned int key, const float *input, int frames, const float *direction,
+	float *output)
+{
+	(void)key, (void)input, (void)direction;
+	memset(output, 0, sizeof(float) * 2 * (size_t)frames);
+}
+static void host_steam_audio_voice_end(unsigned int key)
+{
+	(void)key;
+}
+static void host_steam_audio_costs(float *costs)
+{
+	memset(costs, 0, sizeof(float) * 8);
+}
+#endif
 
 enum
 {
 	/* the channels followed (the sound manager's, 3D and stereo, are fewer) */
 	ACOUSTIC_GAME_CHANNELS = 128,
+	/* "steam": a source for each channel, x, y, z and on (and one more, the
+	listener's room, the host's own), and each one's result: valid,
+	occlusion, transmission (3), air absorption (3), reverberation time (3,
+	seconds), distance attenuation */
+	ACOUSTIC_GAME_STEAM_SOURCES = ACOUSTIC_GAME_CHANNELS,
+	ACOUSTIC_GAME_STEAM_SOURCE = 4,
+	ACOUSTIC_GAME_STEAM_RESULT = 12,
 	/* the cluster portals taken (past them, none is) */
 	ACOUSTIC_GAME_MAXIMUM_PORTALS = 4096,
 };
@@ -90,6 +162,10 @@ sound, through an open way) */
 #define ACOUSTIC_GAME_TAIL_LEVEL 0.03f
 /* a sound's size, world units (30 cm): the rays start over it */
 #define ACOUSTIC_GAME_SOURCE_RADIUS 0.1f
+/* "steam": how often its simulation is given the sources (its thread runs a
+pass each time), and how long a channel not heard of is kept */
+#define ACOUSTIC_GAME_STEAM_SECONDS (1.0f / 33.0f)
+#define ACOUSTIC_GAME_STEAM_KEEP_SECONDS 0.25f
 
 /* the structure's cluster portal, as structures.c and door_portals.c have it */
 struct acoustic_game_cluster_portal
@@ -118,6 +194,9 @@ struct acoustic_game_build
 };
 
 typedef char acoustic_game_cluster_portal_size[sizeof(struct acoustic_game_cluster_portal) == 0x40 ? 1 : -1];
+/* (the host takes the scene's triangles and portals as they are) */
+typedef char acoustic_game_triangle_size[sizeof(struct acoustic_triangle) == 52 ? 1 : -1];
+typedef char acoustic_game_portal_size[sizeof(struct acoustic_portal) == 48 ? 1 : -1];
 
 struct acoustic_game_channel
 {
@@ -152,7 +231,18 @@ static struct
 	/* audio.propagation, read again as the settings change */
 	boolean read;
 	unsigned long read_at;
-	boolean enhanced;
+	boolean enhanced; /* "enhanced" or "steam": the scene wanted */
+	boolean steam; /* "steam", and Steam Audio to be had */
+	/* "steam": whether it was started (and is to be had), the scene it was
+	given, its sources and results, the room it shaped the mixer's by */
+	boolean steam_tried, steam_ready, steam_scene_sent;
+	unsigned long long steam_simulated_at;
+	boolean steam_simulated;
+	float steam_sources[ACOUSTIC_GAME_STEAM_SOURCES][ACOUSTIC_GAME_STEAM_SOURCE];
+	unsigned long long steam_seen_at[ACOUSTIC_GAME_STEAM_SOURCES];
+	float steam_results[ACOUSTIC_GAME_STEAM_SOURCES + 1][ACOUSTIC_GAME_STEAM_RESULT];
+	float steam_shaped_decay;
+	unsigned char steam_shut[ACOUSTIC_GAME_MAXIMUM_PORTALS];
 	/* the scene, of which BSP (NONE: none) */
 	boolean built;
 	short bsp_index;
@@ -217,16 +307,47 @@ static boolean acoustic_game_enhanced(void)
 	if (!acoustic_game.read || acoustic_game.read_at != config_changes())
 	{
 		char const *value = config_string("audio.propagation");
-		boolean enhanced = value && !strcmp(value, "enhanced");
+		boolean steam = value && !strcmp(value, "steam");
+		boolean enhanced = steam || (value && !strcmp(value, "enhanced"));
 
+		/* "steam": Steam Audio started the first time it is asked for;
+		not to be had (no phonon.dll): "enhanced", said once */
+		if (steam && !acoustic_game.steam_tried)
+		{
+			char status[256];
+
+			acoustic_game.steam_tried = TRUE;
+			acoustic_game.steam_ready = host_steam_audio_start() ? TRUE : FALSE;
+			host_steam_audio_status(status, sizeof(status));
+			platform_log("audio.propagation: %s", status);
+			if (!acoustic_game.steam_ready)
+			{
+				platform_log("audio.propagation: \"steam\" not to be had: heard as \"enhanced\"");
+				console_printf(FALSE, "3D audio: Steam Audio not to be had (%s): enhanced", status);
+			}
+		}
+		steam = steam && acoustic_game.steam_ready;
 		/* (switched while playing, F8: said on the screen) */
-		if (acoustic_game.read && enhanced != acoustic_game.enhanced)
-			console_printf(FALSE, "3D audio: %s", enhanced ? "enhanced" : "xbox (original)");
-		if (!acoustic_game.read || enhanced != acoustic_game.enhanced)
-			platform_log("audio.propagation: %s", enhanced ? "enhanced" : "xbox");
+		if (acoustic_game.read && (enhanced != acoustic_game.enhanced || steam != acoustic_game.steam))
+			console_printf(FALSE, "3D audio: %s", steam ? "steam audio" : enhanced ? "enhanced" : "xbox (original)");
+		if (!acoustic_game.read || enhanced != acoustic_game.enhanced || steam != acoustic_game.steam)
+			platform_log("audio.propagation: %s", steam ? "steam" : enhanced ? "enhanced" : "xbox");
+		if (steam != acoustic_game.steam)
+		{
+			int n;
+
+			dsound_sdl_set_steam_binaural(steam ? host_steam_audio_binaural : NULL,
+				steam ? host_steam_audio_voice_end : NULL);
+			/* (the paths and the room worked out again the new way) */
+			for (n = 0; n < ACOUSTIC_GAME_CHANNELS; n++)
+				acoustic_game.channels[n].computed_at = 0;
+			acoustic_game.shaped = FALSE;
+			acoustic_game.steam_shaped_decay = 0.0f;
+		}
 		acoustic_game.read = TRUE;
 		acoustic_game.read_at = config_changes();
 		acoustic_game.enhanced = enhanced;
+		acoustic_game.steam = steam;
 	}
 	return acoustic_game.enhanced;
 }
@@ -434,6 +555,7 @@ static boolean acoustic_game_scene(void)
 		acoustic_speed_of_sound = 343.0f / 3.048f;
 		acoustic_reflection_range = 30.0f / 3.048f;
 		acoustic_game.built = TRUE;
+		acoustic_game.steam_scene_sent = FALSE;
 		acoustic_game.walls_found = FALSE;
 		acoustic_game_rooms_free();
 		acoustic_game.room_count = acoustic_game.scene.cluster_count;
@@ -635,6 +757,128 @@ static void acoustic_game_shape_room(float const *listener_point)
 	}
 }
 
+/* ---------- "steam" */
+
+/* the scene and its doors as Steam Audio has them (given once a scene is
+taken, the doors each update: the host looks for a change) */
+static void acoustic_game_steam_scene(void)
+{
+	int n, count = acoustic_game.scene.portal_count;
+
+	if (!acoustic_game.steam_scene_sent)
+	{
+		acoustic_game.steam_scene_sent = TRUE;
+		acoustic_game.steam_simulated = FALSE;
+		memset(acoustic_game.steam_results, 0, sizeof(acoustic_game.steam_results));
+		memset(acoustic_game.steam_sources, 0, sizeof(acoustic_game.steam_sources));
+		host_steam_audio_scene(acoustic_game.scene.triangles, acoustic_game.scene.triangle_count,
+			acoustic_game.scene.portals, count);
+		return;
+	}
+	if (count > ACOUSTIC_GAME_MAXIMUM_PORTALS)
+		count = ACOUSTIC_GAME_MAXIMUM_PORTALS;
+	for (n = 0; n < count; n++)
+		acoustic_game.steam_shut[n] = acoustic_game.scene.portals[n].open ? 0 : 1;
+	host_steam_audio_doors(acoustic_game.steam_shut, count);
+}
+
+/* the sources given and the latest results taken, ACOUSTIC_GAME_STEAM_SECONDS
+apart (a channel's place, given each update, is the next pass's); with the
+frames' time fixed, each pass waited for */
+static void acoustic_game_steam_simulate(unsigned long long now, real_matrix4x3 const *listener)
+{
+	float heard[12];
+	int n;
+
+	if (acoustic_game.steam_simulated &&
+		now - acoustic_game.steam_simulated_at < (unsigned long long)(ACOUSTIC_GAME_STEAM_SECONDS * 1e9f))
+	{
+		return;
+	}
+	acoustic_game.steam_simulated = TRUE;
+	acoustic_game.steam_simulated_at = now;
+	/* (the listener: its place, right, up and ahead, world space) */
+	heard[0] = listener->position.x;
+	heard[1] = listener->position.y;
+	heard[2] = listener->position.z;
+	heard[3] = -listener->left.i;
+	heard[4] = -listener->left.j;
+	heard[5] = -listener->left.k;
+	heard[6] = listener->up.i;
+	heard[7] = listener->up.j;
+	heard[8] = listener->up.k;
+	heard[9] = listener->forward.i;
+	heard[10] = listener->forward.j;
+	heard[11] = listener->forward.k;
+	for (n = 0; n < ACOUSTIC_GAME_STEAM_SOURCES; n++)
+	{
+		if (acoustic_game.steam_sources[n][3] != 0.0f &&
+			now - acoustic_game.steam_seen_at[n] > (unsigned long long)(ACOUSTIC_GAME_STEAM_KEEP_SECONDS * 1e9f))
+		{
+			acoustic_game.steam_sources[n][3] = 0.0f;
+		}
+	}
+	host_steam_audio_simulate(heard, &acoustic_game.steam_sources[0][0], &acoustic_game.steam_results[0][0],
+		acoustic_game_paced() ? 1 : 0);
+}
+
+/* the mixer's room shaped by the listener's own reverberation as Steam
+Audio hears it (once it has it; again as it changes by a twentieth) */
+static void acoustic_game_steam_room(void)
+{
+	float const *result = acoustic_game.steam_results[ACOUSTIC_GAME_STEAM_SOURCES];
+	float decay = result[9];
+
+	if (result[0] > 0.0f && decay > 0.05f && decay < 20.0f &&
+		(!acoustic_game.shaped || fabsf(decay - acoustic_game.steam_shaped_decay) > 0.05f * decay))
+	{
+		float shape[4];
+
+		shape[0] = decay;
+		shape[1] = result[10] > 0.0f ? result[10] : decay;
+		shape[2] = result[8] > 0.0f ? result[8] : decay;
+		shape[3] = ACOUSTIC_GAME_ROOM_BLEND;
+		dsound_port_set_room_shape(shape);
+		acoustic_game.shaped = TRUE;
+		acoustic_game.shaped_cluster = NONE;
+		acoustic_game.steam_shaped_decay = decay;
+	}
+}
+
+/* a channel's path as Steam Audio has it: straight from where it is, what
+of it is not occluded, the rest through the walls (by band), less the air's
+absorption; heard straight until its first result */
+static void acoustic_game_steam_path(struct acoustic_path *path, float const *source, float const *listener,
+	float const *result)
+{
+	float size = 0.0f;
+	int axis, band;
+
+	memset(path, 0, sizeof(*path));
+	for (axis = 0; axis < 3; axis++)
+	{
+		path->arrival[axis] = source[axis] - listener[axis];
+		size += path->arrival[axis] * path->arrival[axis];
+	}
+	size = sqrtf(size);
+	if (size > 1e-6f)
+	{
+		for (axis = 0; axis < 3; axis++)
+			path->arrival[axis] /= size;
+	}
+	else
+		path->arrival[0] = 1.0f;
+	path->open = result[0] > 0.0f ? result[1] : 1.0f;
+	for (band = 0; band < ACOUSTIC_BANDS; band++)
+	{
+		float gain = 1.0f;
+
+		if (result[0] > 0.0f)
+			gain = (result[1] + (1.0f - result[1]) * result[2 + band]) * result[5 + band];
+		path->direct[band] = path->gain[band] = gain < 0.0f ? 0.0f : gain > 1.0f ? 1.0f : gain;
+	}
+}
+
 /* ---------- each channel */
 
 static void acoustic_game_off(struct acoustic_game_channel *state, short channel_index)
@@ -672,7 +916,7 @@ void acoustic_game_channel(
 	/* S6: near sounds with the setting (whether or not there is a scene) */
 	{
 		static int near_field = -1;
-		int enhanced = acoustic_game_enhanced() ? 1 : 0;
+		int enhanced = acoustic_game_enhanced() && !acoustic_game.steam ? 1 : 0;
 
 		if (enhanced != near_field)
 		{
@@ -699,6 +943,8 @@ void acoustic_game_channel(
 	{
 		acoustic_game.doors_checked_at = now;
 		acoustic_game_doors();
+		if (acoustic_game.steam)
+			acoustic_game_steam_scene();
 	}
 	if (!acoustic_game.listener_found || memcmp(&acoustic_game.listener_position, &listener->position,
 		sizeof(real_point3d)))
@@ -713,6 +959,18 @@ void acoustic_game_channel(
 	heard_from[0] = listener->position.x;
 	heard_from[1] = listener->position.y;
 	heard_from[2] = listener->position.z;
+	if (acoustic_game.steam)
+	{
+		float *slot = acoustic_game.steam_sources[channel_index];
+
+		/* (a new sound in the channel: its old result not taken) */
+		if (state->sound_index != sound_index)
+			acoustic_game.steam_results[channel_index][0] = 0.0f;
+		memcpy(slot, source, sizeof(source));
+		slot[3] = 1.0f;
+		acoustic_game.steam_seen_at[channel_index] = now;
+		acoustic_game_steam_simulate(now, listener);
+	}
 	if (state->sound_index != sound_index)
 	{
 		memset(state, 0, sizeof(*state));
@@ -731,30 +989,47 @@ void acoustic_game_channel(
 		source_cluster = location->game_location.cluster_index;
 		if (source_cluster == NONE)
 			source_cluster = acoustic_game_cluster(&location->position);
-		acoustic_propagate_clusters(&acoustic_game.scene, source, source_cluster, ACOUSTIC_GAME_SOURCE_RADIUS,
-			heard_from, acoustic_game.listener_cluster, &state->path);
-		if (!acoustic_game.walls_found || (memcmp(acoustic_game.walls.listener, heard_from, sizeof(heard_from)) &&
-			now - acoustic_game.walls_at >= (unsigned long long)(ACOUSTIC_GAME_UPDATE_SECONDS * 1e9f)))
+		if (acoustic_game.steam)
 		{
-			acoustic_listener_walls(&acoustic_game.scene, heard_from, &acoustic_game.walls);
-			acoustic_game.walls_found = TRUE;
-			acoustic_game.walls_at = now;
+			/* (its path below, each update; its reflections in Steam
+			Audio's reverberation; its own room's tail when it is in
+			another) */
+			state->reflection_count = 0;
+			acoustic_game_steam_room();
+			state->coupled_cluster = source_cluster != NONE && source_cluster != acoustic_game.listener_cluster ?
+				source_cluster : NONE;
+			state->computed_at = state->voice.started ? now :
+				now - (unsigned long long)((channel_index % 4) * (ACOUSTIC_GAME_UPDATE_SECONDS * 1e9f) / 4.0f);
 		}
-		state->reflection_count = acoustic_early_reflections_from(&acoustic_game.scene, &acoustic_game.walls, source,
-			state->reflections, ACOUSTIC_REFLECTIONS);
-		/* S5: the listener's room, and the sound's own when it is in
-		another, heard through the doorways */
-		acoustic_game_shape_room(heard_from);
-		state->coupled_cluster = NONE;
-		if (source_cluster != NONE && source_cluster != acoustic_game.listener_cluster &&
-			state->path.portals_crossed > 0 && acoustic_game_room(source_cluster, source))
+		else
 		{
-			state->coupled_cluster = source_cluster;
+			acoustic_propagate_clusters(&acoustic_game.scene, source, source_cluster, ACOUSTIC_GAME_SOURCE_RADIUS,
+				heard_from, acoustic_game.listener_cluster, &state->path);
+			if (!acoustic_game.walls_found || (memcmp(acoustic_game.walls.listener, heard_from, sizeof(heard_from)) &&
+				now - acoustic_game.walls_at >= (unsigned long long)(ACOUSTIC_GAME_UPDATE_SECONDS * 1e9f)))
+			{
+				acoustic_listener_walls(&acoustic_game.scene, heard_from, &acoustic_game.walls);
+				acoustic_game.walls_found = TRUE;
+				acoustic_game.walls_at = now;
+			}
+			state->reflection_count = acoustic_early_reflections_from(&acoustic_game.scene, &acoustic_game.walls, source,
+				state->reflections, ACOUSTIC_REFLECTIONS);
+			/* S5: the listener's room, and the sound's own when it is in
+			another, heard through the doorways */
+			acoustic_game_shape_room(heard_from);
+			state->coupled_cluster = NONE;
+			if (source_cluster != NONE && source_cluster != acoustic_game.listener_cluster &&
+				state->path.portals_crossed > 0 && acoustic_game_room(source_cluster, source))
+			{
+				state->coupled_cluster = source_cluster;
+			}
+			/* (the next a little sooner or later by channel, so they spread) */
+			state->computed_at = state->voice.started ? now :
+				now - (unsigned long long)((channel_index % 4) * (ACOUSTIC_GAME_UPDATE_SECONDS * 1e9f) / 4.0f);
 		}
-		/* (the next a little sooner or later by channel, so they spread) */
-		state->computed_at = state->voice.started ? now :
-			now - (unsigned long long)((channel_index % 4) * (ACOUSTIC_GAME_UPDATE_SECONDS * 1e9f) / 4.0f);
 	}
+	if (acoustic_game.steam)
+		acoustic_game_steam_path(&state->path, source, heard_from, acoustic_game.steam_results[channel_index]);
 	acoustic_smooth(&state->voice, &state->path,
 		state->voice.started ? (float)((double)(now - state->smoothed_at) / 1e9) : 0.0f);
 	state->smoothed_at = now;
@@ -807,6 +1082,20 @@ void acoustic_game_channel(
 	}
 	else
 		coupled[0] = coupled[1] = coupled[2] = 0.0f;
+	if (acoustic_game.steam)
+	{
+		/* (its own reverberation as Steam Audio hears it, when it is in
+		another room) */
+		float const *result = acoustic_game.steam_results[channel_index];
+
+		coupled[0] = coupled[1] = coupled[2] = 0.0f;
+		if (state->coupled_cluster != NONE && result[0] > 0.0f && result[9] > 0.05f && result[9] < 20.0f)
+		{
+			coupled[0] = ACOUSTIC_GAME_TAIL_LEVEL * sqrtf(fmaxf(state->voice.gain[1], 0.0f));
+			coupled[1] = result[9];
+			coupled[2] = result[10] > 0.0f ? result[10] / result[9] : 1.0f;
+		}
+	}
 	dsound_port_set_channel_acoustic(channel_index, TRUE, place, direct, direct_hf, room, state->reflection_count,
 		reflections, coupled);
 	state->on = TRUE;
@@ -815,6 +1104,17 @@ void acoustic_game_channel(
 /* the map unloaded: the scene let go (the voices are stopped with it) */
 void acoustic_game_dispose(void)
 {
+	if (acoustic_game.steam_ready)
+	{
+		float costs[8];
+
+		/* (for the bench: Steam Audio's own time so far) */
+		host_steam_audio_costs(costs);
+		platform_log("audio.propagation: steam audio's costs: direct %.1f ms in %.0f passes, reflections %.1f ms in "
+			"%.0f, HRTF %.1f ms in %.0f blocks, scenes %.1f ms", costs[0], costs[4], costs[1], costs[5], costs[2],
+			costs[6], costs[3]);
+		acoustic_game.steam_scene_sent = FALSE;
+	}
 	acoustic_game_dispose_scene();
 	memset(acoustic_game.channels, 0, sizeof(acoustic_game.channels));
 }

@@ -5,3 +5,11 @@
 # --host-abi sysv, the host's thunks.
 host_windows_hardware_id
 host_windows_sleep_until
+host_steam_audio_start
+host_steam_audio_status
+host_steam_audio_scene
+host_steam_audio_doors
+host_steam_audio_simulate
+host_steam_audio_binaural
+host_steam_audio_voice_end
+host_steam_audio_costs

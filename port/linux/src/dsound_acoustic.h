@@ -56,4 +56,13 @@ heard near (each ear's own direction, a near sphere's bands): on with
 "enhanced" */
 void dsound_sdl_set_near_field(int on);
 
+/* audio.propagation "steam": the host's Steam Audio HRTF for a voice's
+direct sound on headphones (key: the voice's own; input: frames, its gain
+given; direction: the voice's place, its listener's space; output: frames of
+left and right), and the voice gone; both NULL: the mixer's own HRTF */
+typedef void (*dsound_steam_binaural)(unsigned int key, const float *input, int frames, const float *direction,
+	float *output);
+typedef void (*dsound_steam_voice_end)(unsigned int key);
+void dsound_sdl_set_steam_binaural(dsound_steam_binaural binaural, dsound_steam_voice_end voice_end);
+
 #endif
