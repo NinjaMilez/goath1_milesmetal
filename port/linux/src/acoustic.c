@@ -1108,6 +1108,7 @@ void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float
 	int ray, band, open = 0;
 
 	memset(path, 0, sizeof(*path));
+	path->first_portal = -1;
 	subtract(source, listener, straight);
 	distance = normalize(straight);
 	memcpy(via, straight, sizeof(via));
@@ -1219,6 +1220,7 @@ void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float
 				}
 			}
 			path->portals_crossed = count;
+			path->first_portal = route[0];
 			for (band = 0; band < ACOUSTIC_BANDS; band++)
 			{
 				float farther = path->path_length > distance && path->path_length > 0.0f ? distance / path->path_length : 1.0f;
@@ -1243,6 +1245,74 @@ void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float
 			path->around[band] *= air_around[band];
 		}
 	}
+	for (band = 0; band < ACOUSTIC_BANDS; band++)
+	{
+		float gain = sqrtf(path->direct[band] * path->direct[band] + path->around[band] * path->around[band]);
+
+		path->gain[band] = gain > 1.0f ? 1.0f : gain;
+		energy_direct += path->direct[band] * path->direct[band];
+		energy_around += path->around[band] * path->around[band];
+	}
+	for (band = 0; band < 3; band++)
+		path->arrival[band] = energy_direct * straight[band] + energy_around * via[band];
+	if (normalize(path->arrival) < 1e-9f)
+		memcpy(path->arrival, straight, sizeof(path->arrival));
+}
+
+void acoustic_reflected_around(const struct acoustic_scene *scene, const float source[3], const float listener[3],
+	const struct acoustic_room *source_room, struct acoustic_path *path)
+{
+	const struct acoustic_portal *portal;
+	float normal[3], in[3], out[3], straight[3], via[3], air[ACOUSTIC_BANDS];
+	float metres = 343.0f / acoustic_speed_of_sound, area, before, after, distance, cosine_in, cosine_out;
+	float energy_direct = 0.0f, energy_around = 0.0f;
+	int band, raised = 0;
+
+	if (!acoustic_inhouse || !source_room || source_room->absorption_area <= 0.0f || source_room->decay[1] <= 0.0f ||
+		path->portals_crossed != 1 || path->first_portal < 0 || path->first_portal >= scene->portal_count ||
+		path->open >= 1.0f)
+		return;
+	portal = &scene->portals[path->first_portal];
+	cross(portal->u, portal->v, normal);
+	area = 4.0f * normalize(normal);
+	subtract(portal->centre, source, in);
+	subtract(listener, portal->centre, out);
+	before = normalize(in);
+	after = normalize(out);
+	subtract(source, listener, straight);
+	distance = normalize(straight);
+	if (area <= 0.0f || before < 1e-3f || after < 1e-3f)
+		return;
+	cosine_in = fabsf(dot(in, normal));
+	cosine_out = fabsf(dot(out, normal));
+	acoustic_air(before + after, air);
+	for (band = 0; band < ACOUSTIC_BANDS; band++)
+	{
+		/* the share of the source's power through the doorway: straight
+		from it, and from its room's diffuse field (the absorption area by
+		band as the decay goes, A ~ 1 / T), the part of that early */
+		double decay = source_room->decay[band] > 0.0f ? source_room->decay[band] : source_room->decay[1];
+		double absorption_area = source_room->absorption_area * source_room->decay[1] / decay;
+		double early = 1.0 - exp(-13.8155106 * ACOUSTIC_EARLY_SECONDS / decay);
+		double through = area * cosine_in / (12.5663706 * before * before) +
+			area * metres * metres / absorption_area * early;
+		/* radiated by the doorway (I = P cos / pi d^2), over the free field
+		at the straight distance (1 / 4 pi D^2) */
+		double ratio = through * 4.0 * cosine_out * distance * distance / (after * after);
+		float floor = (float)sqrt(ratio) * air[band] * (1.0f - path->open);
+
+		if (floor > path->around[band])
+		{
+			path->around[band] = floor;
+			raised = 1;
+		}
+	}
+	if (!raised)
+		return;
+	/* (the two together again, and where it is heard from: the doorway) */
+	memcpy(via, out, sizeof(via));
+	for (band = 0; band < 3; band++)
+		via[band] = -via[band];
 	for (band = 0; band < ACOUSTIC_BANDS; band++)
 	{
 		float gain = sqrtf(path->direct[band] * path->direct[band] + path->around[band] * path->around[band]);

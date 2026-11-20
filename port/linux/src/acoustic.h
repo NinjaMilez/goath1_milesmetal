@@ -98,6 +98,7 @@ struct acoustic_path
 	float arrival[3]; /* the unit direction it is heard from */
 	float path_length; /* through the portals; 0 none */
 	int portals_crossed;
+	int first_portal; /* the way round's first doorway (from the source's side); -1 none */
 };
 
 /* a voice's path smoothed (acoustic_smooth) */
@@ -213,6 +214,19 @@ void acoustic_propagate(const struct acoustic_scene *scene, const float source[3
 /* the same, the clusters given (the game's own; -1 none) */
 void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float source[3], int source_cluster,
 	float radius, const float listener[3], int listener_cluster, struct acoustic_path *path);
+/* ("inhouse") the way round's reflected share: the sound of the source's
+room that its walls send through the way round's first doorway (the
+doorway's area lit by the sound straight from the source, and by the
+room's diffuse field, Sabine's S / A of the power, only the part of it
+within ACOUSTIC_EARLY_SECONDS of the sound by the room's decay), heard as
+the doorway radiates it, a Lambertian opening, into the listener's.
+A floor under the edge's diffraction: round a corner of a live corridor
+the walls carry far more than the edge does (acoustic_ab corner_energy).
+One doorway only; the source's room as acoustic_room_estimate has it
+(NULL: none) */
+#define ACOUSTIC_EARLY_SECONDS 0.05f
+void acoustic_reflected_around(const struct acoustic_scene *scene, const float source[3], const float listener[3],
+	const struct acoustic_room *source_room, struct acoustic_path *path);
 /* the voice's path smoothed over seconds (about 100 ms to settle), and as the
 mixer takes it: the place it is heard from at the true distance, and the
 direct, direct high frequency and room levels in millibels */

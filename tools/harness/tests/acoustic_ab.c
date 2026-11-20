@@ -1845,6 +1845,193 @@ static int dump(int which)
 	return 0;
 }
 
+/* ("corner_energy") is the sound round a corner carried by its reflections
+as well as by the edge? The corner's corridor closed (floor, ceiling and
+walls of stone, 3 m wide and high), a sound in its second leg and listeners
+along its first. A reference: a million rays from the sound, bounced off the
+walls (their reflectance, each bounce a share diffuse) into a sphere at the
+listener, their energy by the bounces they took, against the free field's at
+the straight distance (the units of the path's gains, squared). Beside it the
+engine's way round (the edge's diffraction) and S4's first reflections
+(acoustic_early_reflections), as energies, dB */
+static void closed_corner(struct acoustic_scene *scene)
+{
+	static const float boxes[][6] = {
+		{ -0.1f, -0.1f, -0.1f, 4.1f, 0.0f, 5.1f }, /* floor */
+		{ -0.1f, 1.0f, -0.1f, 4.1f, 1.1f, 5.1f }, /* ceiling */
+		{ -0.1f, 0.0f, -0.1f, 4.1f, 1.0f, 0.0f }, /* the first leg's long wall */
+		{ -0.1f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f }, /* its end */
+		{ 4.0f, 0.0f, 0.0f, 4.1f, 1.0f, 5.1f }, /* the outer wall, both legs */
+		{ 3.0f, 0.0f, 5.0f, 4.0f, 1.0f, 5.1f }, /* the second leg's end */
+		{ 0.0f, 0.0f, 1.0f, 3.0f, 1.0f, 5.0f }, /* the block inside the turn */
+	};
+	float a_min[3] = { 0.0f, 0.0f, 0.0f }, a_max[3] = { 4.0f, 1.0f, 1.0f };
+	float b_min[3] = { 3.0f, 0.0f, 1.0f }, b_max[3] = { 4.0f, 1.0f, 5.0f };
+	float centre[3] = { 3.5f, 0.5f, 1.0f }, u[3] = { 0.5f, 0.0f, 0.0f }, v[3] = { 0.0f, 0.5f, 0.0f };
+	int a, b, n;
+
+	memset(scene, 0, sizeof(*scene));
+	a = acoustic_scene_add_cluster(scene, a_min, a_max);
+	b = acoustic_scene_add_cluster(scene, b_min, b_max);
+	for (n = 0; n < (int)(sizeof(boxes) / sizeof(boxes[0])); n++)
+		acoustic_scene_add_box(scene, boxes[n], boxes[n] + 3, ACOUSTIC_STONE);
+	acoustic_scene_add_portal(scene, a, b, centre, u, v);
+	acoustic_scene_build(scene);
+}
+
+#define CORNER_ORDERS 4 /* 1, 2, 3, 4 or more bounces */
+
+/* the reference's energy at the listener by bounces (and the part within
+window seconds of the way round's arrival), over the free field's at the
+straight distance */
+static void corner_reference(const struct acoustic_scene *scene, const float source[3], const float listener[3],
+	long rays, float scattering, float arrival, float window, double energy[CORNER_ORDERS], double early[CORNER_ORDERS])
+{
+	const float radius = 0.1f, far = 40.0f;
+	float straight = distance_between(source, listener);
+	double free_field = (double)rays * radius * radius / (4.0 * straight * straight) * (4.0 * radius / 3.0);
+	unsigned long state = 777;
+	long ray;
+	int order;
+
+	for (order = 0; order < CORNER_ORDERS; order++)
+		energy[order] = early[order] = 0.0;
+	for (ray = 0; ray < rays; ray++)
+	{
+		float z = 1.0f - 2.0f * (ray + 0.5f) / rays, r = sqrtf(fmaxf(0.0f, 1.0f - z * z));
+		float angle = 2.39996323f * ray, from[3], direction[3], weight = 1.0f, travelled = 0.0f;
+		int bounce;
+
+		memcpy(from, source, sizeof(from));
+		set3(direction, r * cosf(angle), z, r * sinf(angle));
+		for (bounce = 0; bounce <= 12 && weight > 1e-4f; bounce++)
+		{
+			const struct acoustic_triangle *wall;
+			float to[3], offset[3], fraction, leg, b, c, d;
+			int hit, k;
+
+			for (k = 0; k < 3; k++)
+				to[k] = from[k] + direction[k] * far;
+			hit = acoustic_nearest(scene, from, to, &fraction);
+			leg = (hit < 0 ? 1.0f : fraction) * far;
+			/* (through the listener's sphere on this leg, after a bounce) */
+			subtract(from, listener, offset);
+			b = dot(offset, direction);
+			c = dot(offset, offset) - radius * radius;
+			d = b * b - c;
+			if (bounce > 0 && d > 0.0f)
+			{
+				float t0 = fmaxf(-b - sqrtf(d), 0.0f), t1 = fminf(-b + sqrtf(d), leg);
+
+				if (t1 > t0)
+				{
+					int slot = bounce < CORNER_ORDERS ? bounce - 1 : CORNER_ORDERS - 1;
+					double share = weight * (t1 - t0) / free_field;
+
+					energy[slot] += share;
+					if ((travelled + t0) / acoustic_speed_of_sound <= arrival + window)
+						early[slot] += share;
+				}
+			}
+			if (hit < 0)
+				break;
+			wall = &scene->triangles[hit];
+			travelled += leg;
+			weight *= reflectance[wall->material][1];
+			for (k = 0; k < 3; k++)
+				from[k] += direction[k] * leg + wall->normal[k] * 1e-3f;
+			if (room_random(&state) < scattering)
+			{
+				float tangent[3], other[3], axis[3] = { 1.0f, 0.0f, 0.0f }, u = room_random(&state);
+				float phi = 6.28318531f * room_random(&state), s = sqrtf(u), h = sqrtf(1.0f - u);
+
+				if (fabsf(wall->normal[0]) > 0.9f)
+					set3(axis, 0.0f, 1.0f, 0.0f);
+				cross(wall->normal, axis, tangent);
+				normalize(tangent);
+				cross(wall->normal, tangent, other);
+				for (k = 0; k < 3; k++)
+					direction[k] = tangent[k] * s * cosf(phi) + other[k] * s * sinf(phi) + wall->normal[k] * h;
+			}
+			else
+			{
+				float along = dot(direction, wall->normal);
+
+				for (k = 0; k < 3; k++)
+					direction[k] -= 2.0f * along * wall->normal[k];
+			}
+		}
+	}
+}
+
+static float energy_decibels(double energy)
+{
+	return (float)(10.0 * log10(fmax(energy, 1e-12)));
+}
+
+static int corner_energy(void)
+{
+	static const float listeners[][2] = { { 0.5f, 0.5f }, { 1.5f, 0.5f }, { 2.5f, 0.5f }, { 2.8f, 0.5f }, { 2.0f, 0.2f },
+		{ 2.0f, 0.8f } };
+	static const float sources[][2] = { { 3.5f, 4.0f }, { 3.5f, 2.0f } };
+	static const float scatterings[] = { 0.05f, 0.5f };
+	struct acoustic_scene closed;
+	int s, l, k;
+
+	closed_corner(&closed);
+	acoustic_speed_of_sound = 343.0f / 3.048f;
+	acoustic_reflection_range = 30.0f / 3.048f;
+	acoustic_inhouse = 1;
+	printf("closed corner (stone), the sound's energy at the listener over the free field's at the straight distance, "
+		"dB, mid band\n");
+	printf("source   listener   way round, its reflected floor | S4 taps (n) | reference by bounces 1 / 2 / 3 / 4+, "
+		"all; early 50 ms (scattering)\n");
+	for (s = 0; s < (int)(sizeof(sources) / sizeof(sources[0])); s++)
+	{
+		for (l = 0; l < (int)(sizeof(listeners) / sizeof(listeners[0])); l++)
+		{
+			struct acoustic_path path, floored;
+			struct acoustic_reflection found[ACOUSTIC_REFLECTIONS];
+			struct acoustic_room room;
+			float source[3], listener[3], taps = 0.0f;
+			int count, n;
+
+			set3(source, sources[s][0], EAR_HEIGHT, sources[s][1]);
+			set3(listener, listeners[l][0], EAR_HEIGHT, listeners[l][1]);
+			acoustic_propagate(&closed, source, 0.001f, listener, &path);
+			acoustic_room_estimate(&closed, source, 128, 16, &room);
+			floored = path;
+			acoustic_reflected_around(&closed, source, listener, &room, &floored);
+			count = acoustic_early_reflections(&closed, source, listener, found, ACOUSTIC_REFLECTIONS);
+			for (n = 0; n < count; n++)
+				taps += found[n].gain[1] * found[n].gain[1];
+			printf("%.1f %.1f  %.1f %.1f  %6.1f %6.1f | %6.1f (%d)", source[0], source[2], listener[0], listener[2],
+				energy_decibels((double)path.around[1] * path.around[1]),
+				energy_decibels((double)floored.around[1] * floored.around[1]), energy_decibels(taps), count);
+			for (k = 0; k < (int)(sizeof(scatterings) / sizeof(scatterings[0])); k++)
+			{
+				double energy[CORNER_ORDERS], early[CORNER_ORDERS], all = 0.0, all_early = 0.0;
+				int order;
+
+				corner_reference(&closed, source, listener, 1000000, scatterings[k],
+					path.path_length / acoustic_speed_of_sound, 0.05f, energy, early);
+				printf(" |");
+				for (order = 0; order < CORNER_ORDERS; order++)
+				{
+					all += energy[order];
+					all_early += early[order];
+					printf(" %6.1f", energy_decibels(energy[order]));
+				}
+				printf(", %6.1f; %6.1f (%.2f)", energy_decibels(all), energy_decibels(all_early), scatterings[k]);
+			}
+			printf("\n");
+		}
+	}
+	acoustic_scene_dispose(&closed);
+	acoustic_inhouse = 0;
+	return 0;
+}
+
 /* ("bend") the corner's way round, a sweep of sounds in its second leg and
 listeners in its first (world units, x z): each mode's around gain, its open
 share and the two lengths, for bend_reference.py to set against an exact
@@ -1935,6 +2122,8 @@ int main(int argc, char **argv)
 		return checks();
 	if (argc >= 2 && !strcmp(argv[1], "bench"))
 		return bench();
+	if (argc >= 2 && !strcmp(argv[1], "corner_energy"))
+		return corner_energy();
 	if (argc >= 2 && !strcmp(argv[1], "bend"))
 		return bend();
 	if (argc >= 3 && !strcmp(argv[1], "dump"))
