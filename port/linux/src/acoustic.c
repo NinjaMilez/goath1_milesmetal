@@ -1525,6 +1525,7 @@ and the listener from its face, its exterior angle, and the way's skew to
 the edge (the thin wall's edge, n = 2, and a corridor's corner, 1.5, each
 as it is); none found, edge_gain's corner. The listener on the lit side
 of the wedge (the way straight past it): no loss */
+#define WEDGE_INSIDE 0.2f
 static void portal_edge_gain(const struct acoustic_scene *scene, int portal_index, const float *point,
 	const float *before, const float *after, float turn, float before_length, float after_length,
 	float gain[ACOUSTIC_BANDS])
@@ -1559,7 +1560,16 @@ static void portal_edge_gain(const struct acoustic_scene *scene, int portal_inde
 		diffracted = atan2f(dot(out, wedge->toward), dot(out, wedge->face));
 		incident = incident < 0.0f ? incident + 2.0f * pi : incident;
 		diffracted = diffracted < 0.0f ? diffracted + 2.0f * pi : diffracted;
-		/* (a point in the solid, a little off: on its nearer face) */
+		/* (a point in the solid, a little off: on its nearer face; well
+		inside it, the wedge found is not what the way turns round (a
+		cluster's doorway in open space, or a bevelled frame with the wall
+		beyond it): the turn's corner, as with no wedge) */
+		if (fminf(incident - wedge->n * pi, 2.0f * pi - incident) > WEDGE_INSIDE ||
+			fminf(diffracted - wedge->n * pi, 2.0f * pi - diffracted) > WEDGE_INSIDE)
+		{
+			edge_gain(turn, before_length, after_length, gain);
+			return;
+		}
 		incident = incident > wedge->n * pi ? (incident - wedge->n * pi < 2.0f * pi - incident ? wedge->n * pi : 0.0f)
 			: incident;
 		diffracted = diffracted > wedge->n * pi ?

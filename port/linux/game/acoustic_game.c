@@ -1211,13 +1211,20 @@ static void acoustic_game_steam_trace(short channel_index, long sound_index, str
 		(source[1] - listener[1]) * (source[1] - listener[1]) + (source[2] - listener[2]) * (source[2] - listener[2]));
 	platform_log("steam trace: t %.3f ch %d sound %ld at %.2f %.2f %.2f cl %d/%d dist %.2f valid %.0f occ %.3f "
 		"trans %.3f %.3f %.3f air %.3f %.3f %.3f -> steam %.3f %.3f %.3f | enhanced %.3f %.3f %.3f open %.2f portals %d"
-		" | inhouse %.3f %.3f %.3f open %.2f",
+		" | inhouse %.3f %.3f %.3f open %.2f | plen %.2f dir %.3f around %.3f portals %d first %d wedges %d%d%d%d n %.2f %.2f",
 		(double)now / 1e9, channel_index, sound_index, source[0], source[1], source[2], source_cluster,
 		acoustic_game.listener_cluster, distance, result[0], result[1], result[2], result[3], result[4], result[5],
 		result[6], result[7], acoustic_game.channels[channel_index].path.gain[0],
 		acoustic_game.channels[channel_index].path.gain[1], acoustic_game.channels[channel_index].path.gain[2],
 		enhanced.gain[0], enhanced.gain[1], enhanced.gain[2], enhanced.open, enhanced.portals_crossed, inhouse.gain[0],
-		inhouse.gain[1], inhouse.gain[2], inhouse.open);
+		inhouse.gain[1], inhouse.gain[2], inhouse.open, inhouse.path_length, inhouse.direct[1], inhouse.around[1],
+		inhouse.portals_crossed, inhouse.first_portal,
+		inhouse.first_portal >= 0 && acoustic_game.scene.wedges ? acoustic_game.scene.wedges[inhouse.first_portal * 4].found : -1,
+		inhouse.first_portal >= 0 && acoustic_game.scene.wedges ? acoustic_game.scene.wedges[inhouse.first_portal * 4 + 1].found : -1,
+		inhouse.first_portal >= 0 && acoustic_game.scene.wedges ? acoustic_game.scene.wedges[inhouse.first_portal * 4 + 2].found : -1,
+		inhouse.first_portal >= 0 && acoustic_game.scene.wedges ? acoustic_game.scene.wedges[inhouse.first_portal * 4 + 3].found : -1,
+		inhouse.first_portal >= 0 && acoustic_game.scene.wedges ? (double)acoustic_game.scene.wedges[inhouse.first_portal * 4].n : 0.0,
+		inhouse.first_portal >= 0 && acoustic_game.scene.wedges ? (double)acoustic_game.scene.wedges[inhouse.first_portal * 4 + 2].n : 0.0);
 }
 
 /* HALO_ACOUSTIC_OFF (the bench's level check): the parts of "enhanced" and
