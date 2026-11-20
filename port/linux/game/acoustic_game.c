@@ -608,16 +608,16 @@ static void acoustic_game_air(void)
 		float celsius, humidity;
 	} const climates[] =
 	{
-		{ "levels\a10\a10", 20.0f, 40.0f }, /* the Autumn: ship's air */
-		{ "levels\a30\a30", 18.0f, 60.0f }, /* the ring's grassland */
-		{ "levels\a50\a50", 15.0f, 60.0f }, /* night canyon, the Covenant ship */
-		{ "levels\b30\b30", 28.0f, 80.0f }, /* tropical island */
-		{ "levels\b40\b40", -5.0f, 70.0f }, /* snow */
-		{ "levels\c10\c10", 18.0f, 95.0f }, /* swamp */
-		{ "levels\c20\c20", 15.0f, 50.0f }, /* the Library */
-		{ "levels\c40\c40", -5.0f, 70.0f }, /* snow */
-		{ "levels\d20\d20", 20.0f, 60.0f }, /* the Covenant ship, crashed in the swamp */
-		{ "levels\d40\d40", 20.0f, 40.0f }, /* the Autumn's engines */
+		{ "levels\\a10\\a10", 20.0f, 40.0f }, /* the Autumn: ship's air */
+		{ "levels\\a30\\a30", 18.0f, 60.0f }, /* the ring's grassland */
+		{ "levels\\a50\\a50", 15.0f, 60.0f }, /* night canyon, the Covenant ship */
+		{ "levels\\b30\\b30", 28.0f, 80.0f }, /* tropical island */
+		{ "levels\\b40\\b40", -5.0f, 70.0f }, /* snow */
+		{ "levels\\c10\\c10", 18.0f, 95.0f }, /* swamp */
+		{ "levels\\c20\\c20", 15.0f, 50.0f }, /* the Library */
+		{ "levels\\c40\\c40", -5.0f, 70.0f }, /* snow */
+		{ "levels\\d20\\d20", 20.0f, 60.0f }, /* the Covenant ship, crashed in the swamp */
+		{ "levels\\d40\\d40", 20.0f, 40.0f }, /* the Autumn's engines */
 	};
 	char const *name = global_scenario_index != NONE ? tag_get_name(global_scenario_index) : NULL;
 	size_t k;
@@ -625,7 +625,13 @@ static void acoustic_game_air(void)
 	acoustic_set_air(0.0f, 0.0f);
 	for (k = 0; name && !acoustic_game_left_out('a') && k < sizeof(climates) / sizeof(climates[0]); k++)
 		if (!csstrcasecmp(name, climates[k].map))
+		{
 			acoustic_set_air(climates[k].celsius, climates[k].humidity);
+			platform_log("audio.propagation: %s's air (inhouse) %.0f C, %.0f%% humidity: %.4f dB/m at 5 kHz", name,
+				(double)climates[k].celsius, (double)climates[k].humidity,
+				(double)acoustic_air_decibels(5000.0f, climates[k].celsius, climates[k].humidity));
+			break;
+		}
 }
 
 /* the scene of the loaded BSP (built the first time it is wanted, again
