@@ -596,6 +596,38 @@ static void acoustic_game_dispose_scene(void)
 	acoustic_game.bsp_index = NONE;
 }
 
+/* inhouse: each campaign map's air, Celsius and percent humidity, from what
+it shows (the Autumn's decks; the ring's grass, snow, swamp and canyons); any
+other map, 20 C and 50% (acoustic.c, air_decibels). Leave-out a: all maps
+the default */
+static void acoustic_game_air(void)
+{
+	static struct
+	{
+		char const *map;
+		float celsius, humidity;
+	} const climates[] =
+	{
+		{ "levels\a10\a10", 20.0f, 40.0f }, /* the Autumn: ship's air */
+		{ "levels\a30\a30", 18.0f, 60.0f }, /* the ring's grassland */
+		{ "levels\a50\a50", 15.0f, 60.0f }, /* night canyon, the Covenant ship */
+		{ "levels\b30\b30", 28.0f, 80.0f }, /* tropical island */
+		{ "levels\b40\b40", -5.0f, 70.0f }, /* snow */
+		{ "levels\c10\c10", 18.0f, 95.0f }, /* swamp */
+		{ "levels\c20\c20", 15.0f, 50.0f }, /* the Library */
+		{ "levels\c40\c40", -5.0f, 70.0f }, /* snow */
+		{ "levels\d20\d20", 20.0f, 60.0f }, /* the Covenant ship, crashed in the swamp */
+		{ "levels\d40\d40", 20.0f, 40.0f }, /* the Autumn's engines */
+	};
+	char const *name = global_scenario_index != NONE ? tag_get_name(global_scenario_index) : NULL;
+	size_t k;
+
+	acoustic_set_air(0.0f, 0.0f);
+	for (k = 0; name && !acoustic_game_left_out('a') && k < sizeof(climates) / sizeof(climates[0]); k++)
+		if (!csstrcasecmp(name, climates[k].map))
+			acoustic_set_air(climates[k].celsius, climates[k].humidity);
+}
+
 /* the scene of the loaded BSP (built the first time it is wanted, again
 when the BSP changes, on its own thread): FALSE while there is none */
 static boolean acoustic_game_scene(void)
@@ -634,6 +666,7 @@ static boolean acoustic_game_scene(void)
 		acoustic_speed_of_sound = 343.0f / 3.048f;
 		acoustic_reflection_range = 30.0f / 3.048f;
 		acoustic_echo_range = acoustic_game_left_out('d') ? 0.0f : 95.0f / 3.048f;
+		acoustic_game_air();
 		acoustic_game.built = TRUE;
 		acoustic_game.steam_scene_sent = FALSE;
 		acoustic_game.walls_found = FALSE;
@@ -1233,7 +1266,8 @@ tail, n the near field, s the room's shape, l the listener's room's own
 tail (inhouse), e the vehicles' engines' width and room (inhouse), g
 reflections from a sound's minimum distance (inhouse), w the way round's
 reflected share (inhouse), d distant walls' echoes (inhouse), t the traced
-room (inhouse: the cluster's, S5, in its place) */
+room (inhouse: the cluster's, S5, in its place), a the map's own air
+(inhouse: 20 C and 50% everywhere) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;

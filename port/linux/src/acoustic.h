@@ -252,6 +252,10 @@ extern int acoustic_inhouse;
 /* the air's absorption over a distance in the scene's units, by band (the
 amplitude's share left) */
 void acoustic_air(float distance, float air[ACOUSTIC_BANDS]);
+/* ISO 9613-1, dB a metre (frequency Hz, Celsius, percent humidity) */
+float acoustic_air_decibels(float frequency, float celsius, float humidity);
+/* inhouse: the map's air (humidity 0: the default, 20 C and 50%) */
+void acoustic_set_air(float celsius, float humidity);
 
 /* the path of a sound of radius at source to the listener */
 void acoustic_propagate(const struct acoustic_scene *scene, const float source[3], float radius,

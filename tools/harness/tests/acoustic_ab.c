@@ -1364,6 +1364,49 @@ static int room_checks(void)
 	return failures;
 }
 
+/* the map's air: ISO 9613-1 gives air_decibels' own figures at 20 C and
+50%, damper or colder air absorbs as the standard's tables do, and only
+inhouse hears it */
+static int air_checks(void)
+{
+	static const float frequencies[ACOUSTIC_BANDS] = { 500.0f, 2000.0f, 5000.0f };
+	static const float standard[ACOUSTIC_BANDS] = { 0.00273f, 0.00989f, 0.04424f };
+	float before[ACOUSTIC_BANDS], after[ACOUSTIC_BANDS], distance = 100.0f / (343.0f / acoustic_speed_of_sound);
+	int failures = 0, band, inhouse = acoustic_inhouse;
+
+	for (band = 0; band < ACOUSTIC_BANDS; band++)
+	{
+		float decibels = acoustic_air_decibels(frequencies[band], 20.0f, 50.0f);
+
+		if (fabsf(decibels / standard[band] - 1.0f) > 0.03f)
+		{
+			printf("air: %.0f Hz at 20 C, 50%%: %.5f dB/m, the table %.5f\n", frequencies[band], decibels, standard[band]);
+			failures++;
+		}
+	}
+	/* (ISO 9613-2's table 2: 2 kHz, 10 C, 70%: 9.7 dB/km; 20 C, 70%: 9.0 dB/km) */
+	if (fabsf(acoustic_air_decibels(2000.0f, 10.0f, 70.0f) - 0.0097f) > 0.0005f ||
+		fabsf(acoustic_air_decibels(2000.0f, 20.0f, 70.0f) - 0.0090f) > 0.0005f)
+	{
+		printf("air: 2 kHz %.4f dB/m at 10 C 70%%, %.4f at 20 C 70%%\n", acoustic_air_decibels(2000.0f, 10.0f, 70.0f),
+			acoustic_air_decibels(2000.0f, 20.0f, 70.0f));
+		failures++;
+	}
+	acoustic_set_air(-5.0f, 70.0f);
+	acoustic_inhouse = 0;
+	acoustic_air(distance, before);
+	acoustic_inhouse = 1;
+	acoustic_air(distance, after);
+	acoustic_set_air(0.0f, 0.0f);
+	acoustic_inhouse = inhouse;
+	if (fabsf(before[2] - powf(10.0f, -standard[2] * 100.0f / 20.0f)) > 1e-5f || fabsf(after[2] - before[2]) < 1e-4f)
+	{
+		printf("air: 100 m at 5 kHz, %.4f not inhouse, %.4f inhouse in -5 C 70%%\n", before[2], after[2]);
+		failures++;
+	}
+	return failures;
+}
+
 static int checks(void)
 {
 	int failures = 0, n;
@@ -1560,6 +1603,7 @@ static int checks(void)
 	failures += echo_checks();
 #endif
 	failures += room_checks();
+	failures += air_checks();
 #if defined(COUPLED_LINES) && defined(HAVE_ACOUSTIC_SETTER)
 	failures += coupled_checks();
 	failures += room_tail_checks();

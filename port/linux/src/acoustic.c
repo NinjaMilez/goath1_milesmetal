@@ -1615,13 +1615,45 @@ humidity, standard pressure, at 500 Hz, 2 kHz and 5 kHz (the mixer's high
 frequency reference) */
 static const float air_decibels[ACOUSTIC_BANDS] = { 0.00273f, 0.00989f, 0.04424f };
 
+/* inhouse: the air of the map being played (acoustic_set_air), in place of
+air_decibels while it is set */
+static float air_map[ACOUSTIC_BANDS];
+static int air_map_set = 0;
+
+/* the air's absorption, dB a metre, at frequency (Hz), temperature
+(Celsius) and relative humidity (percent), standard pressure: ISO 9613-1 */
+float acoustic_air_decibels(float frequency, float celsius, float humidity)
+{
+	double t = 273.15 + celsius, t0 = 293.15, t01 = 273.16, f2 = (double)frequency * frequency;
+	double saturation = pow(10.0, -6.8346 * pow(t01 / t, 1.261) + 4.6151);
+	double h = humidity * saturation;
+	double oxygen = 24.0 + 4.04e4 * h * (0.02 + h) / (0.391 + h);
+	double nitrogen = pow(t / t0, -0.5) * (9.0 + 280.0 * h * exp(-4.170 * (pow(t / t0, -1.0 / 3.0) - 1.0)));
+
+	return (float)(8.686 * f2 * (1.84e-11 * pow(t / t0, 0.5) + pow(t / t0, -2.5) *
+		(0.01275 * exp(-2239.1 / t) / (oxygen + f2 / oxygen) + 0.1068 * exp(-3352.0 / t) / (nitrogen + f2 / nitrogen))));
+}
+
+/* inhouse: the map's air, Celsius and percent humidity (a humidity of 0 or
+less: back to air_decibels); xbox, enhanced and steam keep air_decibels */
+void acoustic_set_air(float celsius, float humidity)
+{
+	static const float frequencies[ACOUSTIC_BANDS] = { 500.0f, 2000.0f, 5000.0f };
+	int band;
+
+	air_map_set = humidity > 0.0f;
+	for (band = 0; band < ACOUSTIC_BANDS && air_map_set; band++)
+		air_map[band] = acoustic_air_decibels(frequencies[band], celsius, humidity);
+}
+
 void acoustic_air(float distance, float air[ACOUSTIC_BANDS])
 {
 	float metres = distance * (343.0f / acoustic_speed_of_sound);
+	float const *decibels = acoustic_inhouse && air_map_set ? air_map : air_decibels;
 	int band;
 
 	for (band = 0; band < ACOUSTIC_BANDS; band++)
-		air[band] = powf(10.0f, -air_decibels[band] * fmaxf(metres, 0.0f) / 20.0f);
+		air[band] = powf(10.0f, -decibels[band] * fmaxf(metres, 0.0f) / 20.0f);
 }
 
 /* a point of the source for ray of ACOUSTIC_RAYS: "enhanced", on a sphere
