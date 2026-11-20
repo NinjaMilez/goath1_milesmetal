@@ -2065,6 +2065,50 @@ static int bend(void)
 			}
 		}
 	}
+	/* a thin wall's edge (6 cm of stone along z = 0 for x < 0, the doorway
+	beside it): the half-plane of bend_reference.py's screen cases */
+	{
+		static const float screen_sources[][2] = { { -1.0f, 1.0f }, { -0.3f, 1.5f }, { -1.5f, 0.3f } };
+		static const float screen_listeners[][2] = { { -1.0f, -1.0f }, { -0.3f, -1.5f }, { -1.5f, -0.3f },
+			{ -0.05f, -1.0f }, { 0.5f, -1.0f }, { -2.0f, -0.1f } };
+		float wall_min[3] = { -6.0f, -1.0f, -0.01f }, wall_max[3] = { 0.0f, 2.0f, 0.01f };
+		float a_min[3] = { -6.0f, -1.0f, 0.0f }, a_max[3] = { 6.0f, 2.0f, 6.0f };
+		float b_min[3] = { -6.0f, -1.0f, -6.0f }, b_max[3] = { 6.0f, 2.0f, 0.0f };
+		float centre[3] = { 3.0f, 0.5f, 0.0f }, u[3] = { 3.0f, 0.0f, 0.0f }, v[3] = { 0.0f, 1.5f, 0.0f };
+		struct acoustic_scene screen;
+		int a, b;
+
+		memset(&screen, 0, sizeof(screen));
+		a = acoustic_scene_add_cluster(&screen, a_min, a_max);
+		b = acoustic_scene_add_cluster(&screen, b_min, b_max);
+		acoustic_scene_add_box(&screen, wall_min, wall_max, ACOUSTIC_STONE);
+		acoustic_scene_add_portal(&screen, a, b, centre, u, v);
+		acoustic_scene_build(&screen);
+		printf("wedge found %d n %g\n", screen.wedges[0].found, screen.wedges[0].n);
+		for (mode = 0; mode < 2; mode++)
+		{
+			acoustic_inhouse = mode;
+			for (s = 0; s < (int)(sizeof(screen_sources) / sizeof(screen_sources[0])); s++)
+			{
+				for (l = 0; l < (int)(sizeof(screen_listeners) / sizeof(screen_listeners[0])); l++)
+				{
+					struct acoustic_path path;
+					float source[3], listener[3];
+
+					set3(source, screen_sources[s][0], EAR_HEIGHT, screen_sources[s][1]);
+					set3(listener, screen_listeners[l][0], EAR_HEIGHT, screen_listeners[l][1]);
+					acoustic_propagate(&screen, source, 0.001f, listener, &path);
+					printf("screen %s %g %g %g %g open %g portals %d length %g distance %g around %g %g %g\n",
+						mode ? "inhouse" : "enhanced", source[0], source[2], listener[0], listener[2], path.open,
+						path.portals_crossed, path.path_length, distance_between(source, listener), path.around[0],
+						path.around[1], path.around[2]);
+				}
+			}
+		}
+		acoustic_scene_dispose(&screen);
+	}
+	for (s = 0; s < 4; s++)
+		printf("wedge %d found %d n %g (corner)\n", s, corridor.wedges[s].found, corridor.wedges[s].n);
 	acoustic_inhouse = 0;
 	return 0;
 }

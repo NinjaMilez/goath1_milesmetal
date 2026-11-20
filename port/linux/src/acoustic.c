@@ -244,6 +244,8 @@ static int build_node(struct acoustic_scene *scene, int first, int count)
 	return index;
 }
 
+static void portal_wedges(struct acoustic_scene *scene);
+
 void acoustic_scene_build(struct acoustic_scene *scene)
 {
 	int n;
@@ -303,6 +305,7 @@ void acoustic_scene_build(struct acoustic_scene *scene)
 		scene->adjacency_clusters = clusters;
 		scene->adjacency_portals = scene->portal_count;
 	}
+	portal_wedges(scene);
 }
 
 void acoustic_scene_dispose(struct acoustic_scene *scene)
@@ -314,6 +317,7 @@ void acoustic_scene_dispose(struct acoustic_scene *scene)
 	free(scene->portals);
 	free(scene->cluster_first);
 	free(scene->cluster_portals);
+	free(scene->wedges);
 	memset(scene, 0, sizeof(*scene));
 }
 
@@ -946,15 +950,17 @@ reference */
 static const float edge_frequency[ACOUSTIC_BANDS][EDGE_FREQUENCIES] = {
 	{ 125.0f, 250.0f, 500.0f }, { 1000.0f, 2000.0f, 4000.0f }, { 5000.0f, 0.0f, 0.0f } };
 
-static void edge_gain(float turn, float before, float after, float gain[ACOUSTIC_BANDS])
+/* the same for a wedge whose faces are known: exterior angle n pi, the
+source and the listener at incident and diffracted from its face 0, and
+the way skewed to the edge (sine squared of the angle between them, 1
+square): Keller's cone, D over sin, L by sin squared */
+static void wedge_gain(float n, float incident, float diffracted, float skew, float before, float after,
+	float gain[ACOUSTIC_BANDS])
 {
 	const float pi = 3.14159265f;
-	float n = turn / pi + 1.02f, incident, diffracted, length, weight[4], spread[4];
+	float length, weight[4], spread[4];
 	int term, band, k;
 
-	n = n > 1.5f ? n : 1.5f;
-	incident = 0.5f * (n * pi - pi - turn);
-	diffracted = incident + pi + turn;
 	length = before * after / (before + after);
 	/* each term's cot((pi -+ beta) / 2n) and a(beta) = 2 cos^2((2 n pi N - beta) / 2),
 	N the nearest integer to (beta +- pi) / (2 n pi) */
@@ -981,19 +987,202 @@ static void edge_gain(float turn, float before, float after, float gain[ACOUSTIC
 			{
 				/* the transition function F(X) = sqrt(2 pi X) (f + i g), f and g
 				Abramowitz and Stegun's 7.3.32-33 at z = sqrt(2 X / pi) */
-				float x = wave * length * spread[term], z = sqrtf(x * 0.63661977f), root = sqrtf(6.28318531f * x);
+				float x = wave * length * skew * spread[term], z = sqrtf(x * 0.63661977f);
+				float root = sqrtf(6.28318531f * x);
 				float f = (1.0f + 0.926f * z) / (2.0f + 1.792f * z + 3.104f * z * z);
 				float g = 1.0f / (2.0f + 4.142f * z + 3.492f * z * z + 6.670f * z * z * z);
 
 				re += weight[term] * root * f;
 				im += weight[term] * root * g;
 			}
-			/* |D|^2 / L, |D| = |sum| / (2 n sqrt(2 pi k)) */
-			energy += (re * re + im * im) / (4.0f * n * n * 6.28318531f * wave * length);
+			/* |D|^2 / L, |D| = |sum| / (2 n sqrt(2 pi k) sin) */
+			energy += (re * re + im * im) / (4.0f * n * n * 6.28318531f * wave * skew * length);
 		}
 		gain[band] = sqrtf(energy / used);
 		gain[band] = gain[band] < 1.0f ? gain[band] : 1.0f;
 	}
+}
+
+static void edge_gain(float turn, float before, float after, float gain[ACOUSTIC_BANDS])
+{
+	const float pi = 3.14159265f;
+	float n = turn / pi + 1.02f, incident;
+
+	n = n > 1.5f ? n : 1.5f;
+	incident = 0.5f * (n * pi - pi - turn);
+	wedge_gain(n, incident, incident + pi + turn, 1.0f, before, after, gain);
+}
+
+/* ("inhouse") a portal's edge (0 to 3: s = -1, +1, t = -1, +1), its
+middle, its direction and the way into the doorway from it */
+static void portal_edge(const struct acoustic_portal *portal, int side, float *middle, float *edge, float *inward)
+{
+	const float *along = side < 2 ? portal->v : portal->u, *across = side < 2 ? portal->u : portal->v;
+	float sign = side & 1 ? 1.0f : -1.0f;
+	int axis;
+
+	for (axis = 0; axis < 3; axis++)
+	{
+		middle[axis] = portal->centre[axis] + sign * across[axis];
+		edge[axis] = along[axis];
+		inward[axis] = -sign * across[axis];
+	}
+	normalize(edge);
+	/* (square to the edge) */
+	{
+		float lean = dot(inward, edge);
+
+		for (axis = 0; axis < 3; axis++)
+			inward[axis] -= lean * edge[axis];
+		normalize(inward);
+	}
+}
+
+/* the solid about a point on an edge: a circle of points round it, square
+to the edge, walked from the doorway's side (open), each step's surfaces
+entered and left counted (front faces both ways); one solid stretch
+between two crossings is the wedge (its angles where the steps cross, by
+the nearest face) */
+#define WEDGE_STEPS 24
+static int find_wedge(const struct acoustic_scene *scene, const float *middle, const float *edge, const float *inward,
+	float radius, struct acoustic_wedge *wedge)
+{
+	const float step = 6.28318531f / WEDGE_STEPS;
+	float side[3], previous[3], start = 0.0f, end = 0.0f;
+	int k, depth = 0, stretches = 0, axis;
+
+	cross(edge, inward, side);
+	memset(wedge, 0, sizeof(*wedge));
+	/* (half a step off the square: faces along the doorway's own axes
+	never pass through a step's point) */
+	for (axis = 0; axis < 3; axis++)
+		previous[axis] = middle[axis] + radius * (cosf(0.5f * step) * inward[axis] + sinf(0.5f * step) * side[axis]);
+	for (k = 1; k <= WEDGE_STEPS; k++)
+	{
+		float angle = (k + 0.5f) * step, point[3], fraction;
+		int entered, left;
+
+		for (axis = 0; axis < 3; axis++)
+			point[axis] = middle[axis] + radius * (cosf(angle) * inward[axis] + sinf(angle) * side[axis]);
+		entered = acoustic_segment(scene, previous, point, 0, NULL);
+		left = acoustic_segment(scene, point, previous, 0, NULL);
+		if (entered && !depth)
+		{
+			acoustic_nearest(scene, previous, point, &fraction);
+			start = angle - step + fraction * step;
+			stretches++;
+		}
+		depth += entered - left;
+		if (depth < 0)
+			return 0;
+		if (left && !depth)
+		{
+			acoustic_nearest(scene, point, previous, &fraction);
+			end = angle - fraction * step;
+		}
+		memcpy(previous, point, sizeof(previous));
+	}
+	if (depth || stretches != 1 || end <= start)
+		return 0;
+	wedge->n = (6.28318531f - (end - start)) / 3.14159265f;
+	if (wedge->n < 1.05f || wedge->n > 2.0f)
+		return 0;
+	for (axis = 0; axis < 3; axis++)
+	{
+		wedge->face[axis] = cosf(end) * inward[axis] + sinf(end) * side[axis];
+		wedge->toward[axis] = -sinf(end) * inward[axis] + cosf(end) * side[axis];
+	}
+	wedge->found = 1;
+	return 1;
+}
+
+static void portal_wedges(struct acoustic_scene *scene)
+{
+	/* (about a wavelength at 1 kHz first, where a thin wall's thickness
+	hardly shows, as the sound hardly sees it; then nearer) */
+	static const float radii[] = { 0.15f, 0.05f };
+	int n, side, r;
+
+	free(scene->wedges);
+	scene->wedges = calloc(scene->portal_count * 4 + 1, sizeof(*scene->wedges));
+	if (!scene->wedges || !scene->node_count)
+		return;
+	for (n = 0; n < scene->portal_count; n++)
+	{
+		for (side = 0; side < 4; side++)
+		{
+			float middle[3], edge[3], inward[3];
+
+			portal_edge(&scene->portals[n], side, middle, edge, inward);
+			for (r = 0; r < (int)(sizeof(radii) / sizeof(radii[0])); r++)
+			{
+				if (find_wedge(scene, middle, edge, inward, radii[r], &scene->wedges[n * 4 + side]))
+					break;
+			}
+		}
+	}
+}
+
+/* ("inhouse") the loss at a portal's edge the way turns round, with the
+wedge's own faces where the scene has them: the true angles of the source
+and the listener from its face, its exterior angle, and the way's skew to
+the edge (the thin wall's edge, n = 2, and a corridor's corner, 1.5, each
+as it is); none found, edge_gain's corner. The listener on the lit side
+of the wedge (the way straight past it): no loss */
+static void portal_edge_gain(const struct acoustic_scene *scene, int portal_index, const float *point,
+	const float *before, const float *after, float turn, float before_length, float after_length,
+	float gain[ACOUSTIC_BANDS])
+{
+	const struct acoustic_portal *portal = &scene->portals[portal_index];
+	const struct acoustic_wedge *wedge = NULL;
+	float offset[3], s, t;
+	int band;
+
+	if (scene->wedges)
+	{
+		subtract(point, portal->centre, offset);
+		s = dot(offset, portal->u) / fmaxf(dot(portal->u, portal->u), 1e-12f);
+		t = dot(offset, portal->v) / fmaxf(dot(portal->v, portal->v), 1e-12f);
+		if (fabsf(s) > 0.999f && scene->wedges[portal_index * 4 + (s > 0.0f)].found)
+			wedge = &scene->wedges[portal_index * 4 + (s > 0.0f)];
+		if (fabsf(t) > 0.999f && scene->wedges[portal_index * 4 + 2 + (t > 0.0f)].found &&
+			(!wedge || scene->wedges[portal_index * 4 + 2 + (t > 0.0f)].n > wedge->n))
+			wedge = &scene->wedges[portal_index * 4 + 2 + (t > 0.0f)];
+	}
+	if (wedge)
+	{
+		const float pi = 3.14159265f;
+		float edge[3], in[3], out[3], incident, diffracted, cosine, skew;
+
+		cross(wedge->face, wedge->toward, edge);
+		subtract(before, point, in);
+		subtract(after, point, out);
+		normalize(in);
+		normalize(out);
+		incident = atan2f(dot(in, wedge->toward), dot(in, wedge->face));
+		diffracted = atan2f(dot(out, wedge->toward), dot(out, wedge->face));
+		incident = incident < 0.0f ? incident + 2.0f * pi : incident;
+		diffracted = diffracted < 0.0f ? diffracted + 2.0f * pi : diffracted;
+		/* (a point in the solid, a little off: on its nearer face) */
+		incident = incident > wedge->n * pi ? (incident - wedge->n * pi < 2.0f * pi - incident ? wedge->n * pi : 0.0f)
+			: incident;
+		diffracted = diffracted > wedge->n * pi ?
+			(diffracted - wedge->n * pi < 2.0f * pi - diffracted ? wedge->n * pi : 0.0f) : diffracted;
+		cosine = dot(in, edge);
+		skew = fmaxf(1.0f - cosine * cosine, 0.05f);
+		wedge_gain(wedge->n, fminf(incident, diffracted), fmaxf(incident, diffracted), skew, before_length,
+			after_length, gain);
+		/* (lit: the sound straight past the edge with the diffracted wave
+		against it, 1 - |D| / sqrt(L) near the boundary, as the shadow's
+		side half the sound at it) */
+		if (fabsf(diffracted - incident) <= pi)
+		{
+			for (band = 0; band < ACOUSTIC_BANDS; band++)
+				gain[band] = fmaxf(1.0f - gain[band], 0.5f);
+		}
+		return;
+	}
+	edge_gain(turn, before_length, after_length, gain);
 }
 
 /* ---------- a sound's path */
@@ -1209,7 +1398,8 @@ void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float
 				{
 					float edge[ACOUSTIC_BANDS];
 
-					edge_gain(degrees / 57.2957795f, travelled, path->path_length - travelled, edge);
+					portal_edge_gain(scene, route[n], points[n], before, n + 1 < count ? points[n + 1] : listener,
+						degrees / 57.2957795f, travelled, path->path_length - travelled, edge);
 					for (band = 0; band < ACOUSTIC_BANDS; band++)
 						loss[band] -= 20.0f * log10f(fmaxf(edge[band], 1e-5f));
 				}

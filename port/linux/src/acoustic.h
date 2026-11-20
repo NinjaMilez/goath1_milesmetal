@@ -67,6 +67,17 @@ struct acoustic_portal
 	int open; /* a door shut across it: 0 */
 };
 
+/* ("inhouse") the wedge at a doorway's edge, found once as the scene is
+built (at the edge's middle): its exterior angle n pi, the direction of
+the face its angles are measured from (square to the edge) and the one
+they grow toward; found 0: no edge there that bends the sound (open, a
+flat floor, or more than one solid) */
+struct acoustic_wedge
+{
+	float n, face[3], toward[3];
+	int found;
+};
+
 struct acoustic_scene
 {
 	struct acoustic_triangle *triangles;
@@ -82,6 +93,9 @@ struct acoustic_scene
 	cluster_portals[cluster_first[n]] to [cluster_first[n + 1] - 1] */
 	int *cluster_first, *cluster_portals;
 	int adjacency_clusters, adjacency_portals;
+	/* each portal's four edges' wedges (acoustic_scene_build): at s = -1
+	and +1 (along v), then t = -1 and +1 (along u) */
+	struct acoustic_wedge *wedges;
 };
 
 /* the most portals a way through them crosses (past them, none is found:
