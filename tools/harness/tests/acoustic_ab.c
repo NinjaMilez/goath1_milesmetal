@@ -12,6 +12,7 @@ its I3DL2 source) and as "enhanced" hears it, to 16-bit WAV files.
 	impulse <name> <mode> <t> <file.wav>    the scene held at t, a click 1 s in
 	checks                                  the scene's own checks
 	bench                                   the scene's cost, 64 voices
+	bend                                    the corner's way round, a sweep (bend_reference.py)
 	trace <name>                            each tick's levels, both ways
 	dump <name>                             the scene and each tick, for the Steam Audio reference
 */
@@ -1727,6 +1728,43 @@ static int dump(int which)
 	return 0;
 }
 
+/* ("bend") the corner's way round, a sweep of sounds in its second leg and
+listeners in its first (world units, x z): each mode's around gain, its open
+share and the two lengths, for bend_reference.py to set against an exact
+wedge */
+static int bend(void)
+{
+	static const float sources[][2] = { { 3.5f, 4.0f }, { 3.2f, 2.0f }, { 3.8f, 1.6f }, { 3.5f, 3.0f } };
+	static const float listeners[][2] = { { 0.5f, 0.5f }, { 1.5f, 0.5f }, { 2.5f, 0.5f }, { 2.9f, 0.5f }, { 3.0f, 0.5f },
+		{ 1.0f, 0.2f }, { 2.0f, 0.8f }, { 2.8f, 0.9f }, { 0.5f, 0.9f }, { 2.0f, 0.2f } };
+	int s, l, mode;
+
+	scenes_build();
+	acoustic_speed_of_sound = 343.0f / 3.048f;
+	for (mode = 0; mode < 2; mode++)
+	{
+		acoustic_inhouse = mode;
+		for (s = 0; s < (int)(sizeof(sources) / sizeof(sources[0])); s++)
+		{
+			for (l = 0; l < (int)(sizeof(listeners) / sizeof(listeners[0])); l++)
+			{
+				struct acoustic_path path;
+				float source[3], listener[3];
+
+				set3(source, sources[s][0], EAR_HEIGHT, sources[s][1]);
+				set3(listener, listeners[l][0], EAR_HEIGHT, listeners[l][1]);
+				acoustic_propagate(&corridor, source, 0.001f, listener, &path);
+				printf("bend %s %g %g %g %g open %g portals %d length %g distance %g around %g %g %g\n",
+					mode ? "inhouse" : "enhanced", source[0], source[2], listener[0], listener[2], path.open,
+					path.portals_crossed, path.path_length, distance_between(source, listener), path.around[0],
+					path.around[1], path.around[2]);
+			}
+		}
+	}
+	acoustic_inhouse = 0;
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	if (argc >= 5 && !strcmp(argv[1], "scene"))
@@ -1780,6 +1818,8 @@ int main(int argc, char **argv)
 		return checks();
 	if (argc >= 2 && !strcmp(argv[1], "bench"))
 		return bench();
+	if (argc >= 2 && !strcmp(argv[1], "bend"))
+		return bend();
 	if (argc >= 3 && !strcmp(argv[1], "dump"))
 	{
 		scenes_build();
