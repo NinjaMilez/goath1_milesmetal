@@ -1582,19 +1582,18 @@ void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float
 		memcpy(path->arrival, straight, sizeof(path->arrival));
 }
 
-void acoustic_reflected_around(const struct acoustic_scene *scene, const float source[3], const float listener[3],
-	const struct acoustic_room *source_room, struct acoustic_path *path)
+int acoustic_reflected_around(const struct acoustic_scene *scene, const float source[3], const float listener[3],
+	const struct acoustic_room *source_room, const struct acoustic_path *path, struct acoustic_reflection *tap)
 {
 	const struct acoustic_portal *portal;
-	float normal[3], in[3], out[3], straight[3], via[3], air[ACOUSTIC_BANDS];
+	float normal[3], in[3], out[3], straight[3], air[ACOUSTIC_BANDS];
 	float metres = 343.0f / acoustic_speed_of_sound, area, before, after, distance, cosine_in, cosine_out;
-	float energy_direct = 0.0f, energy_around = 0.0f;
 	int band, raised = 0;
 
 	if (!acoustic_inhouse || !source_room || source_room->absorption_area <= 0.0f || source_room->decay[1] <= 0.0f ||
 		path->portals_crossed != 1 || path->first_portal < 0 || path->first_portal >= scene->portal_count ||
 		path->open >= 1.0f)
-		return;
+		return 0;
 	portal = &scene->portals[path->first_portal];
 	cross(portal->u, portal->v, normal);
 	area = 4.0f * normalize(normal);
@@ -1605,7 +1604,7 @@ void acoustic_reflected_around(const struct acoustic_scene *scene, const float s
 	subtract(source, listener, straight);
 	distance = normalize(straight);
 	if (area <= 0.0f || before < 1e-3f || after < 1e-3f)
-		return;
+		return 0;
 	cosine_in = fabsf(dot(in, normal));
 	cosine_out = fabsf(dot(out, normal));
 	acoustic_air(before + after, air);
@@ -1620,34 +1619,45 @@ void acoustic_reflected_around(const struct acoustic_scene *scene, const float s
 		double through = area * cosine_in / (12.5663706 * before * before) +
 			area * metres * metres / absorption_area * early;
 		/* radiated by the doorway (I = P cos / pi d^2), over the free field
-		at the straight distance (1 / 4 pi D^2) */
-		double ratio = through * 4.0 * cosine_out * distance * distance / (after * after);
-		float floor = (float)sqrt(ratio) * air[band] * (1.0f - path->open);
+		at the straight distance (1 / 4 pi D^2); the edge's own diffraction
+		(path->around) already heard, the rest of the floor a reflection */
+		double ratio = through * 4.0 * cosine_out * distance * distance / (after * after) * air[band] * air[band] *
+			(1.0f - path->open) * (1.0f - path->open);
+		double rest = ratio - (double)path->around[band] * path->around[band];
 
-		if (floor > path->around[band])
-		{
-			path->around[band] = floor;
+		tap->gain[band] = rest > 0.0 ? (float)sqrt(rest < 1.0 ? rest : 1.0) : 0.0f;
+		if (tap->gain[band] > 0.0f)
 			raised = 1;
-		}
 	}
 	if (!raised)
-		return;
-	/* (the two together again, and where it is heard from: the doorway) */
-	memcpy(via, out, sizeof(via));
+		return 0;
+	/* (heard from the doorway, as late as the way through it is long) */
 	for (band = 0; band < 3; band++)
-		via[band] = -via[band];
-	for (band = 0; band < ACOUSTIC_BANDS; band++)
-	{
-		float gain = sqrtf(path->direct[band] * path->direct[band] + path->around[band] * path->around[band]);
+		tap->arrival[band] = -out[band];
+	tap->delay = fmaxf(before + after - distance, 0.0f) / acoustic_speed_of_sound;
+	return 1;
+}
 
-		path->gain[band] = gain > 1.0f ? 1.0f : gain;
-		energy_direct += path->direct[band] * path->direct[band];
-		energy_around += path->around[band] * path->around[band];
+void acoustic_reflection_add(struct acoustic_reflection *reflections, int *count, int maximum,
+	const struct acoustic_reflection *tap)
+{
+	int n, slot = *count;
+
+	if (*count >= maximum)
+	{
+		/* (in the weakest one's place, if it is weaker) */
+		slot = 0;
+		for (n = 1; n < *count; n++)
+		{
+			if (reflections[n].gain[1] < reflections[slot].gain[1])
+				slot = n;
+		}
+		if (reflections[slot].gain[1] >= tap->gain[1])
+			return;
 	}
-	for (band = 0; band < 3; band++)
-		path->arrival[band] = energy_direct * straight[band] + energy_around * via[band];
-	if (normalize(path->arrival) < 1e-9f)
-		memcpy(path->arrival, straight, sizeof(path->arrival));
+	else
+		(*count)++;
+	reflections[slot] = *tap;
 }
 
 void acoustic_smooth(struct acoustic_voice *voice, const struct acoustic_path *path, float seconds)

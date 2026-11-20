@@ -255,13 +255,20 @@ doorway's area lit by the sound straight from the source, and by the
 room's diffuse field, Sabine's S / A of the power, only the part of it
 within ACOUSTIC_EARLY_SECONDS of the sound by the room's decay), heard as
 the doorway radiates it, a Lambertian opening, into the listener's.
-A floor under the edge's diffraction: round a corner of a live corridor
-the walls carry far more than the edge does (acoustic_ab corner_energy).
-One doorway only; the source's room as acoustic_room_estimate has it
-(NULL: none) */
+Round a corner of a live corridor the walls carry far more than the
+edge does (acoustic_ab corner_energy). What the edge's diffraction
+(path->around) does not already carry is one reflection, tap: heard from
+the doorway, as late as the way through it is long, so it shares the
+voice's early sound as S4's do (as Steam's reflections carry it, not its
+direct path). One doorway only; the source's room as
+acoustic_room_estimate has it (NULL: none); 1 if there is a tap */
 #define ACOUSTIC_EARLY_SECONDS 0.05f
-void acoustic_reflected_around(const struct acoustic_scene *scene, const float source[3], const float listener[3],
-	const struct acoustic_room *source_room, struct acoustic_path *path);
+int acoustic_reflected_around(const struct acoustic_scene *scene, const float source[3], const float listener[3],
+	const struct acoustic_room *source_room, const struct acoustic_path *path, struct acoustic_reflection *tap);
+/* tap among reflections (count of maximum), in the weakest one's place
+when they are full and it is weaker */
+void acoustic_reflection_add(struct acoustic_reflection *reflections, int *count, int maximum,
+	const struct acoustic_reflection *tap);
 /* the voice's path smoothed over seconds (about 100 ms to settle), and as the
 mixer takes it: the place it is heard from at the true distance, and the
 direct, direct high frequency and room levels in millibels */

@@ -1010,12 +1010,6 @@ static void acoustic_game_steam_trace(short channel_index, long sound_index, str
 	acoustic_inhouse = 1;
 	acoustic_propagate_clusters(&acoustic_game.scene, source, source_cluster, ACOUSTIC_GAME_SOURCE_RADIUS,
 		listener, acoustic_game.listener_cluster, &inhouse);
-	if (source_cluster >= 0 && source_cluster < acoustic_game.room_count && acoustic_game.rooms &&
-		acoustic_game.room_known[source_cluster])
-	{
-		acoustic_reflected_around(&acoustic_game.scene, source, listener, &acoustic_game.rooms[source_cluster],
-			&inhouse);
-	}
 	acoustic_inhouse = 0;
 	distance = sqrtf((source[0] - listener[0]) * (source[0] - listener[0]) +
 		(source[1] - listener[1]) * (source[1] - listener[1]) + (source[2] - listener[2]) * (source[2] - listener[2]));
@@ -1211,13 +1205,6 @@ void acoustic_game_channel(
 
 			acoustic_propagate_clusters(&acoustic_game.scene, source, source_cluster, ACOUSTIC_GAME_SOURCE_RADIUS,
 				heard_from, acoustic_game.listener_cluster, &state->path);
-			/* (inhouse) the way round's reflected share, from the sound's own
-			room once it is known */
-			if (acoustic_inhouse && state->path.portals_crossed == 1 && !acoustic_game_left_out('w'))
-			{
-				acoustic_reflected_around(&acoustic_game.scene, source, heard_from,
-					acoustic_game_room(source_cluster, source), &state->path);
-			}
 			reflected = SDL_GetTicksNS();
 			acoustic_game.costs[0] += reflected - started;
 			acoustic_game.cost_counts[0]++;
@@ -1232,6 +1219,18 @@ void acoustic_game_channel(
 				state->reflections, ACOUSTIC_REFLECTIONS);
 			if (acoustic_game_left_out('r'))
 				state->reflection_count = 0;
+			/* (inhouse) the way round's reflected share, from the sound's own
+			room once it is known: one more reflection, from the doorway */
+			if (acoustic_inhouse && state->path.portals_crossed == 1 && !acoustic_game_left_out('w'))
+			{
+				struct acoustic_reflection tap;
+
+				if (acoustic_reflected_around(&acoustic_game.scene, source, heard_from,
+					acoustic_game_room(source_cluster, source), &state->path, &tap))
+				{
+					acoustic_reflection_add(state->reflections, &state->reflection_count, ACOUSTIC_REFLECTIONS, &tap);
+				}
+			}
 			started = SDL_GetTicksNS();
 			acoustic_game.costs[1] += started - reflected;
 			acoustic_game.cost_counts[1]++;

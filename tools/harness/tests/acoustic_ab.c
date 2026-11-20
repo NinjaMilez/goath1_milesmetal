@@ -2071,7 +2071,7 @@ static int corner_energy(void)
 		for (l = 0; l < (int)(sizeof(listeners) / sizeof(listeners[0])); l++)
 		{
 			struct acoustic_path path, floored;
-			struct acoustic_reflection found[ACOUSTIC_REFLECTIONS];
+			struct acoustic_reflection found[ACOUSTIC_REFLECTIONS], tap;
 			struct acoustic_room room;
 			float source[3], listener[3], taps = 0.0f;
 			int count, n;
@@ -2081,7 +2081,9 @@ static int corner_energy(void)
 			acoustic_propagate(&closed, source, 0.001f, listener, &path);
 			acoustic_room_estimate(&closed, source, 128, 16, &room);
 			floored = path;
-			acoustic_reflected_around(&closed, source, listener, &room, &floored);
+			/* (the edge's and the doorway tap's energy together, as before) */
+			if (acoustic_reflected_around(&closed, source, listener, &room, &path, &tap))
+				floored.around[1] = sqrtf(path.around[1] * path.around[1] + tap.gain[1] * tap.gain[1]);
 			count = acoustic_early_reflections(&closed, source, listener, found, ACOUSTIC_REFLECTIONS);
 			for (n = 0; n < count; n++)
 				taps += found[n].gain[1] * found[n].gain[1];
