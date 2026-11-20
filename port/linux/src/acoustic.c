@@ -1526,6 +1526,8 @@ the edge (the thin wall's edge, n = 2, and a corridor's corner, 1.5, each
 as it is); none found, edge_gain's corner. The listener on the lit side
 of the wedge (the way straight past it): no loss */
 #define WEDGE_INSIDE 0.2f
+#define WEDGE_LIT_TURN 0.35f
+#define WEDGE_FLATTEST 1.05f
 static void portal_edge_gain(const struct acoustic_scene *scene, int portal_index, const float *point,
 	const float *before, const float *after, float turn, float before_length, float after_length,
 	float gain[ACOUSTIC_BANDS])
@@ -1546,6 +1548,10 @@ static void portal_edge_gain(const struct acoustic_scene *scene, int portal_inde
 			(!wedge || scene->wedges[portal_index * 4 + 2 + (t > 0.0f)].n > wedge->n))
 			wedge = &scene->wedges[portal_index * 4 + 2 + (t > 0.0f)];
 	}
+	/* (a wedge under a half-plane's exterior angle is a hollow, which
+	diffracts nothing: as none found) */
+	if (wedge && wedge->n < WEDGE_FLATTEST)
+		wedge = NULL;
 	if (wedge)
 	{
 		const float pi = 3.14159265f;
@@ -1583,6 +1589,13 @@ static void portal_edge_gain(const struct acoustic_scene *scene, int portal_inde
 		side half the sound at it) */
 		if (fabsf(diffracted - incident) <= pi)
 		{
+			/* (but a way that turns well round at the doorway's edge is not
+			lit: the edge it turns at stands in the way, not this wedge) */
+			if (turn > WEDGE_LIT_TURN)
+			{
+				edge_gain(turn, before_length, after_length, gain);
+				return;
+			}
 			for (band = 0; band < ACOUSTIC_BANDS; band++)
 				gain[band] = fmaxf(1.0f - gain[band], 0.5f);
 		}
