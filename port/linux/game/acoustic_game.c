@@ -161,6 +161,19 @@ sound, through an open way) */
 #define ACOUSTIC_GAME_ROOM_BOUNCES 16
 #define ACOUSTIC_GAME_ROOM_BLEND 0.5f
 #define ACOUSTIC_GAME_TAIL_LEVEL 0.03f
+/* inhouse (round 7 step 4): the listener's room traced from where the
+listener is (acoustic_room_trace: rays from the listener, an arrival heard
+back at each bounce, their decay fitted), four times a second on its own
+thread; its decays smoothed (in the logarithm, a weight a trace: about a
+second to settle) and the mixer's room shaped by them as they change by a
+twentieth, in place of the listener's cluster's (S5). Leave-out letter t */
+#define ACOUSTIC_GAME_TRACE_SECONDS 0.25f
+#define ACOUSTIC_GAME_TRACE_RAYS 256
+#define ACOUSTIC_GAME_TRACE_BOUNCES 6
+#define ACOUSTIC_GAME_TRACE_WEIGHT 0.3f
+#define ACOUSTIC_GAME_TRACE_CHANGE 0.05f
+/* (the mixer's room shaped by the trace: in shaped_cluster) */
+#define ACOUSTIC_GAME_TRACED_ROOM (-2)
 /* (S4) the frequencies an octave band's loudness is averaged over */
 #define ACOUSTIC_GAME_LOUDNESS_POINTS 16
 /* a sound's size, world units (30 cm): the rays start over it */
@@ -245,6 +258,7 @@ struct acoustic_game_room_job
 	struct acoustic_scene const *scene;
 	float point[3];
 	short cluster;
+	unsigned long seed;
 	struct acoustic_room room;
 	unsigned long long took_ns;
 	int done; /* (__atomic) */
@@ -305,6 +319,15 @@ static struct
 	struct acoustic_game_room_job *room_job;
 	short shaped_cluster;
 	boolean shaped;
+	/* inhouse: the listener's room traced (its thread running:
+	trace_working), when last, its decays smoothed and those the mixer's
+	room was last shaped by; (for the bench) its time and count */
+	struct acoustic_game_room_job *trace_job;
+	boolean trace_working, trace_started, traced;
+	pthread_t trace_thread;
+	unsigned long long traced_at, trace_ns;
+	unsigned long trace_seed, traces;
+	float trace_decay[ACOUSTIC_BANDS], trace_sent[ACOUSTIC_BANDS];
 	struct acoustic_game_channel channels[ACOUSTIC_GAME_CHANNELS];
 	/* each channel's sound and its class, as it started
 	(acoustic_game_voice_started) */
@@ -544,10 +567,14 @@ static void acoustic_game_build_end(boolean keep)
 }
 
 static void acoustic_game_room_end(boolean keep);
+static void acoustic_game_trace_end(boolean keep);
 
 static void acoustic_game_rooms_free(void)
 {
 	acoustic_game_room_end(FALSE);
+	acoustic_game_trace_end(FALSE);
+	acoustic_game.trace_started = FALSE;
+	acoustic_game.traced = FALSE;
 	free(acoustic_game.rooms);
 	free(acoustic_game.room_known);
 	acoustic_game.rooms = NULL;
@@ -810,6 +837,143 @@ static void acoustic_game_shape_room(float const *listener_point)
 	}
 }
 
+/* (inhouse: the trace's own thread) */
+static void *acoustic_game_trace_thread(void *argument)
+{
+	struct acoustic_game_room_job *job = argument;
+	unsigned long long started = SDL_GetTicksNS();
+
+	acoustic_room_trace(job->scene, job->point, ACOUSTIC_GAME_TRACE_RAYS, ACOUSTIC_GAME_TRACE_BOUNCES, job->seed,
+		&job->room);
+	job->took_ns = SDL_GetTicksNS() - started;
+	__atomic_store_n(&job->done, 1, __ATOMIC_RELEASE);
+	return NULL;
+}
+
+/* the trace let go of (waited for, if its thread runs); keep: its decays
+taken into the smoothed ones */
+static void acoustic_game_trace_end(boolean keep)
+{
+	struct acoustic_game_room_job *job = acoustic_game.trace_job;
+
+	if (!job)
+		return;
+	if (acoustic_game.trace_working)
+		pthread_join(acoustic_game.trace_thread, NULL);
+	acoustic_game.trace_working = FALSE;
+	if (keep && job->room.decay[1] > 0.0f)
+	{
+		int band;
+
+		for (band = 0; band < ACOUSTIC_BANDS; band++)
+		{
+			float decay = job->room.decay[band];
+
+			decay = decay < 0.05f ? 0.05f : decay > 20.0f ? 20.0f : decay;
+			acoustic_game.trace_decay[band] = acoustic_game.traced ?
+				expf((1.0f - ACOUSTIC_GAME_TRACE_WEIGHT) * logf(acoustic_game.trace_decay[band]) +
+					ACOUSTIC_GAME_TRACE_WEIGHT * logf(decay)) : decay;
+		}
+		acoustic_game.traced = TRUE;
+		acoustic_game.trace_ns += job->took_ns;
+		if (++acoustic_game.traces % 40 == 0)
+		{
+			platform_log("audio.propagation: room traces: %lu, %.2f ms each on their own thread", acoustic_game.traces,
+				(double)acoustic_game.trace_ns / 1e6 / (double)acoustic_game.traces);
+		}
+		/* (for the comparison: the trace beside the cluster's room (S5) and
+		Steam Audio's listener reverberation, when it is had) */
+		if (getenv("HALO_ACOUSTIC_TRACE"))
+		{
+			float const *steam = acoustic_game.steam_results[ACOUSTIC_GAME_STEAM_SOURCES];
+			short cluster = acoustic_game.listener_cluster;
+			struct acoustic_room const *s5 = cluster >= 0 && cluster < acoustic_game.room_count && acoustic_game.rooms &&
+				acoustic_game.room_known[cluster] ? &acoustic_game.rooms[cluster] : NULL;
+
+			platform_log("audio.propagation: room trace: cl %d T30 %.2f %.2f %.2f EDT %.2f %.2f %.2f C50 %.1f %.1f %.1f "
+				"open %.2f mfp %.1f smoothed %.2f %.2f %.2f | s5 %.2f %.2f %.2f | steam %d %.2f %.2f %.2f | %.2f ms",
+				cluster, job->room.decay[0], job->room.decay[1], job->room.decay[2], job->room.edt[0],
+				job->room.edt[1], job->room.edt[2], job->room.c50[0], job->room.c50[1], job->room.c50[2],
+				job->room.open, job->room.mean_free_path, acoustic_game.trace_decay[0], acoustic_game.trace_decay[1],
+				acoustic_game.trace_decay[2], s5 ? s5->decay[0] : 0.0f, s5 ? s5->decay[1] : 0.0f,
+				s5 ? s5->decay[2] : 0.0f, steam[0] > 0.0f ? 1 : 0, steam[8], steam[9], steam[10],
+				(double)job->took_ns / 1e6);
+		}
+	}
+	free(job);
+	acoustic_game.trace_job = NULL;
+}
+
+/* inhouse: the listener's room traced again from where the listener is,
+ACOUSTIC_GAME_TRACE_SECONDS apart (one at a time; in step with the frames:
+waited for) */
+static void acoustic_game_trace_room(float const *listener_point, unsigned long long now)
+{
+	struct acoustic_game_room_job *job = acoustic_game.trace_job;
+
+	if (job && (!acoustic_game.trace_working || __atomic_load_n(&job->done, __ATOMIC_ACQUIRE)))
+	{
+		acoustic_game_trace_end(TRUE);
+		job = NULL;
+	}
+	if (job || (acoustic_game.trace_started &&
+		now - acoustic_game.traced_at < (unsigned long long)(ACOUSTIC_GAME_TRACE_SECONDS * 1e9f)))
+	{
+		return;
+	}
+	job = calloc(1, sizeof(*job));
+	if (!job)
+		return;
+	job->scene = &acoustic_game.scene;
+	memcpy(job->point, listener_point, sizeof(job->point));
+	job->cluster = acoustic_game.listener_cluster;
+	job->seed = ++acoustic_game.trace_seed;
+	acoustic_game.trace_job = job;
+	acoustic_game.trace_started = TRUE;
+	acoustic_game.traced_at = now;
+	acoustic_game.trace_working = pthread_create(&acoustic_game.trace_thread, NULL, acoustic_game_trace_thread,
+		job) == 0;
+	if (!acoustic_game.trace_working || acoustic_game_paced())
+	{
+		if (!acoustic_game.trace_working)
+			acoustic_game_trace_thread(job);
+		acoustic_game_trace_end(TRUE);
+	}
+}
+
+/* inhouse: the mixer's room shaped by the traced decays (again as one
+changes by a twentieth); FALSE: none traced yet */
+static boolean acoustic_game_shape_traced(void)
+{
+	float shape[4];
+	int band;
+
+	if (!acoustic_game.traced)
+		return FALSE;
+	if (acoustic_game.shaped && acoustic_game.shaped_cluster == ACOUSTIC_GAME_TRACED_ROOM)
+	{
+		for (band = 0; band < ACOUSTIC_BANDS; band++)
+		{
+			if (fabsf(acoustic_game.trace_decay[band] - acoustic_game.trace_sent[band]) >
+				ACOUSTIC_GAME_TRACE_CHANGE * acoustic_game.trace_sent[band])
+			{
+				break;
+			}
+		}
+		if (band == ACOUSTIC_BANDS)
+			return TRUE;
+	}
+	shape[0] = acoustic_game.trace_decay[1];
+	shape[1] = acoustic_game.trace_decay[2];
+	shape[2] = acoustic_game.trace_decay[0];
+	shape[3] = ACOUSTIC_GAME_ROOM_BLEND;
+	dsound_port_set_room_shape(shape);
+	memcpy(acoustic_game.trace_sent, acoustic_game.trace_decay, sizeof(acoustic_game.trace_sent));
+	acoustic_game.shaped = TRUE;
+	acoustic_game.shaped_cluster = ACOUSTIC_GAME_TRACED_ROOM;
+	return TRUE;
+}
+
 /* ---------- "steam" */
 
 /* the scene and its doors as Steam Audio has them (given once a scene is
@@ -1029,7 +1193,8 @@ static void acoustic_game_steam_trace(short channel_index, long sound_index, str
 tail, n the near field, s the room's shape, l the listener's room's own
 tail (inhouse), e the vehicles' engines' width and room (inhouse), g
 reflections from a sound's minimum distance (inhouse), w the way round's
-reflected share (inhouse), d distant walls' echoes (inhouse) */
+reflected share (inhouse), d distant walls' echoes (inhouse), t the traced
+room (inhouse: the cluster's, S5, in its place) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;
@@ -1194,6 +1359,10 @@ void acoustic_game_channel(
 				heard_from, acoustic_game.listener_cluster, &state->portals);
 			state->reflection_count = 0;
 			acoustic_game_steam_room();
+			/* (for the comparison only: the inhouse trace beside Steam
+			Audio's reverberation) */
+			if (getenv("HALO_ACOUSTIC_TRACE") && !acoustic_game_left_out('t'))
+				acoustic_game_trace_room(heard_from, now);
 			state->coupled_cluster = source_cluster != NONE && source_cluster != acoustic_game.listener_cluster ?
 				source_cluster : NONE;
 			state->computed_at = state->voice.started ? now :
@@ -1237,7 +1406,17 @@ void acoustic_game_channel(
 			/* S5: the listener's room, and the sound's own when it is in
 			another, heard through the doorways */
 			if (!acoustic_game_left_out('s'))
-				acoustic_game_shape_room(heard_from);
+			{
+				boolean traced = FALSE;
+
+				if (acoustic_inhouse && !acoustic_game_left_out('t'))
+				{
+					acoustic_game_trace_room(heard_from, now);
+					traced = acoustic_game_shape_traced();
+				}
+				if (!traced)
+					acoustic_game_shape_room(heard_from);
+			}
 			state->coupled_cluster = NONE;
 			if (!acoustic_game_left_out('c') && source_cluster != NONE && source_cluster != acoustic_game.listener_cluster &&
 				state->path.portals_crossed > 0 && acoustic_game_room(source_cluster, source))
