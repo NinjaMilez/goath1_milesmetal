@@ -966,6 +966,47 @@ static void source_point(const float *source, float radius, const float *toward_
 	}
 }
 
+/* ("inhouse") the shut doors a straight way crosses, each a quad across its
+portal that the sound goes through as through thick metal (as the steam
+backend's door quads); the count. The cluster portals know a door is shut
+(the way round avoids it), but the level's own triangles have no door in
+them, so without this a sound behind a shut door was heard through the
+doorway as if it were open */
+static int shut_doors_crossed(const struct acoustic_scene *scene, const float from[3], const float to[3],
+	float through[ACOUSTIC_BANDS])
+{
+	int n, band, crossed = 0;
+
+	for (n = 0; n < scene->portal_count; n++)
+	{
+		const struct acoustic_portal *portal = &scene->portals[n];
+		float normal[3], offset[3], line[3], near_side, far_side, along, s, t;
+		int axis;
+
+		if (portal->open)
+			continue;
+		cross(portal->u, portal->v, normal);
+		subtract(from, portal->centre, offset);
+		near_side = dot(offset, normal);
+		subtract(to, portal->centre, offset);
+		far_side = dot(offset, normal);
+		if ((near_side > 0.0f) == (far_side > 0.0f) || near_side == far_side)
+			continue;
+		along = near_side / (near_side - far_side);
+		subtract(to, from, line);
+		for (axis = 0; axis < 3; axis++)
+			offset[axis] = from[axis] + line[axis] * along - portal->centre[axis];
+		s = dot(offset, portal->u) / dot(portal->u, portal->u);
+		t = dot(offset, portal->v) / dot(portal->v, portal->v);
+		if (fabsf(s) > 1.0f || fabsf(t) > 1.0f)
+			continue;
+		crossed++;
+		for (band = 0; band < ACOUSTIC_BANDS; band++)
+			through[band] *= acoustic_materials[ACOUSTIC_METAL_THICK].transmission[band];
+	}
+	return crossed;
+}
+
 void acoustic_propagate(const struct acoustic_scene *scene, const float source[3], float radius,
 	const float listener[3], struct acoustic_path *path)
 {
@@ -1000,7 +1041,16 @@ void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float
 				int blocked;
 
 				source_point(source, radius, straight, ray, point);
+				/* ("inhouse") a sound's size does not reach through a wall:
+				a point of it the sound itself cannot reach is heard from
+				the sound's centre (Steam's volumetric samples are kept to
+				the ones its source sees). And a shut door stands between
+				two clusters only: in one, nothing does */
+				if (acoustic_inhouse && acoustic_segment(scene, source, point, 1, NULL))
+					memcpy(point, source, sizeof(point));
 				blocked = acoustic_segment(scene, point, listener, 0, through);
+				if (acoustic_inhouse && !same && source_cluster >= 0 && listener_cluster >= 0)
+					blocked += shut_doors_crossed(scene, point, listener, through);
 				traced++;
 				if (!blocked)
 					open++;
