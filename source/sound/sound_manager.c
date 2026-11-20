@@ -726,6 +726,10 @@ static void update_channels(
 /* port: audio.propagation "enhanced" (port/linux/game/acoustic_game.c) */
 void acoustic_game_channel(short channel_index, long sound_index, struct sound_location const *location,
 	real_matrix4x3 const *listener);
+/* (HALO_ACOUSTIC_TRACE: each sound as a channel takes it, for the audit of
+which sounds the engine hears) */
+void acoustic_game_voice_started(short channel_index, long sound_index, char const *name, short sound_class,
+	short encoding, short spatialization_mode, unsigned long channel_type_flags);
 static void render_debug_sound(
 	long sound_index);
 static void render_debug_looping_sound(
@@ -2636,6 +2640,9 @@ static void update_channel_for_impulse_sound(
 		channel_set_properties_hardware(channel_index, &properties, FALSE);
 		channel_queue_sound(channel_index, permutation);
 		sound->playing_channel_index = channel_index;
+		acoustic_game_voice_started(channel_index, channel_get(channel_index)->sound_index,
+			tag_get_name(sound->definition_index), definition->sound_class, definition->encoding,
+			sound->source.spatialization_mode, (unsigned long)channel_get(channel_index)->type_flags);
 	}
 	else
 	{
@@ -3269,6 +3276,9 @@ static void update_channel_for_looping_sound(
 			permutation,
 			coop_sound_sync_take_offset(channel->sound_index, permutation));
 		sound->playing_channel_index = channel_index;
+		acoustic_game_voice_started(channel_index, channel->sound_index, tag_get_name(sound->definition_index),
+			definition->sound_class, definition->encoding, sound->source.spatialization_mode,
+			(unsigned long)channel->type_flags);
 	}
 	else
 	{

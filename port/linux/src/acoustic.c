@@ -625,7 +625,7 @@ static float room_random(unsigned long *state)
 void acoustic_room_estimate(const struct acoustic_scene *scene, const float point[3], int rays, int bounces,
 	struct acoustic_room *room)
 {
-	double travelled = 0.0, absorbed[ACOUSTIC_BANDS] = { 0.0, 0.0, 0.0 };
+	double travelled = 0.0, absorbed[ACOUSTIC_BANDS] = { 0.0, 0.0, 0.0 }, volume = 0.0;
 	long hits = 0, escapes = 0;
 	unsigned long state = 12345;
 	float far = acoustic_reflection_range * 4.0f, metres = 343.0f / acoustic_speed_of_sound;
@@ -653,6 +653,12 @@ void acoustic_room_estimate(const struct acoustic_scene *scene, const float poin
 			for (k = 0; k < 3; k++)
 				to[k] = from[k] + direction[k] * far;
 			hit = acoustic_nearest(scene, from, to, &fraction);
+			if (bounce == 0)
+			{
+				double leg = (hit < 0 ? 1.0 : fraction) * far * metres;
+
+				volume += 4.18879020 * leg * leg * leg;
+			}
 			if (hit < 0)
 			{
 				escapes++;
@@ -701,7 +707,20 @@ void acoustic_room_estimate(const struct acoustic_scene *scene, const float poin
 
 		room->absorption[band] = (float)alpha;
 		room->decay[band] = hits ? (float)(0.161 * room->mean_free_path / 4.0 / loss) : 0.0f;
+		if (band == 1)
+		{
+			room->volume = rays ? (float)(volume / rays) : 0.0f;
+			room->absorption_area = hits && room->mean_free_path > 0.0f ?
+				(float)(4.0 * room->volume * loss / room->mean_free_path) : 0.0f;
+		}
 	}
+}
+
+float acoustic_room_diffuse_ratio(const struct acoustic_room *room, float distance)
+{
+	if (!room || room->absorption_area <= 0.0f)
+		return 0.0f;
+	return 50.2654825f * distance * distance / room->absorption_area;
 }
 
 int acoustic_segment_brute(const struct acoustic_scene *scene, const float from[3], const float to[3])

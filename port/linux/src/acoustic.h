@@ -174,9 +174,18 @@ struct acoustic_room
 	float mean_free_path; /* metres */
 	float open; /* the share of bounces that escaped */
 	int rays;
+	/* inhouse: the volume the point sees (cubic metres, the mean of 4/3 pi
+	d^3 over the first legs, an escape its whole length) and the room's
+	absorption area (square metres, mid band, Eyring's with the air's:
+	4 V / mean free path x its loss a bounce), the diffuse field's level
+	from it (acoustic_room_diffuse_ratio) */
+	float volume, absorption_area;
 };
 void acoustic_room_estimate(const struct acoustic_scene *scene, const float point[3], int rays, int bounces,
 	struct acoustic_room *room);
+/* the room's reverberant energy over a source's direct energy at a
+distance (metres; a diffuse field, Q 1): 16 pi r^2 / A */
+float acoustic_room_diffuse_ratio(const struct acoustic_room *room, float distance);
 /* the same by trying every triangle (the tests' reference) */
 int acoustic_segment_brute(const struct acoustic_scene *scene, const float from[3], const float to[3]);
 

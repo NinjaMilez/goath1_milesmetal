@@ -1000,7 +1000,8 @@ static void acoustic_game_steam_trace(short channel_index, long sound_index, str
 
 /* HALO_ACOUSTIC_OFF (the bench's level check): the parts of "enhanced" and
 "inhouse" its letters name left out, r the early reflections, c the coupled
-tail, n the near field, s the room's shape */
+tail, n the near field, s the room's shape, l the listener's room's own
+tail (inhouse) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;
@@ -1072,7 +1073,7 @@ void acoustic_game_channel(
 	long direct, direct_hf, room;
 	real_point3d place_point, relative;
 	boolean doors_changed = FALSE;
-	float reflections[ACOUSTIC_REFLECTIONS * 6], coupled[3];
+	float reflections[ACOUSTIC_REFLECTIONS * 6], coupled[7];
 	struct acoustic_room const *coupled_room;
 	int n;
 
@@ -1318,6 +1319,41 @@ void acoustic_game_channel(
 	}
 	else
 		coupled[0] = coupled[1] = coupled[2] = 0.0f;
+	/* inhouse: the listener's own room rings with every sound in it, at the
+	level its size and walls give (the diffuse field: the mixer sets the
+	share from the voice's distance, acoustic_room_diffuse_ratio's); a
+	sound in another room rings there (the coupled tail) */
+	coupled[3] = coupled[4] = coupled[5] = coupled[6] = 0.0f;
+	if (acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('l') &&
+		state->coupled_cluster == NONE && acoustic_game.listener_cluster != NONE &&
+		acoustic_game.listener_cluster < acoustic_game.room_count &&
+		acoustic_game.room_known[acoustic_game.listener_cluster])
+	{
+		struct acoustic_room const *own = &acoustic_game.rooms[acoustic_game.listener_cluster];
+
+		if (own->decay[1] > 0.0f && own->absorption_area > 0.0f)
+		{
+			static int tracing = -1;
+			static short traced_cluster = NONE;
+
+			coupled[3] = own->absorption_area;
+			coupled[4] = own->decay[1];
+			coupled[5] = own->decay[2] / own->decay[1];
+			/* (its distance, world units: the setter's headroom share) */
+			coupled[6] = sqrtf((source[0] - heard_from[0]) * (source[0] - heard_from[0]) +
+				(source[1] - heard_from[1]) * (source[1] - heard_from[1]) +
+				(source[2] - heard_from[2]) * (source[2] - heard_from[2]));
+			if (tracing < 0)
+				tracing = getenv("HALO_ACOUSTIC_TRACE") && *getenv("HALO_ACOUSTIC_TRACE") ? 1 : 0;
+			if (tracing && traced_cluster != acoustic_game.listener_cluster)
+			{
+				traced_cluster = acoustic_game.listener_cluster;
+				platform_log("acoustic room: cl %d volume %.0f m3 area %.1f m2 decay %.2f s open %.2f diffuse at 3 m %.1f dB",
+					traced_cluster, own->volume, own->absorption_area, own->decay[1], own->open,
+					10.0 * log10(fmax(acoustic_room_diffuse_ratio(own, 3.0f), 1e-6)));
+			}
+		}
+	}
 	if (acoustic_game.steam)
 	{
 		/* (its own reverberation as Steam Audio hears it, when it is in
@@ -1338,6 +1374,20 @@ void acoustic_game_channel(
 }
 
 /* the map unloaded: the scene let go (the voices are stopped with it) */
+void acoustic_game_voice_started(short channel_index, long sound_index, char const *name, short sound_class,
+	short encoding, short spatialization_mode, unsigned long channel_type_flags)
+{
+	static int tracing = -1;
+
+	if (tracing < 0)
+		tracing = getenv("HALO_ACOUSTIC_TRACE") && *getenv("HALO_ACOUSTIC_TRACE") ? 1 : 0;
+	if (!tracing)
+		return;
+	platform_log("acoustic voice: t %.3f ch %d sound %ld class %d encoding %d spatialization %d flags 0x%lx %s",
+		(double)acoustic_game_now() / 1e9, channel_index, sound_index, sound_class, encoding, spatialization_mode,
+		channel_type_flags, name ? name : "?");
+}
+
 void acoustic_game_dispose(void)
 {
 	if (acoustic_game.steam_ready)
