@@ -119,7 +119,57 @@ struct acoustic_scene
 	covers, 0 to 1 (acoustic_scene_build: all 0; the game sets them as its
 	doors move; a door at rest across one shuts it, open 0, instead) */
 	float *portal_covered;
+	/* inhouse (survey #12): each triangle's ground (ACOUSTIC_GROUND_*), the
+	scene's ground when it was added (acoustic_scene_set_ground); apart
+	from the triangles, so that the bake key is as it was */
+	unsigned char *ground;
+	int current_ground;
 };
+
+/* inhouse (survey #12): the ground's kinds, told apart by how hard air
+goes through them (Delany and Bazley's flow resistivity, kPa s / m^2):
+hard (stone, metal, wood, ice, water: sent back whole), snow (25), a
+forest's floor of leaves (50), dirt and grass (250) and sand (300) */
+enum
+{
+	ACOUSTIC_GROUND_HARD,
+	ACOUSTIC_GROUND_SNOW,
+	ACOUSTIC_GROUND_LEAVES,
+	ACOUSTIC_GROUND_DIRT,
+	ACOUSTIC_GROUND_SAND,
+	ACOUSTIC_GROUNDS
+};
+/* the ground the triangles added after this are (hard at first) */
+void acoustic_scene_set_ground(struct acoustic_scene *scene, int ground);
+/* inhouse (survey #12): a far sound over open ground, as its reflection
+off the ground meets it at the ear: the ground under each found straight
+down (within ACOUSTIC_GROUND_PROBE metres), the reflection's own ground
+under where it bounces. Soft ground's lows meet out of step and dip
+(at 1.7 m over grass, about 500 Hz, 8 dB at 40 m); its highs add up at
+random. Its effect, decibels, over the level the two would add up to at
+random: the low band (125 Hz; at most 0), the high (4 to 8 kHz; at most
+0), and the dip's middle (Hz, 100 to 2500) and depth below the low band
+(0 to ACOUSTIC_GROUND_DEEPEST), and where it bounces (on the ground). 0:
+none (no ground under either, or under the bounce; hard ground's bounce
+is S4's own floor reflection, left to it) */
+#define ACOUSTIC_GROUND_PROBE 8.0f
+#define ACOUSTIC_GROUND_DEEPEST 12.0f
+struct acoustic_ground_effect
+{
+	float low, high, dip_frequency, dip_depth;
+	float point[3];
+	int ground;
+};
+int acoustic_ground(const struct acoustic_scene *scene, const float source[3], const float listener[3],
+	struct acoustic_ground_effect *effect);
+struct acoustic_reflection;
+/* (S4's floor reflection off it taken out of reflections, the one
+arriving from its bounce: their count) */
+int acoustic_ground_floor(const struct acoustic_ground_effect *effect, const float listener[3],
+	struct acoustic_reflection *reflections, int count);
+/* (its level, dB as above, at frequency over ground at heights hs and hr
+(metres), distance apart along it (metres)) */
+float acoustic_ground_level(int ground, float source_height, float listener_height, float distance, float frequency);
 
 /* (survey #7: whether portal_covered is heard: the game's leave-out h
 clears it, a moving door then open, as before) */

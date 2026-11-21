@@ -90,7 +90,9 @@ static void add_triangle(struct acoustic_scene *scene, const float *a, const flo
 	{
 		scene->triangle_capacity = scene->triangle_capacity ? scene->triangle_capacity * 2 : 64;
 		scene->triangles = realloc(scene->triangles, scene->triangle_capacity * sizeof(*scene->triangles));
+		scene->ground = realloc(scene->ground, scene->triangle_capacity * sizeof(*scene->ground));
 	}
+	scene->ground[scene->triangle_count] = (unsigned char)scene->current_ground;
 	triangle = &scene->triangles[scene->triangle_count++];
 	memcpy(triangle->a, a, sizeof(triangle->a));
 	memcpy(triangle->b, b, sizeof(triangle->b));
@@ -326,6 +328,7 @@ void acoustic_scene_dispose(struct acoustic_scene *scene)
 	free(scene->cluster_portals);
 	free(scene->wedges);
 	free(scene->thickness);
+	free(scene->ground);
 	free(scene->route_distance[0]);
 	free(scene->route_distance[1]);
 	free(scene->route_next[0]);
@@ -668,6 +671,273 @@ int acoustic_nearest(const struct acoustic_scene *scene, const float from[3], co
 	if (fraction)
 		*fraction = nearest >= 0 ? best : 1.0f;
 	return nearest;
+}
+
+/* ---------- the ground (inhouse, survey #12) */
+
+void acoustic_scene_set_ground(struct acoustic_scene *scene, int ground)
+{
+	scene->current_ground = ground >= 0 && ground < ACOUSTIC_GROUNDS ? ground : ACOUSTIC_GROUND_HARD;
+}
+
+struct ground_complex
+{
+	double re, im;
+};
+
+static struct ground_complex ground_c(double re, double im)
+{
+	struct ground_complex z;
+
+	z.re = re;
+	z.im = im;
+	return z;
+}
+
+static struct ground_complex ground_add(struct ground_complex a, struct ground_complex b)
+{
+	return ground_c(a.re + b.re, a.im + b.im);
+}
+
+static struct ground_complex ground_sub(struct ground_complex a, struct ground_complex b)
+{
+	return ground_c(a.re - b.re, a.im - b.im);
+}
+
+static struct ground_complex ground_mul(struct ground_complex a, struct ground_complex b)
+{
+	return ground_c(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
+}
+
+static struct ground_complex ground_div(struct ground_complex a, struct ground_complex b)
+{
+	double d = b.re * b.re + b.im * b.im;
+
+	return ground_c((a.re * b.re + a.im * b.im) / d, (a.im * b.re - a.re * b.im) / d);
+}
+
+static struct ground_complex ground_exp(struct ground_complex a)
+{
+	double e = exp(a.re);
+
+	return ground_c(e * cos(a.im), e * sin(a.im));
+}
+
+static struct ground_complex ground_sqrt(struct ground_complex a)
+{
+	double r = sqrt(sqrt(a.re * a.re + a.im * a.im)), angle = 0.5 * atan2(a.im, a.re);
+
+	return ground_c(r * cos(angle), r * sin(angle));
+}
+
+/* the Faddeeva function w(z) = exp(-z^2) erfc(-iz) (Humlicek's W4, 1982:
+within 1e-4 of it everywhere; below the real axis w(z) = 2 exp(-z^2) -
+w(-z)) */
+static struct ground_complex ground_faddeeva(struct ground_complex z)
+{
+	struct ground_complex t, u, top, bottom;
+	double s;
+
+	if (z.im < 0.0)
+	{
+		struct ground_complex twice = ground_exp(ground_mul(ground_c(-z.re, -z.im), z));
+
+		return ground_sub(ground_c(2.0 * twice.re, 2.0 * twice.im), ground_faddeeva(ground_c(-z.re, -z.im)));
+	}
+	t = ground_c(z.im, -z.re);
+	s = fabs(z.re) + z.im;
+	if (s >= 15.0)
+		return ground_div(ground_mul(t, ground_c(0.5641896, 0.0)), ground_add(ground_c(0.5, 0.0), ground_mul(t, t)));
+	if (s >= 5.5)
+	{
+		u = ground_mul(t, t);
+		return ground_div(ground_mul(t, ground_add(ground_c(1.410474, 0.0), ground_mul(u, ground_c(0.5641896, 0.0)))),
+			ground_add(ground_c(0.75, 0.0), ground_mul(u, ground_add(ground_c(3.0, 0.0), u))));
+	}
+	if (z.im >= 0.195 * fabs(z.re) - 0.176)
+	{
+		static const double a[5] = { 16.4955, 20.20933, 11.96482, 3.778987, 0.5642236 };
+		static const double b[5] = { 16.4955, 38.82363, 39.27121, 21.69274, 6.699398 };
+		int n;
+
+		top = ground_c(a[4], 0.0);
+		bottom = ground_add(ground_c(b[4], 0.0), t);
+		for (n = 3; n >= 0; n--)
+		{
+			top = ground_add(ground_c(a[n], 0.0), ground_mul(t, top));
+			bottom = ground_add(ground_c(b[n], 0.0), ground_mul(t, bottom));
+		}
+		return ground_div(top, bottom);
+	}
+	{
+		static const double a[7] = { 36183.31, 3321.9905, 1540.787, 219.0313, 35.76683, 1.320522, 0.56419 };
+		static const double b[7] = { 32066.6, 24322.84, 9022.228, 2186.181, 364.2191, 61.57037, 1.841439 };
+		int n;
+
+		u = ground_mul(t, t);
+		top = ground_c(a[6], 0.0);
+		bottom = ground_sub(ground_c(b[6], 0.0), u);
+		for (n = 5; n >= 0; n--)
+		{
+			top = ground_sub(ground_c(a[n], 0.0), ground_mul(u, top));
+			bottom = ground_sub(ground_c(b[n], 0.0), ground_mul(u, bottom));
+		}
+		return ground_sub(ground_exp(u), ground_div(ground_mul(t, top), bottom));
+	}
+}
+
+/* (flow resistivity, Pa s / m^2: 0 hard) */
+static const double ground_resistivity[ACOUSTIC_GROUNDS] = { 0.0, 25.0e3, 50.0e3, 250.0e3, 300.0e3 };
+
+/* the two ways' sum over the level at random, as a power share: the
+reflection's spherical wave reflection coefficient Q = Rp + (1 - Rp) F(w)
+off a locally reacting ground of Delany and Bazley's impedance, its phase
+blurred by the air's turbulence (a tenth of the path difference's
+wavelengths, as gamma = exp(-(0.3 k delta)^2 / 2)) */
+static double ground_share(int ground, double source_height, double listener_height, double distance,
+	double frequency)
+{
+	double heights = source_height + listener_height;
+	double r1 = sqrt(distance * distance + (source_height - listener_height) * (source_height - listener_height));
+	double r2 = sqrt(distance * distance + heights * heights), k = 2.0 * 3.14159265358979 * frequency / 343.0;
+	double cosine = heights / r2, ratio = r1 / r2, delta = r2 - r1, gamma, random;
+	struct ground_complex q, phase, sum;
+
+	if (ground <= ACOUSTIC_GROUND_HARD || ground >= ACOUSTIC_GROUNDS)
+		q = ground_c(1.0, 0.0);
+	else
+	{
+		double x = 1.2 * frequency / ground_resistivity[ground];
+		struct ground_complex z = ground_c(1.0 + 0.0571 * pow(x, -0.754), 0.087 * pow(x, -0.732));
+		struct ground_complex zc = ground_mul(z, ground_c(cosine, 0.0)), rp, w, f;
+
+		rp = ground_div(ground_sub(zc, ground_c(1.0, 0.0)), ground_add(zc, ground_c(1.0, 0.0)));
+		w = ground_mul(ground_sqrt(ground_c(0.0, 0.5 * k * r2)),
+			ground_add(ground_c(cosine, 0.0), ground_div(ground_c(1.0, 0.0), z)));
+		f = ground_add(ground_c(1.0, 0.0), ground_mul(ground_c(0.0, sqrt(3.14159265358979)),
+			ground_mul(w, ground_faddeeva(w))));
+		q = ground_add(rp, ground_mul(ground_sub(ground_c(1.0, 0.0), rp), f));
+	}
+	q = ground_mul(q, ground_c(ratio, 0.0));
+	gamma = exp(-0.5 * (0.3 * k * delta) * (0.3 * k * delta));
+	phase = ground_mul(q, ground_c(cos(k * delta), sin(k * delta)));
+	sum = phase;
+	random = 1.0 + q.re * q.re + q.im * q.im;
+	return (random + 2.0 * gamma * sum.re) / (1.0 + ratio * ratio);
+}
+
+float acoustic_ground_level(int ground, float source_height, float listener_height, float distance, float frequency)
+{
+	double share = ground_share(ground, source_height, listener_height, distance, frequency);
+
+	return (float)(10.0 * log10(share > 1e-6 ? share : 1e-6));
+}
+
+/* how high a point is over the ground straight under it (metres; -1: none
+within ACOUSTIC_GROUND_PROBE, or the face under it not ground but a slope
+steeper than 45 degrees), and the face it found */
+static float ground_height(const struct acoustic_scene *scene, const float point[3], float metre, int *face)
+{
+	float under[3], fraction;
+	int found;
+
+	memcpy(under, point, sizeof(under));
+	under[acoustic_up_axis] -= ACOUSTIC_GROUND_PROBE * metre;
+	found = acoustic_nearest(scene, point, under, &fraction);
+	if (found < 0 || scene->triangles[found].normal[acoustic_up_axis] < 0.7071f)
+		return -1.0f;
+	*face = found;
+	return fraction * ACOUSTIC_GROUND_PROBE;
+}
+
+int acoustic_ground(const struct acoustic_scene *scene, const float source[3], const float listener[3],
+	struct acoustic_ground_effect *effect)
+{
+	/* (the scene's metre, its units as sound's speed gives them) */
+	float metre = acoustic_speed_of_sound / 343.0f, source_height, listener_height, distance, bounce[3], best;
+	float low, high = 0.0f;
+	int face = -1, ground, axis, step;
+
+	memset(effect, 0, sizeof(*effect));
+	if (!scene->ground || !scene->node_count || metre <= 0.0f)
+		return 0;
+	source_height = ground_height(scene, source, metre, &face);
+	listener_height = ground_height(scene, listener, metre, &face);
+	if (source_height < 0.0f || listener_height < 0.0f)
+		return 0;
+	/* (the floor's own height: a little above it, the ground's effect as
+	at a sound on it) */
+	source_height = source_height > 0.05f ? source_height : 0.05f;
+	listener_height = listener_height > 0.05f ? listener_height : 0.05f;
+	distance = 0.0f;
+	for (axis = 0; axis < 3; axis++)
+	{
+		if (axis != acoustic_up_axis)
+			distance += (source[axis] - listener[axis]) * (source[axis] - listener[axis]);
+	}
+	distance = sqrtf(distance) / metre;
+	if (distance < 1.0f)
+		return 0;
+	/* the bounce's ground: under where the reflection meets it, at hs / (hs
+	+ hr) of the way */
+	for (axis = 0; axis < 3; axis++)
+		bounce[axis] = source[axis] + (listener[axis] - source[axis]) * (source_height / (source_height + listener_height));
+	if ((best = ground_height(scene, bounce, metre, &face)) < 0.0f || scene->ground[face] == ACOUSTIC_GROUND_HARD)
+		return 0;
+	ground = scene->ground[face];
+	effect->ground = ground;
+	memcpy(effect->point, bounce, sizeof(effect->point));
+	effect->point[acoustic_up_axis] -= best * metre;
+	low = acoustic_ground_level(ground, source_height, listener_height, distance, 125.0f);
+	for (step = 0; step < 4; step++)
+		high += acoustic_ground_level(ground, source_height, listener_height, distance,
+			4000.0f * powf(2.0f, (float)step / 3.0f)) * 0.25f;
+	effect->low = low < -ACOUSTIC_GROUND_DEEPEST ? -ACOUSTIC_GROUND_DEEPEST : low > 0.0f ? 0.0f : low;
+	effect->high = high < -ACOUSTIC_GROUND_DEEPEST ? -ACOUSTIC_GROUND_DEEPEST : high > 0.0f ? 0.0f : high;
+	/* the dip: the least between 100 Hz and 2.5 kHz, in twelfths of an
+	octave */
+	best = 1e30f;
+	for (step = 0; step <= 56; step++)
+	{
+		float frequency = 100.0f * powf(2.0f, (float)step / 12.0f);
+		float level = acoustic_ground_level(ground, source_height, listener_height, distance, frequency);
+
+		if (frequency > 2500.0f)
+			break;
+		if (level < best)
+		{
+			best = level;
+			effect->dip_frequency = frequency;
+		}
+	}
+	effect->dip_depth = effect->low - best;
+	effect->dip_depth = effect->dip_depth < 0.0f ? 0.0f :
+		effect->dip_depth > ACOUSTIC_GROUND_DEEPEST ? ACOUSTIC_GROUND_DEEPEST : effect->dip_depth;
+	return 1;
+}
+
+int acoustic_ground_floor(const struct acoustic_ground_effect *effect, const float listener[3],
+	struct acoustic_reflection *reflections, int count)
+{
+	float toward[3], best = 0.98f;
+	int n, floor = -1;
+
+	subtract(effect->point, listener, toward);
+	if (normalize(toward) < 1e-6f)
+		return count;
+	for (n = 0; n < count; n++)
+	{
+		float along = dot(reflections[n].arrival, toward);
+
+		if (reflections[n].arrival[acoustic_up_axis] < 0.0f && along > best)
+		{
+			best = along;
+			floor = n;
+		}
+	}
+	if (floor >= 0)
+		reflections[floor] = reflections[--count];
+	return count;
 }
 
 /* ---------- early reflections (S4) */

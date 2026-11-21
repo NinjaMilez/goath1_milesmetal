@@ -280,6 +280,9 @@ struct voice_acoustic
 	from (the same space as position), its length the share of the tail
 	that comes that way (0: all round; acoustic_room_tail_direction) */
 	float late_direction[3];
+	/* inhouse (survey #12): soft ground's dip in its direct sound, its
+	middle (Hz) and depth (dB; 0: none) */
+	float ground_frequency, ground_depth;
 };
 #endif
 
@@ -423,6 +426,11 @@ struct sdl_stream
 	arrival_frames) */
 	BOOL arrival_pending;
 	unsigned long arrival_wait;
+	/* (inhouse, survey #12: the ground's dip on the direct path, a bell:
+	its gain less 1 in the last mix (0: none), middle (Hz) and its two
+	channels' states) */
+	float current_ground, ground_frequency;
+	float ground_state[2][2];
 	float current_direct_lowpass, current_room_lowpass;
 	float current_surround[2][MAXIMUM_OUTPUT_CHANNELS];
 	float target_left, target_right, target_room;
@@ -2894,6 +2902,8 @@ static void resampler_reset(struct sdl_stream *stream)
 	stream->silence = 0;
 	stream->arrival_pending = TRUE;
 	stream->arrival_wait = 0;
+	stream->current_ground = 0.0f;
+	memset(stream->ground_state, 0, sizeof(stream->ground_state));
 }
 
 /* how much the low pass is narrowed for a voice taking frames step at a time:
@@ -4114,8 +4124,26 @@ static void echo_decode(float *output, unsigned long frames)
 
 /* mixes one voice into output (frames of output_channels floats), and into
 the reverb's send (frames of mono) */
+/* inhouse (survey #12): the ground's dip, a bell (Simper's trapezoidal
+state variable filter, Q 1.4): x and its band, gained by boost (its gain
+less 1, times 1 / Q) */
+#define GROUND_Q 1.4f
+
+static float ground_bell(float x, float *state, const float *coefficients, float boost)
+{
+	float v3 = x - state[1];
+	float v1 = coefficients[0] * state[0] + coefficients[1] * v3;
+	float v2 = state[1] + coefficients[1] * state[0] + coefficients[2] * v3;
+
+	state[0] = flush_denormal(2.0f * v1 - state[0]);
+	state[1] = flush_denormal(2.0f * v2 - state[1]);
+	return x + boost * v1;
+}
+
 static void mix_voice(struct sdl_stream *stream, float *output, float *send, unsigned long frames)
 {
+	float ground, ramp_ground, ground_coefficients[3];
+	BOOL grounded;
 	double step, target_step, ramp_step;
 	float target_left, target_right, target_room, left, right, room, ramp_left, ramp_right, ramp_room, scale;
 	float target_direct_lowpass, target_room_lowpass, direct_lowpass, room_lowpass;
@@ -4334,6 +4362,32 @@ static void mix_voice(struct sdl_stream *stream, float *output, float *send, uns
 	ramp_room = (target_room - room) * share;
 	ramp_direct_lowpass = (target_direct_lowpass - direct_lowpass) * share;
 	ramp_room_lowpass = (target_room_lowpass - room_lowpass) * share;
+	/* (inhouse, survey #12: the ground's dip, its depth ramped over the
+	mix) */
+	{
+		float target_ground = 0.0f;
+
+		if (stream->acoustic.on && voice_in_world(stream) && stream->acoustic.ground_depth > 0.0f &&
+			stream->acoustic.ground_frequency > 0.0f)
+		{
+			target_ground = powf(10.0f, -stream->acoustic.ground_depth / 20.0f) - 1.0f;
+			stream->ground_frequency = stream->acoustic.ground_frequency;
+		}
+		grounded = (target_ground != 0.0f || stream->current_ground != 0.0f) && stream->ground_frequency > 0.0f;
+		ground = stream->current_ground;
+		ramp_ground = grounded && frames ? (target_ground - ground) / (float)frames : 0.0f;
+		if (grounded)
+		{
+			float g = tanf(3.14159265f * fminf(stream->ground_frequency, 0.45f * OUTPUT_RATE) / OUTPUT_RATE);
+			float k = 1.0f / GROUND_Q;
+
+			ground_coefficients[0] = 1.0f / (1.0f + g * (g + k));
+			ground_coefficients[1] = g * ground_coefficients[0];
+			ground_coefficients[2] = g * ground_coefficients[1];
+		}
+		else
+			stream->current_ground = 0.0f;
+	}
 	hrtf_mix_start = hrtf_mix;
 	if (surround)
 	{
@@ -4488,6 +4542,17 @@ static void mix_voice(struct sdl_stream *stream, float *output, float *send, uns
 		}
 		direct_state[0] = sample_left;
 		direct_state[1] = sample_right;
+		/* (inhouse, survey #12: the ground's dip, after the low pass's
+		state) */
+		if (grounded)
+		{
+			float boost = ground / GROUND_Q;
+
+			sample_left = ground_bell(sample_left, stream->ground_state[0], ground_coefficients, boost);
+			if (!one_channel)
+				sample_right = ground_bell(sample_right, stream->ground_state[1], ground_coefficients, boost);
+			ground += ramp_ground;
+		}
 		if (surround)
 		{
 			/* the first row's gains take the left (a mono voice's only, or a
@@ -4620,6 +4685,8 @@ static void mix_voice(struct sdl_stream *stream, float *output, float *send, uns
 	stream->current_step = step;
 	stream->current_direct_lowpass = direct_lowpass;
 	stream->current_room_lowpass = room_lowpass;
+	if (grounded)
+		stream->current_ground = ground;
 	if (surround)
 		memcpy(stream->current_surround, surround_gains, sizeof(surround_gains));
 	stream->ramp_frames = ramp_frames > frame ? ramp_frames - frame : 0;

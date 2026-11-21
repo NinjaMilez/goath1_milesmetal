@@ -243,6 +243,9 @@ struct acoustic_game_build
 	struct acoustic_scene scene;
 	struct world_scene_triangles triangles;
 	int *materials;
+	/* inhouse (survey #12): each triangle's ground (ACOUSTIC_GROUND_*; NULL
+	all hard) */
+	unsigned char *grounds;
 	unsigned long long copied_ns, built_ns;
 	int done; /* (__atomic) */
 };
@@ -272,6 +275,10 @@ struct acoustic_game_channel
 	float joined;
 	/* the doors' count of changes it was last worked out with */
 	unsigned long doors_seen;
+	/* inhouse (survey #12): soft ground's effect on it, worked out with its
+	path (grounded FALSE: none) */
+	boolean grounded;
+	struct acoustic_ground_effect ground;
 };
 
 /* a cluster's room worked out on its own thread (3 ms or so: a hitch on the
@@ -522,6 +529,28 @@ static int acoustic_game_material(struct structure_bsp *structure, short materia
 	}
 }
 
+/* inhouse (survey #12): a collision material's ground (hard but for dirt,
+sand, snow and leaves) */
+static int acoustic_game_ground(struct structure_bsp *structure, short material_index)
+{
+	if (material_index < 0 || material_index >= structure->collision_materials.count)
+		return ACOUSTIC_GROUND_HARD;
+	switch (TAG_BLOCK_GET_ELEMENT(&structure->collision_materials, material_index,
+		struct structure_collision_material)->runtime_physics_material_type)
+	{
+	case _material_dirt:
+		return ACOUSTIC_GROUND_DIRT;
+	case _material_sand:
+		return ACOUSTIC_GROUND_SAND;
+	case _material_snow:
+		return ACOUSTIC_GROUND_SNOW;
+	case _material_leaves:
+		return ACOUSTIC_GROUND_LEAVES;
+	default:
+		return ACOUSTIC_GROUND_HARD;
+	}
+}
+
 /* a cluster portal as a rectangle: its centroid, and half axes along its
 widest way and across it, in its plane, that hold its polygon */
 static void acoustic_game_add_portal(struct acoustic_scene *scene, struct acoustic_game_cluster_portal const *portal)
@@ -606,6 +635,8 @@ static void *acoustic_game_build_thread(void *argument)
 	{
 		float const *p = &build->triangles.positions[n * 9];
 
+		if (build->grounds)
+			acoustic_scene_set_ground(&build->scene, build->grounds[n]);
 		acoustic_scene_add_triangle(&build->scene, p, p + 3, p + 6, build->materials[n]);
 	}
 	acoustic_scene_build(&build->scene);
@@ -627,6 +658,7 @@ static void acoustic_game_build_end(boolean keep)
 	acoustic_game.building = FALSE;
 	world_scene_triangles_free(&build->triangles);
 	free(build->materials);
+	free(build->grounds);
 	if (!keep)
 		acoustic_scene_dispose(&build->scene);
 	free(build);
@@ -841,6 +873,10 @@ static boolean acoustic_game_scene(void)
 			build->triangles.materials ? build->triangles.materials[n] : -1,
 			build->triangles.flags ? build->triangles.flags[n] : 0);
 	}
+	build->grounds = malloc((size_t)(build->triangles.count ? build->triangles.count : 1));
+	for (n = 0; build->grounds && n < build->triangles.count; n++)
+		build->grounds[n] = (unsigned char)acoustic_game_ground(structure,
+			build->triangles.materials ? build->triangles.materials[n] : -1);
 	acoustic_game_dump(structure, bsp_index, build);
 	/* (the clusters are the game's, given with each path: none is found by
 	its box) */
@@ -1769,7 +1805,9 @@ only), i the tail's ears made alike as a diffuse field's (inhouse, the
 mixer's own: the six lines as panned), u height heard sharper (inhouse:
 the table's elevation as the Xbox's), x guns and talkers heard by where
 they face (inhouse: all round alike), y far sounds heard as late as they
-arrive, past 30 m and at most 0.2 s (inhouse: at once) */
+arrive, past 30 m and at most 0.2 s (inhouse: at once), z soft ground's
+dip (dirt, sand, snow, leaves) in far sounds over it (inhouse: its floor
+bounce as hard ground's) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;
@@ -2002,6 +2040,17 @@ void acoustic_game_channel(
 				{
 					acoustic_reflection_add(state->reflections, &state->reflection_count, ACOUSTIC_REFLECTIONS, &tap);
 				}
+			}
+			/* inhouse (survey #12): over soft ground, in sight, its bounce
+			off the ground as the ground's impedance gives it, in place of
+			S4's floor reflection (a hard mirror) */
+			state->grounded = FALSE;
+			if (acoustic_inhouse && !acoustic_game_left_out('z') && state->path.open >= 0.5f &&
+				acoustic_ground(&acoustic_game.scene, source, heard_from, &state->ground))
+			{
+				state->reflection_count = acoustic_ground_floor(&state->ground, heard_from, state->reflections,
+					state->reflection_count);
+				state->grounded = TRUE;
 			}
 			started = SDL_GetTicksNS();
 			acoustic_game.costs[1] += started - reflected;
@@ -2291,6 +2340,17 @@ void acoustic_game_channel(
 			coupled[1] = result[9];
 			coupled[2] = result[10] > 0.0f ? result[10] / result[9] : 1.0f;
 		}
+	}
+	/* inhouse (survey #12): soft ground's low and high bands and its dip */
+	coupled[13] = coupled[14] = 0.0f;
+	if (acoustic_inhouse && !acoustic_game.steam && state->grounded)
+	{
+		direct = direct + (long)(100.0f * state->ground.low) < -10000 ? -10000 :
+			direct + (long)(100.0f * state->ground.low);
+		direct_hf = direct_hf + (long)(100.0f * state->ground.high) < -10000 ? -10000 :
+			direct_hf + (long)(100.0f * state->ground.high);
+		coupled[13] = state->ground.dip_frequency;
+		coupled[14] = state->ground.dip_depth;
 	}
 	/* inhouse: a vehicle's engine as a body in the room
 	(ACOUSTIC_GAME_ENGINE_WIDTH) */

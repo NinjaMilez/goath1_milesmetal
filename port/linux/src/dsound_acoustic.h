@@ -61,6 +61,11 @@ struct voice_acoustic
 	from (the same space as position), its length the share of the tail
 	that comes that way (0: all round; acoustic_room_tail_direction) */
 	float late_direction[3];
+	/* inhouse (survey #12): the dip in its direct sound where its
+	reflection off soft ground meets it out of step: the dip's middle (Hz)
+	and depth (dB; 0: none), the ground's low and high bands in direct and
+	direct_hf already (acoustic_ground) */
+	float ground_frequency, ground_depth;
 };
 #endif
 

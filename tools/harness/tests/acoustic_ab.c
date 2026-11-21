@@ -345,12 +345,15 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	SCENE_FACING,
 	/* (survey #11: open ground, a sound starting over every 2 s 20, 50, 80
 	and 150 m away: heard as late as it arrives, past 30 m, at most 0.2 s) */
-	SCENE_FAR, SCENES_ALL };
+	SCENE_FAR,
+	/* (survey #12: a field of dirt, a sound 15, 40 and 80 m away: its
+	reflection off the soft ground dips its low mids) */
+	SCENE_GROUND, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
 	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk",
 	"furnished_room", "thick_wall", "open_side", "maze", "door_opening", "next_room", "hill",
-	"tail_ears", "height", "facing", "far" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0, 8.0, 8.0, 8.0 };
+	"tail_ears", "height", "facing", "far", "ground" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0, 8.0, 8.0, 8.0, 9.0 };
 
 struct moment
 {
@@ -365,7 +368,7 @@ struct moment
 
 static struct acoustic_scene rooms_open, rooms_shut, corridor, panels[ACOUSTIC_MATERIALS];
 static struct acoustic_scene fire_hall, fire_corridor, fire_open, yard, metal_room, furnished_room, wall_typical,
-	wall_thick, open_side, maze_rooms, door_opening, hill;
+	wall_thick, open_side, maze_rooms, door_opening, hill, field;
 /* (its crates: bounding radii, metres) */
 static const float furnished_crates[6] = { 0.8f, 0.8f, 0.6f, 0.6f, 0.5f, 1.0f };
 /* ("bsp": a level's structure from its dump, bsp_load; the player at bsp_point) */
@@ -427,6 +430,17 @@ static void scenes_build(void)
 	maze(&maze_rooms, 3);
 	two_rooms(&door_opening, FALSE, ACOUSTIC_STONE, TRUE);
 	ridge(&hill, 1.2f);
+	{
+		/* (survey #12: 360 m of dirt, open above) */
+		float field_min[3] = { -60.0f, 0.0f, -60.0f }, field_max[3] = { 60.0f, 20.0f, 60.0f };
+		float floor_min[3] = { -60.1f, -0.1f, -60.1f }, floor_max[3] = { 60.1f, 0.0f, 60.1f };
+
+		memset(&field, 0, sizeof(field));
+		acoustic_scene_add_cluster(&field, field_min, field_max);
+		acoustic_scene_set_ground(&field, ACOUSTIC_GROUND_DIRT);
+		acoustic_scene_add_box(&field, floor_min, floor_max, ACOUSTIC_STONE);
+		acoustic_scene_build(&field);
+	}
 	/* (the levels' typical thick metal walls: none known, so unchanged; and
 	a third of this wall's measured thickness) */
 	two_rooms(&wall_typical, TRUE, ACOUSTIC_METAL_THICK, TRUE);
@@ -557,6 +571,16 @@ static void scene_at(int which, double t, struct moment *moment)
 		moment->kind = ACOUSTIC_DIRECTIVITY_SPEECH;
 		set3(moment->facing, (float)-cos(2.0 * 3.14159265 * f), 0.0f, (float)sin(2.0 * 3.14159265 * f));
 #endif
+		break;
+	case SCENE_GROUND:
+		{
+			static const float metres[3] = { 15.0f, 40.0f, 80.0f };
+			int segment = f < 1.0 / 3.0 ? 0 : f < 2.0 / 3.0 ? 1 : 2;
+
+			moment->scene = &field;
+			set3(moment->listener, -25.0f, EAR_HEIGHT, 0.1f);
+			set3(moment->source, -25.0f + metres[segment] / 3.048f, EAR_HEIGHT, 0.1f);
+		}
 		break;
 	case SCENE_FAR:
 		{
@@ -829,6 +853,10 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 		struct acoustic_path path;
 		struct voice_acoustic acoustic;
 		long direct, direct_hf, room;
+#ifdef GROUND_Q
+		struct acoustic_ground_effect ground;
+		int grounded = FALSE;
+#endif
 		float straight[3];
 		int band;
 
@@ -871,9 +899,37 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 			direct_hf = direct_hf + (long)(100.0f * high) < -10000 ? -10000 : direct_hf + (long)(100.0f * high);
 		}
 #endif
+#ifdef GROUND_Q
+		/* (inhouse, survey #12, as the game: over soft ground, in sight, its
+		bounce off it in place of S4's floor reflection; the scenes' up is
+		y) */
+		grounded = FALSE;
+		if (acoustic_inhouse && !replay_count && path.open >= 0.5f &&
+			(!getenv("HALO_ACOUSTIC_OFF") || !strchr(getenv("HALO_ACOUSTIC_OFF"), 'z')))
+		{
+			int up = acoustic_up_axis;
+
+			acoustic_up_axis = 1;
+			grounded = acoustic_ground(moment->scene, moment->source, moment->listener, &ground);
+			acoustic_up_axis = up;
+			if (grounded)
+			{
+				direct = direct + (long)(100.0f * ground.low) < -10000 ? -10000 : direct + (long)(100.0f * ground.low);
+				direct_hf = direct_hf + (long)(100.0f * ground.high) < -10000 ? -10000 :
+					direct_hf + (long)(100.0f * ground.high);
+			}
+		}
+#endif
 		acoustic.on = TRUE;
 		acoustic.direct = direct;
 		acoustic.direct_hf = direct_hf;
+#ifdef GROUND_Q
+		if (grounded)
+		{
+			acoustic.ground_frequency = ground.dip_frequency;
+			acoustic.ground_depth = ground.dip_depth;
+		}
+#endif
 		/* (ACOUSTIC_AB_SEND: a sound class's room send, millibels, as the
 		game adds it: weapons -1204, the room's send halved and the class's
 		at half) */
@@ -887,6 +943,20 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 			struct acoustic_reflection found[ACOUSTIC_REFLECTIONS];
 			int count = acoustic_early_reflections(moment->scene, moment->source, moment->listener, found,
 				ACOUSTIC_REFLECTIONS), k;
+
+			/* (leave-out r, none, as the game) */
+			if (getenv("HALO_ACOUSTIC_OFF") && strchr(getenv("HALO_ACOUSTIC_OFF"), 'r'))
+				count = 0;
+#ifdef GROUND_Q
+			if (grounded)
+			{
+				int up = acoustic_up_axis;
+
+				acoustic_up_axis = 1;
+				count = acoustic_ground_floor(&ground, moment->listener, found, count);
+				acoustic_up_axis = up;
+			}
+#endif
 
 			acoustic.reflection_count = count;
 			for (k = 0; k < count; k++)
@@ -1758,6 +1828,120 @@ static long arrival_onset(float metres, BOOL on)
 /* (survey #11: a sound 20, 64.3 and 500 m off starting; held for its
 distance past 30 m over the speed of sound, at most 0.2 s; none head-relative
 or turned off) */
+#endif
+
+#ifdef GROUND_Q
+/* (survey #12: soft ground's dip as the two-ray model with Delany and
+Bazley's ground gives it (scipy's Faddeeva function: dirt at 1.83 m, 40
+m, its least at 449 Hz, -8.66 dB; snow's at 178 Hz, -13.09; their low
+bands 1.44 and -8.90 dB over the random sum, highs -1.22 and -0.82); the
+field's effect, none over stone; S4's floor reflection taken out; and the
+mixer's bell as deep as it is told at its middle, two octaves up within
+1 dB) */
+static int ground_checks(void)
+{
+	static const float reference[2][4] = { { 449.0f, -8.66f, 1.44f, -1.22f }, { 178.0f, -13.09f, -8.90f, -0.82f } };
+	static const int kinds[2] = { ACOUSTIC_GROUND_DIRT, ACOUSTIC_GROUND_SNOW };
+	int failures = 0, k, up = acoustic_up_axis, grounded, hard, count, before;
+	float source[3] = { 15.0f / 3.048f - 25.0f, EAR_HEIGHT, 0.1f }, listener[3] = { -25.0f, EAR_HEIGHT, 0.1f };
+	float stone_min[3] = { -60.1f, -0.1f, -60.1f }, stone_max[3] = { 60.1f, 0.0f, 60.1f };
+	float space_min[3] = { -60.0f, 0.0f, -60.0f }, space_max[3] = { 60.0f, 20.0f, 60.0f };
+	struct acoustic_ground_effect effect, none;
+	struct acoustic_reflection found[ACOUSTIC_REFLECTIONS];
+	struct acoustic_scene stone;
+	float speed = acoustic_speed_of_sound;
+
+	for (k = 0; k < 2; k++)
+	{
+		float least = 1e30f, at = 0.0f, low, high = 0.0f;
+		int step;
+
+		for (step = 0; step <= 56; step++)
+		{
+			float frequency = 100.0f * powf(2.0f, (float)step / 12.0f);
+			float level = acoustic_ground_level(kinds[k], 1.83f, 1.83f, 40.0f, frequency);
+
+			if (frequency <= 2500.0f && level < least)
+			{
+				least = level;
+				at = frequency;
+			}
+		}
+		low = acoustic_ground_level(kinds[k], 1.83f, 1.83f, 40.0f, 125.0f);
+		for (step = 0; step < 4; step++)
+			high += 0.25f * acoustic_ground_level(kinds[k], 1.83f, 1.83f, 40.0f, 4000.0f * powf(2.0f, step / 3.0f));
+		printf("ground: %s at 40 m, least %.0f Hz %.2f dB (%.0f, %.2f), low %.2f (%.2f), high %.2f (%.2f)%c",
+			k ? "snow" : "dirt", at, least, reference[k][0], reference[k][1], low, reference[k][2], high, reference[k][3],
+			10);
+		if (fabsf(at - reference[k][0]) > 1.0f || fabsf(least - reference[k][1]) > 0.05f ||
+			fabsf(low - reference[k][2]) > 0.05f || fabsf(high - reference[k][3]) > 0.05f)
+		{
+			printf("FAIL: ground level wrong%c", 10);
+			failures++;
+		}
+	}
+	/* (the field, in the scenes' units: dirt; stone none) */
+	acoustic_speed_of_sound = 343.0f / 3.048f;
+	acoustic_up_axis = 1;
+	grounded = acoustic_ground(&field, source, listener, &effect);
+	memset(&stone, 0, sizeof(stone));
+	acoustic_scene_add_cluster(&stone, space_min, space_max);
+	acoustic_scene_add_box(&stone, stone_min, stone_max, ACOUSTIC_STONE);
+	acoustic_scene_build(&stone);
+	hard = acoustic_ground(&stone, source, listener, &none);
+	acoustic_scene_dispose(&stone);
+	before = acoustic_early_reflections(&field, source, listener, found, ACOUSTIC_REFLECTIONS);
+	count = grounded ? acoustic_ground_floor(&effect, listener, found, before) : before;
+	acoustic_up_axis = up;
+	acoustic_speed_of_sound = speed;
+	printf("ground: the field at 15 m, %s: low %.2f dB, high %.2f, dip %.0f Hz %.2f deep; stone %s; S4's "
+		"reflections %d, then %d%c", grounded ? "dirt" : "none", effect.low, effect.high, effect.dip_frequency,
+		effect.dip_depth, hard ? "heard" : "none", before, count, 10);
+	if (!grounded || effect.ground != ACOUSTIC_GROUND_DIRT || hard || effect.low > 0.0f || effect.dip_depth < 3.0f ||
+		effect.dip_frequency < 200.0f || effect.dip_frequency > 500.0f || count != before - 1)
+	{
+		printf("FAIL: the field's ground wrong%c", 10);
+		failures++;
+	}
+	/* (the bell: sines at its middle and two octaves up, 9 dB deep at 450
+	Hz) */
+	{
+		static const float at[2] = { 450.0f, 1800.0f }, expected[2] = { -9.0f, 0.0f };
+		float coefficients[3], g = tanf(3.14159265f * 450.0f / OUTPUT_RATE), kk = 1.0f / GROUND_Q;
+
+		coefficients[0] = 1.0f / (1.0f + g * (g + kk));
+		coefficients[1] = g * coefficients[0];
+		coefficients[2] = g * coefficients[1];
+		for (k = 0; k < 2; k++)
+		{
+			float state[2] = { 0.0f, 0.0f }, boost = (powf(10.0f, -9.0f / 20.0f) - 1.0f) / GROUND_Q;
+			double in = 0.0, out = 0.0;
+			int n;
+
+			for (n = 0; n < OUTPUT_RATE; n++)
+			{
+				float x = sinf(2.0f * 3.14159265f * at[k] * n / OUTPUT_RATE);
+				float y = ground_bell(x, state, coefficients, boost);
+
+				if (n >= OUTPUT_RATE / 2)
+				{
+					in += x * x;
+					out += y * y;
+				}
+			}
+			printf("ground: the bell at %.0f Hz %.2f dB (%.0f)%c", at[k], 10.0 * log10(out / in), expected[k], 10);
+			if (fabs(10.0 * log10(out / in) - expected[k]) > (k ? 1.0 : 0.1))
+			{
+				printf("FAIL: the ground's bell wrong%c", 10);
+				failures++;
+			}
+		}
+	}
+	return failures;
+}
+#endif
+
+#ifdef ARRIVAL_LONGEST
 static int arrival_checks(void)
 {
 	int failures = 0;
@@ -3201,6 +3385,9 @@ static int checks(void)
 #endif
 #ifdef ARRIVAL_LONGEST
 	failures += arrival_checks();
+#endif
+#ifdef GROUND_Q
+	failures += ground_checks();
 #endif
 	printf(failures ? "FAILED %d\n" : "all checks pass\n", failures);
 	return failures != 0;
