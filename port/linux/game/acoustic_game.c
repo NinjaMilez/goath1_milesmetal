@@ -439,6 +439,8 @@ static boolean acoustic_game_enhanced(void)
 		acoustic_inhouse = inhouse ? 1 : 0;
 		/* (survey #13: leave-out k, every wall as its material's table has it) */
 		acoustic_thickness_on = acoustic_game_left_out('k') ? 0 : 1;
+		/* (survey #6: leave-out q, each sound's way searched for again) */
+		acoustic_routes_on = acoustic_game_left_out('q') ? 0 : 1;
 		if (steam != acoustic_game.steam)
 		{
 			int n;
@@ -1719,7 +1721,8 @@ it (inhouse: its eight lines, the largest room's, its decay unheld), b the
 rooms' bake (inhouse: each cluster's room from where it is first heard), f
 the rooms' furnishing (inhouse: bare shells, as the BSP has them), k the
 walls' thickness (inhouse: every wall its material's typical one), p the
-tail's direction (inhouse: the room's tail all round, open or not) */
+tail's direction (inhouse: the room's tail all round, open or not), q the
+portals' ways worked out at load (inhouse: searched for each time) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;

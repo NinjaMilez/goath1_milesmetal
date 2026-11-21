@@ -247,6 +247,8 @@ static int build_node(struct acoustic_scene *scene, int first, int count)
 static void portal_wedges(struct acoustic_scene *scene);
 static void scene_thickness(struct acoustic_scene *scene);
 
+static void scene_routes(struct acoustic_scene *scene);
+
 void acoustic_scene_build(struct acoustic_scene *scene)
 {
 	int n;
@@ -308,6 +310,7 @@ void acoustic_scene_build(struct acoustic_scene *scene)
 	}
 	portal_wedges(scene);
 	scene_thickness(scene);
+	scene_routes(scene);
 }
 
 void acoustic_scene_dispose(struct acoustic_scene *scene)
@@ -321,6 +324,10 @@ void acoustic_scene_dispose(struct acoustic_scene *scene)
 	free(scene->cluster_portals);
 	free(scene->wedges);
 	free(scene->thickness);
+	free(scene->route_distance[0]);
+	free(scene->route_distance[1]);
+	free(scene->route_next[0]);
+	free(scene->route_next[1]);
 	memset(scene, 0, sizeof(*scene));
 }
 
@@ -1640,6 +1647,145 @@ static int heap_pop(int *heap, int *size, const float *best)
 	return top;
 }
 
+int acoustic_routes_on = 1;
+
+/* survey #6: Dijkstra's from each portal over the portals (each joined to
+the others of the two clusters it joins, as portal_route's search), the
+lengths and each portal's next toward the start kept */
+static void scene_routes(struct acoustic_scene *scene)
+{
+	int count = scene->portal_count, open, start, n, m, side, list_count, heap_size;
+	float *best;
+	int *heap;
+	unsigned char *done;
+	const int *list;
+
+	for (open = 0; open < 2; open++)
+	{
+		free(scene->route_distance[open]);
+		free(scene->route_next[open]);
+		scene->route_distance[open] = NULL;
+		scene->route_next[open] = NULL;
+	}
+	scene->route_portals = 0;
+	if (count < 1 || count > ACOUSTIC_ROUTES_MOST || !scene->cluster_first)
+		return;
+	heap = malloc((4 * count + 1) * sizeof(*heap));
+	done = malloc(count);
+	for (open = 0; open < 2; open++)
+	{
+		scene->route_distance[open] = malloc((size_t)count * count * sizeof(float));
+		scene->route_next[open] = malloc((size_t)count * count * sizeof(unsigned short));
+		for (start = 0; start < count; start++)
+		{
+			float *row = &scene->route_distance[open][(size_t)start * count];
+			unsigned short *next_row = &scene->route_next[open][(size_t)start * count];
+
+			best = row;
+			for (n = 0; n < count; n++)
+			{
+				best[n] = 1e30f;
+				next_row[n] = (unsigned short)n;
+			}
+			memset(done, 0, count);
+			heap_size = 0;
+			if (open && !scene->portals[start].open)
+				continue;
+			best[start] = 0.0f;
+			heap_push(heap, &heap_size, best, start);
+			while (heap_size)
+			{
+				int at = heap_pop(heap, &heap_size, best);
+				const struct acoustic_portal *portal = &scene->portals[at];
+
+				if (done[at])
+					continue;
+				done[at] = 1;
+				for (side = 0; side < 2; side++)
+				{
+					if (side && portal->clusters[1] == portal->clusters[0])
+						break;
+					list = cluster_portal_list(scene, portal->clusters[side], &list_count);
+					for (m = 0; m < list_count; m++)
+					{
+						const struct acoustic_portal *other;
+						float step;
+
+						n = list ? list[m] : m;
+						other = &scene->portals[n];
+						if (done[n] || (!other->open && open) || (!list && !portal_touches(other, portal->clusters[side])))
+							continue;
+						step = best[at] + distance_between(portal->centre, other->centre);
+						if (step < best[n] && heap_size < 4 * count)
+						{
+							best[n] = step;
+							next_row[n] = (unsigned short)at; /* (toward the start) */
+							heap_push(heap, &heap_size, best, n);
+						}
+					}
+				}
+			}
+		}
+	}
+	free(heap);
+	free(done);
+	scene->route_portals = count;
+}
+
+/* portal_route from the tables: the best entry portal p (touching the
+source's cluster) and exit q (touching the listener's) by from-p, p-q, q-to */
+static int portal_route_table(const struct acoustic_scene *scene, const float *from, int from_cluster, const float *to,
+	int to_cluster, int open_only, int *route, float *route_length)
+{
+	int count = scene->route_portals, from_count, to_count, a, b, best_p = -1, best_q = -1, n, p;
+	const int *from_list = cluster_portal_list(scene, from_cluster, &from_count);
+	const int *to_list = cluster_portal_list(scene, to_cluster, &to_count);
+	const float *distance = scene->route_distance[open_only ? 1 : 0];
+	const unsigned short *next = scene->route_next[open_only ? 1 : 0];
+	float best = 1e30f;
+
+	for (b = 0; b < to_count; b++)
+	{
+		int q = to_list ? to_list[b] : b;
+		const struct acoustic_portal *exit_portal = &scene->portals[q];
+		float tail;
+
+		if ((!exit_portal->open && open_only) || !portal_touches(exit_portal, to_cluster))
+			continue;
+		tail = distance_between(exit_portal->centre, to);
+		for (a = 0; a < from_count; a++)
+		{
+			const struct acoustic_portal *entry;
+			float total;
+
+			p = from_list ? from_list[a] : a;
+			entry = &scene->portals[p];
+			if ((!entry->open && open_only) || !portal_touches(entry, from_cluster) ||
+				distance[(size_t)q * count + p] >= 1e29f)
+				continue;
+			total = distance_between(from, entry->centre) + distance[(size_t)q * count + p] + tail;
+			if (total < best)
+			{
+				best = total;
+				best_p = p;
+				best_q = q;
+			}
+		}
+	}
+	if (best_p < 0)
+		return -1;
+	*route_length = best;
+	for (n = 0, p = best_p; n <= ACOUSTIC_ROUTE_MAXIMUM; p = next[(size_t)best_q * count + p])
+	{
+		if (n < ACOUSTIC_ROUTE_MAXIMUM)
+			route[n] = p;
+		n++;
+		if (p == best_q)
+			break;
+	}
+	return n > ACOUSTIC_ROUTE_MAXIMUM ? -1 : n;
+}
+
 /* the fewest-length way through the portals from a point in one cluster to
 a point in another (by the portals' centres; open ones only if
 open_only): the portals from the source's side in route (at most
@@ -1657,6 +1803,8 @@ static int portal_route(const struct acoustic_scene *scene, const float *from, i
 
 	if (!count)
 		return -1;
+	if (acoustic_inhouse && acoustic_routes_on && scene->route_portals == count && scene->route_distance[0])
+		return portal_route_table(scene, from, from_cluster, to, to_cluster, open_only, route, route_length);
 	best = malloc(count * sizeof(*best));
 	previous = malloc(count * sizeof(*previous));
 	heap = malloc((4 * count + 1) * sizeof(*heap));

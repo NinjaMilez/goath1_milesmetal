@@ -106,7 +106,23 @@ struct acoustic_scene
 	float *thickness;
 	/* (each material's median of them: its typical wall here, 0 none) */
 	float thickness_median[ACOUSTIC_MATERIALS];
+	/* inhouse (survey #6): every portal's fewest length to every other
+	through the portals' centres (acoustic_scene_build, 1 to
+	ACOUSTIC_ROUTES_MOST portals): route_distance[open][q * route_portals
+	+ p] (open 1: open portals only; 1e30 none), and route_next[open][q *
+	route_portals + p] the portal after p on that way to q (q itself at
+	the end) */
+	float *route_distance[2];
+	unsigned short *route_next[2];
+	int route_portals;
 };
+
+/* inhouse (survey #6; the game's leave-out letter q): the portals' ways
+worked out once at the level's load, each sound's then the best of its
+cluster's portals to the listener's (the same way a search finds, without
+it); past this many portals, searched each time */
+#define ACOUSTIC_ROUTES_MOST 1024
+extern int acoustic_routes_on;
 
 /* inhouse (survey #13; the game's leave-out letter k): a wall's
 transmission by its thickness. The materials' table is the level's
