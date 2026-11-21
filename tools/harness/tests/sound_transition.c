@@ -33,6 +33,9 @@ static struct sound_datum *checked_sound(long i) {
 #define sound_definition_next_permutation(...) 0
 #define sound_scale_value(a,...) (a)
 #define sound_definition_get_minimum_distance(...) 0.f
+/* (inhouse: the listener's room told of each voice started; the game's side, none here) */
+#define acoustic_game_voice_started(...) ((void)0)
+#define tag_get_name(...) ""
 #define sound_manager_master_gain(...) 1.f
 #define limit_pitch(a,...) (a)
 #define sound_cache_sound_loaded(...) TRUE
