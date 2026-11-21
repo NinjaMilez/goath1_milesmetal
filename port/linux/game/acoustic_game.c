@@ -285,6 +285,10 @@ struct acoustic_game_channel
 	/* inhouse (survey #18): the share of its face the vehicles between hide,
 	worked out with its path */
 	float occluded;
+	/* inhouse (survey #22): where it and the listener were when its path
+	was last worked out, and how many updates since it was kept as it was */
+	float kept_source[3], kept_listener[3];
+	int kept;
 };
 
 /* a cluster's room worked out on its own thread (3 ms or so: a hitch on the
@@ -310,6 +314,8 @@ static struct
 	/* (for the bench: the in-tree engine's own time, ns, and its calls:
 	paths, reflections, rooms) */
 	unsigned long long costs[3], cost_counts[3];
+	/* inhouse (survey #22): the paths kept as they were, for the bench */
+	unsigned long long kept_count;
 	/* "steam": whether it was started (and is to be had), the scene it was
 	given, its sources and results, the room it shaped the mixer's by */
 	boolean steam_tried, steam_ready, steam_scene_sent;
@@ -981,6 +987,12 @@ bounding sphere, ACOUSTIC_GAME_OCCLUDER_SHRINK of it (a sphere round a
 vehicle is mostly air above and about it) */
 #define ACOUSTIC_GAME_OCCLUDER_RANGE (60.0f / 3.048f)
 #define ACOUSTIC_GAME_OCCLUDER_SHRINK 0.5f
+
+/* inhouse (survey #22): how many updates in turn a still sound's path is
+kept (15: a second), and how far (world units, summed over the axes: 3 cm)
+it or the listener may have moved for it to count as still */
+#define ACOUSTIC_GAME_KEEP_MOST 15
+#define ACOUSTIC_GAME_KEEP_MOVED 0.01f
 
 /* inhouse (survey #21): the wind in the listener's cluster (its weather
 palette's, wind.c's, read only), as a share of a strong wind
@@ -1939,6 +1951,8 @@ static void acoustic_game_log_costs(void)
 		"in %llu", acoustic_inhouse ? "inhouse" : "enhanced", acoustic_game.costs[0] / 1e6, acoustic_game.cost_counts[0],
 		acoustic_game.costs[1] / 1e6, acoustic_game.cost_counts[1], acoustic_game.costs[2] / 1e6,
 		acoustic_game.cost_counts[2]);
+	if (acoustic_inhouse)
+		platform_log("audio.propagation: inhouse kept %llu still paths as they were", acoustic_game.kept_count);
 }
 
 /* ---------- each channel */
@@ -2073,11 +2087,30 @@ void acoustic_game_channel(
 	last: not only the first one asked after it) */
 	doors_changed = state->doors_seen != acoustic_game.doors_changed;
 	state->doors_seen = acoustic_game.doors_changed;
+	/* inhouse (survey #22; leave-out E): a sound that has not moved, heard
+	by a listener who has not either, with no door moved and no vehicle near,
+	keeps its path (worked out afresh at least once in
+	ACOUSTIC_GAME_KEEP_MOST updates: a room baked meanwhile) */
+	if (acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('E') && state->voice.started &&
+		!doors_changed && acoustic_game.occluder_count == 0 && state->kept < ACOUSTIC_GAME_KEEP_MOST &&
+		now - state->computed_at >= (unsigned long long)(ACOUSTIC_GAME_UPDATE_SECONDS * 1e9f) &&
+		fabsf(source[0] - state->kept_source[0]) + fabsf(source[1] - state->kept_source[1]) +
+		fabsf(source[2] - state->kept_source[2]) < ACOUSTIC_GAME_KEEP_MOVED &&
+		fabsf(heard_from[0] - state->kept_listener[0]) + fabsf(heard_from[1] - state->kept_listener[1]) +
+		fabsf(heard_from[2] - state->kept_listener[2]) < ACOUSTIC_GAME_KEEP_MOVED)
+	{
+		state->kept++;
+		state->computed_at = now;
+		acoustic_game.kept_count++;
+	}
 	/* its path again: a new sound, each in turn about fifteen times a
 	second (the channels spread over the updates), or a door moved */
 	if (!state->voice.started || doors_changed ||
 		now - state->computed_at >= (unsigned long long)(ACOUSTIC_GAME_UPDATE_SECONDS * 1e9f))
 	{
+		memcpy(state->kept_source, source, sizeof(state->kept_source));
+		memcpy(state->kept_listener, heard_from, sizeof(state->kept_listener));
+		state->kept = 0;
 		source_cluster = location->game_location.cluster_index;
 		if (source_cluster == NONE)
 			source_cluster = acoustic_game_cluster(&location->position);
@@ -2565,6 +2598,7 @@ void acoustic_game_dispose(void)
 		acoustic_game_log_costs();
 		memset(acoustic_game.costs, 0, sizeof(acoustic_game.costs));
 		memset(acoustic_game.cost_counts, 0, sizeof(acoustic_game.cost_counts));
+		acoustic_game.kept_count = 0;
 	}
 	acoustic_game_dispose_scene();
 	memset(acoustic_game.channels, 0, sizeof(acoustic_game.channels));
