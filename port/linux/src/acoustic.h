@@ -668,6 +668,13 @@ void acoustic_propagate(const struct acoustic_scene *scene, const float source[3
 /* the same, the clusters given (the game's own; -1 none) */
 void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float source[3], int source_cluster,
 	float radius, const float listener[3], int listener_cluster, struct acoustic_path *path);
+/* inhouse (survey #22; the game's leave-out letter H): the same, lod 1 for
+a quiet or far voice: half its rays (every second of ACOUSTIC_RAYS, the
+first pass an eighth), no edge's second trace; lod 0 the same bits as
+acoustic_propagate_clusters */
+#define ACOUSTIC_PROPAGATE_LOD 1
+void acoustic_propagate_clusters_lod(const struct acoustic_scene *scene, const float source[3], int source_cluster,
+	float radius, const float listener[3], int listener_cluster, struct acoustic_path *path, int lod);
 /* ("inhouse") the way round's reflected share: the sound of the source's
 room that its walls send through the way round's first doorway (the
 doorway's area lit by the sound straight from the source, and by the

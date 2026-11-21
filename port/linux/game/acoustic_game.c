@@ -322,6 +322,8 @@ static struct
 	unsigned long long costs[3], cost_counts[3];
 	/* inhouse (survey #22): the paths kept as they were, for the bench */
 	unsigned long long kept_count;
+	/* inhouse (survey #22): the paths traced with half the rays (leave-out H) */
+	unsigned long long lod_count;
 	/* "steam": whether it was started (and is to be had), the scene it was
 	given, its sources and results, the room it shaped the mixer's by */
 	boolean steam_tried, steam_ready, steam_scene_sent;
@@ -1012,6 +1014,11 @@ kept (15: a second), and how far (world units, summed over the axes: 3 cm)
 it or the listener may have moved for it to count as still */
 #define ACOUSTIC_GAME_KEEP_MOST 15
 #define ACOUSTIC_GAME_KEEP_MOVED 0.01f
+
+/* inhouse (survey #22; leave-out H): past how many times its minimum
+distance a voice's path is traced with half the rays (8: about 18 dB
+under its loudest) */
+#define ACOUSTIC_GAME_LOD_FAR 8.0f
 
 /* inhouse (survey #21): the wind in the listener's cluster (its weather
 palette's, wind.c's, read only), as a share of a strong wind
@@ -2335,7 +2342,8 @@ they face (inhouse: all round alike), y far sounds heard as late as they
 arrive, past 30 m and at most 0.2 s (inhouse: at once), z soft ground's
 dip (dirt, sand, snow, leaves) in far sounds over it (inhouse: its floor
 bounce as hard ground's), G rain heard where it falls on the listener, its
-hiss and far sounds' highs masked by it (inhouse: dry) */
+hiss and far sounds' highs masked by it (inhouse: dry), H a far voice's
+path traced with half the rays (inhouse: all of them for every voice) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;
@@ -2380,7 +2388,8 @@ static void acoustic_game_log_costs(void)
 		acoustic_game.cost_counts[2]);
 	if (acoustic_inhouse)
 		platform_log("audio.propagation: inhouse kept %llu still paths as they were; the probes gave the room %lu "
-			"times", acoustic_game.kept_count, acoustic_game.probe_heard);
+			"times; %llu paths with half the rays", acoustic_game.kept_count, acoustic_game.probe_heard,
+			acoustic_game.lod_count);
 }
 
 /* ---------- each channel */
@@ -2570,9 +2579,19 @@ void acoustic_game_channel(
 		{
 			unsigned long long started = SDL_GetTicksNS(), reflected;
 
-			acoustic_propagate_clusters(&acoustic_game.scene, source, source_cluster,
+			/* inhouse (survey #22; leave-out H): a voice past
+			ACOUSTIC_GAME_LOD_FAR times its minimum distance (its level
+			some 18 dB under its loudest) traced with half the rays */
+			float minimum = acoustic_game.minimums[channel_index] > 0.0f ? acoustic_game.minimums[channel_index] : 1.0f;
+			float apart = sqrtf((source[0] - heard_from[0]) * (source[0] - heard_from[0]) +
+				(source[1] - heard_from[1]) * (source[1] - heard_from[1]) +
+				(source[2] - heard_from[2]) * (source[2] - heard_from[2]));
+			int lod = acoustic_inhouse && !acoustic_game_left_out('H') && apart > ACOUSTIC_GAME_LOD_FAR * minimum;
+
+			acoustic_propagate_clusters_lod(&acoustic_game.scene, source, source_cluster,
 				acoustic_game_source_radius(channel_index, sound_index),
-				heard_from, acoustic_game.listener_cluster, &state->path);
+				heard_from, acoustic_game.listener_cluster, &state->path, lod);
+			acoustic_game.lod_count += lod;
 			reflected = SDL_GetTicksNS();
 			acoustic_game.costs[0] += reflected - started;
 			acoustic_game.cost_counts[0]++;
@@ -3082,6 +3101,7 @@ void acoustic_game_dispose(void)
 		memset(acoustic_game.costs, 0, sizeof(acoustic_game.costs));
 		memset(acoustic_game.cost_counts, 0, sizeof(acoustic_game.cost_counts));
 		acoustic_game.kept_count = 0;
+		acoustic_game.lod_count = 0;
 		acoustic_game.probe_heard = 0;
 	}
 	acoustic_game_dispose_scene();

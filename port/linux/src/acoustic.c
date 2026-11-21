@@ -3832,6 +3832,12 @@ void acoustic_propagate(const struct acoustic_scene *scene, const float source[3
 void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float source[3], int source_cluster,
 	float radius, const float listener[3], int listener_cluster, struct acoustic_path *path)
 {
+	acoustic_propagate_clusters_lod(scene, source, source_cluster, radius, listener, listener_cluster, path, 0);
+}
+
+void acoustic_propagate_clusters_lod(const struct acoustic_scene *scene, const float source[3], int source_cluster,
+	float radius, const float listener[3], int listener_cluster, struct acoustic_path *path, int lod)
+{
 	int same = source_cluster >= 0 && source_cluster == listener_cluster;
 	float straight[3], distance, energy_direct = 0.0f, energy_around = 0.0f;
 	float via[3];
@@ -3846,10 +3852,10 @@ void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float
 	size (a Fibonacci sphere) to the listener; adaptive, a ray in four
 	first, and the rest only if those disagree (at an edge) */
 	{
-		int traced = 0, step, start, first_through_set = 0, agree = 1;
+		int traced = 0, step, start, first_through_set = 0, agree = 1, stride = lod ? 2 : 1, whole = 0;
 		float first_through[ACOUSTIC_BANDS] = { 0.0f, 0.0f, 0.0f };
 
-		for (step = acoustic_adaptive_rays ? 4 : 1, start = 0; start < step; start++)
+		for (step = (acoustic_adaptive_rays ? 4 : 1) * stride, start = 0; start < step; start += stride)
 		{
 			for (ray = start; ray < ACOUSTIC_RAYS; ray += step)
 			{
@@ -3887,15 +3893,23 @@ void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float
 				for (band = 0; band < ACOUSTIC_BANDS; band++)
 					path->direct[band] = first_through[band] * ACOUSTIC_RAYS;
 				open = open ? ACOUSTIC_RAYS : 0;
+				whole = 1;
 				break;
 			}
+		}
+		/* (lod: every second ray traced, each counted twice) */
+		if (stride > 1 && !whole)
+		{
+			for (band = 0; band < ACOUSTIC_BANDS; band++)
+				path->direct[band] *= (float)stride;
+			open *= stride;
 		}
 		/* (inhouse, round 7 step 5) a graded path (open a tenth to nine
 		tenths: at an edge) traced again with as many rays more, the
 		first's radii turned half a circle, so an edge's grading steps by
 		a thirty-second, not a sixteenth; the share stays the rays' mean */
 		path->open = (float)open / ACOUSTIC_RAYS;
-		if (acoustic_inhouse && path->open >= 0.1f && path->open <= 0.9f)
+		if (acoustic_inhouse && !lod && path->open >= 0.1f && path->open <= 0.9f)
 		{
 			float more[ACOUSTIC_BANDS] = { 0.0f, 0.0f, 0.0f };
 			int more_open = 0;

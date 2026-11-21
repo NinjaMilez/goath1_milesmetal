@@ -3705,6 +3705,74 @@ static int chain_checks(void)
 	return failures;
 }
 
+#ifdef ACOUSTIC_PROPAGATE_LOD
+/* (survey #22, ray LOD: lod 0 the same bits as acoustic_propagate_clusters;
+lod 1 the same in the open and behind the wall, within a fifth of the
+full trace's share heard straight at its edge (the listener led past the
+wall's end), and its time) */
+static int lod_checks(void)
+{
+	static struct acoustic_scene wall;
+	float low[3] = { -0.2f, 0.0f, -10.0f }, high[3] = { 0.2f, 10.0f, 0.0f };
+	float source[3] = { -3.0f, EAR_HEIGHT, 0.3f }, worst = 0.0f;
+	int failures = 0, n, k, band, inhouse = acoustic_inhouse, up = acoustic_up_axis;
+	double started, times[2];
+
+	acoustic_inhouse = 1;
+	acoustic_up_axis = 1;
+	acoustic_scene_add_box(&wall, low, high, 0);
+	acoustic_scene_build(&wall);
+	for (n = 0; n <= 40; n++)
+	{
+		float listener[3] = { 3.0f, EAR_HEIGHT, -2.0f + n * 0.1f };
+		struct acoustic_path full, same, half;
+
+		acoustic_propagate_clusters(&wall, source, -1, SOURCE_RADIUS, listener, -1, &full);
+		acoustic_propagate_clusters_lod(&wall, source, -1, SOURCE_RADIUS, listener, -1, &same, 0);
+		acoustic_propagate_clusters_lod(&wall, source, -1, SOURCE_RADIUS, listener, -1, &half, 1);
+		if (memcmp(&full, &same, sizeof(full)))
+		{
+			printf("FAIL: ray LOD 0 not the same at %d%c", n, 10);
+			failures++;
+		}
+		for (band = 0; band < ACOUSTIC_BANDS; band++)
+		{
+			float apart = fabsf(full.direct[band] - half.direct[band]);
+
+			worst = apart > worst ? apart : worst;
+			if ((n == 0 || n == 40) && apart != 0.0f)
+			{
+				printf("FAIL: ray LOD not the same %s the wall%c", n ? "in the open" : "behind", 10);
+				failures++;
+			}
+		}
+	}
+	if (worst > 0.2f)
+	{
+		printf("FAIL: ray LOD %.3f from the full trace at the wall's edge%c", worst, 10);
+		failures++;
+	}
+	for (k = 0; k < 2; k++)
+	{
+		started = seconds_now();
+		for (n = 0; n < 4000; n++)
+		{
+			float listener[3] = { 3.0f, EAR_HEIGHT, -2.0f + (n % 41) * 0.1f };
+			struct acoustic_path path;
+
+			acoustic_propagate_clusters_lod(&wall, source, -1, SOURCE_RADIUS, listener, -1, &path, k);
+		}
+		times[k] = (seconds_now() - started) * 1e6 / 4000;
+	}
+	printf("lod: half the rays at most %.3f from all of them at the wall's edge; a path %.2f us, %.2f with half%c",
+		worst, times[0], times[1], 10);
+	acoustic_scene_dispose(&wall);
+	acoustic_up_axis = up;
+	acoustic_inhouse = inhouse;
+	return failures;
+}
+#endif
+
 /* (survey #5: over a ridge where no doorway leads, by its edge: 10 to 25 dB
 down, not the stone's 36; higher quieter; through it only, left out) */
 static int edge_checks(void)
@@ -4132,6 +4200,9 @@ static int checks(void)
 	failures += door_checks();
 	failures += chain_checks();
 	failures += edge_checks();
+#ifdef ACOUSTIC_PROPAGATE_LOD
+	failures += lod_checks();
+#endif
 	failures += air_checks();
 #if defined(COUPLED_LINES) && defined(HAVE_ACOUSTIC_SETTER)
 	failures += coupled_checks();
