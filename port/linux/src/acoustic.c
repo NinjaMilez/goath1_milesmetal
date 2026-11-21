@@ -2987,6 +2987,29 @@ void acoustic_occluder_loss(float share, float *low, float *high)
 	*high = ACOUSTIC_OCCLUDER_HIGH * share;
 }
 
+void acoustic_turbulence(float metres, float wind, double seconds, unsigned seed, float *low, float *high)
+{
+	/* (three slow sines a sound, their rates apart so they never line up,
+	each phase its own from the seed; their sum within -3 to 3) */
+	static const double rates[3] = { 0.23, 0.41, 0.67 };
+	double sum = 0.0;
+	float depth;
+	int k;
+
+	depth = (metres - ACOUSTIC_TURBULENCE_FROM) / (ACOUSTIC_TURBULENCE_FULL - ACOUSTIC_TURBULENCE_FROM);
+	depth = depth < 0.0f ? 0.0f : depth > 1.0f ? 1.0f : depth;
+	wind = wind < 0.0f ? 0.0f : wind > 1.0f ? 1.0f : wind;
+	depth *= 0.5f + 0.5f * wind;
+	for (k = 0; k < 3; k++)
+	{
+		seed = seed * 1664525u + 1013904223u;
+		sum += sin(2.0 * 3.14159265358979 * (rates[k] * seconds + (double)(seed >> 8) / 16777216.0));
+	}
+	/* (fades only, 0 to the depth: the mixer holds a way's gain at 0 dB) */
+	*low = (float)(-ACOUSTIC_TURBULENCE_LOW * depth * (1.0 - sum / 3.0) / 2.0);
+	*high = (float)(-ACOUSTIC_TURBULENCE_HIGH * depth * (1.0 - sum / 3.0) / 2.0);
+}
+
 static int edge_over(const struct acoustic_scene *scene, const float *source, const float *listener, float *point,
 	float *before, float *after)
 {

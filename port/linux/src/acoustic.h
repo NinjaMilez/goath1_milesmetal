@@ -254,6 +254,21 @@ struct acoustic_occluder
 float acoustic_occluded_share(const struct acoustic_occluder *occluders, int count, const float source[3], float radius,
 	const float listener[3]);
 void acoustic_occluder_loss(float share, float *low, float *high);
+/* inhouse (survey #21; the game's leave-out letter D): the air's turbulence
+on a far sound's way: slow fades (a few seconds each, never above its
+level: the mixer holds a way's gain at 0 dB), none to
+ACOUSTIC_TURBULENCE_FROM metres, their full depth from
+ACOUSTIC_TURBULENCE_FULL, half that in still air and all of it in a strong
+wind (wind 0 to 1), the LOW / HIGH dB the deepest. The highs more than the
+lows. dB to add to the direct
+path, at seconds (the game's paced clock), for the sound seed. The rain's
+own noise and its masking are left to the game's weather sounds; upwind
+shadows are not modelled */
+#define ACOUSTIC_TURBULENCE_FROM 30.0f
+#define ACOUSTIC_TURBULENCE_FULL 200.0f
+#define ACOUSTIC_TURBULENCE_LOW 1.0f
+#define ACOUSTIC_TURBULENCE_HIGH 3.0f
+void acoustic_turbulence(float metres, float wind, double seconds, unsigned seed, float *low, float *high);
 /* the way a reflection leaves the source (towards its wall's point): its
 image along arrival (from the listener) at the direct way plus delay's,
 the wall the plane halfway between source and image */

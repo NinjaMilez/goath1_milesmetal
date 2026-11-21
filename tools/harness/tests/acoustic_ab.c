@@ -357,13 +357,16 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	SCENE_VEHICLE,
 	/* (survey #19: the metal corridor, you still, a sound walking away
 	along it; its walls' second and third order) */
-	SCENE_FLUTTER, SCENES_ALL };
+	SCENE_FLUTTER,
+	/* (survey #21: a sound 120 m off on open ground, still air, then a
+	strong wind) */
+	SCENE_WIND, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
 	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk",
 	"furnished_room", "thick_wall", "open_side", "maze", "door_opening", "next_room", "hill",
 	"tail_ears", "height", "facing", "far", "ground", "underwater", "vehicle",
-	"flutter" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0, 8.0, 8.0, 8.0, 9.0, 8.0, 8.0, 8.0 };
+	"flutter", "wind" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0, 8.0, 8.0, 8.0, 9.0, 8.0, 8.0, 8.0, 12.0 };
 
 struct moment
 {
@@ -381,6 +384,11 @@ struct moment
 #ifdef ACOUSTIC_OCCLUDERS
 	/* (survey #18: a body in the way; radius 0 none) */
 	struct acoustic_occluder occluder;
+#endif
+#ifdef ACOUSTIC_TURBULENCE_HIGH
+	/* (survey #21: the scene's clock, and the wind 0 to 1) */
+	double seconds;
+	float wind;
 #endif
 };
 
@@ -499,6 +507,10 @@ static void scene_at(int which, double t, struct moment *moment)
 #ifdef ACOUSTIC_OCCLUDERS
 	memset(&moment->occluder, 0, sizeof(moment->occluder));
 #endif
+#ifdef ACOUSTIC_TURBULENCE_HIGH
+	moment->seconds = t;
+	moment->wind = 0.0f;
+#endif
 	switch (which)
 	{
 	case SCENE_WALL:
@@ -612,6 +624,14 @@ static void scene_at(int which, double t, struct moment *moment)
 		moment->scene = &fire_corridor;
 		set3(moment->listener, -2.0f, EAR_HEIGHT, -0.1f);
 		set3(moment->source, (float)(-1.5 + 5.0 * f), EAR_HEIGHT, 0.2f);
+		break;
+	case SCENE_WIND:
+		moment->scene = &fire_open;
+		set3(moment->listener, 0.7f, EAR_HEIGHT, 0.1f);
+		set3(moment->source, 0.7f + 120.0f / 3.048f, EAR_HEIGHT, 0.1f);
+#ifdef ACOUSTIC_TURBULENCE_HIGH
+		moment->wind = f < 0.5 ? 0.0f : 1.0f;
+#endif
 		break;
 	case SCENE_UNDERWATER:
 		moment->scene = &yard;
@@ -984,6 +1004,27 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 			direct = direct + (long)(100.0f * low * straight) < -10000 ? -10000 : direct + (long)(100.0f * low * straight);
 			direct_hf = direct_hf + (long)(100.0f * high * straight) < -10000 ? -10000 :
 				direct_hf + (long)(100.0f * high * straight);
+		}
+#endif
+#ifdef ACOUSTIC_TURBULENCE_HIGH
+		/* (inhouse, survey #21, as the game: a far sound's fades with the
+		air's turbulence, as much as the way is the straight one) */
+		if (acoustic_inhouse && !replay_count &&
+			(!getenv("HALO_ACOUSTIC_OFF") || !strchr(getenv("HALO_ACOUSTIC_OFF"), 'D')))
+		{
+			float low, high, straight = path.open < 1.0f ? path.open : 1.0f, metres, away[3];
+
+			for (band = 0; band < 3; band++)
+				away[band] = moment->source[band] - moment->listener[band];
+			metres = 3.048f * sqrtf(away[0] * away[0] + away[1] * away[1] + away[2] * away[2]);
+			if (metres > ACOUSTIC_TURBULENCE_FROM && straight > 0.0f)
+			{
+				acoustic_turbulence(metres, moment->wind, moment->seconds, 1u, &low, &high);
+				direct = direct + (long)(100.0f * low * straight) < -10000 ? -10000 :
+					direct + (long)(100.0f * low * straight);
+				direct_hf = direct_hf + (long)(100.0f * high * straight) < -10000 ? -10000 :
+					direct_hf + (long)(100.0f * high * straight);
+			}
 		}
 #endif
 #ifdef GROUND_Q
@@ -2120,6 +2161,50 @@ static int occluder_checks(void)
 		ACOUSTIC_OCCLUDER_HIGH, share, 10);
 	if (failures)
 		printf("FAIL: occluders (%d)%c", failures, 10);
+	return failures;
+}
+#endif
+
+#ifdef ACOUSTIC_TURBULENCE_HIGH
+/* (survey #21: none near; at 200 m in a strong wind fades to the full
+depth and never above the level, the lows a third of the highs; in still
+air half as deep; slow (a 30th of a second's step under 0.15 dB); the same again
+for the same sound and time) */
+static int turbulence_checks(void)
+{
+	float low, high, deepest[2] = { 0.0f, 0.0f }, step = 0.0f, last = 0.0f, mean = 0.0f, again_low, again_high;
+	int failures = 0, k, w;
+
+	acoustic_turbulence(20.0f, 1.0f, 3.0, 7u, &low, &high);
+	failures += low != 0.0f || high != 0.0f;
+	for (w = 0; w < 2; w++)
+		for (k = 0; k < 30 * 120; k++)
+		{
+			acoustic_turbulence(200.0f, w ? 1.0f : 0.0f, k / 30.0, 7u, &low, &high);
+			if (high > 1e-6f || low > 1e-6f || fabsf(low - high / 3.0f) > 1e-4f)
+				failures++;
+			deepest[w] = fminf(deepest[w], high);
+			if (w)
+			{
+				if (k)
+					step = fmaxf(step, fabsf(high - last));
+				last = high;
+				mean += high / (30 * 120);
+			}
+		}
+	if (deepest[1] < -ACOUSTIC_TURBULENCE_HIGH - 1e-4f || deepest[1] > -0.6f * ACOUSTIC_TURBULENCE_HIGH ||
+		deepest[0] < -0.5f * ACOUSTIC_TURBULENCE_HIGH - 1e-4f || step > 0.15f)
+	{
+		printf("FAIL: turbulence deepest %.2f / %.2f dB, a step %.3f dB%c", deepest[1], deepest[0], step, 10);
+		failures++;
+	}
+	acoustic_turbulence(150.0f, 0.4f, 12.3, 99u, &low, &high);
+	acoustic_turbulence(150.0f, 0.4f, 12.3, 99u, &again_low, &again_high);
+	failures += low != again_low || high != again_high;
+	printf("turbulence: 200 m in a strong wind, the highs to %.1f dB (mean %.1f), still air to %.1f, a 30th of a second %.3f dB%c",
+		deepest[1], mean, deepest[0], step, 10);
+	if (failures)
+		printf("FAIL: turbulence (%d)%c", failures, 10);
 	return failures;
 }
 #endif
@@ -3630,6 +3715,9 @@ static int checks(void)
 #endif
 #ifdef ACOUSTIC_SECOND_TRIED
 	failures += second_order_checks();
+#endif
+#ifdef ACOUSTIC_TURBULENCE_HIGH
+	failures += turbulence_checks();
 #endif
 #endif
 #ifdef NEAR_FIELD_DISTANCES

@@ -343,6 +343,10 @@ static struct
 	the way, found again each update of the sound manager's */
 	struct acoustic_occluder occluders[ACOUSTIC_OCCLUDERS];
 	int occluder_count;
+	/* inhouse (survey #21): the wind at the listener, 0 still to 1 strong
+	(ACOUSTIC_GAME_WIND_STRONG), found again each update of the sound
+	manager's */
+	float wind;
 	/* the walls round the listener, for the reflections: found again as the
 	listener moves, at most about fifteen times a second */
 	struct acoustic_walls walls;
@@ -977,6 +981,32 @@ bounding sphere, ACOUSTIC_GAME_OCCLUDER_SHRINK of it (a sphere round a
 vehicle is mostly air above and about it) */
 #define ACOUSTIC_GAME_OCCLUDER_RANGE (60.0f / 3.048f)
 #define ACOUSTIC_GAME_OCCLUDER_SHRINK 0.5f
+
+/* inhouse (survey #21): the wind in the listener's cluster (its weather
+palette's, wind.c's, read only), as a share of a strong wind
+(ACOUSTIC_GAME_WIND_STRONG world units a second: about 15 m/s); 0 where the
+cluster has no weather or leave-out D */
+#define ACOUSTIC_GAME_WIND_STRONG 5.0f
+static void acoustic_game_wind(real_point3d const *listener)
+{
+	struct structure_bsp const *structure = acoustic_game.structure;
+	short cluster = acoustic_game.listener_cluster, palette;
+	real_vector3d wind;
+	float speed;
+
+	acoustic_game.wind = 0.0f;
+	if (!acoustic_inhouse || acoustic_game.steam || acoustic_game_left_out('D') || !structure || cluster < 0 ||
+		cluster >= structure->clusters.count)
+	{
+		return;
+	}
+	palette = TAG_BLOCK_GET_ELEMENT(&structure->clusters, cluster, struct structure_cluster)->weather_palette_index;
+	if (palette == NONE)
+		return;
+	scenario_get_current_from_weather_palette(listener, &wind, FLAG(_scenario_current_simple_bit), palette);
+	speed = sqrtf(wind.i * wind.i + wind.j * wind.j + wind.k * wind.k) / ACOUSTIC_GAME_WIND_STRONG;
+	acoustic_game.wind = speed > 1.0f ? 1.0f : speed;
+}
 static void acoustic_game_occluders(real_point3d const *listener)
 {
 	struct object_iterator iterator;
@@ -2004,6 +2034,7 @@ void acoustic_game_channel(
 		if (acoustic_game.steam)
 			acoustic_game_steam_scene();
 		acoustic_game_occluders(&listener->position);
+		acoustic_game_wind(&listener->position);
 	}
 	if (!acoustic_game.listener_found || memcmp(&acoustic_game.listener_position, &listener->position,
 		sizeof(real_point3d)))
@@ -2431,6 +2462,24 @@ void acoustic_game_channel(
 		direct = direct + (long)(100.0f * low * straight) < -10000 ? -10000 : direct + (long)(100.0f * low * straight);
 		direct_hf = direct_hf + (long)(100.0f * high * straight) < -10000 ? -10000 :
 			direct_hf + (long)(100.0f * high * straight);
+	}
+	/* inhouse (survey #21): a far sound fades and comes back with the air's
+	turbulence, more in a wind; as much as the way is the straight one */
+	if (acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('D'))
+	{
+		float low, high, straight = state->path.open < 1.0f ? state->path.open : 1.0f;
+		float metres = 3.048f * sqrtf((source[0] - heard_from[0]) * (source[0] - heard_from[0]) +
+			(source[1] - heard_from[1]) * (source[1] - heard_from[1]) +
+			(source[2] - heard_from[2]) * (source[2] - heard_from[2]));
+
+		if (metres > ACOUSTIC_TURBULENCE_FROM && straight > 0.0f)
+		{
+			acoustic_turbulence(metres, acoustic_game.wind, (double)now / 1e9, (unsigned)channel_index * 2654435761u + 1u,
+				&low, &high);
+			direct = direct + (long)(100.0f * low * straight) < -10000 ? -10000 : direct + (long)(100.0f * low * straight);
+			direct_hf = direct_hf + (long)(100.0f * high * straight) < -10000 ? -10000 :
+				direct_hf + (long)(100.0f * high * straight);
+		}
 	}
 	/* inhouse (survey #17): water between: under it, the highs dulled and
 	the air's walls hardly heard; across its surface, muffled through it */
