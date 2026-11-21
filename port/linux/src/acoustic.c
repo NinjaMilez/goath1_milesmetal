@@ -1675,22 +1675,25 @@ static long long probe_cell(const float point[3], float spacing)
 	return key;
 }
 
-int acoustic_probes_place(const struct acoustic_scene *scene, float spacing, int most, struct acoustic_probe *probes)
+/* inhouse (survey #20): each place a probe goes, floor by floor: each's
+FALSE stops; the cubes taken kept in a table grown as they come (the
+level's size not known first); returns the places visited, -1 out of
+memory */
+static int probes_visit(const struct acoustic_scene *scene, float spacing,
+	int (*each)(void *context, const float point[3], long long cell), void *context)
 {
 	float unit = spacing * acoustic_speed_of_sound / 343.0f, ear = 1.8f * acoustic_speed_of_sound / 343.0f;
-	int up = acoustic_up_axis, size = 1, count = 0, n, i, j, axis;
+	int up = acoustic_up_axis, size = 4096, used = 0, visited = 0, n, i, j, axis;
 	long long *taken;
 
-	if (!scene || most <= 0)
+	if (!scene)
 		return 0;
-	while (size < 2 * most)
-		size <<= 1;
 	taken = malloc((size_t)size * sizeof(*taken));
 	if (!taken)
-		return 0;
+		return -1;
 	for (n = 0; n < size; n++)
 		taken[n] = -1;
-	for (n = 0; n < scene->triangle_count && count < most; n++)
+	for (n = 0; n < scene->triangle_count; n++)
 	{
 		const struct acoustic_triangle *floor = &scene->triangles[n];
 		float edge1[3], edge2[3], edge3[3], longest;
@@ -1704,8 +1707,8 @@ int acoustic_probes_place(const struct acoustic_scene *scene, float spacing, int
 		longest = fmaxf(sqrtf(dot(edge1, edge1)), fmaxf(sqrtf(dot(edge2, edge2)), sqrtf(dot(edge3, edge3))));
 		steps = (int)ceilf(longest / unit);
 		steps = steps < 1 ? 1 : steps > 512 ? 512 : steps;
-		for (i = 0; i < steps && count < most; i++)
-			for (j = 0; i + j < steps && count < most; j++)
+		for (i = 0; i < steps; i++)
+			for (j = 0; i + j < steps; j++)
 			{
 				float u = (i + 1.0f / 3.0f) / steps, v = (j + 1.0f / 3.0f) / steps, ground[3], point[3];
 				long long cell;
@@ -1730,14 +1733,350 @@ int acoustic_probes_place(const struct acoustic_scene *scene, float spacing, int
 				if (acoustic_segment(scene, ground, point, 1, NULL))
 					continue;
 				taken[slot] = cell;
-				memset(&probes[count], 0, sizeof(probes[count]));
-				memcpy(probes[count].point, point, sizeof(point));
-				probes[count].cell = cell;
-				count++;
+				visited++;
+				if (++used * 2 >= size)
+				{
+					long long *grown = malloc((size_t)size * 2 * sizeof(*grown));
+					int k;
+
+					if (!grown)
+					{
+						free(taken);
+						return -1;
+					}
+					for (k = 0; k < size * 2; k++)
+						grown[k] = -1;
+					for (k = 0; k < size; k++)
+						if (taken[k] >= 0)
+						{
+							unsigned long long at = ((unsigned long long)taken[k] * 11400714819323198485ULL) >> 20;
+
+							for (at &= (unsigned long long)(size * 2 - 1); grown[at] >= 0;
+								at = (at + 1) & (unsigned long long)(size * 2 - 1))
+							{
+							}
+							grown[at] = taken[k];
+						}
+					free(taken);
+					taken = grown;
+					size *= 2;
+				}
+				if (!each(context, point, cell))
+				{
+					free(taken);
+					return visited;
+				}
 			}
 	}
 	free(taken);
-	return count;
+	return visited;
+}
+
+struct probes_placing
+{
+	struct acoustic_probe *probes;
+	int most, count;
+};
+
+static int probe_place(void *context, const float point[3], long long cell)
+{
+	struct probes_placing *placing = context;
+	struct acoustic_probe *probe = &placing->probes[placing->count++];
+
+	memset(probe, 0, sizeof(*probe));
+	memcpy(probe->point, point, sizeof(probe->point));
+	probe->cell = cell;
+	return placing->count < placing->most;
+}
+
+int acoustic_probes_place(const struct acoustic_scene *scene, float spacing, int most, struct acoustic_probe *probes)
+{
+	struct probes_placing placing = { probes, most, 0 };
+
+	if (most <= 0 || !probes)
+		return 0;
+	probes_visit(scene, spacing, probe_place, &placing);
+	return placing.count;
+}
+
+static int probe_order(const void *a, const void *b);
+
+struct probes_gathering
+{
+	const struct acoustic_scene *scene;
+	struct acoustic_probe_spot *spots;
+	int count, capacity, places, failed;
+};
+
+static int probe_gather(void *context, const float point[3], long long cell)
+{
+	struct probes_gathering *gathering = context;
+
+	/* (a bare plane's left out here: on a big level most of them) */
+	if (acoustic_probe_spot_bare(gathering->scene, point))
+	{
+		gathering->places++;
+		return 1;
+	}
+	if (gathering->count >= gathering->capacity)
+	{
+		int capacity = gathering->capacity ? gathering->capacity * 2 : 1024;
+		struct acoustic_probe_spot *grown = realloc(gathering->spots, (size_t)capacity * sizeof(*grown));
+
+		if (!grown)
+		{
+			gathering->failed = 1;
+			return 0;
+		}
+		gathering->spots = grown;
+		gathering->capacity = capacity;
+	}
+	memcpy(gathering->spots[gathering->count].point, point, sizeof(gathering->spots[0].point));
+	gathering->spots[gathering->count].index = gathering->places++;
+	gathering->spots[gathering->count++].cell = cell;
+	return 1;
+}
+
+int acoustic_probes_spots(const struct acoustic_scene *scene, float spacing, struct acoustic_probe_spot **spots,
+	int *places)
+{
+	struct probes_gathering gathering;
+
+	memset(&gathering, 0, sizeof(gathering));
+	gathering.scene = scene;
+	*spots = NULL;
+	if (places)
+		*places = 0;
+	if (probes_visit(scene, spacing, probe_gather, &gathering) < 0 || gathering.failed)
+	{
+		free(gathering.spots);
+		return -1;
+	}
+	*spots = gathering.spots;
+	if (places)
+		*places = gathering.places;
+	return gathering.count;
+}
+
+/* inhouse (survey #20): TRUE when every wall that is not an opening
+within two of the trace's legs of point lies in one plane below it, facing
+it (a sea floor, a flat plain): a ray then meets that plane at most, goes
+up off it and meets nothing more, so the trace finds no room, exactly as
+the quick trace would, at the cost of a look round */
+int acoustic_probe_spot_bare(const struct acoustic_scene *scene, const float point[3])
+{
+	float reach = acoustic_reflection_range * 4.0f * 2.0f + 1.0f, low[3], high[3], plane[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	int stack[64], depth = 0, have = 0, n, k;
+
+	if (!scene->node_count)
+		return 0;
+	for (k = 0; k < 3; k++)
+	{
+		low[k] = point[k] - reach;
+		high[k] = point[k] + reach;
+	}
+	stack[depth++] = 0;
+	while (depth)
+	{
+		const struct acoustic_node *node = &scene->nodes[stack[--depth]];
+
+		for (k = 0; k < 3; k++)
+			if (node->minimum[k] > high[k] || node->maximum[k] < low[k])
+				break;
+		if (k < 3)
+			continue;
+		if (!node->count)
+		{
+			/* (a stack too deep: not shown bare) */
+			if (depth + 2 > (int)(sizeof(stack) / sizeof(stack[0])))
+				return 0;
+			stack[depth++] = node->children[0];
+			stack[depth++] = node->children[1];
+			continue;
+		}
+		for (n = node->first; n < node->first + node->count; n++)
+		{
+			const struct acoustic_triangle *wall = &scene->triangles[scene->order[n]];
+			const float *corner[3] = { wall->a, wall->b, wall->c };
+			float scale;
+
+			for (k = 0; k < 3; k++)
+				if (fminf(wall->a[k], fminf(wall->b[k], wall->c[k])) > high[k] ||
+					fmaxf(wall->a[k], fmaxf(wall->b[k], wall->c[k])) < low[k])
+					break;
+			if (k < 3 || material_open(wall->material))
+				continue;
+			if (!have)
+			{
+				/* (the first: the plane, facing up and below the point) */
+				if (wall->normal[acoustic_up_axis] <= 0.7f)
+					return 0;
+				memcpy(plane, wall->normal, sizeof(wall->normal));
+				plane[3] = dot(wall->normal, wall->a);
+				if (dot(plane, point) - plane[3] <= 0.0f)
+					return 0;
+				have = 1;
+				continue;
+			}
+			if (dot(wall->normal, plane) < 0.99999f)
+				return 0;
+			scale = 1e-5f * (1.0f + fabsf(plane[3]));
+			for (k = 0; k < 3; k++)
+				if (fabsf(dot(plane, corner[k]) - plane[3]) > scale)
+					return 0;
+		}
+	}
+	return 1;
+}
+
+int acoustic_probe_trace_spot(const struct acoustic_scene *scene, const struct acoustic_probe_spot *spot,
+	struct acoustic_probe *probe)
+{
+	int index = spot->index;
+
+	memset(probe, 0, sizeof(*probe));
+	memcpy(probe->point, spot->point, sizeof(probe->point));
+	probe->cell = spot->cell;
+	/* (a bare plane: open sky with no trace at all) */
+	if (acoustic_probe_spot_bare(scene, probe->point))
+		return 0;
+	/* (open sky told first from a few rays: the most of a big level's
+	floors, the full trace for nothing) */
+	acoustic_room_trace(scene, probe->point, ACOUSTIC_PROBE_QUICK_RAYS, ACOUSTIC_PROBE_BOUNCES,
+		1000003ul + (unsigned long)index + 1, &probe->room);
+	if (probe->room.decay[1] <= 0.0f)
+		return 0;
+	acoustic_probe_bake(scene, probe, (unsigned long)index + 1);
+	/* (only those that traced a room: open sky the live trace has as
+	cheaply; in a solid, none) */
+	if (probe->room.decay[1] <= 0.0f)
+		return 1;
+	if (probe->room.mean_free_path > 0.0f && probe->room.mean_free_path < 0.3f)
+		return 2;
+	return 3;
+}
+
+void acoustic_probes_work(struct acoustic_probes_work *work, struct acoustic_probes_kept *kept)
+{
+	for (;;)
+	{
+		struct acoustic_probe probe;
+		int index, traced;
+
+		if ((work->stop && __atomic_load_n(work->stop, __ATOMIC_ACQUIRE)) ||
+			__atomic_load_n(&work->full, __ATOMIC_ACQUIRE))
+			return;
+		index = __atomic_fetch_add(&work->next, 1, __ATOMIC_ACQ_REL);
+		if (index >= work->count)
+			return;
+		traced = acoustic_probe_trace_spot(work->scene, &work->spots[index], &probe);
+		kept->traced += traced > 0;
+		kept->solid += traced == 2;
+		if (traced < 3)
+			continue;
+		if (kept->count >= kept->capacity)
+		{
+			int capacity = kept->capacity ? kept->capacity * 2 : 256;
+			struct acoustic_probe_kept_one *grown = realloc(kept->probes, (size_t)capacity * sizeof(*grown));
+
+			if (!grown)
+			{
+				kept->failed = 1;
+				__atomic_store_n(&work->full, 1, __ATOMIC_RELEASE);
+				return;
+			}
+			kept->probes = grown;
+			kept->capacity = capacity;
+		}
+		kept->probes[kept->count].index = work->spots[index].index;
+		kept->probes[kept->count++].probe = probe;
+		/* (as many as the set takes: the set is made again wider, the rest
+		not needed) */
+		if (__atomic_add_fetch(&work->kept, 1, __ATOMIC_ACQ_REL) >= work->most)
+			__atomic_store_n(&work->full, 1, __ATOMIC_RELEASE);
+	}
+}
+
+static int kept_order(const void *a, const void *b)
+{
+	int x = ((const struct acoustic_probe_kept_one *)a)->index, y = ((const struct acoustic_probe_kept_one *)b)->index;
+
+	return x < y ? -1 : x > y;
+}
+
+int acoustic_probes_keep(struct acoustic_probes *set, struct acoustic_probes_kept *lists, int list_count, int most,
+	float spacing)
+{
+	int total = 0, n, k;
+	struct acoustic_probe_kept_one *all;
+	struct acoustic_probe *probes;
+
+	memset(set, 0, sizeof(*set));
+	set->spacing = spacing * acoustic_speed_of_sound / 343.0f;
+	for (n = 0; n < list_count; n++)
+	{
+		if (lists[n].failed)
+			return -1;
+		total += lists[n].count;
+	}
+	if (total <= 0)
+		return 0;
+	all = malloc((size_t)total * sizeof(*all));
+	if (!all)
+		return -1;
+	/* (each list let go as it is taken: a big level's tens of thousands) */
+	for (n = 0, total = 0; n < list_count; n++)
+	{
+		memcpy(all + total, lists[n].probes, (size_t)lists[n].count * sizeof(*all));
+		total += lists[n].count;
+		free(lists[n].probes);
+		lists[n].probes = NULL;
+		lists[n].count = lists[n].capacity = 0;
+	}
+	/* (the first most in the floors' order, as one worker would have them;
+	then moved down in place, each to a lower address) */
+	qsort(all, (size_t)total, sizeof(*all), kept_order);
+	set->count = total < most ? total : most;
+	probes = (struct acoustic_probe *)(void *)all;
+	for (k = 0; k < set->count; k++)
+		memmove(&probes[k], &all[k].probe, sizeof(*probes));
+	set->probes = realloc(probes, (size_t)set->count * sizeof(*probes));
+	if (!set->probes)
+		set->probes = probes;
+	qsort(set->probes, (size_t)set->count, sizeof(*set->probes), probe_order);
+	return set->count;
+}
+
+int acoustic_probes_build(const struct acoustic_scene *scene, float spacing, int most, const int *stop,
+	struct acoustic_probes *set)
+{
+	struct acoustic_probes_work work;
+	struct acoustic_probes_kept kept;
+	struct acoustic_probe_spot *spots;
+	int places, taken, count = acoustic_probes_spots(scene, spacing, &spots, &places);
+
+	memset(set, 0, sizeof(*set));
+	if (count < 0)
+		return -1;
+	memset(&work, 0, sizeof(work));
+	memset(&kept, 0, sizeof(kept));
+	work.scene = scene;
+	work.spots = spots;
+	work.count = count;
+	work.most = most;
+	work.stop = stop;
+	acoustic_probes_work(&work, &kept);
+	/* (the places visited: all, or up to the last spot taken when full) */
+	taken = work.next < count ? spots[work.next - 1].index + 1 : places;
+	free(spots);
+	if ((stop && __atomic_load_n(stop, __ATOMIC_ACQUIRE)) || acoustic_probes_keep(set, &kept, 1, most, spacing) < 0)
+	{
+		free(kept.probes);
+		free(set->probes);
+		memset(set, 0, sizeof(*set));
+		return -1;
+	}
+	return taken;
 }
 
 void acoustic_probe_bake(const struct acoustic_scene *scene, struct acoustic_probe *probe, unsigned long seed)

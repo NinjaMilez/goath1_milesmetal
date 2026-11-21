@@ -68,6 +68,7 @@ void platform_log(const char *format, ...);
 void console_printf(boolean clear, const char *format, ...);
 /* SDL's clock */
 unsigned long long SDL_GetTicksNS(void);
+void SDL_Delay(unsigned int milliseconds);
 /* port/linux/game/frames_clock.c */
 int frames_clock(unsigned long *milliseconds);
 /* port/linux/game/door_portals.c */
@@ -1153,6 +1154,159 @@ static boolean acoustic_game_bake_path(char *path, size_t size, unsigned long lo
 #define ACOUSTIC_GAME_BAKE_FLOORS 4000
 #define ACOUSTIC_GAME_PROBE_MAGIC 0x50314F48u /* "HO1P" */
 
+/* (the bake's workers: the bake's own thread and up to
+ACOUSTIC_GAME_BAKE_WORKERS - 1 more (HALO_BAKE_WORKERS, 1-8: 1 is one
+cluster after another, as the bake was), each taking the next cluster. A
+cluster's room is its own (its rays seeded alone, the scene only read), so
+the rooms are the same, only sooner; baked_done stays the count baked from
+the first on, so they come into use in the order they did. The listener
+probes' workers are as many (inhouse-perf f96921a1c, ported)) */
+#define ACOUSTIC_GAME_BAKE_WORKERS 4
+
+static pthread_mutex_t acoustic_game_bake_lock = PTHREAD_MUTEX_INITIALIZER;
+static int acoustic_game_bake_next;
+static unsigned char *acoustic_game_bake_finished;
+
+static int acoustic_game_bake_workers(void)
+{
+	char const *text = getenv("HALO_BAKE_WORKERS");
+	int workers = text && *text ? atoi(text) : ACOUSTIC_GAME_BAKE_WORKERS;
+
+	return workers < 1 ? 1 : workers > 8 ? 8 : workers;
+}
+
+static void *acoustic_game_bake_worker(void *argument)
+{
+	struct acoustic_room *baked = acoustic_game.baked, *raw = acoustic_game.bake_raw;
+	int count = acoustic_game.room_count, cluster, done;
+
+	(void)argument;
+	while (!__atomic_load_n(&acoustic_game.bake_stop, __ATOMIC_ACQUIRE) &&
+		(cluster = __atomic_fetch_add(&acoustic_game_bake_next, 1, __ATOMIC_ACQ_REL)) < count)
+	{
+		acoustic_room_bake_at(&acoustic_game.scene, (float const (*)[3])acoustic_game.bake_points[cluster],
+			acoustic_game.bake_point_count[cluster], ACOUSTIC_BAKE_RAYS, ACOUSTIC_GAME_ROOM_BOUNCES, &raw[cluster]);
+		baked[cluster] = raw[cluster];
+		acoustic_room_furnish(&baked[cluster], acoustic_game.furnish[cluster]);
+		pthread_mutex_lock(&acoustic_game_bake_lock);
+		acoustic_game_bake_finished[cluster] = 1;
+		for (done = acoustic_game.baked_done; done < count && acoustic_game_bake_finished[done]; done++)
+			;
+		__atomic_store_n(&acoustic_game.baked_done, done, __ATOMIC_RELEASE);
+		pthread_mutex_unlock(&acoustic_game_bake_lock);
+	}
+	return NULL;
+}
+
+/* inhouse (survey #20): the probes' workers, as many as the rooms'
+(HALO_BAKE_WORKERS), each tracing the spots in turn; their seeds come from
+the spots, so how many there are changes nothing heard */
+#define ACOUSTIC_GAME_PROBE_WORKERS_MOST 8
+struct acoustic_game_probe_worker
+{
+	struct acoustic_probes_work *work;
+	struct acoustic_probes_kept *kept;
+	pthread_t thread;
+	int started, done;
+};
+
+static void *acoustic_game_probe_worker(void *argument)
+{
+	struct acoustic_game_probe_worker *worker = argument;
+
+	acoustic_probes_work(worker->work, worker->kept);
+	__atomic_store_n(&worker->done, 1, __ATOMIC_RELEASE);
+	return NULL;
+}
+
+/* the set at metres apart, by the workers (the bake's thread logging how
+far they are); returns how many spots were taken, -1 stopped or out of
+memory */
+static int acoustic_game_probes_build(float metres, struct acoustic_probes *set, int *spots_found, int *traced,
+	int *solid, int *workers_used)
+{
+	struct acoustic_game_probe_worker workers[ACOUSTIC_GAME_PROBE_WORKERS_MOST];
+	struct acoustic_probes_kept kept[ACOUSTIC_GAME_PROBE_WORKERS_MOST];
+	struct acoustic_probes_work work;
+	struct acoustic_probe_spot *spots;
+	int count, places, n, many = acoustic_game_bake_workers(), running, result;
+	unsigned long long started = SDL_GetTicksNS(), logged = started;
+
+	memset(set, 0, sizeof(*set));
+	count = acoustic_probes_spots(&acoustic_game.scene, metres, &spots, &places);
+	if (count < 0)
+		return -1;
+	memset(&work, 0, sizeof(work));
+	memset(workers, 0, sizeof(workers));
+	memset(kept, 0, sizeof(kept));
+	work.scene = &acoustic_game.scene;
+	work.spots = spots;
+	work.count = count;
+	work.most = ACOUSTIC_PROBE_MOST;
+	work.stop = &acoustic_game.bake_stop;
+	for (n = 0, running = 0; n < many; n++)
+	{
+		workers[n].work = &work;
+		workers[n].kept = &kept[n];
+		workers[n].started = pthread_create(&workers[n].thread, NULL, acoustic_game_probe_worker, &workers[n]) == 0;
+		running += workers[n].started;
+	}
+	platform_log("audio.propagation: listener probes: %d places %.1f m apart, %d on bare planes, found in %.0f ms; %d "
+		"workers tracing the rest", places, metres, places - count, (double)(SDL_GetTicksNS() - started) / 1e6, running);
+	if (!running)
+	{
+		/* (no thread: this one does it all) */
+		acoustic_probes_work(&work, &kept[0]);
+		running = 1;
+		workers[0].started = 0;
+	}
+	else
+	{
+		for (;;)
+		{
+			int done = 0;
+			unsigned long long now;
+
+			for (n = 0; n < many; n++)
+				done += !workers[n].started || __atomic_load_n(&workers[n].done, __ATOMIC_ACQUIRE);
+			if (done == many)
+				break;
+			SDL_Delay(50);
+			now = SDL_GetTicksNS();
+			if (now - logged >= 10000000000ULL)
+			{
+				logged = now;
+				platform_log("audio.propagation: listener probes: %d of %d spots taken, %d kept, %.0f ms",
+					__atomic_load_n(&work.next, __ATOMIC_ACQUIRE), count, __atomic_load_n(&work.kept, __ATOMIC_ACQUIRE),
+					(double)(now - started) / 1e6);
+			}
+		}
+		for (n = 0; n < many; n++)
+			if (workers[n].started)
+				pthread_join(workers[n].thread, NULL);
+	}
+	result = work.next >= count ? places : work.next > 0 ? spots[work.next - 1].index + 1 : 0;
+	free(spots);
+	*spots_found = places;
+	*traced = *solid = 0;
+	for (n = 0; n < many; n++)
+	{
+		*traced += kept[n].traced;
+		*solid += kept[n].solid;
+	}
+	*workers_used = running;
+	if (__atomic_load_n(&acoustic_game.bake_stop, __ATOMIC_ACQUIRE) ||
+		acoustic_probes_keep(set, kept, many, ACOUSTIC_PROBE_MOST, metres) < 0)
+	{
+		for (n = 0; n < many; n++)
+			free(kept[n].probes);
+		free(set->probes);
+		memset(set, 0, sizeof(*set));
+		return -1;
+	}
+	return result;
+}
+
 /* inhouse (survey #20; the bake's own thread): the listener probes placed
 (ACOUSTIC_PROBE_SPACING apart, ACOUSTIC_PROBE_WIDE where that would be too
 many) and each traced, or read back from the local cache (next to the
@@ -1164,11 +1318,10 @@ static boolean acoustic_game_probes_bake(unsigned long long key)
 	char path[1024];
 	boolean cached = FALSE, can = acoustic_game_bake_path(path, sizeof(path), key);
 	FILE *file;
-	int n;
+	float metres = ACOUSTIC_PROBE_SPACING;
+	int baked = 0, spots = 0, traced = 0, solid = 0, workers = 0;
 
-	set->probes = calloc(ACOUSTIC_PROBE_MOST, sizeof(*set->probes));
-	if (!set->probes)
-		return TRUE;
+	memset(set, 0, sizeof(*set));
 	if (can)
 	{
 		char *name = strstr(path, "acoustic-bake-");
@@ -1182,35 +1335,38 @@ static boolean acoustic_game_probes_bake(unsigned long long key)
 		float spacing;
 
 		if (fread(head, sizeof(head), 1, file) == 1 && head[0] == ACOUSTIC_GAME_PROBE_MAGIC &&
-			head[1] == (unsigned int)sizeof(struct acoustic_probe) && head[2] <= ACOUSTIC_PROBE_MOST &&
+			head[1] == (unsigned int)sizeof(struct acoustic_probe) && head[2] > 0 && head[2] <= ACOUSTIC_PROBE_MOST &&
 			head[3] == ACOUSTIC_PROBE_VERSION && fread(&spacing, sizeof(spacing), 1, file) == 1 &&
-			fread(set->probes, sizeof(*set->probes), head[2], file) == head[2])
+			(set->probes = malloc(head[2] * sizeof(*set->probes))) != NULL)
 		{
-			set->count = (int)head[2];
-			set->spacing = spacing;
-			cached = TRUE;
+			if (fread(set->probes, sizeof(*set->probes), head[2], file) == head[2])
+			{
+				set->count = (int)head[2];
+				set->spacing = spacing;
+				cached = TRUE;
+			}
+			else
+			{
+				free(set->probes);
+				set->probes = NULL;
+			}
 		}
 		fclose(file);
 	}
 	if (!cached)
 	{
-		float metres = ACOUSTIC_PROBE_SPACING;
-
-		set->count = acoustic_probes_place(&acoustic_game.scene, metres, ACOUSTIC_PROBE_MOST, set->probes);
-		if (set->count >= ACOUSTIC_PROBE_MOST)
+		/* (ACOUSTIC_PROBE_WIDE where the closer ones that traced a room
+		would be too many) */
+		baked = acoustic_game_probes_build(metres, set, &spots, &traced, &solid, &workers);
+		if (baked >= 0 && set->count >= ACOUSTIC_PROBE_MOST)
 		{
+			free(set->probes);
 			metres = ACOUSTIC_PROBE_WIDE;
-			set->count = acoustic_probes_place(&acoustic_game.scene, metres, ACOUSTIC_PROBE_MOST, set->probes);
+			baked = acoustic_game_probes_build(metres, set, &spots, &traced, &solid, &workers);
 		}
-		set->spacing = metres * acoustic_speed_of_sound / 343.0f;
-		for (n = 0; n < set->count; n++)
-		{
-			if (__atomic_load_n(&acoustic_game.bake_stop, __ATOMIC_ACQUIRE))
-				return FALSE;
-			acoustic_probe_bake(&acoustic_game.scene, &set->probes[n], (unsigned long)n + 1);
-		}
-		acoustic_probes_index(set);
-		if (can && (file = fopen(path, "wb")) != NULL)
+		if (baked < 0)
+			return FALSE;
+		if (can && set->count > 0 && (file = fopen(path, "wb")) != NULL)
 		{
 			unsigned int head[4] = { ACOUSTIC_GAME_PROBE_MAGIC, (unsigned int)sizeof(struct acoustic_probe),
 				(unsigned int)set->count, ACOUSTIC_PROBE_VERSION };
@@ -1220,13 +1376,19 @@ static boolean acoustic_game_probes_bake(unsigned long long key)
 			fwrite(set->probes, sizeof(*set->probes), (size_t)set->count, file);
 			fclose(file);
 		}
-		else if (can)
+		else if (can && set->count > 0)
 			platform_log("audio.propagation: the probes' cache %s could not be written (errno %d)", path, errno);
 	}
 	__atomic_store_n(&acoustic_game.probes_ready, 1, __ATOMIC_RELEASE);
-	platform_log("audio.propagation: listener probes: %d, %.1f m apart, %s, %.0f ms on the bake's thread", set->count,
-		set->spacing * 343.0f / acoustic_speed_of_sound, cached ? "from the local cache" : "traced",
-		(double)(SDL_GetTicksNS() - started) / 1e6);
+	if (cached)
+		platform_log("audio.propagation: listener probes: %d, %.1f m apart, from the local cache, %.0f ms", set->count,
+			set->spacing * 343.0f / acoustic_speed_of_sound, (double)(SDL_GetTicksNS() - started) / 1e6);
+	else
+		platform_log("audio.propagation: listener probes: %d kept, %.1f m apart%s; of %d spots %d taken, %d open sky "
+			"(quick trace), %d no room, %d solid; %d workers, %.0f ms", set->count,
+			set->spacing * 343.0f / acoustic_speed_of_sound,
+			set->count >= ACOUSTIC_PROBE_MOST ? " (full: the rest unprobed)" : "", spots, baked, baked - traced,
+			traced - solid - set->count, solid, workers, (double)(SDL_GetTicksNS() - started) / 1e6);
 	return TRUE;
 }
 
@@ -1260,9 +1422,32 @@ static void *acoustic_game_bake_thread(void *argument)
 			acoustic_room_furnish(&baked[cluster], acoustic_game.furnish[cluster]);
 		}
 	}
+	if (!from_cache && acoustic_game_bake_workers() > 1 &&
+		(acoustic_game_bake_finished = calloc((size_t)count, 1)) != NULL)
+	{
+		pthread_t helpers[7];
+		int workers = acoustic_game_bake_workers(), helping = 0, n;
+
+		acoustic_game_bake_next = 0;
+		for (n = 1; n < workers; n++)
+		{
+			if (pthread_create(&helpers[helping], NULL, acoustic_game_bake_worker, NULL) == 0)
+				helping++;
+		}
+		acoustic_game_bake_worker(NULL);
+		for (n = 0; n < helping; n++)
+			pthread_join(helpers[n], NULL);
+		free(acoustic_game_bake_finished);
+		acoustic_game_bake_finished = NULL;
+		if (__atomic_load_n(&acoustic_game.bake_stop, __ATOMIC_ACQUIRE))
+			return NULL;
+		cluster = count;
+	}
+	else if (!from_cache)
+		cluster = 0;
 	if (!from_cache)
 	{
-		for (cluster = 0; cluster < count; cluster++)
+		for (; cluster < count; cluster++)
 		{
 			if (__atomic_load_n(&acoustic_game.bake_stop, __ATOMIC_ACQUIRE))
 				return NULL;

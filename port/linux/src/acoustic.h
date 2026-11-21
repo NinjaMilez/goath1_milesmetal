@@ -469,10 +469,11 @@ Ray-traced room parameters at the listener only: no source positions, no
 wave solver, no impulse responses kept */
 #define ACOUSTIC_PROBE_SPACING 3.0f
 #define ACOUSTIC_PROBE_WIDE 4.0f
-#define ACOUSTIC_PROBE_MOST 6000
+#define ACOUSTIC_PROBE_MOST 65536 /* (b30: about 40000 at 3 m) */
 #define ACOUSTIC_PROBE_RAYS 512
 #define ACOUSTIC_PROBE_BOUNCES 6
-#define ACOUSTIC_PROBE_VERSION 1
+#define ACOUSTIC_PROBE_QUICK_RAYS 128 /* (open sky, no room traced, told from these first) */
+#define ACOUSTIC_PROBE_VERSION 2
 struct acoustic_probe
 {
 	float point[3];
@@ -494,6 +495,62 @@ void acoustic_probe_bake(const struct acoustic_scene *scene, struct acoustic_pro
 under 30 cm) dropped, the rest in order of their cubes; returns how many
 are left */
 int acoustic_probes_index(struct acoustic_probes *set);
+/* a place a probe may go (acoustic_probes_spots) */
+struct acoustic_probe_spot
+{
+	float point[3];
+	int index; /* among all the places visited (its seeds) */
+	long long cell;
+};
+/* every place a probe may go, spacing metres apart, floor by floor, but
+those on a bare plane (acoustic_probe_spot_bare) (the spots' own memory:
+free it; *places all visited, bare ones too); returns how many, -1 out of
+memory */
+int acoustic_probes_spots(const struct acoustic_scene *scene, float spacing, struct acoustic_probe_spot **spots,
+	int *places);
+/* TRUE: nothing within two trace legs of point but one plane below it
+(no room there: acoustic_probe_trace_spot then traces nothing) */
+int acoustic_probe_spot_bare(const struct acoustic_scene *scene, const float point[3]);
+/* the probe at a spot traced (its seeds from the spot's index alone, so
+any worker gives the same): 0 open sky (a bare plane or the quick trace),
+1 no room traced, 2 in a solid, 3 a room to keep */
+int acoustic_probe_trace_spot(const struct acoustic_scene *scene, const struct acoustic_probe_spot *spot,
+	struct acoustic_probe *probe);
+/* the spots shared by workers (next and kept taken atomically; full set
+once most are kept, or a worker ran out of memory) */
+struct acoustic_probes_work
+{
+	const struct acoustic_scene *scene;
+	const struct acoustic_probe_spot *spots;
+	const int *stop;
+	int count, most, next, kept, full;
+};
+struct acoustic_probe_kept_one
+{
+	int index;
+	struct acoustic_probe probe;
+};
+/* one worker's own: the probes it kept (with their spots' indices), how
+many it traced past the quick trace, how many were in solids */
+struct acoustic_probes_kept
+{
+	struct acoustic_probe_kept_one *probes;
+	int count, capacity, traced, solid, failed;
+};
+/* a worker: spots taken in turn until none are left, *stop or full */
+void acoustic_probes_work(struct acoustic_probes_work *work, struct acoustic_probes_kept *kept);
+/* the workers' lists made one set: the first most in the spots' order,
+then in order of their cubes (the lists' memory freed); returns how many,
+-1 out of memory */
+int acoustic_probes_keep(struct acoustic_probes *set, struct acoustic_probes_kept *lists, int list_count, int most,
+	float spacing);
+/* spots, one worker and keep: every floor, keeping (at most most, in
+order of their cubes) only those that traced a room; a set's own memory
+(free its probes); returns how many places were visited (to the last
+taken when full), -1: stopped (*stop set) or out of memory (the set then
+empty) */
+int acoustic_probes_build(const struct acoustic_scene *scene, float spacing, int most, const int *stop,
+	struct acoustic_probes *set);
 /* the room at point from the probes within 1.5 spacings that it sees, by
 the inverse square of the distance (decays in logs; the decays, clarity
 and absorption from those that traced a room, else 0); returns how many

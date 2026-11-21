@@ -2372,6 +2372,34 @@ static int probe_checks(void)
 		printf("FAILED: the probes' room walking out, or not the same twice\n");
 		failures++;
 	}
+	/* (built as they come: the same rooms where they traced one, the
+	open sky's left out; stopped, none) */
+	{
+		struct acoustic_probes built;
+		struct acoustic_room c;
+		int up = acoustic_up_axis, rooms = 0, baked, stop = 1;
+
+		for (k = 0; k < kept; k++)
+			rooms += set.probes[k].room.decay[1] > 0.0f;
+		acoustic_up_axis = 1;
+		baked = acoustic_probes_build(&overhang, ACOUSTIC_PROBE_SPACING, ACOUSTIC_PROBE_MOST, NULL, &built);
+		acoustic_probes_at(&overhang, &built, under_point, &c);
+		printf("probes: built %d baked, %d kept (%d traced a room); under the roof T30 %.2f s\n", baked, built.count,
+			rooms, c.decay[1]);
+		if (baked != placed || built.count < rooms * 9 / 10 || built.count > rooms || fabsf(c.decay[1] - under.decay[1]) > 1e-4f * under.decay[1])
+		{
+			printf("FAILED: the probes built as they come\n");
+			failures++;
+		}
+		free(built.probes);
+		if (acoustic_probes_build(&overhang, ACOUSTIC_PROBE_SPACING, ACOUSTIC_PROBE_MOST, &stop, &built) != -1 ||
+			built.probes || built.count)
+		{
+			printf("FAILED: the probes built though stopped\n");
+			failures++;
+		}
+		acoustic_up_axis = up;
+	}
 	{
 		struct acoustic_probes none = { NULL, 0, 1.0f };
 
@@ -4698,6 +4726,211 @@ static int bsp_rooms(int count, char **points)
 	return 0;
 }
 
+/* survey #20's cost on a level (bsp probes) */
+static int bsp_probes(float metres, int every, int compare)
+{
+	static const int ray_counts[4] = { 256, 384, 512, 2048 };
+	struct acoustic_probe_spot *spots;
+	double started = seconds_now(), found, kinds[4] = { 0.0, 0.0, 0.0, 0.0 }, errors[3][3][4096];
+	int count, n, k, band, kind_count[4] = { 0, 0, 0, 0 }, sampled = 0, compared = 0, *kept_at;
+	double ray_time[4] = { 0.0, 0.0, 0.0, 0.0 };
+	double quick_time[3] = { 0.0, 0.0, 0.0 };
+	int quick_missed[3] = { 0, 0, 0 }, quick_extra[3] = { 0, 0, 0 }, heights[2][20];
+	float box[2][3];
+	double bare_time = 0.0;
+	int bare = 0, bare_wrong = 0, places = 0;
+
+	memset(heights, 0, sizeof(heights));
+
+	acoustic_inhouse = 1;
+	every = every < 1 ? 1 : every;
+	compare = compare > 4096 ? 4096 : compare;
+	count = acoustic_probes_spots(&bsp_scene, metres, &spots, &places);
+	found = seconds_now() - started;
+	if (count < 0)
+		return 2;
+	kept_at = malloc(((size_t)count / every + 1) * sizeof(*kept_at));
+	for (n = 0; n < count; n += every)
+	{
+		struct acoustic_probe probe;
+		double at = seconds_now();
+		int kind = acoustic_probe_trace_spot(&bsp_scene, &spots[n], &probe);
+
+		kinds[kind] += seconds_now() - at;
+		kind_count[kind]++;
+		/* (the bare-plane skip checked: the quick trace it saves must find
+		no room) */
+		at = seconds_now();
+		if (acoustic_probe_spot_bare(&bsp_scene, spots[n].point))
+		{
+			struct acoustic_room room;
+
+			bare_time += seconds_now() - at;
+			bare++;
+			acoustic_room_trace(&bsp_scene, spots[n].point, ACOUSTIC_PROBE_QUICK_RAYS, ACOUSTIC_PROBE_BOUNCES,
+				1000003ul + (unsigned long)spots[n].index + 1, &room);
+			bare_wrong += room.decay[1] > 0.0f || room.decay[0] > 0.0f || room.decay[2] > 0.0f;
+		}
+		else
+			bare_time += seconds_now() - at;
+		if (kind == 3)
+			kept_at[sampled++] = n;
+		/* (the quick test's own rays fewer: how often it says otherwise) */
+		if (getenv("ACOUSTIC_AB_QUICK"))
+		{
+			static const int few[3] = { 16, 32, 64 };
+			int f;
+
+			for (f = 0; f < 3; f++)
+			{
+				struct acoustic_room room;
+				double at2 = seconds_now();
+
+				acoustic_room_trace(&bsp_scene, spots[n].point, few[f], ACOUSTIC_PROBE_BOUNCES, 1000003ul + (unsigned long)spots[n].index + 1,
+					&room);
+				quick_time[f] += seconds_now() - at2;
+				/* (missed: the few say open where the full one kept a room) */
+				quick_missed[f] += room.decay[1] <= 0.0f && kind == 3;
+				quick_extra[f] += room.decay[1] > 0.0f && kind == 0;
+			}
+		}
+		for (k = 0; k < 3; k++)
+		{
+			box[0][k] = n ? fminf(box[0][k], spots[n].point[k]) : spots[n].point[k];
+			box[1][k] = n ? fmaxf(box[1][k], spots[n].point[k]) : spots[n].point[k];
+		}
+		heights[kind == 3][(int)fminf(fmaxf((spots[n].point[2] + 200.0f) / 20.0f, 0.0f), 19.0f)]++;
+	}
+	printf("bare plane: %d of the sampled (%d of them traced a room after all), %.3f ms a look\n", bare, bare_wrong,
+		bare_time * 1e3 / ((count + every - 1) / every));
+	printf("sizeof probe %d; box %.0f %.0f %.0f to %.0f %.0f %.0f (world units)\n", (int)sizeof(struct acoustic_probe),
+		box[0][0], box[0][1], box[0][2], box[1][0], box[1][1], box[1][2]);
+	for (k = 0; k < 20; k++)
+		if (heights[0][k] + heights[1][k])
+			printf("  z %4d..%4d: %7d spots, %5d kept (sampled)\n", k * 20 - 200, k * 20 - 180, heights[0][k] + heights[1][k],
+				heights[1][k]);
+	if (getenv("ACOUSTIC_AB_QUICK"))
+		for (k = 0; k < 3; k++)
+			printf("  quick %d rays: missed %d kept, %d more traced; %.3f ms each\n", k == 0 ? 16 : k == 1 ? 32 : 64,
+				quick_missed[k], quick_extra[k], quick_time[k] * 1e3 / ((count + every - 1) / every));
+	printf("places %d, spots %d (not on bare planes) at %.1f m, found in %.0f ms; traced every %d: %d\n", places, count, metres, found * 1e3, every,
+		(count + every - 1) / every);
+	{
+		static const char *names[4] = { "open sky (quick)", "no room", "solid", "kept" };
+		double total = 0.0;
+
+		for (k = 0; k < 4; k++)
+		{
+			printf("  %-17s %6d  %8.2f ms each  %8.0f ms\n", names[k], kind_count[k],
+				kind_count[k] ? kinds[k] * 1e3 / kind_count[k] : 0.0, kinds[k] * 1e3);
+			total += kinds[k];
+		}
+		printf("  projected, one worker: %.1f s (kept about %d)\n", total * every, kind_count[3] * every);
+	}
+	/* (rays: the kept ones' decays, EDT and openness against 2048 rays,
+	|log ratio| for the decays) */
+	for (n = 0; n < sampled && compared < compare; n += sampled / compare > 1 ? sampled / compare : 1, compared++)
+	{
+		struct acoustic_room rooms[4];
+
+		for (k = 0; k < 4; k++)
+		{
+			double at = seconds_now();
+
+			acoustic_room_trace(&bsp_scene, spots[kept_at[n]].point, ray_counts[k], ACOUSTIC_PROBE_BOUNCES,
+				(unsigned long)spots[kept_at[n]].index + 1, &rooms[k]);
+			ray_time[k] += seconds_now() - at;
+		}
+		for (k = 0; k < 3; k++)
+		{
+			for (band = 0; band < 3; band++)
+				errors[k][band][compared] = rooms[k].decay[band] > 0.0f && rooms[3].decay[band] > 0.0f ?
+					fabs(log(rooms[k].decay[band] / rooms[3].decay[band])) : (rooms[k].decay[band] > 0.0f) != (rooms[3].decay[band] > 0.0f) ? 9.0 : 0.0;
+		}
+	}
+	if (compared)
+	{
+		printf("rays vs 2048 over %d kept: T30 |ln ratio| median / p90 / max (low mid high), ms each\n", compared);
+		for (k = 0; k < 3; k++)
+		{
+			printf("  %4d:", ray_counts[k]);
+			for (band = 0; band < 3; band++)
+			{
+				double *e = errors[k][band];
+				int i, j;
+
+				for (i = 1; i < compared; i++)
+					for (j = i; j > 0 && e[j - 1] > e[j]; j--)
+					{
+						double t = e[j];
+
+						e[j] = e[j - 1];
+						e[j - 1] = t;
+					}
+				printf("  %.3f / %.3f / %.3f", e[compared / 2], e[(compared * 9) / 10], e[compared - 1]);
+			}
+			printf("   %.2f ms\n", ray_time[k] * 1e3 / compared);
+		}
+		printf("  2048: %.2f ms\n", ray_time[3] * 1e3 / compared);
+	}
+	free(kept_at);
+	free(spots);
+	return 0;
+}
+
+/* survey #20: the whole set built by workers threads as the game does
+(bsp probeset): its hash, to show any number of workers gives the same */
+static void *probe_set_worker(void *argument)
+{
+	void **pair = argument;
+
+	acoustic_probes_work(pair[0], pair[1]);
+	return NULL;
+}
+
+static int bsp_probe_set(float metres, int workers)
+{
+	struct acoustic_probes_work work;
+	struct acoustic_probes_kept kept[8];
+	struct acoustic_probes set;
+	struct acoustic_probe_spot *spots;
+	pthread_t threads[8];
+	void *pairs[8][2];
+	double started = seconds_now();
+	unsigned long long hash = 1469598103934665603ULL;
+	int places, count, n;
+	size_t k;
+
+	acoustic_inhouse = 1;
+	workers = workers < 1 ? 1 : workers > 8 ? 8 : workers;
+	count = acoustic_probes_spots(&bsp_scene, metres, &spots, &places);
+	if (count < 0)
+		return 2;
+	memset(&work, 0, sizeof(work));
+	memset(kept, 0, sizeof(kept));
+	work.scene = &bsp_scene;
+	work.spots = spots;
+	work.count = count;
+	work.most = ACOUSTIC_PROBE_MOST;
+	for (n = 0; n < workers; n++)
+	{
+		pairs[n][0] = &work;
+		pairs[n][1] = &kept[n];
+		pthread_create(&threads[n], NULL, probe_set_worker, pairs[n]);
+	}
+	for (n = 0; n < workers; n++)
+		pthread_join(threads[n], NULL);
+	free(spots);
+	if (acoustic_probes_keep(&set, kept, workers, ACOUSTIC_PROBE_MOST, metres) < 0)
+		return 2;
+	for (k = 0; k < (size_t)set.count * sizeof(*set.probes); k++)
+		hash = (hash ^ ((const unsigned char *)set.probes)[k]) * 1099511628211ULL;
+	printf("probe set at %.1f m, %d workers: %d places, %d spots, %d kept, hash %016llx, %.1f s\n", metres, workers, places,
+		count, set.count, hash, seconds_now() - started);
+	free(set.probes);
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	if (argc >= 4 && !strcmp(argv[1], "bsp"))
@@ -4721,6 +4954,14 @@ int main(int argc, char **argv)
 			return 2;
 		if (!strcmp(argv[3], "rooms"))
 			return bsp_rooms(argc - 4, argv + 4);
+		/* (survey #20's cost: bsp <dump> probes metres [every [compare]]:
+		the spots, every every-th traced as the game's builder does (each
+		kind's count and time, the whole projected), then up to compare of
+		the kept ones at 256, 384 and 512 rays against 2048) */
+		if (!strcmp(argv[3], "probeset") && argc >= 6)
+			return bsp_probe_set((float)atof(argv[4]), atoi(argv[5]));
+		if (!strcmp(argv[3], "probes") && argc >= 5)
+			return bsp_probes((float)atof(argv[4]), argc >= 6 ? atoi(argv[5]) : 1, argc >= 7 ? atoi(argv[6]) : 0);
 		/* (survey #3: every cluster baked, its time; then each point's
 		cluster's bake beside a 128-ray estimate from the point) */
 		if (!strcmp(argv[3], "bake"))
