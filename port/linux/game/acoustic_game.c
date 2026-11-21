@@ -279,6 +279,9 @@ struct acoustic_game_channel
 	path (grounded FALSE: none) */
 	boolean grounded;
 	struct acoustic_ground_effect ground;
+	/* inhouse (survey #17): whether it is under water, worked out with its
+	path */
+	boolean underwater;
 };
 
 /* a cluster's room worked out on its own thread (3 ms or so: a hitch on the
@@ -331,6 +334,8 @@ static struct
 	real_point3d listener_position;
 	short listener_cluster;
 	boolean listener_found;
+	/* inhouse (survey #17): whether the listener is under water there */
+	boolean listener_underwater;
 	/* the walls round the listener, for the reflections: found again as the
 	listener moves, at most about fifteen times a second */
 	struct acoustic_walls walls;
@@ -955,6 +960,20 @@ static short acoustic_game_cluster(real_point3d const *point)
 
 	scenario_location_from_point(&location, point);
 	return location.cluster_index;
+}
+
+/* inhouse (survey #17): whether a point is below a water fog plane (as the
+game finds the camera's, sound_manager.c), its location the one known, or
+found when it has none */
+static boolean acoustic_game_underwater(struct location const *known, real_point3d const *point)
+{
+	struct location location;
+
+	if (known && known->cluster_index != NONE)
+		location = *known;
+	else
+		scenario_location_from_point(&location, point);
+	return location.cluster_index != NONE && scenario_location_underwater(&location, point, NULL);
 }
 
 /* inhouse (round 7 step 5): a sound's size by its class, world units, the
@@ -1951,6 +1970,8 @@ void acoustic_game_channel(
 		acoustic_game.listener_position = listener->position;
 		acoustic_game.listener_cluster = acoustic_game_cluster(&listener->position);
 		acoustic_game.listener_found = TRUE;
+		acoustic_game.listener_underwater = acoustic_inhouse && !acoustic_game.steam &&
+			acoustic_game_underwater(NULL, &listener->position);
 	}
 	source[0] = location->position.x;
 	source[1] = location->position.y;
@@ -1988,6 +2009,8 @@ void acoustic_game_channel(
 		source_cluster = location->game_location.cluster_index;
 		if (source_cluster == NONE)
 			source_cluster = acoustic_game_cluster(&location->position);
+		state->underwater = acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('A') &&
+			acoustic_game_underwater(&location->game_location, &location->position);
 		if (acoustic_game.steam)
 		{
 			/* (its path below, each update, with the game's way round
@@ -2351,6 +2374,24 @@ void acoustic_game_channel(
 			direct_hf + (long)(100.0f * state->ground.high);
 		coupled[13] = state->ground.dip_frequency;
 		coupled[14] = state->ground.dip_depth;
+	}
+	/* inhouse (survey #17): water between: under it, the highs dulled and
+	the air's walls hardly heard; across its surface, muffled through it */
+	if (acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('A') &&
+		(acoustic_game.listener_underwater || state->underwater))
+	{
+		float low, high, room_db, reflection, reflection_high;
+
+		acoustic_underwater(acoustic_game.listener_underwater, state->underwater, &low, &high, &room_db, &reflection,
+			&reflection_high);
+		direct = direct + (long)(100.0f * low) < -10000 ? -10000 : direct + (long)(100.0f * low);
+		direct_hf = direct_hf + (long)(100.0f * high) < -10000 ? -10000 : direct_hf + (long)(100.0f * high);
+		room = room + (long)(100.0f * room_db) < -10000 ? -10000 : room + (long)(100.0f * room_db);
+		for (n = 0; n < state->reflection_count; n++)
+		{
+			reflections[n * 6 + 4] *= powf(10.0f, reflection / 20.0f);
+			reflections[n * 6 + 5] *= powf(10.0f, reflection_high / 20.0f);
+		}
 	}
 	/* inhouse: a vehicle's engine as a body in the room
 	(ACOUSTIC_GAME_ENGINE_WIDTH) */

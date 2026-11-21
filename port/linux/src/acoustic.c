@@ -2721,6 +2721,31 @@ void acoustic_directivity(int kind, const float forward[3], const float toward[3
 	*high = behind[kind][1] * away * near;
 }
 
+void acoustic_underwater(int listener_under, int source_under, float *low, float *high, float *room,
+	float *reflection, float *reflection_high)
+{
+	/* (the game's -12 dB with the listener under counted in: across from
+	under, 6 more below; from above, all 18) */
+	float game = listener_under ? ACOUSTIC_GAME_UNDERWATER_DIRECT : 0.0f;
+
+	*low = *high = *room = *reflection = *reflection_high = 0.0f;
+	if (listener_under && source_under)
+		*high = ACOUSTIC_UNDERWATER_HIGH;
+	else if (listener_under || source_under)
+	{
+		*low = ACOUSTIC_ACROSS_LOW - game;
+		*high = ACOUSTIC_ACROSS_HIGH - game;
+		*room = *low;
+		*reflection = *low;
+		*reflection_high = *high - *low;
+	}
+	if (listener_under)
+	{
+		*reflection += ACOUSTIC_UNDERWATER_REFLECTION;
+		*reflection_high += ACOUSTIC_UNDERWATER_REFLECTION_HIGH;
+	}
+}
+
 static int edge_over(const struct acoustic_scene *scene, const float *source, const float *listener, float *point,
 	float *before, float *after)
 {

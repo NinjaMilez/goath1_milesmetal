@@ -348,12 +348,15 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	SCENE_FAR,
 	/* (survey #12: a field of dirt, a sound 15, 40 and 80 m away: its
 	reflection off the soft ground dips its low mids) */
-	SCENE_GROUND, SCENES_ALL };
+	SCENE_GROUND,
+	/* (survey #17: the yard, a sound 10 m away: in the air, then under
+	water, then the listener under with it, then the listener alone) */
+	SCENE_UNDERWATER, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
 	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk",
 	"furnished_room", "thick_wall", "open_side", "maze", "door_opening", "next_room", "hill",
-	"tail_ears", "height", "facing", "far", "ground" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0, 8.0, 8.0, 8.0, 9.0 };
+	"tail_ears", "height", "facing", "far", "ground", "underwater" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0, 8.0, 8.0, 8.0, 9.0, 8.0 };
 
 struct moment
 {
@@ -363,6 +366,10 @@ struct moment
 	/* (survey #16: what the sound is, and where it faces) */
 	int kind;
 	float facing[3];
+#endif
+#ifdef ACOUSTIC_UNDERWATER_HIGH
+	/* (survey #17: whether each is under water) */
+	int listener_under, source_under;
 #endif
 };
 
@@ -475,6 +482,9 @@ static void scene_at(int which, double t, struct moment *moment)
 	moment->kind = ACOUSTIC_DIRECTIVITY_NONE;
 	set3(moment->facing, 0.0f, 0.0f, 0.0f);
 #endif
+#ifdef ACOUSTIC_UNDERWATER_HIGH
+	moment->listener_under = moment->source_under = 0;
+#endif
 	switch (which)
 	{
 	case SCENE_WALL:
@@ -570,6 +580,15 @@ static void scene_at(int which, double t, struct moment *moment)
 #ifdef ACOUSTIC_DIRECTIVITY_NEAR
 		moment->kind = ACOUSTIC_DIRECTIVITY_SPEECH;
 		set3(moment->facing, (float)-cos(2.0 * 3.14159265 * f), 0.0f, (float)sin(2.0 * 3.14159265 * f));
+#endif
+		break;
+	case SCENE_UNDERWATER:
+		moment->scene = &yard;
+		set3(moment->listener, -2.0f, EAR_HEIGHT, 0.0f);
+		set3(moment->source, -2.0f + 10.0f / 3.048f, EAR_HEIGHT, 0.0f);
+#ifdef ACOUSTIC_UNDERWATER_HIGH
+		moment->source_under = f >= 0.25 && f < 0.75;
+		moment->listener_under = f >= 0.5;
 #endif
 		break;
 	case SCENE_GROUND:
@@ -857,6 +876,9 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 		struct acoustic_ground_effect ground;
 		int grounded = FALSE;
 #endif
+#ifdef ACOUSTIC_UNDERWATER_HIGH
+		float underwater[5];
+#endif
 		float straight[3];
 		int band;
 
@@ -899,6 +921,25 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 			direct_hf = direct_hf + (long)(100.0f * high) < -10000 ? -10000 : direct_hf + (long)(100.0f * high);
 		}
 #endif
+#ifdef ACOUSTIC_UNDERWATER_HIGH
+		/* (survey #17, as the game: the game's own -12 dB with the listener
+		under, every mode; inhouse, water between) */
+		underwater[0] = underwater[1] = underwater[2] = underwater[3] = underwater[4] = 0.0f;
+		if (moment->listener_under)
+		{
+			direct += (long)(100.0f * ACOUSTIC_GAME_UNDERWATER_DIRECT);
+			direct_hf += (long)(100.0f * ACOUSTIC_GAME_UNDERWATER_DIRECT);
+		}
+		if (acoustic_inhouse && (moment->listener_under || moment->source_under) &&
+			(!getenv("HALO_ACOUSTIC_OFF") || !strchr(getenv("HALO_ACOUSTIC_OFF"), 'A')))
+		{
+			acoustic_underwater(moment->listener_under, moment->source_under, &underwater[0], &underwater[1],
+				&underwater[2], &underwater[3], &underwater[4]);
+			direct = direct + (long)(100.0f * underwater[0]) < -10000 ? -10000 : direct + (long)(100.0f * underwater[0]);
+			direct_hf = direct_hf + (long)(100.0f * underwater[1]) < -10000 ? -10000 :
+				direct_hf + (long)(100.0f * underwater[1]);
+		}
+#endif
 #ifdef GROUND_Q
 		/* (inhouse, survey #12, as the game: over soft ground, in sight, its
 		bounce off it in place of S4's floor reflection; the scenes' up is
@@ -934,6 +975,10 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 		game adds it: weapons -1204, the room's send halved and the class's
 		at half) */
 		acoustic.room = room + (getenv("ACOUSTIC_AB_SEND") ? atol(getenv("ACOUSTIC_AB_SEND")) : 0);
+#ifdef ACOUSTIC_UNDERWATER_HIGH
+		acoustic.room = acoustic.room + (long)(100.0f * underwater[2]) < -10000 ? -10000 :
+			acoustic.room + (long)(100.0f * underwater[2]);
+#endif
 #ifdef ECHO_FRAMES
 		/* S4: its early reflections, as the game works them out with its
 		path (the replay has none) */
@@ -981,6 +1026,10 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 					acoustic.reflection_gain[k] *= powf(10.0f, low / 20.0f);
 					acoustic.reflection_high[k] *= powf(10.0f, (high - low) / 20.0f);
 				}
+#endif
+#ifdef ACOUSTIC_UNDERWATER_HIGH
+				acoustic.reflection_gain[k] *= powf(10.0f, underwater[3] / 20.0f);
+				acoustic.reflection_high[k] *= powf(10.0f, underwater[4] / 20.0f);
 #endif
 			}
 			levels->reflections = count;
@@ -1985,6 +2034,42 @@ static int arrival_checks(void)
 #ifdef ACOUSTIC_DIRECTIVITY_NEAR
 /* (survey #16: a talker and a gun facing you, to the side and away, 6 m
 off; the player's own gun half a metre away; 3 m: half) */
+#ifdef ACOUSTIC_UNDERWATER_HIGH
+/* (survey #17: with the game's -12 dB counted in: both under, -12 low and
+-27 high; across either way -18 and -30, the room's send and reflections
+with it; the listener under, its reflections 12 dB down more) */
+static int underwater_checks(void)
+{
+	static const float wanted[4][5] = { { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f }, { -18.0f, -30.0f, -18.0f, -18.0f, -12.0f },
+		{ -6.0f, -18.0f, -6.0f, -18.0f, -26.0f }, { 0.0f, -15.0f, 0.0f, -12.0f, -14.0f } };
+	int failures = 0, way, k;
+
+	for (way = 0; way < 4; way++)
+	{
+		int listener_under = way >= 2, source_under = way == 1 || way == 3;
+		float got[5], game = listener_under ? ACOUSTIC_GAME_UNDERWATER_DIRECT : 0.0f;
+
+		acoustic_underwater(listener_under, source_under, &got[0], &got[1], &got[2], &got[3], &got[4]);
+		for (k = 0; k < 5; k++)
+			if (fabsf(got[k] - wanted[way][k]) > 0.01f)
+			{
+				printf("FAIL: underwater %d, %d: %.2f dB%c", way, k, got[k], 10);
+				failures++;
+			}
+		if (way && (fabsf(got[0] + game - (way == 3 ? -12.0f : -18.0f)) > 0.01f ||
+			fabsf(got[1] + game - (way == 3 ? -27.0f : -30.0f)) > 0.01f))
+		{
+			printf("FAIL: underwater %d in all: %.1f / %.1f dB%c", way, got[0] + game, got[1] + game, 10);
+			failures++;
+		}
+	}
+	printf("under water: across the surface -18 / -30 dB either way, both under -12 / -27%c", 10);
+	if (failures)
+		printf("FAIL: underwater (%d)%c", failures, 10);
+	return failures;
+}
+#endif
+
 static int directivity_checks(void)
 {
 	static const float forward[3] = { 1.0f, 0.0f, 0.0f };
@@ -3378,6 +3463,9 @@ static int checks(void)
 #endif
 #ifdef ACOUSTIC_DIRECTIVITY_NEAR
 	failures += directivity_checks();
+#endif
+#ifdef ACOUSTIC_UNDERWATER_HIGH
+	failures += underwater_checks();
 #endif
 #endif
 #ifdef NEAR_FIELD_DISTANCES

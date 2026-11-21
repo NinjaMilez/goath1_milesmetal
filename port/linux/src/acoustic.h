@@ -216,6 +216,24 @@ from twice that): dB to the direct sound's low and high bands */
 #define ACOUSTIC_DIRECTIVITY_NEAR 2.0f
 void acoustic_directivity(int kind, const float forward[3], const float toward[3], float metres, float *low,
 	float *high);
+
+/* ("inhouse", survey #17) water between: listener_under and source_under
+whether each is below a water fog plane (scenario_location_underwater).
+On top of the game's own -12 dB with the listener under (every mode,
+sound_dsound_xbox.c's direct_path_gain): both under, the highs dulled;
+across the surface (either way) muffled through it, 18 dB in all below,
+30 above. dB to the direct sound's low and high bands (the room's send
+by low across the surface); reflection, each reflection's gain (dB) and
+reflection_high its high share's (dB): with the listener under, the air's
+walls hardly heard, and across, through the surface as the direct sound */
+#define ACOUSTIC_UNDERWATER_HIGH -15.0f
+#define ACOUSTIC_ACROSS_LOW -18.0f
+#define ACOUSTIC_ACROSS_HIGH -30.0f
+#define ACOUSTIC_GAME_UNDERWATER_DIRECT -12.0f
+#define ACOUSTIC_UNDERWATER_REFLECTION -12.0f
+#define ACOUSTIC_UNDERWATER_REFLECTION_HIGH -14.0f
+void acoustic_underwater(int listener_under, int source_under, float *low, float *high, float *room,
+	float *reflection, float *reflection_high);
 /* the way a reflection leaves the source (towards its wall's point): its
 image along arrival (from the listener) at the direct way plus delay's,
 the wall the plane halfway between source and image */
