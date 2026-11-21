@@ -62,6 +62,7 @@ game's debug one, cseries.h's) */
 
 /* port/linux/src/port_config.c */
 const char *config_string(const char *name);
+double config_real(const char *name);
 unsigned long config_changes(void);
 /* port/linux/src (halo.log) */
 void platform_log(const char *format, ...);
@@ -2873,6 +2874,48 @@ or "steam"): the sounds it places that the Xbox played in the head
 boolean acoustic_game_inhouse(void)
 {
 	return acoustic_game_enhanced() && !acoustic_game.steam && acoustic_inhouse ? TRUE : FALSE;
+}
+
+/* inhouse (the user's idea, 2026-11-21): how much farther than its own
+maximum distance a sound is started and kept, audio.inhouse_sound_reach
+(1 to 4; 1, the Xbox's reach, until the user's listening says otherwise).
+Past its maximum distance a sound goes on fading as it did inside it
+(DirectSound's inverse distance, dsound_sdl.c distance_attenuation, the
+game giving no maximum), with the air's absorption, occlusion and
+reflections as any other: far gunfire dull rather than gone. The loud
+ones take all of it (impacts, detonations, weapon fire, vehicles), voices
+half (shouts carry), the rest none (footsteps, weapons' handling, devices,
+ambience, music, scripted). The channels go to the nearer and more
+important sounds first, as they did (sound_manager.c) */
+real acoustic_game_sound_reach(short sound_class)
+{
+	static unsigned long read_at;
+	static float reach = 1.0f;
+	static int read;
+
+	if (!read || read_at != config_changes())
+	{
+		double value = config_real("audio.inhouse_sound_reach");
+
+		reach = value > 4.0 ? 4.0f : value > 1.0 ? (float)value : 1.0f;
+		read_at = config_changes();
+		read = 1;
+	}
+	if (reach <= 1.0f || !acoustic_game_inhouse())
+		return 1.0f;
+	switch (sound_class)
+	{
+	case 0: /* projectile impact */
+	case 1: /* projectile detonation */
+	case 4: /* weapon fire */
+	case 22: /* vehicle collision */
+	case 23: /* vehicle engine */
+		return reach;
+	case 19: /* unit dialog */
+		return 1.0f + (reach - 1.0f) * 0.5f;
+	default:
+		return 1.0f;
+	}
 }
 
 /* a channel's sound started (sound_manager.c): its class kept for its path

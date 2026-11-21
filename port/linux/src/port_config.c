@@ -807,6 +807,13 @@ static const struct config_setting config_settings[] =
 		"else \"enhanced\"; \"inhouse\" (a test) \"enhanced\" with the in-tree\n"
 		"engine's newer parts: the air's absorption over distance, and what\n"
 		"stands in the way graded by the share of the sound it hides." },
+	{ "audio.inhouse_sound_reach", _config_real, "1.0", "HALO_AUDIO_INHOUSE_SOUND_REACH", _environment_value,
+		_platform_all,
+		"How far the world's loud sounds carry in \"inhouse\" (audio.propagation),\n"
+		"1.0 to 4.0 times their own reach: gunfire, explosions and vehicles\n"
+		"heard that much farther off (voices half as much farther), fading and\n"
+		"dulling with the distance rather than stopping. 1.0 is the Xbox's\n"
+		"reach; other modes always keep it." },
 	{ "audio.listening_mode", _config_string, "\"default\"", "HALO_AUDIO_LISTENING_MODE", _environment_value,
 		_platform_all,
 		"How wide the sound's range of loudness is: \"default\" plays the mix as\n"
