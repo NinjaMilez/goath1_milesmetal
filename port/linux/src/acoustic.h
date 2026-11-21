@@ -141,6 +141,16 @@ the listener's (a moving door's covered share taken off its doorway), or 0
 (none, too many, or a room's area not known: area_of 0); the listener's
 room's absorption area over it is the sound's late_area */
 #define ACOUSTIC_CHAIN_MOST 3
+
+/* ("inhouse", survey #5) over or round a hill or rock where no doorway
+leads: the search's first step and highest point (units), its most
+segments traced, and the longest way taken (times the straight way's);
+acoustic_edges_on 0 leaves it out */
+#define ACOUSTIC_EDGE_STEP 0.25f
+#define ACOUSTIC_EDGE_HEIGHT_MOST 16.0f
+#define ACOUSTIC_EDGE_SEGMENTS_MOST 64
+#define ACOUSTIC_EDGE_DETOUR_MOST 2.0f
+extern int acoustic_edges_on;
 float acoustic_room_chain_transfer(const struct acoustic_scene *scene, const float source[3], int source_cluster,
 	const float listener[3], int listener_cluster, float (*area_of)(int cluster, void *context), void *context);
 

@@ -445,6 +445,8 @@ static boolean acoustic_game_enhanced(void)
 		acoustic_thickness_on = acoustic_game_left_out('k') ? 0 : 1;
 		/* (survey #6: leave-out q, each sound's way searched for again) */
 		acoustic_routes_on = acoustic_game_left_out('q') ? 0 : 1;
+		/* (survey #5: leave-out m, no way over a hill or rock) */
+		acoustic_edges_on = acoustic_game_left_out('m') ? 0 : 1;
 		if (steam != acoustic_game.steam)
 		{
 			int n;
@@ -1757,7 +1759,9 @@ walls' thickness (inhouse: every wall its material's typical one), p the
 tail's direction (inhouse: the room's tail all round, open or not), q the
 portals' ways worked out at load (inhouse: searched for each time), h
 doors part open as they move (inhouse: a moving door open), j the
-listener's room rung by sounds in others (inhouse: by its own only) */
+listener's room rung by sounds in others (inhouse: by its own only), m
+sounds over hills and rocks where no doorway leads (inhouse: through them
+only) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;

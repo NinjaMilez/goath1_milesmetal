@@ -2398,6 +2398,94 @@ static int shut_doors_crossed(const struct acoustic_scene *scene, const float fr
 	return crossed;
 }
 
+/* ("inhouse", survey #5) over or round what stands between, where no
+doorway leads: points raised above the line (or off to either side of it)
+at its middle, a quarter and three quarters along, each twice the last
+from a quarter of a unit, until the source and the listener both see one;
+the nearest such found, closed in by halves to its edge. 1 found (point,
+the two legs' lengths), 0 none within twice the straight way */
+int acoustic_edges_on = 1;
+
+static int edge_over(const struct acoustic_scene *scene, const float *source, const float *listener, float *point,
+	float *before, float *after)
+{
+	static const float alongs[3] = { 0.5f, 0.25f, 0.75f };
+	float line[3], up[3] = { 0.0f, 0.0f, 0.0f }, side[3], ways[3][3], best = 0.0f, distance;
+	int a, w, k, found = 0, segments = 0;
+
+	subtract(listener, source, line);
+	distance = sqrtf(dot(line, line));
+	if (distance < 1e-3f)
+		return 0;
+	up[acoustic_up_axis == 1 ? 1 : 2] = 1.0f;
+	cross(line, up, side);
+	memcpy(ways[0], up, sizeof(up));
+	if (normalize(side) < 1e-6f)
+		return 0;
+	memcpy(ways[1], side, sizeof(side));
+	for (k = 0; k < 3; k++)
+		ways[2][k] = -side[k];
+	best = ACOUSTIC_EDGE_DETOUR_MOST * distance;
+	for (a = 0; a < 3; a++)
+	{
+		for (w = 0; w < 3; w++)
+		{
+			float base[3], at[3], height, lowest = 0.0f;
+
+			for (k = 0; k < 3; k++)
+				base[k] = source[k] + alongs[a] * line[k];
+			for (height = ACOUSTIC_EDGE_STEP; height <= ACOUSTIC_EDGE_HEIGHT_MOST && segments < ACOUSTIC_EDGE_SEGMENTS_MOST;
+				lowest = height, height *= 2.0f)
+			{
+				float to_source[3], to_listener[3], length;
+				int clear;
+
+				for (k = 0; k < 3; k++)
+					at[k] = base[k] + height * ways[w][k];
+				subtract(at, source, to_source);
+				subtract(listener, at, to_listener);
+				length = sqrtf(dot(to_source, to_source)) + sqrtf(dot(to_listener, to_listener));
+				if (length >= best)
+					break;
+				segments++;
+				clear = !acoustic_segment(scene, source, at, 1, NULL);
+				if (clear)
+				{
+					segments++;
+					clear = !acoustic_segment(scene, at, listener, 1, NULL);
+				}
+				if (!clear)
+					continue;
+				/* (its edge between the last height blocked and this) */
+				for (k = 0; k < 4; k++)
+				{
+					float middle = 0.5f * (lowest + height), there[3];
+					int j;
+
+					for (j = 0; j < 3; j++)
+						there[j] = base[j] + middle * ways[w][j];
+					segments += 2;
+					if (!acoustic_segment(scene, source, there, 1, NULL) && !acoustic_segment(scene, there, listener, 1, NULL))
+						height = middle;
+					else
+						lowest = middle;
+				}
+				for (k = 0; k < 3; k++)
+					at[k] = base[k] + height * ways[w][k];
+				subtract(at, source, to_source);
+				subtract(listener, at, to_listener);
+				*before = sqrtf(dot(to_source, to_source));
+				*after = sqrtf(dot(to_listener, to_listener));
+				best = *before + *after;
+				memcpy(point, at, sizeof(at));
+				found = 1;
+				break;
+			}
+		}
+	}
+	return found;
+}
+
 void acoustic_propagate(const struct acoustic_scene *scene, const float source[3], float radius,
 	const float listener[3], struct acoustic_path *path)
 {
@@ -2411,7 +2499,7 @@ void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float
 	int same = source_cluster >= 0 && source_cluster == listener_cluster;
 	float straight[3], distance, energy_direct = 0.0f, energy_around = 0.0f;
 	float via[3];
-	int ray, band, open = 0;
+	int ray, band, open = 0, edged = 0;
 
 	memset(path, 0, sizeof(*path));
 	path->first_portal = -1;
@@ -2580,13 +2668,42 @@ void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float
 			normalize(via);
 		}
 	}
+	/* ("inhouse", survey #5) no doorway leading round: over the hill or the
+	rock between, by its edge's diffraction (as at a doorway's), as much as
+	the longer way is quieter */
+	if (acoustic_inhouse && acoustic_edges_on && path->portals_crossed == 0 && path->open < 1.0f && scene->triangle_count > 0)
+	{
+		float point[3], before, after, in[3], out[3], cosine, edge[ACOUSTIC_BANDS], length;
+		int route[ACOUSTIC_ROUTE_MAXIMUM];
+
+		/* (none where a doorway leads, open or shut: a room's walls are
+		heard through, its door round) */
+		if ((same || source_cluster < 0 || listener_cluster < 0 ||
+			portal_route(scene, source, source_cluster, listener, listener_cluster, 0, route, &length) == 0) &&
+			edge_over(scene, source, listener, point, &before, &after) && before > 1e-4f && after > 1e-4f)
+		{
+			subtract(point, source, in);
+			subtract(listener, point, out);
+			normalize(in);
+			normalize(out);
+			cosine = dot(in, out);
+			cosine = cosine > 1.0f ? 1.0f : cosine < -1.0f ? -1.0f : cosine;
+			edge_gain(acosf(cosine), before, after, edge);
+			for (band = 0; band < ACOUSTIC_BANDS; band++)
+				path->around[band] = (1.0f - path->open) * edge[band] * distance / (before + after);
+			path->path_length = before + after;
+			edged = 1;
+			subtract(point, listener, via);
+			normalize(via);
+		}
+	}
 	/* "inhouse": the air's share over each way's own length */
 	if (acoustic_inhouse)
 	{
 		float air_straight[ACOUSTIC_BANDS], air_around[ACOUSTIC_BANDS];
 
 		acoustic_air(distance, air_straight);
-		acoustic_air(path->portals_crossed > 0 ? path->path_length : distance, air_around);
+		acoustic_air(path->portals_crossed > 0 || edged ? path->path_length : distance, air_around);
 		for (band = 0; band < ACOUSTIC_BANDS; band++)
 		{
 			path->direct[band] *= air_straight[band];

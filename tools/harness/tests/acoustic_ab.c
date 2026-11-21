@@ -330,11 +330,14 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	/* (survey #4: two rooms of the maze, the doorway between open; a sound
 	standing out of sight in the other: your own room rung by it as the
 	doorway lets in) */
-	SCENE_NEXT_ROOM, SCENES_ALL };
+	SCENE_NEXT_ROOM,
+	/* (survey #5: open ground, a stone ridge 3.7 m high between you; a sound
+	walking up to it from 18 m behind: heard over its edge) */
+	SCENE_HILL, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
 	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk",
-	"furnished_room", "thick_wall", "open_side", "maze", "door_opening", "next_room" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0 };
+	"furnished_room", "thick_wall", "open_side", "maze", "door_opening", "next_room", "hill" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0 };
 
 struct moment
 {
@@ -344,7 +347,7 @@ struct moment
 
 static struct acoustic_scene rooms_open, rooms_shut, corridor, panels[ACOUSTIC_MATERIALS];
 static struct acoustic_scene fire_hall, fire_corridor, fire_open, yard, metal_room, furnished_room, wall_typical,
-	wall_thick, open_side, maze_rooms, door_opening;
+	wall_thick, open_side, maze_rooms, door_opening, hill;
 /* (its crates: bounding radii, metres) */
 static const float furnished_crates[6] = { 0.8f, 0.8f, 0.6f, 0.6f, 0.5f, 1.0f };
 /* ("bsp": a level's structure from its dump, bsp_load; the player at bsp_point) */
@@ -352,6 +355,20 @@ static struct acoustic_scene bsp_scene;
 static float bsp_point[3];
 static const int panel_order[ACOUSTIC_MATERIALS] = { ACOUSTIC_STONE, ACOUSTIC_METAL_THICK, ACOUSTIC_WOOD, ACOUSTIC_GLASS,
 	ACOUSTIC_METAL_THIN };
+
+/* (survey #5) open ground, no clusters or doorways, a stone ridge across it
+at x = 0 a unit thick, height high (units) */
+static void ridge(struct acoustic_scene *scene, float high)
+{
+	float ground_min[3] = { -20.0f, -0.5f, -20.0f }, ground_max[3] = { 20.0f, 0.0f, 20.0f };
+	float ridge_min[3] = { -0.5f, 0.0f, -20.0f }, ridge_max[3] = { 0.5f, 0.0f, 20.0f };
+
+	memset(scene, 0, sizeof(*scene));
+	ridge_max[1] = high;
+	acoustic_scene_add_box(scene, ground_min, ground_max, ACOUSTIC_STONE);
+	acoustic_scene_add_box(scene, ridge_min, ridge_max, ACOUSTIC_STONE);
+	acoustic_scene_build(scene);
+}
 
 static void scenes_build(void)
 {
@@ -391,6 +408,7 @@ static void scenes_build(void)
 	}
 	maze(&maze_rooms, 3);
 	two_rooms(&door_opening, FALSE, ACOUSTIC_STONE, TRUE);
+	ridge(&hill, 1.2f);
 	/* (the levels' typical thick metal walls: none known, so unchanged; and
 	a third of this wall's measured thickness) */
 	two_rooms(&wall_typical, TRUE, ACOUSTIC_METAL_THICK, TRUE);
@@ -508,6 +526,11 @@ static void scene_at(int which, double t, struct moment *moment)
 			set3(moment->listener, -1.2f, EAR_HEIGHT, 1.4f);
 			set3(moment->source, 1.2f, EAR_HEIGHT, 1.4f);
 		}
+		break;
+	case SCENE_HILL:
+		moment->scene = &hill;
+		set3(moment->listener, 3.0f, EAR_HEIGHT, 0.0f);
+		set3(moment->source, (float)(-6.0 + 5.0 * f), EAR_HEIGHT, 0.5f);
 		break;
 	case SCENE_NEXT_ROOM:
 		moment->scene = &maze_rooms;
@@ -772,6 +795,7 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 		{
 			/* (survey #6: leave-out q, each way searched for, as the game's) */
 			acoustic_routes_on = getenv("HALO_ACOUSTIC_OFF") && strchr(getenv("HALO_ACOUSTIC_OFF"), 'q') ? 0 : 1;
+			acoustic_edges_on = getenv("HALO_ACOUSTIC_OFF") && strchr(getenv("HALO_ACOUSTIC_OFF"), 'm') ? 0 : 1;
 			/* (survey #7: leave-out h, a moving door open) */
 			acoustic_doors_on = getenv("HALO_ACOUSTIC_OFF") && strchr(getenv("HALO_ACOUSTIC_OFF"), 'h') ? 0 : 1;
 			acoustic_propagate(moment->scene, moment->source, SOURCE_RADIUS, moment->listener, &path);
@@ -2301,6 +2325,53 @@ static int chain_checks(void)
 	return failures;
 }
 
+/* (survey #5: over a ridge where no doorway leads, by its edge: 10 to 25 dB
+down, not the stone's 36; higher quieter; through it only, left out) */
+static int edge_checks(void)
+{
+	static const float highs[3] = { 0.5f, 1.2f, 3.0f };
+	float source[3] = { -3.0f, EAR_HEIGHT, 0.0f }, listener[3] = { 3.0f, EAR_HEIGHT, 0.0f }, heard[3], through = 0.0f;
+	int failures = 0, n, inhouse = acoustic_inhouse, up = acoustic_up_axis;
+	struct acoustic_path path;
+	double started;
+
+	acoustic_inhouse = 1;
+	acoustic_up_axis = 1;
+	for (n = 0; n < 3; n++)
+	{
+		struct acoustic_scene scene;
+
+		ridge(&scene, highs[n]);
+		acoustic_propagate(&scene, source, SOURCE_RADIUS, listener, &path);
+		heard[n] = 20.0f * log10f(fmaxf(path.gain[1], 1e-6f));
+		printf("edge: a ridge %.1f m high, 18 m between: %.1f dB (1 kHz), high band %.1f dB%c", highs[n] * 3.048f,
+			heard[n], 20.0f * log10f(fmaxf(path.gain[2], 1e-6f)), 10);
+		if (n == 1)
+		{
+			int k;
+
+			started = seconds_now();
+			for (k = 0; k < 2000; k++)
+				acoustic_propagate(&scene, source, SOURCE_RADIUS, listener, &path);
+			printf("edge: a path over the ridge %.1f us%c", (seconds_now() - started) * 1e6 / 2000, 10);
+			acoustic_edges_on = 0;
+			acoustic_propagate(&scene, source, SOURCE_RADIUS, listener, &path);
+			through = 20.0f * log10f(fmaxf(path.gain[1], 1e-6f));
+			acoustic_edges_on = 1;
+		}
+		acoustic_scene_dispose(&scene);
+	}
+	printf("edge: through the ridge only %.1f dB\n", through);
+	if (heard[1] < -25.0f || heard[1] > -6.0f || through > heard[1] - 10.0f || heard[2] > heard[1] || heard[1] > heard[0])
+	{
+		printf("FAILED: over the ridge\n");
+		failures++;
+	}
+	acoustic_up_axis = up;
+	acoustic_inhouse = inhouse;
+	return failures;
+}
+
 static int opening_checks(void)
 {
 	struct acoustic_scene room, shut;
@@ -2680,6 +2751,7 @@ static int checks(void)
 	failures += route_checks();
 	failures += door_checks();
 	failures += chain_checks();
+	failures += edge_checks();
 	failures += air_checks();
 #if defined(COUPLED_LINES) && defined(HAVE_ACOUSTIC_SETTER)
 	failures += coupled_checks();
