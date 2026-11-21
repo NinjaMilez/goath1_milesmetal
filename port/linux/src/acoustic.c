@@ -2406,6 +2406,51 @@ the nearest such found, closed in by halves to its edge. 1 found (point,
 the two legs' lengths), 0 none within twice the straight way */
 int acoustic_edges_on = 1;
 
+void acoustic_reflection_departure(const float source[3], const float listener[3], const float arrival[3],
+	float delay, float toward[3])
+{
+	float image[3], normal[3], middle[3], along, across, way = distance_between(source, listener) +
+		delay * acoustic_speed_of_sound;
+	int axis;
+
+	for (axis = 0; axis < 3; axis++)
+	{
+		image[axis] = listener[axis] + arrival[axis] * way;
+		normal[axis] = image[axis] - source[axis];
+		middle[axis] = 0.5f * (image[axis] + source[axis]);
+	}
+	/* (the wall's point: where the listener's line to the image meets the
+	plane, n . (listener + t (image - listener) - middle) = 0) */
+	across = normal[0] * (image[0] - listener[0]) + normal[1] * (image[1] - listener[1]) +
+		normal[2] * (image[2] - listener[2]);
+	along = across != 0.0f ? (normal[0] * (middle[0] - listener[0]) + normal[1] * (middle[1] - listener[1]) +
+		normal[2] * (middle[2] - listener[2])) / across : 0.0f;
+	along = along < 0.0f ? 0.0f : along > 1.0f ? 1.0f : along;
+	for (axis = 0; axis < 3; axis++)
+		toward[axis] = listener[axis] + along * (image[axis] - listener[axis]) - source[axis];
+}
+
+void acoustic_directivity(int kind, const float forward[3], const float toward[3], float metres, float *low,
+	float *high)
+{
+	/* (behind: speech 1.5 dB lower below 1 kHz and 10 above; a gun's blast
+	4 and 9; to the side half that, (1 - cos) / 2) */
+	static const float behind[3][2] = { { 0.0f, 0.0f }, { -1.5f, -10.0f }, { -4.0f, -9.0f } };
+	float facing = sqrtf(forward[0] * forward[0] + forward[1] * forward[1] + forward[2] * forward[2]);
+	float leaving = sqrtf(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]), away, near;
+
+	*low = 0.0f;
+	*high = 0.0f;
+	if (kind <= ACOUSTIC_DIRECTIVITY_NONE || kind > ACOUSTIC_DIRECTIVITY_WEAPON || facing < 0.5f || leaving <= 0.0f ||
+		metres <= ACOUSTIC_DIRECTIVITY_NEAR)
+		return;
+	away = 0.5f * (1.0f - (forward[0] * toward[0] + forward[1] * toward[1] + forward[2] * toward[2]) / (facing * leaving));
+	away = away < 0.0f ? 0.0f : away > 1.0f ? 1.0f : away;
+	near = metres < 2.0f * ACOUSTIC_DIRECTIVITY_NEAR ? (metres - ACOUSTIC_DIRECTIVITY_NEAR) / ACOUSTIC_DIRECTIVITY_NEAR : 1.0f;
+	*low = behind[kind][0] * away * near;
+	*high = behind[kind][1] * away * near;
+}
+
 static int edge_over(const struct acoustic_scene *scene, const float *source, const float *listener, float *point,
 	float *before, float *after)
 {

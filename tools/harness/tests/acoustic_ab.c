@@ -339,17 +339,25 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	SCENE_TAIL_EARS,
 	/* (survey #15: the yard, a sound 3 m ahead rising from 45 degrees below
 	you to 45 above) */
-	SCENE_HEIGHT, SCENES_ALL };
+	SCENE_HEIGHT,
+	/* (survey #16: the yard, a marine 6 m away talking, turning from facing
+	you to facing away and back) */
+	SCENE_FACING, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
 	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk",
 	"furnished_room", "thick_wall", "open_side", "maze", "door_opening", "next_room", "hill",
-	"tail_ears", "height" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0, 8.0 };
+	"tail_ears", "height", "facing" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0, 8.0, 8.0 };
 
 struct moment
 {
 	const struct acoustic_scene *scene;
 	float source[3], listener[3], front[3];
+#ifdef ACOUSTIC_DIRECTIVITY_NEAR
+	/* (survey #16: what the sound is, and where it faces) */
+	int kind;
+	float facing[3];
+#endif
 };
 
 static struct acoustic_scene rooms_open, rooms_shut, corridor, panels[ACOUSTIC_MATERIALS];
@@ -446,6 +454,10 @@ static void scene_at(int which, double t, struct moment *moment)
 	double seconds = scene_seconds[which], f = t / seconds;
 
 	set3(moment->front, 1.0f, 0.0f, 0.0f);
+#ifdef ACOUSTIC_DIRECTIVITY_NEAR
+	moment->kind = ACOUSTIC_DIRECTIVITY_NONE;
+	set3(moment->facing, 0.0f, 0.0f, 0.0f);
+#endif
 	switch (which)
 	{
 	case SCENE_WALL:
@@ -533,6 +545,15 @@ static void scene_at(int which, double t, struct moment *moment)
 			set3(moment->listener, -1.2f, EAR_HEIGHT, 1.4f);
 			set3(moment->source, 1.2f, EAR_HEIGHT, 1.4f);
 		}
+		break;
+	case SCENE_FACING:
+		moment->scene = &yard;
+		set3(moment->listener, -2.0f, EAR_HEIGHT, 0.0f);
+		set3(moment->source, 0.0f, EAR_HEIGHT, 0.0f);
+#ifdef ACOUSTIC_DIRECTIVITY_NEAR
+		moment->kind = ACOUSTIC_DIRECTIVITY_SPEECH;
+		set3(moment->facing, (float)-cos(2.0 * 3.14159265 * f), 0.0f, (float)sin(2.0 * 3.14159265 * f));
+#endif
 		break;
 	case SCENE_HEIGHT:
 		moment->scene = &yard;
@@ -820,6 +841,23 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 		}
 		memset(&acoustic, 0, sizeof(acoustic));
 		acoustic_levels(state, moment->source, moment->listener, 0, acoustic.position, &direct, &direct_hf, &room);
+#ifdef ACOUSTIC_DIRECTIVITY_NEAR
+		/* (inhouse, survey #16, as the game: where the sound faces, towards
+		the listener) */
+		if (acoustic_inhouse && moment->kind != ACOUSTIC_DIRECTIVITY_NONE &&
+			(!getenv("HALO_ACOUSTIC_OFF") || !strchr(getenv("HALO_ACOUSTIC_OFF"), 'x')))
+		{
+			float toward[3], low, high;
+			int axis;
+
+			for (axis = 0; axis < 3; axis++)
+				toward[axis] = moment->listener[axis] - moment->source[axis];
+			acoustic_directivity(moment->kind, moment->facing, toward,
+				3.048f * sqrtf(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]), &low, &high);
+			direct = direct + (long)(100.0f * low) < -10000 ? -10000 : direct + (long)(100.0f * low);
+			direct_hf = direct_hf + (long)(100.0f * high) < -10000 ? -10000 : direct_hf + (long)(100.0f * high);
+		}
+#endif
 		acoustic.on = TRUE;
 		acoustic.direct = direct;
 		acoustic.direct_hf = direct_hf;
@@ -844,6 +882,23 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 				acoustic.reflection_delay[k] = found[k].delay;
 				acoustic.reflection_gain[k] = found[k].gain[1];
 				acoustic.reflection_high[k] = found[k].gain[1] > 1e-6f ? found[k].gain[2] / found[k].gain[1] : 1.0f;
+#ifdef ACOUSTIC_DIRECTIVITY_NEAR
+				/* (inhouse, survey #16, as the game: each towards its wall) */
+				if (acoustic_inhouse && moment->kind != ACOUSTIC_DIRECTIVITY_NONE &&
+					(!getenv("HALO_ACOUSTIC_OFF") || !strchr(getenv("HALO_ACOUSTIC_OFF"), 'x')))
+				{
+					float toward[3], low, high;
+
+					acoustic_reflection_departure(moment->source, moment->listener, found[k].arrival, found[k].delay,
+						toward);
+					acoustic_directivity(moment->kind, moment->facing, toward,
+						3.048f * sqrtf((moment->source[0] - moment->listener[0]) * (moment->source[0] - moment->listener[0]) +
+						(moment->source[1] - moment->listener[1]) * (moment->source[1] - moment->listener[1]) +
+						(moment->source[2] - moment->listener[2]) * (moment->source[2] - moment->listener[2])), &low, &high);
+					acoustic.reflection_gain[k] *= powf(10.0f, low / 20.0f);
+					acoustic.reflection_high[k] *= powf(10.0f, (high - low) / 20.0f);
+				}
+#endif
 			}
 			levels->reflections = count;
 		}
@@ -1619,6 +1674,56 @@ static int elevation_cue_checks(void)
 		printf("FAIL: height not sharper, or a level sound changed (%d bands), or the notch %.1f dB%c", failures, most, 10);
 		failures++;
 	}
+	return failures;
+}
+#endif
+
+#ifdef ACOUSTIC_DIRECTIVITY_NEAR
+/* (survey #16: a talker and a gun facing you, to the side and away, 6 m
+off; the player's own gun half a metre away; 3 m: half) */
+static int directivity_checks(void)
+{
+	static const float forward[3] = { 1.0f, 0.0f, 0.0f };
+	static const float towards[3][3] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { -1.0f, 0.0f, 0.0f } };
+	static const float wanted[2][3][2] = { { { 0.0f, 0.0f }, { -0.75f, -5.0f }, { -1.5f, -10.0f } },
+		{ { 0.0f, 0.0f }, { -2.0f, -4.5f }, { -4.0f, -9.0f } } };
+	int failures = 0, kind, way;
+	float low, high;
+
+	for (kind = 0; kind < 2; kind++)
+		for (way = 0; way < 3; way++)
+		{
+			acoustic_directivity(kind + 1, forward, towards[way], 6.0f, &low, &high);
+			if (fabsf(low - wanted[kind][way][0]) > 0.01f || fabsf(high - wanted[kind][way][1]) > 0.01f)
+			{
+				printf("FAIL: %s %d: %.2f / %.2f dB%c", kind ? "gun" : "talker", way, low, high, 10);
+				failures++;
+			}
+		}
+	acoustic_directivity(ACOUSTIC_DIRECTIVITY_WEAPON, forward, towards[2], 0.5f, &low, &high);
+	failures += low != 0.0f || high != 0.0f;
+	acoustic_directivity(ACOUSTIC_DIRECTIVITY_WEAPON, forward, towards[2], 3.0f, &low, &high);
+	failures += fabsf(low + 2.0f) > 0.01f || fabsf(high + 4.5f) > 0.01f;
+	acoustic_directivity(ACOUSTIC_DIRECTIVITY_NONE, forward, towards[2], 6.0f, &low, &high);
+	failures += low != 0.0f || high != 0.0f;
+	{
+		/* (a floor's reflection: source and listener 1.5 above it, 4 apart;
+		it leaves for the floor's point halfway, 2 along and 1.5 down) */
+		float source[3] = { 0.0f, 1.5f, 0.0f }, listener[3] = { 4.0f, 1.5f, 0.0f }, arrival[3], toward[3];
+		float way = sqrtf(16.0f + 9.0f);
+
+		set3(arrival, -2.0f / 2.5f, -1.5f / 2.5f, 0.0f);
+		acoustic_reflection_departure(source, listener, arrival, (way - 4.0f) / acoustic_speed_of_sound, toward);
+		if (fabsf(toward[0] - 2.0f) > 0.01f || fabsf(toward[1] + 1.5f) > 0.01f || fabsf(toward[2]) > 0.01f)
+		{
+			printf("FAIL: the floor's reflection leaves towards %.2f %.2f %.2f%c", toward[0], toward[1], toward[2], 10);
+			failures++;
+		}
+	}
+	printf("a talker facing away, 6 m: %.1f dB low, %.1f dB high; a gun %.1f / %.1f; the player's own gun 0%c",
+		wanted[0][2][0], wanted[0][2][1], wanted[1][2][0], wanted[1][2][1], 10);
+	if (failures)
+		printf("FAIL: directivity (%d)%c", failures, 10);
 	return failures;
 }
 #endif
@@ -2966,6 +3071,9 @@ static int checks(void)
 	failures += tail_ears_checks();
 #ifdef ELEVATION_NOTCH_DEPTH
 	failures += elevation_cue_checks();
+#endif
+#ifdef ACOUSTIC_DIRECTIVITY_NEAR
+	failures += directivity_checks();
 #endif
 #endif
 #ifdef NEAR_FIELD_DISTANCES

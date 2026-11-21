@@ -1765,7 +1765,8 @@ listener's room rung by sounds in others (inhouse: by its own only), m
 sounds over hills and rocks where no doorway leads (inhouse: through them
 only), i the tail's ears made alike as a diffuse field's (inhouse, the
 mixer's own: the six lines as panned), u height heard sharper (inhouse:
-the table's elevation as the Xbox's) */
+the table's elevation as the Xbox's), x guns and talkers heard by where
+they face (inhouse: all round alike) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;
@@ -2144,6 +2145,45 @@ void acoustic_game_channel(
 		}
 		direct = direct + trim[0] < -10000 ? -10000 : direct + trim[0];
 		direct_hf = direct_hf + trim[1] < -10000 ? -10000 : direct_hf + trim[1];
+	}
+	/* inhouse (survey #16): a gun's or a talker's sound by where it faces:
+	its direct sound towards the way it leaves by (the first doorway when
+	most of it comes round), each reflection towards its wall (its image's
+	mirror); after the loudness share, which is the sound's all round */
+	if (acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('x') &&
+		acoustic_game.class_sounds[channel_index] == sound_index)
+	{
+		short sound_class = acoustic_game.classes[channel_index];
+		int kind = sound_class == _sound_class_weapon_fire ? ACOUSTIC_DIRECTIVITY_WEAPON :
+			sound_class == _sound_class_unit_dialog || sound_class == _sound_class_scripted_dialog_to_other ?
+			ACOUSTIC_DIRECTIVITY_SPEECH : ACOUSTIC_DIRECTIVITY_NONE;
+
+		if (kind != ACOUSTIC_DIRECTIVITY_NONE)
+		{
+			float forward[3], toward[3], low, high, metres;
+			int axis, portal = state->path.first_portal;
+
+			forward[0] = location->forward.i;
+			forward[1] = location->forward.j;
+			forward[2] = location->forward.k;
+			for (axis = 0; axis < 3; axis++)
+				toward[axis] = (state->path.open < 0.5f && portal >= 0 && portal < acoustic_game.scene.portal_count ?
+					acoustic_game.scene.portals[portal].centre[axis] : heard_from[axis]) - source[axis];
+			metres = 3.048f * sqrtf((source[0] - heard_from[0]) * (source[0] - heard_from[0]) +
+				(source[1] - heard_from[1]) * (source[1] - heard_from[1]) +
+				(source[2] - heard_from[2]) * (source[2] - heard_from[2]));
+			acoustic_directivity(kind, forward, toward, metres, &low, &high);
+			direct = direct + (long)(100.0f * low) < -10000 ? -10000 : direct + (long)(100.0f * low);
+			direct_hf = direct_hf + (long)(100.0f * high) < -10000 ? -10000 : direct_hf + (long)(100.0f * high);
+			for (n = 0; n < state->reflection_count; n++)
+			{
+				acoustic_reflection_departure(source, heard_from, state->reflections[n].arrival,
+					state->reflections[n].delay, toward);
+				acoustic_directivity(kind, forward, toward, metres, &low, &high);
+				reflections[n * 6 + 4] *= powf(10.0f, low / 20.0f);
+				reflections[n * 6 + 5] *= powf(10.0f, (high - low) / 20.0f);
+			}
+		}
 	}
 	coupled_room = acoustic_game_known_room(state->coupled_cluster);
 	if (coupled_room && coupled_room->decay[1] > 0.0f)

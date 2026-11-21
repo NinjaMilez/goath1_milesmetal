@@ -154,6 +154,24 @@ extern int acoustic_edges_on;
 float acoustic_room_chain_transfer(const struct acoustic_scene *scene, const float source[3], int source_cluster,
 	const float listener[3], int listener_cluster, float (*area_of)(int cluster, void *context), void *context);
 
+/* ("inhouse", survey #16) a talker's or a gun's sound duller and quieter
+away from where it faces (speech: Chu and Warnock 2002, Monson et al.
+2012; a muzzle's blast); kind ACOUSTIC_DIRECTIVITY_*, forward its facing,
+toward the unit direction its sound leaves by, metres its distance (none
+within ACOUSTIC_DIRECTIVITY_NEAR, the player's own gun among them; all
+from twice that): dB to the direct sound's low and high bands */
+#define ACOUSTIC_DIRECTIVITY_NONE 0
+#define ACOUSTIC_DIRECTIVITY_SPEECH 1
+#define ACOUSTIC_DIRECTIVITY_WEAPON 2
+#define ACOUSTIC_DIRECTIVITY_NEAR 2.0f
+void acoustic_directivity(int kind, const float forward[3], const float toward[3], float metres, float *low,
+	float *high);
+/* the way a reflection leaves the source (towards its wall's point): its
+image along arrival (from the listener) at the direct way plus delay's,
+the wall the plane halfway between source and image */
+void acoustic_reflection_departure(const float source[3], const float listener[3], const float arrival[3],
+	float delay, float toward[3]);
+
 /* the open portals' table worked out again (a door opened or shut: on the
 thread that finds the ways) */
 void acoustic_scene_routes_open(struct acoustic_scene *scene);
