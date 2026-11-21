@@ -385,6 +385,15 @@ extern float acoustic_reflection_range;
 /* inhouse: how far distant walls (cliffs) are looked for, their echoes
 heard (0: none; at most the mixer's longest echo, ACOUSTIC_ECHO_SECONDS) */
 extern float acoustic_echo_range;
+/* inhouse (survey #19; the game's leave-out letter C): reflections off two
+of the listener's walls in turn (the image method's second order), the
+ACOUSTIC_SECOND_TRIED likeliest traced, each kept in a weaker one's place;
+between parallel walls facing closer than ACOUSTIC_FLUTTER_SPACING (6 m, in
+the scene's units) the third too, a,b,a: the flutter's first repeat */
+#define ACOUSTIC_IMAGE_ORDER 3
+#define ACOUSTIC_SECOND_TRIED 4
+#define ACOUSTIC_FLUTTER_SPACING (6.0f * acoustic_speed_of_sound / 343.0f)
+extern int acoustic_second_order_on;
 /* the scene's up axis (the far probes' horizon): 2, z (the game's), or 1 */
 extern int acoustic_up_axis;
 #define ACOUSTIC_ECHO_SECONDS 0.58f

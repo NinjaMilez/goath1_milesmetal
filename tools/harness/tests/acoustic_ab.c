@@ -354,12 +354,16 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	SCENE_UNDERWATER,
 	/* (survey #18: the yard, a sound 10 m away, a vehicle's body driving
 	across between) */
-	SCENE_VEHICLE, SCENES_ALL };
+	SCENE_VEHICLE,
+	/* (survey #19: the metal corridor, you still, a sound walking away
+	along it; its walls' second and third order) */
+	SCENE_FLUTTER, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
 	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk",
 	"furnished_room", "thick_wall", "open_side", "maze", "door_opening", "next_room", "hill",
-	"tail_ears", "height", "facing", "far", "ground", "underwater", "vehicle" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0, 8.0, 8.0, 8.0, 9.0, 8.0, 8.0 };
+	"tail_ears", "height", "facing", "far", "ground", "underwater", "vehicle",
+	"flutter" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0, 8.0, 8.0, 8.0, 9.0, 8.0, 8.0, 8.0 };
 
 struct moment
 {
@@ -603,6 +607,11 @@ static void scene_at(int which, double t, struct moment *moment)
 		set3(moment->occluder.centre, -2.0f + 5.0f / 3.048f, EAR_HEIGHT, (float)(-3.0 + 6.0 * f));
 		moment->occluder.radius = 0.75f;
 #endif
+		break;
+	case SCENE_FLUTTER:
+		moment->scene = &fire_corridor;
+		set3(moment->listener, -2.0f, EAR_HEIGHT, -0.1f);
+		set3(moment->source, (float)(-1.5 + 5.0 * f), EAR_HEIGHT, 0.2f);
 		break;
 	case SCENE_UNDERWATER:
 		moment->scene = &yard;
@@ -1023,8 +1032,14 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 		if (!replay_count && !reflections_off)
 		{
 			struct acoustic_reflection found[ACOUSTIC_REFLECTIONS];
-			int count = acoustic_early_reflections(moment->scene, moment->source, moment->listener, found,
-				ACOUSTIC_REFLECTIONS), k;
+			int count, k;
+
+#ifdef ACOUSTIC_SECOND_TRIED
+			/* (leave-out C, first order alone, as the game) */
+			acoustic_second_order_on = getenv("HALO_ACOUSTIC_OFF") && strchr(getenv("HALO_ACOUSTIC_OFF"), 'C') ? 0 : 1;
+#endif
+			count = acoustic_early_reflections(moment->scene, moment->source, moment->listener, found,
+				ACOUSTIC_REFLECTIONS);
 
 			/* (leave-out r, none, as the game) */
 			if (getenv("HALO_ACOUSTIC_OFF") && strchr(getenv("HALO_ACOUSTIC_OFF"), 'r'))
@@ -2105,6 +2120,74 @@ static int occluder_checks(void)
 		ACOUSTIC_OCCLUDER_HIGH, share, 10);
 	if (failures)
 		printf("FAIL: occluders (%d)%c", failures, 10);
+	return failures;
+}
+#endif
+
+#ifdef ACOUSTIC_SECOND_TRIED
+/* (survey #19: two parallel metal walls 3 m apart and nothing else, inhouse:
+first order the two; with the second order on, each pair both ways round
+and the flutter's third once from each wall, at the image method's ways
+(5.83 twice; 7.07, 8.60; 10.30 twice), each bounce's loss the first
+order's) */
+static int second_order_checks(void)
+{
+	static const float ways[6] = { 5.831f, 5.831f, 7.071f, 8.602f, 10.296f, 10.296f };
+	static const int bounces[6] = { 1, 1, 2, 2, 3, 3 };
+	struct acoustic_scene walls_only;
+	struct acoustic_reflection found[16];
+	float low[3] = { -20.0f, 0.0f, -1.5f }, high[3] = { 20.0f, 3.0f, 1.5f };
+	float source[3] = { 5.0f, 1.5f, 0.5f }, listener[3] = { 0.0f, 1.5f, -0.5f };
+	float speed = acoustic_speed_of_sound, direct = sqrtf(26.0f), loss = 0.0f;
+	int inhouse = acoustic_inhouse, on = acoustic_second_order_on, failures = 0, first, all, k, w, matched = 0;
+
+	acoustic_speed_of_sound = 343.0f;
+	acoustic_inhouse = 1;
+	box_room_sides(&walls_only, low, high, ACOUSTIC_METAL_THICK, 0x30u);
+	acoustic_second_order_on = 0;
+	first = acoustic_early_reflections(&walls_only, source, listener, found, 16);
+	if (first > 0)
+		loss = found[0].gain[1] * ways[0] / direct;
+	acoustic_second_order_on = 1;
+	all = acoustic_early_reflections(&walls_only, source, listener, found, 16);
+	if (first != 2 || all != 6)
+	{
+		printf("FAIL: second order: %d first, %d in all%c", first, all, 10);
+		failures++;
+	}
+	for (w = 0; w < 6 && !failures; w++)
+		for (k = 0; k < all; k++)
+		{
+			float way = direct + found[k].delay * 343.0f;
+
+			if (!(matched & (1 << k)) && fabsf(way - ways[w]) < 0.01f)
+			{
+				float each = powf(loss, (float)bounces[w]);
+
+				matched |= 1 << k;
+				if (fabsf(found[k].gain[1] * way / direct - each) > 0.01f * each)
+				{
+					printf("FAIL: second order %.2f m: %.4f, not %.4f%c", way, found[k].gain[1] * way / direct, each, 10);
+					failures++;
+				}
+				break;
+			}
+		}
+	if (!failures && matched != 0x3F)
+	{
+		printf("FAIL: second order ways (matched %x)%c", matched, 10);
+		failures++;
+	}
+	/* (the inhouse switch off: the first order alone) */
+	acoustic_inhouse = 0;
+	failures += acoustic_early_reflections(&walls_only, source, listener, found, 16) != first;
+	printf("second order: parallel walls 3 m, %d reflections (first %d), a bounce %.1f dB%c", all, first,
+		20.0f * log10f(fmaxf(loss, 1e-6f)), 10);
+	acoustic_speed_of_sound = speed;
+	acoustic_inhouse = inhouse;
+	acoustic_second_order_on = on;
+	if (failures)
+		printf("FAIL: second order (%d)%c", failures, 10);
 	return failures;
 }
 #endif
@@ -3544,6 +3627,9 @@ static int checks(void)
 #endif
 #ifdef ACOUSTIC_OCCLUDERS
 	failures += occluder_checks();
+#endif
+#ifdef ACOUSTIC_SECOND_TRIED
+	failures += second_order_checks();
 #endif
 #endif
 #ifdef NEAR_FIELD_DISTANCES

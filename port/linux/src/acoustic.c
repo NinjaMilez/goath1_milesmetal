@@ -1084,6 +1084,173 @@ void acoustic_listener_walls(const struct acoustic_scene *scene, const float lis
 	}
 }
 
+int acoustic_second_order_on = 1;
+
+/* inhouse (survey #19): a reflection off a chain of the listener's walls
+(the source's first), the image method's: each image the last mirrored in
+the next wall; traced back from the listener, each wall's point on the wall
+itself and seen from the one before, the source seeing the first. Its
+count: 0 not heard */
+static int reflection_chain(const struct acoustic_scene *scene, const struct acoustic_walls *walls, const int *chain,
+	int length, const float source[3], float direct, struct acoustic_reflection *found)
+{
+	const float *listener = walls->listener;
+	float images[ACOUSTIC_IMAGE_ORDER + 1][3], from[3], way;
+	int k, axis, band, triangles[ACOUSTIC_IMAGE_ORDER];
+
+	memcpy(images[0], source, sizeof(images[0]));
+	for (k = 0; k < length; k++)
+	{
+		const struct acoustic_wall *plane = &walls->walls[chain[k]];
+		float side = dot(plane->normal, images[k]) - plane->offset;
+
+		if (side <= 0.01f)
+			return 0;
+		for (axis = 0; axis < 3; axis++)
+			images[k + 1][axis] = images[k][axis] - 2.0f * side * plane->normal[axis];
+	}
+	way = distance_between(listener, images[length]);
+	memcpy(from, listener, sizeof(from));
+	for (k = length - 1; k >= 0; k--)
+	{
+		const struct acoustic_wall *plane = &walls->walls[chain[k]];
+		float side_from = dot(plane->normal, from) - plane->offset;
+		float side_image = dot(plane->normal, images[k + 1]) - plane->offset, t, fraction, point[3];
+		int hit;
+
+		if (side_from <= 0.01f || side_image >= -0.01f)
+			return 0;
+		t = side_from / (side_from - side_image);
+		for (axis = 0; axis < 3; axis++)
+			point[axis] = from[axis] + (images[k + 1][axis] - from[axis]) * t;
+		hit = acoustic_nearest(scene, from, images[k + 1], &fraction);
+		if (hit < 0 || material_open(scene->triangles[hit].material) ||
+			fabsf(dot(scene->triangles[hit].normal, plane->normal) - 1.0f) > 0.001f || fabsf(fraction - t) > 0.01f)
+		{
+			return 0;
+		}
+		triangles[k] = hit;
+		if (k == length - 1)
+		{
+			subtract(point, listener, found->arrival);
+			normalize(found->arrival);
+		}
+		for (axis = 0; axis < 3; axis++)
+			from[axis] = point[axis] + plane->normal[axis] * 0.01f;
+	}
+	if (acoustic_segment(scene, source, from, 1, NULL))
+		return 0;
+	found->delay = (way - direct) / acoustic_speed_of_sound;
+	for (band = 0; band < ACOUSTIC_BANDS; band++)
+	{
+		found->gain[band] = direct / way;
+		for (k = 0; k < length; k++)
+			found->gain[band] *= material_amplitude(scene->triangles[triangles[k]].material, band);
+	}
+	return 1;
+}
+
+/* inhouse (survey #19): the second order's strongest by the image's way
+and the walls' mid band (ACOUSTIC_SECOND_TRIED of them traced), and
+between two parallel walls facing (flutter: closer than
+ACOUSTIC_FLUTTER_SPACING) the third, each in a weaker one's place */
+static void second_order_reflections(const struct acoustic_scene *scene, const struct acoustic_walls *walls,
+	const float source[3], float direct, struct acoustic_reflection *reflections, int *count, int maximum)
+{
+	int chains[ACOUSTIC_SECOND_TRIED][ACOUSTIC_IMAGE_ORDER], lengths[ACOUSTIC_SECOND_TRIED], tried = 0, a, b, k;
+	int either[ACOUSTIC_SECOND_TRIED];
+	float guesses[ACOUSTIC_SECOND_TRIED], ends[ACOUSTIC_SECOND_TRIED][3], weakest = 0.0f;
+
+	if (*count >= maximum)
+	{
+		weakest = reflections[0].gain[1];
+		for (k = 1; k < *count; k++)
+			weakest = fminf(weakest, reflections[k].gain[1]);
+	}
+	for (a = 0; a < walls->count; a++)
+	{
+		const struct acoustic_wall *first = &walls->walls[a];
+		float side_a = dot(first->normal, source) - first->offset, image_a[3];
+		float keep_a = material_amplitude(scene->triangles[first->triangle].material, 1);
+		int axis;
+
+		if (side_a <= 0.01f || keep_a <= 0.0f)
+			continue;
+		for (axis = 0; axis < 3; axis++)
+			image_a[axis] = source[axis] - 2.0f * side_a * first->normal[axis];
+		for (b = 0; b < walls->count; b++)
+		{
+			const struct acoustic_wall *second = &walls->walls[b];
+			float side_b = dot(second->normal, image_a) - second->offset, image_b[3], guess;
+			float keep_b = material_amplitude(scene->triangles[second->triangle].material, 1);
+			int length = 2, slot;
+
+			if (b == a || side_b <= 0.01f || keep_b <= 0.0f ||
+				dot(second->normal, walls->listener) - second->offset <= 0.01f)
+				continue;
+			for (axis = 0; axis < 3; axis++)
+				image_b[axis] = image_a[axis] - 2.0f * side_b * second->normal[axis];
+			guess = direct / fmaxf(distance_between(walls->listener, image_b), direct) * keep_a * keep_b;
+			/* (flutter: facing walls close together, the listener between;
+			the way back to the first wall once more) */
+			if (dot(first->normal, second->normal) < -0.999f &&
+				fabsf(first->offset + second->offset) < ACOUSTIC_FLUTTER_SPACING &&
+				dot(first->normal, walls->listener) - first->offset > 0.01f)
+				length = 3;
+			if (guess <= weakest)
+				continue;
+			for (k = 0; k < (length == 3 ? 2 : 1); k++)
+			{
+				float this_guess = k ? guess * keep_a * direct / (direct + 2.0f * fabsf(first->offset + second->offset)) :
+					guess, end[3], side_c = dot(first->normal, image_b) - first->offset;
+				int same = -1;
+
+				if (this_guess <= weakest)
+					break;
+				for (axis = 0; axis < 3; axis++)
+					end[axis] = k ? image_b[axis] - 2.0f * side_c * first->normal[axis] : image_b[axis];
+				/* (two walls at a right angle give one image in either order:
+				traced once, the other order tried if the first fails) */
+				for (slot = 0; slot < tried; slot++)
+					if (fabsf(ends[slot][0] - end[0]) + fabsf(ends[slot][1] - end[1]) + fabsf(ends[slot][2] - end[2]) < 1e-3f)
+						same = slot;
+				if (same >= 0)
+				{
+					either[same] = lengths[same] == 2;
+					continue;
+				}
+				if (tried < ACOUSTIC_SECOND_TRIED)
+					slot = tried++;
+				else
+				{
+					slot = 0;
+					for (axis = 1; axis < tried; axis++)
+						if (guesses[axis] < guesses[slot])
+							slot = axis;
+					if (guesses[slot] >= this_guess)
+						break;
+				}
+				guesses[slot] = this_guess;
+				memcpy(ends[slot], end, sizeof(ends[slot]));
+				either[slot] = 0;
+				lengths[slot] = k ? 3 : 2;
+				chains[slot][0] = a;
+				chains[slot][1] = b;
+				chains[slot][2] = a;
+			}
+		}
+	}
+	for (k = 0; k < tried; k++)
+	{
+		struct acoustic_reflection found;
+		int swapped[2] = { chains[k][1], chains[k][0] };
+
+		if (reflection_chain(scene, walls, chains[k], lengths[k], source, direct, &found) ||
+			(either[k] && reflection_chain(scene, walls, swapped, 2, source, direct, &found)))
+			acoustic_reflection_add(reflections, count, maximum, &found);
+	}
+}
+
 int acoustic_early_reflections(const struct acoustic_scene *scene, const float source[3], const float listener[3],
 	struct acoustic_reflection *reflections, int maximum)
 {
@@ -1153,6 +1320,10 @@ int acoustic_early_reflections_from(const struct acoustic_scene *scene, const st
 		}
 		reflections[slot] = found;
 	}
+	/* inhouse (survey #19; the game's leave-out letter C): the second
+	order's strongest, and between close parallel walls the third */
+	if (acoustic_inhouse && acoustic_second_order_on && maximum > 0)
+		second_order_reflections(scene, walls, source, direct, reflections, &count, maximum);
 	/* inhouse: distant walls' echoes (a cliff past the near range). Each
 	far probe's patch scatters as a Lambertian surface: its energy of the
 	direct sound's is R^2 solid angle cos(the source's slant) direct^2 /

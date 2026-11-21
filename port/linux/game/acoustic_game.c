@@ -468,6 +468,8 @@ static boolean acoustic_game_enhanced(void)
 		acoustic_thickness_on = acoustic_game_left_out('k') ? 0 : 1;
 		/* (survey #6: leave-out q, each sound's way searched for again) */
 		acoustic_routes_on = acoustic_game_left_out('q') ? 0 : 1;
+		/* (survey #19: leave-out C, first-order reflections alone) */
+		acoustic_second_order_on = acoustic_game_left_out('C') ? 0 : 1;
 		/* (survey #5: leave-out m, no way over a hill or rock) */
 		acoustic_edges_on = acoustic_game_left_out('m') ? 0 : 1;
 		if (steam != acoustic_game.steam)
