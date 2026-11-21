@@ -207,10 +207,14 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	/* (survey #3: the stone hall, you walking from its corner to its middle
 	with a sound beside you: the room first heard from the corner, or its
 	bake) */
-	SCENE_HALL_WALK, SCENES_ALL };
+	SCENE_HALL_WALK,
+	/* (survey #10: the metal room with six crates in it, which the BSP
+	would not hold: as metal_room, the room heard furnished) */
+	SCENE_FURNISHED_ROOM, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
-	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0 };
+	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk",
+	"furnished_room" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0 };
 
 struct moment
 {
@@ -219,7 +223,9 @@ struct moment
 };
 
 static struct acoustic_scene rooms_open, rooms_shut, corridor, panels[ACOUSTIC_MATERIALS];
-static struct acoustic_scene fire_hall, fire_corridor, fire_open, yard, metal_room;
+static struct acoustic_scene fire_hall, fire_corridor, fire_open, yard, metal_room, furnished_room;
+/* (its crates: bounding radii, metres) */
+static const float furnished_crates[6] = { 0.8f, 0.8f, 0.6f, 0.6f, 0.5f, 1.0f };
 /* ("bsp": a level's structure from its dump, bsp_load; the player at bsp_point) */
 static struct acoustic_scene bsp_scene;
 static float bsp_point[3];
@@ -255,6 +261,7 @@ static void scenes_build(void)
 		float metal_min[3] = { -1.31f, 0.0f, -0.98f }, metal_max[3] = { 1.31f, 1.15f, 0.98f };
 
 		box_room(&metal_room, metal_min, metal_max, ACOUSTIC_METAL_THICK, TRUE);
+		box_room(&furnished_room, metal_min, metal_max, ACOUSTIC_METAL_THICK, TRUE);
 	}
 }
 
@@ -336,7 +343,8 @@ static void scene_at(int which, double t, struct moment *moment)
 		set3(moment->source, (float)(-2.4 + 2.7 * f), EAR_HEIGHT, (float)(-2.7 + 2.7 * f));
 		break;
 	case SCENE_METAL_ROOM:
-		moment->scene = &metal_room;
+	case SCENE_FURNISHED_ROOM:
+		moment->scene = which == SCENE_METAL_ROOM ? &metal_room : &furnished_room;
 		set3(moment->listener, -0.8f, EAR_HEIGHT, 0.0f);
 		set3(moment->source, (float)(-0.4 + 1.4 * f), EAR_HEIGHT, (float)(-0.6 + 1.2 * f));
 		break;
@@ -479,6 +487,18 @@ static const struct acoustic_room *scene_room(const struct acoustic_scene *scene
 			!acoustic_room_bake(scene, cluster, ACOUSTIC_BAKE_RAYS, 16, &room_cache[cluster]))
 		{
 			acoustic_room_estimate(scene, point, 128, 16, &room_cache[cluster]);
+		}
+		/* (survey #10: the furnished room's crates, inhouse; leave-out f:
+		bare) */
+		if (scene == &furnished_room && acoustic_inhouse &&
+			!(getenv("HALO_ACOUSTIC_OFF") && strchr(getenv("HALO_ACOUSTIC_OFF"), 'f')))
+		{
+			float area[ACOUSTIC_BANDS] = { 0.0f, 0.0f, 0.0f };
+			int n;
+
+			for (n = 0; n < 6; n++)
+				acoustic_furnish_add(furnished_crates[n], area);
+			acoustic_room_furnish(&room_cache[cluster], area);
 		}
 		room_cached[cluster] = 1;
 	}
@@ -1677,6 +1697,58 @@ static int bake_checks(void)
 	return failures;
 }
 
+/* survey #10: furnishing shortens a room's decay by its share of the
+absorption area, at most by half, and leaves a bare room as it is */
+static int furnish_checks(void)
+{
+	struct acoustic_room bare, furnished, empty, crowded;
+	float area[ACOUSTIC_BANDS] = { 0.0f, 0.0f, 0.0f }, none[ACOUSTIC_BANDS] = { 0.0f, 0.0f, 0.0f };
+	float huge[ACOUSTIC_BANDS] = { 1e6f, 1e6f, 1e6f }, capped[ACOUSTIC_BANDS] = { 0.0f, 0.0f, 0.0f };
+	int failures = 0, n, band;
+
+	for (n = 0; n < 6; n++)
+		acoustic_furnish_add(furnished_crates[n], area);
+	acoustic_furnish_add(5.0f, capped);
+	if (fabsf(area[1] - 6.0f * 3.25f * acoustic_furnish_absorption[1]) > 1e-3f ||
+		fabsf(capped[1] - 6.0f * ACOUSTIC_FURNISH_RADIUS * ACOUSTIC_FURNISH_RADIUS * acoustic_furnish_absorption[1]) > 1e-3f)
+	{
+		printf("FAILED: the furnishing's area (%.2f, capped %.2f)\n", area[1], capped[1]);
+		failures++;
+	}
+	float speed = acoustic_speed_of_sound;
+
+	/* (the game's units: the room 8 x 3.5 x 6 m) */
+	acoustic_speed_of_sound = 112.5f;
+	acoustic_room_bake(&metal_room, 0, ACOUSTIC_BAKE_RAYS, 16, &bare);
+	acoustic_speed_of_sound = speed;
+	furnished = empty = crowded = bare;
+	acoustic_room_furnish(&furnished, area);
+	acoustic_room_furnish(&empty, none);
+	acoustic_room_furnish(&crowded, huge);
+	printf("the metal room furnished: mid decay %.2f -> %.2f s (area %.1f -> %.1f m2, loss a bounce %.3f -> %.3f); "
+		"crowded %.2f s\n", bare.decay[1], furnished.decay[1], bare.absorption_area, furnished.absorption_area,
+		bare.absorption[1], furnished.absorption[1], crowded.decay[1]);
+	for (band = 0; band < ACOUSTIC_BANDS; band++)
+	{
+		float share = 0.161f * bare.volume / bare.decay[band];
+
+		share /= share + fminf(area[band], share);
+		if (fabsf(furnished.decay[band] / bare.decay[band] - share) > 1e-3f ||
+			fabsf(furnished.edt[band] / bare.edt[band] - share) > 1e-3f || furnished.absorption[band] <= bare.absorption[band] ||
+			empty.decay[band] != bare.decay[band] || fabsf(crowded.decay[band] / bare.decay[band] - 0.5f) > 1e-3f)
+		{
+			printf("FAILED: the furnished room, band %d\n", band);
+			failures++;
+		}
+	}
+	if (furnished.absorption_area <= bare.absorption_area || furnished.decay[1] > 0.9f * bare.decay[1])
+	{
+		printf("FAILED: the furnished room's level and decay\n");
+		failures++;
+	}
+	return failures;
+}
+
 static int sky_checks(void)
 {
 	static const float yard[2][3] = { { 0.0f, 0.0f, 0.0f }, { 30.0f, 20.0f, 8.0f } };
@@ -2017,6 +2089,7 @@ static int checks(void)
 	failures += room_checks();
 	failures += sky_checks();
 	failures += bake_checks();
+	failures += furnish_checks();
 	failures += air_checks();
 #if defined(COUPLED_LINES) && defined(HAVE_ACOUSTIC_SETTER)
 	failures += coupled_checks();

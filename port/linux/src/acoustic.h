@@ -281,6 +281,20 @@ room has; the cap is the reverberation time recommended for speech in a
 room of that volume, 0.32 lg V - 0.17 (1.0 s at 5,800 m3, 0.6 s at 250 m3,
 1.4 s at 100,000 m3), 0.3 s at least. 0 or less: no cap */
 float acoustic_room_decay_most(float volume);
+/* inhouse (survey #10; the game's leave-out letter f): a room's furnishing,
+the props the BSP does not hold (scenery, machines, crates: objects). Each
+adds its surface (6 r^2 of its bounding radius r, metres, at most
+ACOUSTIC_FURNISH_RADIUS) times ACOUSTIC_FURNISH_ABSORPTION by band to the
+room's absorption area (acoustic_furnish_add, square metres). The room is
+then heard with it (acoustic_room_furnish): each band's absorption area by
+Sabine, 0.161 V / T, grown by the furnishing's, at most doubled, so its
+decay and early decay shorten by A / (A + furnishing), its loss a bounce
+grows to match (Eyring's), and its absorption areas (the tail's level) take
+the mid band's added area */
+#define ACOUSTIC_FURNISH_RADIUS 2.0f
+extern const float acoustic_furnish_absorption[ACOUSTIC_BANDS];
+void acoustic_furnish_add(float radius, float area[ACOUSTIC_BANDS]);
+void acoustic_room_furnish(struct acoustic_room *room, const float area[ACOUSTIC_BANDS]);
 /* the same by trying every triangle (the tests' reference) */
 int acoustic_segment_brute(const struct acoustic_scene *scene, const float from[3], const float to[3]);
 

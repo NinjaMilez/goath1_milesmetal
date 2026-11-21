@@ -1326,6 +1326,52 @@ float acoustic_room_decay_most(float volume)
 	return most > 0.3f ? most : 0.3f;
 }
 
+/* (props: mostly hard, but uneven, so they scatter what they don't absorb;
+a share of the scattered energy is lost to the room's absorbing surfaces
+sooner, counted here as absorption) */
+const float acoustic_furnish_absorption[ACOUSTIC_BANDS] = { 0.10f, 0.20f, 0.25f };
+
+void acoustic_furnish_add(float radius, float area[ACOUSTIC_BANDS])
+{
+	int band;
+
+	if (radius <= 0.0f)
+		return;
+	if (radius > ACOUSTIC_FURNISH_RADIUS)
+		radius = ACOUSTIC_FURNISH_RADIUS;
+	for (band = 0; band < ACOUSTIC_BANDS; band++)
+		area[band] += 6.0f * radius * radius * acoustic_furnish_absorption[band];
+}
+
+void acoustic_room_furnish(struct acoustic_room *room, const float area[ACOUSTIC_BANDS])
+{
+	int band;
+
+	if (!room || !area || room->volume <= 0.0f)
+		return;
+	for (band = 0; band < ACOUSTIC_BANDS; band++)
+	{
+		float bare, added, share;
+
+		if (room->decay[band] <= 0.0f || area[band] <= 0.0f)
+			continue;
+		bare = 0.161f * room->volume / room->decay[band];
+		added = area[band] < bare ? area[band] : bare;
+		share = bare / (bare + added);
+		room->decay[band] *= share;
+		room->edt[band] *= share;
+		if (room->absorption[band] > 0.0f && room->absorption[band] < 1.0f)
+			room->absorption[band] = 1.0f - powf(1.0f - room->absorption[band], 1.0f / share);
+		if (band == 1)
+		{
+			if (room->absorption_area > 0.0f)
+				room->absorption_area += added;
+			if (room->heard_area > 0.0f)
+				room->heard_area += added;
+		}
+	}
+}
+
 int acoustic_segment_brute(const struct acoustic_scene *scene, const float from[3], const float to[3])
 {
 	float direction[3];
