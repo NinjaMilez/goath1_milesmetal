@@ -266,6 +266,9 @@ struct voice_acoustic
 	/* inhouse: the latest its reflections may come, seconds (a distant
 	wall's echo; 0: 80 ms) */
 	float echo_longest;
+	/* inhouse (survey #2): the listener's room's mean free path, metres (its
+	tail's delays sized to it; 0: the largest room's) */
+	float late_path;
 };
 #endif
 
@@ -3064,6 +3067,9 @@ struct tail_network
 	/* this mix's: the send, and the senders' directions and rooms weighted */
 	float send[MIX_CHUNK_FRAMES];
 	float direction[3], weight, log_decay, log_decay_hf;
+	/* (the diffuse one's: its senders' rooms' mean free paths, weighted,
+	the logarithm's; survey #2) */
+	float log_path;
 	BOOL sent;
 	/* (the diffuse one's: its output's level for a unit of energy sent) */
 	float level;
@@ -3093,6 +3099,193 @@ static struct tail_network room_tail;
 I3DL2 room is: lRoom 0 mB at most) */
 #define LATE_RATIO_MOST 1.0f
 
+/* inhouse (survey #2): the listener's room's tail as a network sized to
+the room. Sixteen lines in place of eight (twice the echo density), their
+lengths 21 to 79 ms in the largest room and scaled down to the room's mean
+free path (a 3 m steel room's echoes come every few milliseconds, not every
+40 to 85: sparse long loops at a high gain are heard as ringing), each
+line's delay moved slowly (a third of a millisecond, 0.2 to 0.9 Hz, no two
+alike: no mode stays put long enough to ring), the Hadamard matrix of
+sixteen between them, and the send diffused first as the eight lines' was.
+Its level for a unit sent is the eight's formula (an energy of one over the
+six directions, each a row of the matrix). The game's leave-out letter v:
+the eight lines (HALO_ACOUSTIC_OFF) */
+#define ROOM_LINES 16
+#define ROOM_SIZE 8192
+static const float room_lengths[ROOM_LINES] = { 1031.0f, 1171.0f, 1303.0f, 1447.0f, 1609.0f, 1777.0f, 1951.0f,
+	2129.0f, 2309.0f, 2503.0f, 2699.0f, 2903.0f, 3109.0f, 3331.0f, 3559.0f, 3797.0f };
+/* (the lines' mean, seconds: a room whose mean free path takes as long keeps
+them whole; the least scale, 5 to 20 ms) */
+#define ROOM_LENGTHS_MEAN (2289.25f / OUTPUT_RATE)
+#define ROOM_SCALE_LEAST 0.25f
+/* (how fast the lengths follow a new room while the tail rings, a share of
+their scale a frame: 0.4% in pitch at most) */
+#define ROOM_SCALE_RATE 1.0e-6f
+#define ROOM_WOBBLE 16.0f
+struct room_network
+{
+	float lines[ROOM_LINES][ROOM_SIZE];
+	float state[ROOM_LINES], gain[ROOM_LINES], damping[ROOM_LINES], phase[ROOM_LINES], passed[ROOM_LINES];
+	float diffusers[TAIL_DIFFUSERS][1024];
+	unsigned long at, diffusers_at, quiet;
+	float decay, decay_hf, scale, gains_scale, level;
+	BOOL active;
+};
+static struct room_network room_lines;
+
+static int room_network_off(void)
+{
+	static int off = -1;
+
+	if (off < 0)
+	{
+		const char *letters = getenv("HALO_ACOUSTIC_OFF");
+
+		off = letters && strchr(letters, 'v') ? 1 : 0;
+	}
+	return off;
+}
+
+/* (the mixer's thread) the room's tail through the sized network: net
+holds this mix's sends (room_tail), room_lines the network */
+static void room_run(struct tail_network *net, unsigned long frames)
+{
+	struct room_network *room = &room_lines;
+	float peak = 0.0f, target = room->scale > 0.0f ? room->scale : 1.0f, start[ROOM_LINES], end[ROOM_LINES];
+	float scale_from, cosine;
+	unsigned long frame;
+	int line, speaker, k;
+
+	if (net->sent && net->weight > 0.0f)
+	{
+		float decay = expf(net->log_decay / net->weight), decay_hf = expf(net->log_decay_hf / net->weight);
+		float path = expf(net->log_path / net->weight);
+
+		decay = decay < 0.1f ? 0.1f : decay > 20.0f ? 20.0f : decay;
+		decay_hf = decay_hf < 0.1f ? 0.1f : decay_hf > 1.0f ? 1.0f : decay_hf;
+		target = path / 343.0f / ROOM_LENGTHS_MEAN;
+		target = target < ROOM_SCALE_LEAST ? ROOM_SCALE_LEAST : target > 1.0f ? 1.0f : target;
+		if (!room->active || room->scale <= 0.0f)
+			room->scale = target;
+		if (fabsf(decay - room->decay) > 0.02f * room->decay || fabsf(decay_hf - room->decay_hf) > 0.02f)
+		{
+			room->decay = decay;
+			room->decay_hf = decay_hf;
+			room->gains_scale = 0.0f;
+		}
+		room->active = TRUE;
+		room->quiet = 0;
+	}
+	/* (the scale toward the room's, slowly while it rings) */
+	scale_from = room->scale;
+	if (target > room->scale)
+		room->scale = fminf(target, room->scale + ROOM_SCALE_RATE * (float)frames);
+	else
+		room->scale = fmaxf(target, room->scale - ROOM_SCALE_RATE * (float)frames);
+	/* (each line's loss for its length now, and its high band's further) */
+	if (room->decay > 0.0f && fabsf(room->scale - room->gains_scale) > 1e-4f)
+	{
+		float squares = 0.0f;
+
+		cosine = frequency_cosine(environment.flHFReference);
+		for (line = 0; line < ROOM_LINES; line++)
+		{
+			float seconds = room_lengths[line] * room->scale / OUTPUT_RATE;
+			float gain = powf(10.0f, -3.0f * seconds / room->decay);
+			float high = powf(10.0f, -3.0f * seconds / (room->decay * room->decay_hf));
+
+			room->gain[line] = gain;
+			room->damping[line] = lowpass_coefficient(high / gain, cosine);
+			squares += gain * gain;
+		}
+		squares /= ROOM_LINES;
+		room->level = sqrtf((1.0f - squares) / (6.0f * squares));
+		room->gains_scale = room->scale;
+	}
+	/* (each line's delay at the chunk's ends, its wobble's phase moved on;
+	in between, straight) */
+	for (line = 0; line < ROOM_LINES; line++)
+	{
+		float rate = 6.28318531f * (0.2f + 0.7f * (float)((line * 7) % ROOM_LINES) / (ROOM_LINES - 1)) / OUTPUT_RATE;
+
+		start[line] = room_lengths[line] * scale_from + ROOM_WOBBLE * sinf(room->phase[line]);
+		room->phase[line] = fmodf(room->phase[line] + rate * (float)frames, 6.28318531f);
+		end[line] = room_lengths[line] * room->scale + ROOM_WOBBLE * sinf(room->phase[line]);
+	}
+	for (frame = 0; frame < frames; frame++)
+	{
+		float out[ROOM_LINES], x = net->sent ? net->send[frame] : 0.0f, t = (float)(frame + 1) / (float)frames;
+		int h;
+
+		for (k = 0; k < TAIL_DIFFUSERS; k++)
+		{
+			float *buffer = room->diffusers[k];
+			float delayed = buffer[(room->diffusers_at - tail_diffuser_lengths[k]) & 1023];
+			float y = delayed - 0.5f * x;
+
+			buffer[room->diffusers_at & 1023] = flush_denormal(x + 0.5f * y);
+			x = y;
+		}
+		room->diffusers_at++;
+		for (line = 0; line < ROOM_LINES; line++)
+		{
+			/* (the delay's fraction through a first-order allpass, a half to one
+			and a half samples: no loss of the highs, pass after pass, as a
+			straight line between samples would lose them) */
+			float delay = start[line] + (end[line] - start[line]) * t, fraction, a, y;
+			unsigned long whole = (unsigned long)(delay - 0.5f);
+
+			fraction = delay - (float)whole;
+			a = (1.0f - fraction) / (1.0f + fraction);
+			y = a * room->lines[line][(room->at - whole) & (ROOM_SIZE - 1)] +
+				room->lines[line][(room->at - whole - 1) & (ROOM_SIZE - 1)] - a * room->passed[line];
+			room->passed[line] = y = flush_denormal(y);
+			room->state[line] = flush_denormal(y + room->damping[line] * (room->state[line] - y));
+			out[line] = room->state[line] * room->gain[line];
+		}
+		/* (the Hadamard matrix of sixteen, over four) */
+		for (h = 1; h < ROOM_LINES; h <<= 1)
+			for (line = 0; line < ROOM_LINES; line += h << 1)
+				for (k = line; k < line + h; k++)
+				{
+					float a = out[k], b = out[k + h];
+
+					out[k] = a + b;
+					out[k + h] = a - b;
+				}
+		for (line = 0; line < ROOM_LINES; line++)
+			out[line] *= 0.25f;
+		/* (each direction a row past the first: all sixteen lines, mixed) */
+		for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
+		{
+			echo_bus[speaker][frame] += out[speaker + 1] * room->level;
+			peak = fmaxf(peak, fabsf(out[speaker + 1]));
+		}
+		/* (the send into every line, its sign by the line's bits' parity) */
+		for (line = 0; line < ROOM_LINES; line++)
+		{
+			int parity = ((line >> 3) ^ (line >> 2) ^ (line >> 1) ^ line) & 1;
+
+			room->lines[line][room->at & (ROOM_SIZE - 1)] = out[line] + (parity ? -x : x);
+		}
+		room->at++;
+	}
+	echo_bus_used = TRUE;
+	if (!net->sent && peak < 1.0e-6f && (room->quiet += frames) > ROOM_SIZE)
+	{
+		memset(room->lines, 0, sizeof(room->lines));
+		memset(room->state, 0, sizeof(room->state));
+		memset(room->passed, 0, sizeof(room->passed));
+		memset(room->diffusers, 0, sizeof(room->diffusers));
+		room->active = FALSE;
+	}
+	net->active = room->active;
+	net->sent = FALSE;
+	net->weight = net->log_decay = net->log_decay_hf = net->log_path = 0.0f;
+	memset(net->direction, 0, sizeof(net->direction));
+	memset(net->send, 0, sizeof(net->send));
+}
+
 /* (the mixer's thread) the tail, onto the bus's directions */
 static void tail_run(struct tail_network *net, unsigned long frames, BOOL diffuse)
 {
@@ -3100,6 +3293,11 @@ static void tail_run(struct tail_network *net, unsigned long frames, BOOL diffus
 	unsigned long frame;
 	int line, speaker, axis;
 
+	if (diffuse && !room_network_off())
+	{
+		room_run(net, frames);
+		return;
+	}
 	if (net->sent && net->weight > 0.0f)
 	{
 		float decay = expf(net->log_decay / net->weight), decay_hf = expf(net->log_decay_hf / net->weight);
@@ -3221,7 +3419,7 @@ static void tail_run(struct tail_network *net, unsigned long frames, BOOL diffus
 		net->active = FALSE;
 	}
 	net->sent = FALSE;
-	net->weight = net->log_decay = net->log_decay_hf = 0.0f;
+	net->weight = net->log_decay = net->log_decay_hf = net->log_path = 0.0f;
 	memset(net->direction, 0, sizeof(net->direction));
 	memset(net->send, 0, sizeof(net->send));
 }
@@ -3487,6 +3685,8 @@ static void echo_mix(struct sdl_stream *stream, const float *input, unsigned lon
 				room_tail.weight += wanted;
 				room_tail.log_decay += wanted * logf(fmaxf(acoustic->late_decay, 0.1f));
 				room_tail.log_decay_hf += wanted * logf(fmaxf(acoustic->late_decay_hf, 0.05f));
+				room_tail.log_path += wanted * logf(fmaxf(acoustic->late_path > 0.0f ? acoustic->late_path :
+					343.0f * ROOM_LENGTHS_MEAN, 0.5f));
 			}
 			room_tail.sent = TRUE;
 			heard = TRUE;

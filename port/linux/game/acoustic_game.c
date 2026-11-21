@@ -966,6 +966,25 @@ static struct acoustic_room const *acoustic_game_room(short cluster, float const
 	return NULL;
 }
 
+/* inhouse (survey #2): a room's decays held to its volume's most
+(acoustic_room_decay_most): each band's by the mid band's share, so its
+colour is kept. Returns the share (1 when none is held, or left out: v) */
+static float acoustic_game_decay_held(float volume, float *decays, int count)
+{
+	float most, share;
+	int band;
+
+	if (!acoustic_inhouse || acoustic_game.steam || acoustic_game_left_out('v') || count < 2 || decays[1] <= 0.0f)
+		return 1.0f;
+	most = acoustic_room_decay_most(volume);
+	if (most <= 0.0f || decays[1] <= most)
+		return 1.0f;
+	share = most / decays[1];
+	for (band = 0; band < count; band++)
+		decays[band] *= share;
+	return share;
+}
+
 /* the mixer's room shaped by the listener's (once it is known) */
 static void acoustic_game_shape_room(float const *listener_point)
 {
@@ -977,11 +996,13 @@ static void acoustic_game_shape_room(float const *listener_point)
 	room = acoustic_game_room(cluster, listener_point);
 	if (room && room->decay[1] > 0.0f)
 	{
-		float shape[4];
+		float shape[4], decays[ACOUSTIC_BANDS];
 
-		shape[0] = room->decay[1];
-		shape[1] = room->decay[2];
-		shape[2] = room->decay[0];
+		memcpy(decays, room->decay, sizeof(decays));
+		acoustic_game_decay_held(room->volume, decays, ACOUSTIC_BANDS);
+		shape[0] = decays[1];
+		shape[1] = decays[2];
+		shape[2] = decays[0];
 		shape[3] = ACOUSTIC_GAME_ROOM_BLEND;
 		dsound_port_set_room_shape(shape);
 		acoustic_game.shaped = TRUE;
@@ -1074,6 +1095,8 @@ static void acoustic_game_trace_end(boolean keep)
 	{
 		int band;
 
+		/* (survey #2: held to the room's volume first) */
+		acoustic_game_decay_held(job->room.volume, job->room.decay, ACOUSTIC_BANDS);
 		for (band = 0; band < ACOUSTIC_BANDS; band++)
 		{
 			float decay = job->room.decay[band];
@@ -1412,7 +1435,8 @@ reflections from a sound's minimum distance (inhouse), w the way round's
 reflected share (inhouse), d distant walls' echoes (inhouse), t the traced
 room (inhouse: the cluster's, S5, in its place), a the map's own air
 (inhouse: 20 C and 50% everywhere), o the openness gate (inhouse: open
-places' tails as closed rooms', grates walls) */
+places' tails as closed rooms', grates walls), v the room's tail sized to
+it (inhouse: its eight lines, the largest room's, its decay unheld) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;
@@ -1484,7 +1508,7 @@ void acoustic_game_channel(
 	long direct, direct_hf, room;
 	real_point3d place_point, relative;
 	boolean doors_changed = FALSE;
-	float reflections[ACOUSTIC_REFLECTIONS * 6], coupled[9];
+	float reflections[ACOUSTIC_REFLECTIONS * 6], coupled[10];
 	struct acoustic_room const *coupled_room;
 	int n;
 
@@ -1788,7 +1812,7 @@ void acoustic_game_channel(
 	level its size and walls give (the diffuse field: the mixer sets the
 	share from the voice's distance, acoustic_room_diffuse_ratio's); a
 	sound in another room rings there (the coupled tail) */
-	coupled[3] = coupled[4] = coupled[5] = coupled[6] = 0.0f;
+	coupled[3] = coupled[4] = coupled[5] = coupled[6] = coupled[9] = 0.0f;
 	if (acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('l') &&
 		state->coupled_cluster == NONE && acoustic_game.listener_cluster != NONE &&
 		acoustic_game.listener_cluster < acoustic_game.room_count &&
@@ -1806,6 +1830,18 @@ void acoustic_game_channel(
 			coupled[5] = own->decay[2] / own->decay[1];
 			/* (survey #1: an open place's tail let through by its openness;
 			the high band's ratio kept) */
+			/* (survey #2: its decay held to its volume's most, its absorption
+			area grown as much, Sabine's; its mean free path, the tail's
+			delays' size) */
+			{
+				float decays[ACOUSTIC_BANDS];
+
+				memcpy(decays, own->decay, sizeof(decays));
+				coupled[3] /= acoustic_game_decay_held(own->volume, decays, ACOUSTIC_BANDS);
+				coupled[4] = decays[1];
+				if (!acoustic_game_left_out('v'))
+					coupled[9] = own->mean_free_path;
+			}
 			acoustic_room_open_tail(acoustic_game_open_gate(own), &coupled[3], &coupled[4]);
 			/* (its distance, world units: the setter's headroom share) */
 			coupled[6] = sqrtf((source[0] - heard_from[0]) * (source[0] - heard_from[0]) +

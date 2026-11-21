@@ -54,6 +54,9 @@ struct voice_acoustic
 	/* inhouse: the latest its reflections may come, seconds (a distant
 	wall's echo; 0: 80 ms) */
 	float echo_longest;
+	/* inhouse (survey #2): the listener's room's mean free path, metres (its
+	tail's delays sized to it; 0: the largest room's) */
+	float late_path;
 };
 #endif
 

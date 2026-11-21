@@ -260,6 +260,14 @@ void acoustic_room_open_tail(float gate, float *area, float *decay);
 up to half as loud again, at most 1 (open space's discrete echoes in place
 of the tail) */
 float acoustic_room_open_echo(float gate, float delay, float gain);
+/* inhouse (survey #2; the game's leave-out letter v): the longest decay
+(seconds) a room of this volume (cubic metres) is heard with. Halo's rooms
+are bare shells, their furnishing objects the BSP does not hold, and Eyring's
+decay of a bare steel room (b40's: 5,800 m3, 3.7 s) is a decay no furnished
+room has; the cap is the reverberation time recommended for speech in a
+room of that volume, 0.32 lg V - 0.17 (1.0 s at 5,800 m3, 0.6 s at 250 m3,
+1.4 s at 100,000 m3), 0.3 s at least. 0 or less: no cap */
+float acoustic_room_decay_most(float volume);
 /* the same by trying every triangle (the tests' reference) */
 int acoustic_segment_brute(const struct acoustic_scene *scene, const float from[3], const float to[3]);
 

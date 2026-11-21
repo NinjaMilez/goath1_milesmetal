@@ -1200,6 +1200,16 @@ float acoustic_room_open_echo(float gate, float delay, float gain)
 	return gain < 1.0f ? gain : 1.0f;
 }
 
+float acoustic_room_decay_most(float volume)
+{
+	float most;
+
+	if (volume <= 1.0f)
+		return 0.0f;
+	most = 0.32f * log10f(volume) - 0.17f;
+	return most > 0.3f ? most : 0.3f;
+}
+
 int acoustic_segment_brute(const struct acoustic_scene *scene, const float from[3], const float to[3])
 {
 	float direction[3];
