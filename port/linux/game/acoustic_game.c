@@ -430,11 +430,16 @@ static boolean acoustic_game_enhanced(void)
 
 /* a collision material's kind as acoustic.c's (the stone's, by default:
 dirt, sand, snow, ice, rubber, plastic) */
-static int acoustic_game_material(struct structure_bsp *structure, short material_index)
+static int acoustic_game_material(struct structure_bsp *structure, short material_index, unsigned char flags)
 {
 	short type;
 
-	if (material_index < 0 || material_index >= structure->collision_materials.count)
+	/* (the sky's surfaces, of no collision material, and invisible ones (the
+	surface's flag, bit 1): no wall, an opening ("inhouse" alone hears it so;
+	r9: c10's, a30's and b30's sky lids heard as stone ceilings outdoors) */
+	if (material_index < 0 || (flags & 2))
+		return ACOUSTIC_OPEN;
+	if (material_index >= structure->collision_materials.count)
 		return ACOUSTIC_STONE;
 	type = TAG_BLOCK_GET_ELEMENT(&structure->collision_materials, material_index,
 		struct structure_collision_material)->runtime_physics_material_type;
@@ -636,6 +641,56 @@ static void acoustic_game_air(void)
 
 /* the scene of the loaded BSP (built the first time it is wanted, again
 when the BSP changes, on its own thread): FALSE while there is none */
+/* HALO_ACOUSTIC_DUMP=<prefix>: the scene's triangles written to
+<prefix>_bsp<n>.bin as the acoustics take them (an investigation's: "AD01",
+the count, then each triangle's 9 floats, its acoustic material, its
+collision material and its surface's flags), and its collision materials
+and clusters logged */
+static void acoustic_game_dump(struct structure_bsp *structure, short bsp_index, struct acoustic_game_build const *build)
+{
+	char const *prefix = getenv("HALO_ACOUSTIC_DUMP");
+	char path[1024];
+	FILE *file;
+	long n;
+
+	if (!prefix || !*prefix)
+		return;
+	for (n = 0; n < structure->collision_materials.count; n++)
+	{
+		struct structure_collision_material const *material = TAG_BLOCK_GET_ELEMENT(&structure->collision_materials, n,
+			struct structure_collision_material);
+
+		platform_log("audio.propagation: dump: bsp %d collision material %ld type %d shader %s", bsp_index, n,
+			material->runtime_physics_material_type, material->shader.name ? material->shader.name : "(none)");
+	}
+	for (n = 0; n < structure->clusters.count; n++)
+	{
+		struct structure_cluster const *cluster = TAG_BLOCK_GET_ELEMENT(&structure->clusters, n, struct structure_cluster);
+
+		platform_log("audio.propagation: dump: bsp %d cluster %ld sky %d sound environment %d", bsp_index, n,
+			cluster->sky_index, cluster->sound_environment_palette_index);
+	}
+	snprintf(path, sizeof(path), "%s_bsp%d.bin", prefix, bsp_index);
+	file = fopen(path, "wb");
+	if (!file)
+		return;
+	fwrite("AD01", 1, 4, file);
+	fwrite(&build->triangles.count, sizeof(long), 1, file);
+	for (n = 0; n < build->triangles.count; n++)
+	{
+		signed char material = (signed char)build->materials[n];
+		short collision = build->triangles.materials ? build->triangles.materials[n] : -1;
+		unsigned char flags = build->triangles.flags ? build->triangles.flags[n] : 0;
+
+		fwrite(&build->triangles.positions[n * 9], sizeof(float), 9, file);
+		fwrite(&material, 1, 1, file);
+		fwrite(&collision, sizeof(short), 1, file);
+		fwrite(&flags, 1, 1, file);
+	}
+	fclose(file);
+	platform_log("audio.propagation: dump: %ld triangles written to %s", build->triangles.count, path);
+}
+
 static boolean acoustic_game_scene(void)
 {
 	struct structure_bsp *structure = global_scenario_try_and_get() ? global_structure_bsp_get() : NULL;
@@ -708,8 +763,10 @@ static boolean acoustic_game_scene(void)
 	for (n = 0; n < build->triangles.count; n++)
 	{
 		build->materials[n] = acoustic_game_material(structure,
-			build->triangles.materials ? build->triangles.materials[n] : -1);
+			build->triangles.materials ? build->triangles.materials[n] : -1,
+			build->triangles.flags ? build->triangles.flags[n] : 0);
 	}
+	acoustic_game_dump(structure, bsp_index, build);
 	/* (the clusters are the game's, given with each path: none is found by
 	its box) */
 	for (n = 0; n < structure->clusters.count; n++)
@@ -961,9 +1018,9 @@ static void acoustic_game_trace_end(boolean keep)
 			struct acoustic_room const *s5 = cluster >= 0 && cluster < acoustic_game.room_count && acoustic_game.rooms &&
 				acoustic_game.room_known[cluster] ? &acoustic_game.rooms[cluster] : NULL;
 
-			platform_log("audio.propagation: room trace: cl %d T30 %.2f %.2f %.2f EDT %.2f %.2f %.2f C50 %.1f %.1f %.1f "
+			platform_log("audio.propagation: room trace: cl %d at %.1f %.1f %.1f T30 %.2f %.2f %.2f EDT %.2f %.2f %.2f C50 %.1f %.1f %.1f "
 				"open %.2f mfp %.1f smoothed %.2f %.2f %.2f | s5 %.2f %.2f %.2f | steam %d %.2f %.2f %.2f | %.2f ms",
-				cluster, job->room.decay[0], job->room.decay[1], job->room.decay[2], job->room.edt[0],
+				cluster, job->point[0], job->point[1], job->point[2], job->room.decay[0], job->room.decay[1], job->room.decay[2], job->room.edt[0],
 				job->room.edt[1], job->room.edt[2], job->room.c50[0], job->room.c50[1], job->room.c50[2],
 				job->room.open, job->room.mean_free_path, acoustic_game.trace_decay[0], acoustic_game.trace_decay[1],
 				acoustic_game.trace_decay[2], s5 ? s5->decay[0] : 0.0f, s5 ? s5->decay[1] : 0.0f,

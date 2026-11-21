@@ -434,11 +434,16 @@ int acoustic_segment(const struct acoustic_scene *scene, const float from[3], co
 
 			if (segment_triangle(triangle, from, direction) < 0.0f)
 				continue;
+			/* (an opening blocks nothing in "inhouse") */
+			if (triangle->material == ACOUSTIC_OPEN && acoustic_inhouse)
+				continue;
 			hits++;
 			if (transmission)
 			{
+				int material = triangle->material == ACOUSTIC_OPEN ? ACOUSTIC_STONE : triangle->material;
+
 				for (band = 0; band < ACOUSTIC_BANDS; band++)
-					transmission[band] *= acoustic_materials[triangle->material].transmission[band];
+					transmission[band] *= acoustic_materials[material].transmission[band];
 			}
 			if (first_only)
 				return hits;
@@ -513,13 +518,31 @@ static const float steam_absorption[ACOUSTIC_MATERIALS][ACOUSTIC_BANDS] = {
 
 /* the share of a material's amplitude, and of its energy, a bounce keeps
 (steam: Steam's presets, whatever the mode) */
+/* (an opening: none comes back from it in "inhouse", stone's elsewhere) */
+static int material_open(int material)
+{
+	return material == ACOUSTIC_OPEN && acoustic_inhouse;
+}
+
 static float material_amplitude(int material, int band)
 {
+	if (material == ACOUSTIC_OPEN)
+	{
+		if (acoustic_inhouse)
+			return 0.0f;
+		material = ACOUSTIC_STONE;
+	}
 	return acoustic_inhouse ? sqrtf(1.0f - steam_absorption[material][band]) : reflectance[material][band];
 }
 
 static float material_energy(int material, int band, int steam)
 {
+	if (material == ACOUSTIC_OPEN)
+	{
+		if (acoustic_inhouse)
+			return 0.0f;
+		material = ACOUSTIC_STONE;
+	}
 	return steam || acoustic_inhouse ? 1.0f - steam_absorption[material][band] : reflectance[material][band];
 }
 
@@ -548,7 +571,7 @@ static int reflection_planes(const struct acoustic_scene *scene, const float lis
 		to[1] = listener[1] + range * r * sinf(angle);
 		to[2] = listener[2] + range * z;
 		index = acoustic_nearest(scene, listener, to, &fraction);
-		if (index < 0)
+		if (index < 0 || material_open(scene->triangles[index].material))
 			continue;
 		triangle = &scene->triangles[index];
 		for (m = 0; m < count && !same; m++)
@@ -596,7 +619,8 @@ void acoustic_listener_walls(const struct acoustic_scene *scene, const float lis
 				to[across] = listener[across] + acoustic_echo_range * cosf(up) * sinf(angle);
 				to[vertical] = listener[vertical] + acoustic_echo_range * sinf(up);
 				index = acoustic_nearest(scene, listener, to, &fraction);
-				if (index < 0 || fraction * acoustic_echo_range <= acoustic_reflection_range)
+				if (index < 0 || fraction * acoustic_echo_range <= acoustic_reflection_range ||
+					material_open(scene->triangles[index].material))
 					continue;
 				wall = &walls->far[walls->far_count++];
 				for (axis = 0; axis < 3; axis++)
@@ -645,7 +669,8 @@ int acoustic_early_reflections_from(const struct acoustic_scene *scene, const st
 		for (band = 0; band < 3; band++)
 			point[band] = listener[band] + (image[band] - listener[band]) * t;
 		hit = acoustic_nearest(scene, listener, image, &fraction);
-		if (hit < 0 || fabsf(dot(scene->triangles[hit].normal, plane->normal) - 1.0f) > 0.001f ||
+		if (hit < 0 || material_open(scene->triangles[hit].material) ||
+			fabsf(dot(scene->triangles[hit].normal, plane->normal) - 1.0f) > 0.001f ||
 			fabsf(fraction - t) > 0.01f)
 		{
 			continue;
@@ -817,6 +842,9 @@ void acoustic_room_estimate(const struct acoustic_scene *scene, const float poin
 			for (k = 0; k < 3; k++)
 				to[k] = from[k] + direction[k] * far;
 			hit = acoustic_nearest(scene, from, to, &fraction);
+			/* (the sky's, or an invisible wall's: an escape, its energy gone) */
+			if (hit >= 0 && material_open(scene->triangles[hit].material))
+				hit = -1;
 			if (bounce == 0)
 			{
 				double leg = (hit < 0 ? 1.0 : fraction) * far * metres;
@@ -954,6 +982,8 @@ void acoustic_room_trace(const struct acoustic_scene *scene, const float point[3
 			for (k = 0; k < 3; k++)
 				to[k] = from[k] + direction[k] * far;
 			hit = acoustic_nearest(scene, from, to, &fraction);
+			if (hit >= 0 && material_open(scene->triangles[hit].material))
+				hit = -1;
 			if (bounce == 0)
 			{
 				double first = (hit < 0 ? 1.0 : fraction) * far * metres;
@@ -1052,7 +1082,7 @@ void acoustic_room_trace(const struct acoustic_scene *scene, const float point[3
 		/* (the rays that ran out of bounces by each bin: the histogram
 		after it is short of them, so made up for; past the time half of
 		them have, it goes on at the rays' rate) */
-		double out[ACOUSTIC_TRACE_BINS], gone = 0.0;
+		double out[ACOUSTIC_TRACE_BINS], gone = 0.0, heard = 0.0;
 		int i, cover_bin = ACOUSTIC_TRACE_BINS;
 
 		memset(out, 0, sizeof(out));
@@ -1110,9 +1140,15 @@ void acoustic_room_trace(const struct acoustic_scene *scene, const float point[3
 				room->edt[band] = room->decay[band];
 			room->c50[band] = schroeder[0] - early > 0.0 ?
 				(float)(10.0 * log10(fmax(early, 1e-30) / (schroeder[0] - early))) : 30.0f;
+			if (band == 1)
+				heard = schroeder[0];
 		}
 		if (room->decay[1] > 0.0f)
 			room->absorption_area = (float)(0.161 * room->volume / room->decay[1]);
+		/* (the area the energy rained back gives: Sabine's field round a
+		receiver of radius r is 4 pi r^2 / A of the sound's) */
+		if (heard > 0.0)
+			room->heard_area = (float)(12.5663706 * ACOUSTIC_TRACE_RECEIVER * ACOUSTIC_TRACE_RECEIVER / heard);
 	}
 }
 

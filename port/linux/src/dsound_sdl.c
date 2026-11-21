@@ -3067,7 +3067,17 @@ struct tail_network
 	BOOL sent;
 	/* (the diffuse one's: its output's level for a unit of energy sent) */
 	float level;
+	/* (the diffuse one's: its send smeared by allpasses before the lines,
+	TAIL_DIFFUSERS) */
+	float diffusers[4][1024];
+	unsigned long diffusers_at;
 };
+/* (r9: the room tail's send through four allpasses in series (Schroeder's),
+21 ms of them: an impulse into all eight lines at once came back as clicks at
+their lengths, 40 to 85 ms apart, a flutter heard in a small metal room; each
+one's gain 0.5, its energy kept) */
+#define TAIL_DIFFUSERS 4
+static const long tail_diffuser_lengths[TAIL_DIFFUSERS] = { 241, 383, 523, 691 };
 static struct tail_network coupled;
 
 /* inhouse: the listener's own room's tail, the same network, heard from
@@ -3136,6 +3146,22 @@ static void tail_run(struct tail_network *net, unsigned long frames, BOOL diffus
 		float out[COUPLED_LINES], a, b, c, d, e, f, g, h, tail = 0.0f, x = net->sent ? net->send[frame] : 0.0f;
 		float t = (float)(frame + 1) * share;
 
+		if (diffuse)
+		{
+			int k;
+
+			for (k = 0; k < TAIL_DIFFUSERS; k++)
+			{
+				float *buffer = net->diffusers[k];
+				float delayed = buffer[(net->diffusers_at - tail_diffuser_lengths[k]) & 1023];
+				float y = delayed - 0.5f * x;
+
+				buffer[net->diffusers_at & 1023] = flush_denormal(x + 0.5f * y);
+				x = y;
+			}
+			net->diffusers_at++;
+		}
+
 		for (line = 0; line < COUPLED_LINES; line++)
 		{
 			float y = net->lines[line][(net->at - coupled_lengths[line]) & (COUPLED_SIZE - 1)];
@@ -3144,19 +3170,26 @@ static void tail_run(struct tail_network *net, unsigned long frames, BOOL diffus
 			out[line] = net->state[line] * net->gain[line];
 			tail += out[line];
 		}
-		if (diffuse)
-		{
-			for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
-			{
-				echo_bus[speaker][frame] += out[speaker] * net->level;
-				peak = fmaxf(peak, fabsf(out[speaker]));
-			}
-		}
 		/* (the Hadamard matrix of eight, over the square root of eight) */
 		a = out[0] + out[1]; b = out[0] - out[1]; c = out[2] + out[3]; d = out[2] - out[3];
 		e = out[4] + out[5]; f = out[4] - out[5]; g = out[6] + out[7]; h = out[6] - out[7];
 		out[0] = a + c; out[2] = a - c; out[1] = b + d; out[3] = b - d;
 		out[4] = e + g; out[6] = e - g; out[5] = f + h; out[7] = f - h;
+		if (diffuse)
+		{
+			/* (each direction hears all eight lines, mixed: the Hadamard's
+			rows past its first, over the square root of eight, as the
+			lines' sum and difference below take them; one line alone
+			repeats at its own length, 40 ms, and rings in a long room) */
+			for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
+			{
+				int row = speaker + 1;
+				float mixed = ((row & 4) ? out[row & 3] - out[(row & 3) + 4] : out[row & 3] + out[(row & 3) + 4]) * 0.35355339f;
+
+				echo_bus[speaker][frame] += mixed * net->level;
+				peak = fmaxf(peak, fabsf(mixed));
+			}
+		}
 		for (line = 0; line < 4; line++)
 		{
 			float p = out[line], q = out[line + 4];
@@ -3184,6 +3217,7 @@ static void tail_run(struct tail_network *net, unsigned long frames, BOOL diffus
 	{
 		memset(net->lines, 0, sizeof(net->lines));
 		memset(net->state, 0, sizeof(net->state));
+		memset(net->diffusers, 0, sizeof(net->diffusers));
 		net->active = FALSE;
 	}
 	net->sent = FALSE;

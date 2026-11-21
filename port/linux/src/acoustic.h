@@ -29,7 +29,11 @@ enum acoustic_material_index
 	ACOUSTIC_METAL_THIN,
 	ACOUSTIC_GLASS,
 	ACOUSTIC_WOOD,
-	ACOUSTIC_MATERIALS
+	ACOUSTIC_MATERIALS,
+	/* (past the count: the sky's surfaces, of no collision material, and
+	invisible ones; in "inhouse" an opening sound leaves by, heard
+	elsewhere as stone) */
+	ACOUSTIC_OPEN = ACOUSTIC_MATERIALS
 };
 
 struct acoustic_material
@@ -220,6 +224,9 @@ struct acoustic_room
 	and the clarity (dB, the first 50 ms over the rest) by band; decay is
 	then T30 */
 	float edt[ACOUSTIC_BANDS], c50[ACOUSTIC_BANDS];
+	/* (acoustic_room_trace) the absorption area the energy rained back on
+	the point gives (square metres, mid band), escapes lost */
+	float heard_area;
 };
 void acoustic_room_estimate(const struct acoustic_scene *scene, const float point[3], int rays, int bounces,
 	struct acoustic_room *room);

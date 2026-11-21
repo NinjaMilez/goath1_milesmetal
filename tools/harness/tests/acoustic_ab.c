@@ -189,10 +189,10 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	/* (held still, for "impulse" alone: a sound at the player in a closed
 	hall, a closed corridor, and on open ground, for the room's response
 	to the player's own sounds) */
-	SCENE_FIRE_HALL = SCENES, SCENE_FIRE_CORRIDOR, SCENE_FIRE_OPEN, SCENES_ALL };
+	SCENE_FIRE_HALL = SCENES, SCENE_FIRE_CORRIDOR, SCENE_FIRE_OPEN, SCENE_BSP, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
-	"near", "fire_hall", "fire_corridor", "fire_open" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0 };
+	"near", "fire_hall", "fire_corridor", "fire_open", "bsp" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0 };
 
 struct moment
 {
@@ -202,6 +202,9 @@ struct moment
 
 static struct acoustic_scene rooms_open, rooms_shut, corridor, panels[ACOUSTIC_MATERIALS];
 static struct acoustic_scene fire_hall, fire_corridor, fire_open;
+/* ("bsp": a level's structure from its dump, bsp_load; the player at bsp_point) */
+static struct acoustic_scene bsp_scene;
+static float bsp_point[3];
 static const int panel_order[ACOUSTIC_MATERIALS] = { ACOUSTIC_STONE, ACOUSTIC_METAL_THICK, ACOUSTIC_WOOD, ACOUSTIC_GLASS,
 	ACOUSTIC_METAL_THIN };
 
@@ -293,6 +296,12 @@ static void scene_at(int which, double t, struct moment *moment)
 		moment->scene = which == SCENE_FIRE_HALL ? &fire_hall : which == SCENE_FIRE_CORRIDOR ? &fire_corridor : &fire_open;
 		set3(moment->listener, 0.7f, EAR_HEIGHT, 0.1f);
 		set3(moment->source, 0.7f + 0.5f / 3.048f, EAR_HEIGHT, 0.1f);
+		break;
+	case SCENE_BSP:
+		/* the player's own sound in a level, half a metre ahead (along x) */
+		moment->scene = &bsp_scene;
+		set3(moment->listener, bsp_point[0], bsp_point[1], bsp_point[2]);
+		set3(moment->source, bsp_point[0] + 0.5f / 3.048f, bsp_point[1], bsp_point[2]);
 		break;
 	default:
 		/* in plain sight */
@@ -556,7 +565,7 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 			}
 			/* inhouse: a sound in the listener's room rings it (the
 			diffuse field, at the level its walls give) */
-			else if (acoustic_inhouse && own && own->decay[1] > 0.0f && own->absorption_area > 0.0f)
+			else if (acoustic_inhouse && own && own->decay[1] > 0.0f && own->absorption_area > 0.0f && !getenv("ACOUSTIC_AB_NOLATE"))
 			{
 				acoustic.late_area = own->absorption_area;
 				acoustic.late_decay = own->decay[1];
@@ -922,6 +931,79 @@ static int room_tail_checks(void)
 		if (fabs(10.0 * log10(energy)) > 1.0)
 		{
 			printf("FAILED: the room's tail's level\n");
+			failures++;
+		}
+	}
+	memset(&room_tail, 0, sizeof(room_tail));
+	memset(echo_bus, 0, sizeof(echo_bus));
+	/* (r9: no flutter: a 3 s tail heard from one direction, its envelope in 2
+	ms blocks from 0.3 to 1.3 s, its smooth decay taken out, correlates with
+	itself at no lag of 16 to 150 ms by more than 0.18; one line alone to a
+	direction, undiffused, was 0.33 at its 40 ms, b40's small metal rooms) */
+	{
+		enum { FLUTTER_BLOCK = 96, FLUTTER_FIRST = 150, FLUTTER_BLOCKS = 500 };
+		static float heard[(FLUTTER_FIRST + FLUTTER_BLOCKS) * FLUTTER_BLOCK];
+		double envelope[FLUTTER_BLOCKS], mean = 0.0, slope = 0.0, middle = (FLUTTER_BLOCKS - 1) * 0.5, spread = 0.0, best = 0.0;
+		unsigned long done, frames = (FLUTTER_FIRST + FLUTTER_BLOCKS) * FLUTTER_BLOCK;
+		int lag, best_lag = 0, k;
+
+		memset(&room_tail, 0, sizeof(room_tail));
+		memset(echo_bus, 0, sizeof(echo_bus));
+		for (done = 0; done < frames; done += 256)
+		{
+			unsigned long chunk = frames - done < 256 ? frames - done : 256, i;
+
+			if (!done)
+			{
+				room_tail.send[0] = 1.0f;
+				room_tail.sent = TRUE;
+				room_tail.weight = 1.0f;
+				room_tail.log_decay = logf(3.0f);
+				room_tail.log_decay_hf = logf(0.6f);
+			}
+			tail_run(&room_tail, chunk, TRUE);
+			for (i = 0; i < chunk; i++)
+				heard[done + i] = echo_bus[0][i];
+			memset(echo_bus, 0, sizeof(echo_bus));
+		}
+		for (n = 0; n < FLUTTER_BLOCKS; n++)
+		{
+			double sum = 1e-30;
+
+			for (k = 0; k < FLUTTER_BLOCK; k++)
+				sum += (double)heard[(FLUTTER_FIRST + n) * FLUTTER_BLOCK + k] * heard[(FLUTTER_FIRST + n) * FLUTTER_BLOCK + k];
+			envelope[n] = log(sum);
+			mean += envelope[n] / FLUTTER_BLOCKS;
+		}
+		for (n = 0; n < FLUTTER_BLOCKS; n++)
+		{
+			slope += (n - middle) * envelope[n];
+			spread += (n - middle) * (n - middle);
+		}
+		slope /= spread;
+		for (n = 0; n < FLUTTER_BLOCKS; n++)
+			envelope[n] -= mean + slope * (n - middle);
+		for (lag = 8; lag <= 75; lag++)
+		{
+			double together = 0.0, first = 0.0, second = 0.0, r;
+
+			for (n = 0; n + lag < FLUTTER_BLOCKS; n++)
+			{
+				together += envelope[n] * envelope[n + lag];
+				first += envelope[n] * envelope[n];
+				second += envelope[n + lag] * envelope[n + lag];
+			}
+			r = together / sqrt(first * second + 1e-30);
+			if (r > best)
+			{
+				best = r;
+				best_lag = lag;
+			}
+		}
+		printf("the listener's room's tail, 3 s: its envelope's flutter %.2f at %d ms\n", best, best_lag * 2);
+		if (best > 0.18)
+		{
+			printf("FAILED: the room's tail flutters\n");
 			failures++;
 		}
 	}
@@ -1367,6 +1449,73 @@ static int room_checks(void)
 /* the map's air: ISO 9613-1 gives air_decibels' own figures at 20 C and
 50%, damper or colder air absorbs as the standard's tables do, and only
 inhouse hears it */
+/* r9 inhouse: a sky (ACOUSTIC_OPEN: the collision's surfaces of no material,
+and invisible ones) is an opening: a yard under it traces and estimates as
+one with nothing over it (within 10%: that one keeps its walls' rims over the
+lid's line), its energy gone (c10's sky lid, 44 units up, had outdoors heard
+as a 4 s room); with stone over it the yard rings longer; and elsewhere
+("enhanced") the sky is still the stone it was */
+static int sky_checks(void)
+{
+	static const float yard[2][3] = { { 0.0f, 0.0f, 0.0f }, { 30.0f, 20.0f, 8.0f } };
+	static const int lids[3] = { ACOUSTIC_OPEN, -1, ACOUSTIC_STONE };
+	struct acoustic_room traced[3], estimated[3], enhanced[2];
+	float point[3] = { 9.3f, 7.4f, 1.6f };
+	int failures = 0, n, band, saved = acoustic_inhouse;
+
+	acoustic_speed_of_sound = 343.0f;
+	for (n = 0; n < 3; n++)
+	{
+		struct acoustic_scene scene;
+		int walls[6] = { ACOUSTIC_METAL_THICK, ACOUSTIC_METAL_THICK, ACOUSTIC_STONE, ACOUSTIC_STONE, ACOUSTIC_STONE,
+			lids[n] };
+
+		shoebox(&scene, yard, walls);
+		acoustic_inhouse = 1;
+		acoustic_room_trace(&scene, point, 256, 6, 7, &traced[n]);
+		acoustic_room_estimate(&scene, point, 128, 16, &estimated[n]);
+		if (n != 1)
+		{
+			acoustic_inhouse = 0;
+			acoustic_room_estimate(&scene, point, 128, 16, &enhanced[n / 2]);
+		}
+		acoustic_scene_dispose(&scene);
+	}
+	acoustic_inhouse = saved;
+	for (n = 0; n < 3; n++)
+	{
+		printf("sky: yard under %s: traced T30 %.2f %.2f %.2f open %.2f | estimate %.2f %.2f %.2f open %.2f\n",
+			n == 0 ? "the sky" : n == 1 ? "nothing" : "stone", traced[n].decay[0], traced[n].decay[1],
+			traced[n].decay[2], traced[n].open, estimated[n].decay[0], estimated[n].decay[1], estimated[n].decay[2],
+			estimated[n].open);
+	}
+	for (band = 0; band < ACOUSTIC_BANDS; band++)
+	{
+		if (fabsf(traced[0].decay[band] - traced[1].decay[band]) > 0.10f * traced[1].decay[band] ||
+			fabsf(estimated[0].decay[band] - estimated[1].decay[band]) > 0.10f * estimated[1].decay[band])
+		{
+			printf("FAILED: the sky not an opening (band %d)\n", band);
+			failures++;
+		}
+		if (traced[2].decay[band] < 1.5f * traced[0].decay[band])
+		{
+			printf("FAILED: a stone lid no longer than the sky (band %d)\n", band);
+			failures++;
+		}
+		if (enhanced[0].decay[band] != enhanced[1].decay[band])
+		{
+			printf("FAILED: the sky not stone in \"enhanced\" (band %d)\n", band);
+			failures++;
+		}
+	}
+	if (traced[0].open < 0.3f || estimated[0].open < 0.3f)
+	{
+		printf("FAILED: the sky's yard not open\n");
+		failures++;
+	}
+	return failures;
+}
+
 static int air_checks(void)
 {
 	static const float frequencies[ACOUSTIC_BANDS] = { 500.0f, 2000.0f, 5000.0f };
@@ -1603,6 +1752,7 @@ static int checks(void)
 	failures += echo_checks();
 #endif
 	failures += room_checks();
+	failures += sky_checks();
 	failures += air_checks();
 #if defined(COUPLED_LINES) && defined(HAVE_ACOUSTIC_SETTER)
 	failures += coupled_checks();
@@ -2324,8 +2474,114 @@ static int bend(void)
 	return 0;
 }
 
+/* ("bsp": a structure's triangles as the game takes them, from its dump,
+HALO_ACOUSTIC_DUMP: "AD01", the count, each triangle's 9 floats, acoustic
+material, collision material and surface flags; one cluster round it all) */
+
+static int bsp_load(const char *path)
+{
+	FILE *file = fopen(path, "rb");
+	char magic[4];
+	long count = 0, n;
+
+	if (!file || fread(magic, 1, 4, file) != 4 || memcmp(magic, "AD01", 4) || fread(&count, sizeof(long), 1, file) != 1)
+	{
+		fprintf(stderr, "%s: not a dump\n", path);
+		return 0;
+	}
+	for (n = 0; n < count; n++)
+	{
+		float p[9];
+		signed char material;
+		short collision;
+		unsigned char flags;
+
+		if (fread(p, sizeof(float), 9, file) != 9 || fread(&material, 1, 1, file) != 1 ||
+			fread(&collision, sizeof(short), 1, file) != 1 || fread(&flags, 1, 1, file) != 1)
+			break;
+		/* (acoustic_game_material's openings, for dumps made before them) */
+		acoustic_scene_add_triangle(&bsp_scene, p, p + 3, p + 6,
+			(collision < 0 || (flags & 2)) && !getenv("ACOUSTIC_AB_SKYSTONE") ? ACOUSTIC_OPEN : material);
+	}
+	fclose(file);
+	{
+		float low[3] = { -1e5f, -1e5f, -1e5f }, high[3] = { 1e5f, 1e5f, 1e5f };
+
+		acoustic_scene_add_cluster(&bsp_scene, low, high);
+	}
+	acoustic_scene_build(&bsp_scene);
+	acoustic_speed_of_sound = 343.0f / 3.048f;
+	acoustic_reflection_range = 30.0f / 3.048f;
+	return n == count;
+}
+
+/* bsp <dump> rooms x y z ...: at each point (world units) the traced room
+(8 traces, as the game's: 256 rays x 6 bounces) and the cluster's estimate
+(128 x 16) */
+static int bsp_rooms(int count, char **points)
+{
+	int n, seed, band;
+
+	acoustic_inhouse = 1;
+	printf("point\tT30 low mid high (8 traces' median)\tEDT mid\tC50 mid\topen\tmfp m\tvolume m3\t| estimate decay "
+		"low mid high\topen\tmfp\tarea m2\n");
+	for (n = 0; n + 2 < count; n += 3)
+	{
+		float point[3] = { (float)atof(points[n]), (float)atof(points[n + 1]), (float)atof(points[n + 2]) };
+		struct acoustic_room traced[8], estimate;
+		float decay[ACOUSTIC_BANDS][8];
+
+		for (seed = 0; seed < 8; seed++)
+		{
+			acoustic_room_trace(&bsp_scene, point, 256, 6, (unsigned long)seed + 1, &traced[seed]);
+			for (band = 0; band < ACOUSTIC_BANDS; band++)
+			{
+				int k = seed;
+
+				/* (sorted as they come) */
+				while (k > 0 && decay[band][k - 1] > traced[seed].decay[band])
+				{
+					decay[band][k] = decay[band][k - 1];
+					k--;
+				}
+				decay[band][k] = traced[seed].decay[band];
+			}
+		}
+		acoustic_room_estimate(&bsp_scene, point, 128, 16, &estimate);
+		printf("%.1f %.1f %.1f\t%.2f %.2f %.2f\t%.2f\t%.1f\t%.2f\t%.1f\t%.0f\t| %.2f %.2f %.2f\t%.2f\t%.1f\t%.0f\t| %.0f %.0f\n", point[0],
+			point[1], point[2], decay[0][4], decay[1][4], decay[2][4], traced[0].edt[1], traced[0].c50[1],
+			traced[0].open, traced[0].mean_free_path, traced[0].volume, estimate.decay[0], estimate.decay[1],
+			estimate.decay[2], estimate.open, estimate.mean_free_path, estimate.absorption_area, traced[0].absorption_area,
+			traced[0].heard_area);
+	}
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
+	if (argc >= 4 && !strcmp(argv[1], "bsp"))
+	{
+		if (argc >= 9 && !strcmp(argv[3], "impulse"))
+		{
+			/* bsp <dump> impulse x y z mode out.wav: the player's click there and what follows */
+			unsigned long frames, from = OUTPUT_RATE - OUTPUT_RATE / 20;
+			float *output;
+
+			scenes_build();
+			if (!bsp_load(argv[2]))
+				return 2;
+			set3(bsp_point, (float)atof(argv[4]), (float)atof(argv[5]), (float)atof(argv[6]));
+			impulse_time = 0.0;
+			acoustic_inhouse = !strcmp(argv[7], "inhouse");
+			output = scene_render(SCENE_BSP, strcmp(argv[7], "xbox") != 0, &frames);
+			return wav_write(argv[8], output + from * 2, frames - from, 1.0f);
+		}
+		if (!bsp_load(argv[2]))
+			return 2;
+		if (!strcmp(argv[3], "rooms"))
+			return bsp_rooms(argc - 4, argv + 4);
+		return 2;
+	}
 	if (argc >= 5 && !strcmp(argv[1], "scene"))
 	{
 		unsigned long frames, n;
