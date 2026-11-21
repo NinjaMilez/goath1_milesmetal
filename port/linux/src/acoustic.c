@@ -2784,23 +2784,42 @@ open_only): the portals from the source's side in route (at most
 ACOUSTIC_ROUTE_MAXIMUM), their number, or -1 for none; its length by the
 centres in route_length. Dijkstra's over the portals, each joined to the
 others of the two clusters it joins */
+/* inhouse (survey #22): portal_route's working space on the stack for a
+level of at most ACOUSTIC_ROUTE_STACK_PORTALS portals (some 13 kB), one
+block from the heap past it: not four allocations a search */
+#define ACOUSTIC_ROUTE_STACK_PORTALS 512
 static int portal_route(const struct acoustic_scene *scene, const float *from, int from_cluster, const float *to,
 	int to_cluster, int open_only, int *route, float *route_length)
 {
 	int count = scene->portal_count, n, m, last = -1, heap_size = 0, list_count, side;
-	float last_length = 1e30f, *best;
-	int *previous, *heap;
-	unsigned char *done;
+	float last_length = 1e30f, *best, stack_best[ACOUSTIC_ROUTE_STACK_PORTALS];
+	int *previous, *heap, stack_previous[ACOUSTIC_ROUTE_STACK_PORTALS], stack_heap[4 * ACOUSTIC_ROUTE_STACK_PORTALS + 1];
+	unsigned char *done, stack_done[ACOUSTIC_ROUTE_STACK_PORTALS];
+	void *block = NULL;
 	const int *list;
 
 	if (!count)
 		return -1;
 	if (acoustic_inhouse && acoustic_routes_on && scene->route_portals == count && scene->route_distance[0])
 		return portal_route_table(scene, from, from_cluster, to, to_cluster, open_only, route, route_length);
-	best = malloc(count * sizeof(*best));
-	previous = malloc(count * sizeof(*previous));
-	heap = malloc((4 * count + 1) * sizeof(*heap));
-	done = calloc(count, 1);
+	if (count <= ACOUSTIC_ROUTE_STACK_PORTALS)
+	{
+		best = stack_best;
+		previous = stack_previous;
+		heap = stack_heap;
+		done = stack_done;
+	}
+	else
+	{
+		block = malloc((size_t)count * (sizeof(*best) + sizeof(*previous) + 4 * sizeof(*heap) + 1) + sizeof(*heap));
+		if (!block)
+			return -1;
+		best = block;
+		previous = (int *)(best + count);
+		heap = previous + count;
+		done = (unsigned char *)(heap + 4 * count + 1);
+	}
+	memset(done, 0, (size_t)count);
 	for (n = 0; n < count; n++)
 	{
 		best[n] = 1e30f;
@@ -2884,10 +2903,7 @@ static int portal_route(const struct acoustic_scene *scene, const float *from, i
 	}
 	else
 		n = -1;
-	free(best);
-	free(previous);
-	free(heap);
-	free(done);
+	free(block);
 	return n;
 }
 
