@@ -336,12 +336,15 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	SCENE_HILL,
 	/* (survey #14: the metal room, a sound standing still ahead and to one
 	side: its tail heard alike at both ears in the lows, apart in the highs) */
-	SCENE_TAIL_EARS, SCENES_ALL };
+	SCENE_TAIL_EARS,
+	/* (survey #15: the yard, a sound 3 m ahead rising from 45 degrees below
+	you to 45 above) */
+	SCENE_HEIGHT, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
 	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk",
 	"furnished_room", "thick_wall", "open_side", "maze", "door_opening", "next_room", "hill",
-	"tail_ears" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0 };
+	"tail_ears", "height" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0, 8.0 };
 
 struct moment
 {
@@ -530,6 +533,11 @@ static void scene_at(int which, double t, struct moment *moment)
 			set3(moment->listener, -1.2f, EAR_HEIGHT, 1.4f);
 			set3(moment->source, 1.2f, EAR_HEIGHT, 1.4f);
 		}
+		break;
+	case SCENE_HEIGHT:
+		moment->scene = &yard;
+		set3(moment->listener, -2.0f, EAR_HEIGHT, 0.0f);
+		set3(moment->source, -1.0f, (float)(EAR_HEIGHT - 1.0 + 2.0 * f), 0.0f);
 		break;
 	case SCENE_TAIL_EARS:
 		moment->scene = &metal_room;
@@ -966,6 +974,10 @@ static float *scene_render(int which, BOOL enhanced, unsigned long *frames_out)
 
 	memset(&state, 0, sizeof(state));
 	hrtf_initialize();
+#ifdef ELEVATION_NOTCH_DEPTH
+	/* (inhouse, survey #15: height heard sharper, as the game sets it) */
+	elevation_cues_on = acoustic_inhouse && (!getenv("HALO_ACOUSTIC_OFF") || !strchr(getenv("HALO_ACOUSTIC_OFF"), 'u'));
+#endif
 	resampler_initialize();
 	resampler_phases_initialize();
 	environment = hall;
@@ -1556,6 +1568,60 @@ static double band_pass_run(struct band_pass *f, double x)
 	f->y[0] = y;
 	return y;
 }
+
+/* (survey #15: height through the HRTF, ahead, 40 below to 40 above: each
+10 degree step's change in the bands from 4.5 to 14 kHz, mean dB, and 40
+above against 40 below; before (the Xbox's table) about 0.65 dB a step.
+Level sounds as before at every azimuth; the notch no deeper than it is) */
+#ifdef ELEVATION_NOTCH_DEPTH
+static int elevation_cue_checks(void)
+{
+	int failures = 0, on, step, band, column;
+	float steps[2] = { 0.0f, 0.0f }, apart[2] = { 0.0f, 0.0f }, most = 0.0f;
+	BOOL saved = elevation_cues_on;
+
+	hrtf_initialize();
+	for (on = 0; on < 2; on++)
+	{
+		struct hrtf_direction at[9];
+
+		elevation_cues_on = on;
+		for (step = 0; step < 9; step++)
+			hrtf_lookup(0.0f, -40.0f + 10.0f * (float)step, &at[step]);
+		for (step = 0; step < 8; step++)
+			for (band = ELEVATION_NOTCH_FIRST; band < HRTF_BANDS - 1; band++)
+				steps[on] += fabsf(at[step + 1].left[band] - at[step].left[band]) /
+					(8.0f * (float)(HRTF_BANDS - 1 - ELEVATION_NOTCH_FIRST));
+		for (band = ELEVATION_NOTCH_FIRST; band < HRTF_BANDS - 1; band++)
+			apart[on] += fabsf(at[8].left[band] - at[0].left[band]) / (float)(HRTF_BANDS - 1 - ELEVATION_NOTCH_FIRST);
+	}
+	for (column = 0; column < HRTF_AZIMUTHS; column++)
+	{
+		struct hrtf_direction level[2];
+
+		for (on = 0; on < 2; on++)
+		{
+			elevation_cues_on = on;
+			hrtf_lookup(15.0f * (float)column, 0.0f, &level[on]);
+		}
+		for (band = 0; band < HRTF_BANDS; band++)
+			if (level[0].left[band] != level[1].left[band] || level[0].right[band] != level[1].right[band])
+				failures++;
+	}
+	for (step = 0; step < ELEVATION_NOTCH_STEPS; step++)
+		for (band = 0; band < HRTF_BANDS; band++)
+			most = fabsf(elevation_notch[step][band]) > most ? fabsf(elevation_notch[step][band]) : most;
+	elevation_cues_on = saved;
+	printf("height ahead, 4.5 to 14 kHz: %.2f dB a 10 degree step (the table's %.2f); 40 up against 40 down %.1f dB "
+		"(%.1f)%c", steps[1], steps[0], apart[1], apart[0], 10);
+	if (steps[1] < 1.5f || apart[1] < 1.3f * apart[0] || most > ELEVATION_NOTCH_DEPTH || failures)
+	{
+		printf("FAIL: height not sharper, or a level sound changed (%d bands), or the notch %.1f dB%c", failures, most, 10);
+		failures++;
+	}
+	return failures;
+}
+#endif
 
 /* (survey #14: the room's tail at the two ears as alike as a diffuse
 field's by band: near one at 150 Hz, near none at 3 kHz; panned six
@@ -2898,6 +2964,9 @@ static int checks(void)
 	failures += room_sized_checks();
 	failures += room_direction_checks();
 	failures += tail_ears_checks();
+#ifdef ELEVATION_NOTCH_DEPTH
+	failures += elevation_cue_checks();
+#endif
 #endif
 #ifdef NEAR_FIELD_DISTANCES
 	failures += near_checks();

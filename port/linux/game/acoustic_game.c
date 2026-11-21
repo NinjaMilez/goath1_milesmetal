@@ -88,6 +88,8 @@ typedef void (*acoustic_game_binaural)(unsigned int key, const float *input, int
 	float *output);
 typedef void (*acoustic_game_voice_end)(unsigned int key);
 void dsound_sdl_set_steam_binaural(acoustic_game_binaural binaural, acoustic_game_voice_end voice_end);
+/* (survey #15) height heard sharper through the mixer's HRTF */
+void dsound_sdl_set_elevation_cues(int on);
 
 /* audio.propagation "steam": the host's Steam Audio (guest_windows.c,
 host_steam_audio.c); none but on Windows */
@@ -1761,7 +1763,9 @@ portals' ways worked out at load (inhouse: searched for each time), h
 doors part open as they move (inhouse: a moving door open), j the
 listener's room rung by sounds in others (inhouse: by its own only), m
 sounds over hills and rocks where no doorway leads (inhouse: through them
-only) */
+only), i the tail's ears made alike as a diffuse field's (inhouse, the
+mixer's own: the six lines as panned), u height heard sharper (inhouse:
+the table's elevation as the Xbox's) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;
@@ -1850,6 +1854,19 @@ void acoustic_game_channel(
 			dsound_port_set_near_field(enhanced);
 			near_field = enhanced;
 			platform_log("audio.propagation: near field %s", enhanced ? "on" : "off");
+		}
+	}
+	/* inhouse (survey #15): height heard sharper */
+	{
+		static int elevation_cues = -1;
+		int sharper = acoustic_game_enhanced() && acoustic_inhouse && !acoustic_game.steam &&
+			!acoustic_game_left_out('u') ? 1 : 0;
+
+		if (sharper != elevation_cues)
+		{
+			dsound_sdl_set_elevation_cues(sharper);
+			elevation_cues = sharper;
+			platform_log("audio.propagation: elevation cues %s", sharper ? "on" : "off");
 		}
 	}
 	if (!acoustic_game_enhanced() || !location || !listener || !acoustic_game_scene())

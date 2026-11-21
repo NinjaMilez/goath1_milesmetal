@@ -1114,6 +1114,54 @@ static struct
 	float lowpass[HRTF_BANDS - 1][4];
 } hrtf;
 
+/* inhouse (survey #15, dsound_sdl_set_elevation_cues): height heard
+sharper above 4.5 kHz. The table's elevation rows are the Xbox's, and
+coarse: about 0.65 dB a 10 degree step ahead, 4 to 12 kHz, where Steam's
+HRTF gives 1.9. The pinna's first notch moves up with elevation (Iida et
+al. 2007; Brown and Duda 1998): ELEVATION_NOTCH_DEPTH dB deep, a gaussian
+ELEVATION_NOTCH_WIDTH octaves wide in log frequency, at
+ELEVATION_NOTCH_LEVEL Hz for a level sound and an octave higher every
+ELEVATION_NOTCH_RISE degrees up. It fades out past 30 degrees up (gone at
+75) and past 45 down (gone at 75). Each band from ELEVATION_NOTCH_FIRST up
+is given the notch's mean power over it, less what the level notch gives
+it, so a level sound is the table's as it was. Worked out every 5 degrees
+(hrtf_initialize) */
+#define ELEVATION_NOTCH_LEVEL 7300.0f
+#define ELEVATION_NOTCH_RISE 75.0f
+#define ELEVATION_NOTCH_DEPTH 12.0f
+#define ELEVATION_NOTCH_WIDTH 0.25f
+#define ELEVATION_NOTCH_FIRST 5
+#define ELEVATION_NOTCH_STEPS 37
+static BOOL elevation_cues_on;
+static float elevation_notch[ELEVATION_NOTCH_STEPS][HRTF_BANDS];
+
+/* the notch's level in each band (dB) at elevation (degrees) */
+static void elevation_notch_bands(float elevation, float *bands)
+{
+	float centre = ELEVATION_NOTCH_LEVEL * powf(2.0f, elevation / ELEVATION_NOTCH_RISE), depth = ELEVATION_NOTCH_DEPTH;
+	int band, n;
+
+	if (elevation > 30.0f)
+		depth *= elevation < 75.0f ? (75.0f - elevation) / 45.0f : 0.0f;
+	else if (elevation < -45.0f)
+		depth *= elevation > -75.0f ? (elevation + 75.0f) / 30.0f : 0.0f;
+	for (band = 0; band < HRTF_BANDS; band++)
+	{
+		float low = band > 0 ? hrtf_crossovers[band - 1] : 125.0f;
+		float high = band < HRTF_BANDS - 1 ? hrtf_crossovers[band] : 20000.0f;
+		double power = 0.0;
+
+		for (n = 0; n < 32; n++)
+		{
+			float frequency = low * powf(high / low, ((float)n + 0.5f) / 32.0f);
+			float octaves = log2f(frequency / centre) / ELEVATION_NOTCH_WIDTH;
+
+			power += pow(10.0, -depth * expf(-octaves * octaves) / 10.0);
+		}
+		bands[band] = band < ELEVATION_NOTCH_FIRST ? 0.0f : (float)(10.0 * log10(power / 32.0));
+	}
+}
+
 static void hrtf_initialize(void)
 {
 	int band;
@@ -1128,6 +1176,18 @@ static void hrtf_initialize(void)
 		hrtf.lowpass[band][1] = (1.0f - cosine) / a0;
 		hrtf.lowpass[band][2] = -2.0f * cosine / a0;
 		hrtf.lowpass[band][3] = (1.0f - alpha) / a0;
+	}
+	{
+		float level[HRTF_BANDS];
+		int step;
+
+		elevation_notch_bands(0.0f, level);
+		for (step = 0; step < ELEVATION_NOTCH_STEPS; step++)
+		{
+			elevation_notch_bands(-90.0f + 5.0f * (float)step, elevation_notch[step]);
+			for (band = 0; band < HRTF_BANDS; band++)
+				elevation_notch[step][band] -= level[band];
+		}
 	}
 }
 
@@ -1198,6 +1258,23 @@ static void hrtf_lookup(float azimuth, float elevation, struct hrtf_direction *o
 			hrtf_blend(&hrtf_rows[at_row - 1][first], &hrtf_rows[at_row - 1][first + 1], round, &at[side]);
 	}
 	hrtf_blend(&at[0], &at[1], (elevation - rows[row]) / (rows[row + 1] - rows[row]), out);
+	if (elevation_cues_on)
+	{
+		/* (inhouse, survey #15: the pinna's notch where the elevation puts
+		it, both ears) */
+		float step = (elevation + 90.0f) / 5.0f, along;
+		int at_step = (int)step < ELEVATION_NOTCH_STEPS - 1 ? (int)step : ELEVATION_NOTCH_STEPS - 2, band;
+
+		along = step - (float)at_step;
+		for (band = ELEVATION_NOTCH_FIRST; band < HRTF_BANDS; band++)
+		{
+			float added = elevation_notch[at_step][band] +
+				(elevation_notch[at_step + 1][band] - elevation_notch[at_step][band]) * along;
+
+			out->left[band] += added;
+			out->right[band] += added;
+		}
+	}
 }
 
 /* ---------- the HRTF fitted to measured responses (audio.hrtf_file)
@@ -7701,6 +7778,13 @@ void dsound_sdl_set_steam_binaural(dsound_steam_binaural binaural, dsound_steam_
 {
 	__atomic_store_n(&steam_voice_end, voice_end, __ATOMIC_RELEASE);
 	__atomic_store_n(&steam_binaural, binaural, __ATOMIC_RELEASE);
+}
+
+void dsound_sdl_set_elevation_cues(int on)
+{
+	pthread_mutex_lock(&voices_lock);
+	elevation_cues_on = on ? TRUE : FALSE;
+	pthread_mutex_unlock(&voices_lock);
 }
 
 void dsound_sdl_set_near_field(int on)
