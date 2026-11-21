@@ -124,7 +124,16 @@ struct acoustic_scene
 	from the triangles, so that the bake key is as it was */
 	unsigned char *ground;
 	int current_ground;
+	/* inhouse (survey #22): the triangles in the tree's order, a field to
+	an array (ACOUSTIC_PACKED_* times packed_stride floats: a, b - a, c - a
+	and the normal, each axis its own), for acoustic_nearest to test a
+	leaf's (at most four) at once; acoustic_scene_build */
+	float *packed;
+	int packed_stride;
 };
+/* (acoustic_nearest four triangles at a time where SSE2 is; 0: one by one,
+for the harness's same-bits check) */
+extern int acoustic_nearest_simd;
 
 /* inhouse (survey #12): the ground's kinds, told apart by how hard air
 goes through them (Delany and Bazley's flow resistivity, kPa s / m^2):

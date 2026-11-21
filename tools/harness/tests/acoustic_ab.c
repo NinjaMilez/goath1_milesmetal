@@ -2288,6 +2288,158 @@ static int turbulence_checks(void)
 }
 #endif
 
+#ifdef ACOUSTIC_PACKED_FIELDS
+/* (survey #22: acoustic_nearest four triangles at a time the same bits as
+one by one: a soup of random triangles and a grid's (edges, corners and
+faces met head on, rays along the axes) and any BSP dump given in
+ACOUSTIC_AB_NEAREST_DUMP, every ray's triangle and fraction alike) */
+static int bsp_load(const char *path);
+static unsigned nearest_seed = 12345u;
+
+static float nearest_random(float low, float high)
+{
+	nearest_seed = nearest_seed * 1664525u + 1013904223u;
+	return low + (high - low) * (float)(nearest_seed >> 8) / 16777216.0f;
+}
+
+static int nearest_compare(const struct acoustic_scene *scene, int rays, int grid, long *hits)
+{
+	int failures = 0, n, axis;
+
+	for (n = 0; n < rays; n++)
+	{
+		float from[3], to[3], fraction[2];
+		int found[2];
+
+		for (axis = 0; axis < 3; axis++)
+		{
+			if (grid)
+			{
+				from[axis] = (float)(int)nearest_random(-2.0f, 12.0f);
+				to[axis] = (float)(int)nearest_random(-2.0f, 12.0f);
+			}
+			else
+			{
+				from[axis] = nearest_random(-40.0f, 40.0f);
+				to[axis] = nearest_random(-40.0f, 40.0f);
+			}
+		}
+		/* (a third along an axis or two) */
+		if (n % 3 == 1)
+			to[0] = from[0];
+		if (n % 6 == 2)
+			to[1] = from[1];
+		acoustic_nearest_simd = 0;
+		found[0] = acoustic_nearest(scene, from, to, &fraction[0]);
+		acoustic_nearest_simd = 1;
+		found[1] = acoustic_nearest(scene, from, to, &fraction[1]);
+		*hits += found[0] >= 0;
+		if (found[0] != found[1] || memcmp(&fraction[0], &fraction[1], sizeof(float)))
+		{
+			if (failures < 3)
+				printf("FAIL: nearest ray %d: %d %.9g / %d %.9g%c", n, found[0], fraction[0], found[1], fraction[1], 10);
+			failures++;
+		}
+	}
+	return failures;
+}
+
+static int nearest_checks(void)
+{
+	static struct acoustic_scene soup, grid;
+	int failures = 0, n, x, y, z;
+	long hits[3] = { 0, 0, 0 };
+
+	for (n = 0; n < 3000; n++)
+	{
+		float a[3], b[3], c3[3], centre[3];
+		int axis;
+
+		for (axis = 0; axis < 3; axis++)
+		{
+			centre[axis] = nearest_random(-30.0f, 30.0f);
+			a[axis] = centre[axis] + nearest_random(-3.0f, 3.0f);
+			b[axis] = centre[axis] + nearest_random(-3.0f, 3.0f);
+			c3[axis] = centre[axis] + nearest_random(-3.0f, 3.0f);
+		}
+		acoustic_scene_add_triangle(&soup, a, b, c3, n % ACOUSTIC_MATERIALS);
+	}
+	acoustic_scene_build(&soup);
+	failures += nearest_compare(&soup, 200000, 0, &hits[0]);
+	/* (a grid of unit boxes' faces, both ways) */
+	for (x = 0; x < 10; x += 2)
+		for (y = 0; y < 10; y += 2)
+			for (z = 0; z < 10; z += 2)
+			{
+				float low[3] = { (float)x, (float)y, (float)z }, high[3] = { x + 1.0f, y + 1.0f, z + 1.0f };
+
+				acoustic_scene_add_box(&grid, low, high, 0);
+			}
+	acoustic_scene_build(&grid);
+	failures += nearest_compare(&grid, 200000, 1, &hits[1]);
+	if (getenv("ACOUSTIC_AB_NEAREST_DUMP") && bsp_load(getenv("ACOUSTIC_AB_NEAREST_DUMP")))
+	{
+		int count = bsp_scene.triangle_count;
+
+		for (n = 0; n < 200000; n++)
+		{
+			const struct acoustic_triangle *one = &bsp_scene.triangles[(int)nearest_random(0.0f, (float)count) % count];
+			const struct acoustic_triangle *two = &bsp_scene.triangles[(int)nearest_random(0.0f, (float)count) % count];
+			float from[3], to[3], fraction[2];
+			int found[2], axis;
+
+			for (axis = 0; axis < 3; axis++)
+			{
+				from[axis] = (one->a[axis] + one->b[axis] + one->c[axis]) / 3.0f + one->normal[axis] * 0.1f;
+				to[axis] = (two->a[axis] + two->b[axis] + two->c[axis]) / 3.0f + two->normal[axis] * 0.1f;
+			}
+			acoustic_nearest_simd = 0;
+			found[0] = acoustic_nearest(&bsp_scene, from, to, &fraction[0]);
+			acoustic_nearest_simd = 1;
+			found[1] = acoustic_nearest(&bsp_scene, from, to, &fraction[1]);
+			hits[2] += found[0] >= 0;
+			failures += found[0] != found[1] || memcmp(&fraction[0], &fraction[1], sizeof(float));
+		}
+	}
+	acoustic_nearest_simd = 1;
+	printf("nearest: four at a time as one by one, soup %ld of 200000 hit, grid %ld, dump %ld%c", hits[0], hits[1],
+		hits[2], 10);
+	{
+		/* (the time a ray through the soup, one by one and four at a time) */
+		double took[2];
+		int k;
+
+		for (k = 0; k < 2; k++)
+		{
+			double started = seconds_now();
+
+			acoustic_nearest_simd = k;
+			nearest_seed = 777u;
+			for (n = 0; n < 200000; n++)
+			{
+				float from[3], to[3];
+				int axis;
+
+				for (axis = 0; axis < 3; axis++)
+				{
+					from[axis] = nearest_random(-40.0f, 40.0f);
+					to[axis] = nearest_random(-40.0f, 40.0f);
+				}
+				acoustic_nearest(&soup, from, to, NULL);
+			}
+			took[k] = (seconds_now() - started) * 1e6 / 200000;
+		}
+		acoustic_nearest_simd = 1;
+		printf("nearest: a ray through the soup %.3f us one by one, %.3f four at a time%c", took[0], took[1], 10);
+	}
+	if (failures)
+		printf("FAIL: nearest (%d)%c", failures, 10);
+	acoustic_scene_dispose(&soup);
+	acoustic_scene_dispose(&grid);
+	return failures;
+}
+#endif
+
 #if defined(ACOUSTIC_RAIN_MASK_MB) && defined(RAIN_RMS)
 /* (survey #21, rain: the mixer's hiss silent and untouched at 0 (the mix
 left as it was to the bit, its state never stepped); at 1, after its fade, about RAIN_RMS
@@ -4004,6 +4156,9 @@ static int checks(void)
 #endif
 #if defined(ACOUSTIC_RAIN_MASK_MB) && defined(RAIN_RMS)
 	failures += rain_checks();
+#endif
+#ifdef ACOUSTIC_PACKED_FIELDS
+	failures += nearest_checks();
 #endif
 #ifdef ACOUSTIC_TURBULENCE_HIGH
 	failures += turbulence_checks();

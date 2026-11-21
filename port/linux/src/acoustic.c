@@ -5,6 +5,9 @@ audio.propagation "enhanced" (prototype): acoustic.h says what it is.
 */
 
 #include <math.h>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 
@@ -250,6 +253,9 @@ static void portal_wedges(struct acoustic_scene *scene);
 static void scene_thickness(struct acoustic_scene *scene);
 
 static void scene_routes(struct acoustic_scene *scene);
+/* (inhouse, survey #22: a, b - a, c - a, the normal, each axis its own) */
+#define ACOUSTIC_PACKED_FIELDS 12
+static void scene_pack(struct acoustic_scene *scene);
 
 void acoustic_scene_build(struct acoustic_scene *scene)
 {
@@ -264,6 +270,7 @@ void acoustic_scene_build(struct acoustic_scene *scene)
 	scene->node_count = 0;
 	if (scene->triangle_count)
 		build_node(scene, 0, scene->triangle_count);
+	scene_pack(scene);
 	/* each cluster's portals */
 	{
 		int clusters = scene->cluster_count, side;
@@ -334,6 +341,7 @@ void acoustic_scene_dispose(struct acoustic_scene *scene)
 	free(scene->route_next[0]);
 	free(scene->route_next[1]);
 	free(scene->portal_covered);
+	free(scene->packed);
 	memset(scene, 0, sizeof(*scene));
 }
 
@@ -636,6 +644,111 @@ void acoustic_thickness_medians(const struct acoustic_scene *scene, float median
 	free(values);
 }
 
+int acoustic_nearest_simd = 1;
+
+#if defined(__SSE2__)
+/* (segment_box for a ray set up once: lanes x, y, z, the fourth neutral;
+an axis the ray hardly moves along (zero) tested by the point alone; the
+same answer as segment_box's, its divisions the same IEEE ones) */
+struct nearest_ray
+{
+	__m128 from, direction, zero, moving;
+};
+
+static int nearest_box(const struct acoustic_node *node, const struct nearest_ray *ray)
+{
+	__m128 minimum = _mm_setr_ps(node->minimum[0], node->minimum[1], node->minimum[2], 0.0f);
+	__m128 maximum = _mm_setr_ps(node->maximum[0], node->maximum[1], node->maximum[2], 0.0f);
+	__m128 t0 = _mm_div_ps(_mm_sub_ps(minimum, ray->from), ray->direction);
+	__m128 t1 = _mm_div_ps(_mm_sub_ps(maximum, ray->from), ray->direction);
+	__m128 low = _mm_min_ps(t0, t1), high = _mm_max_ps(t0, t1), outside;
+	float near_far[8];
+
+	/* (an axis not moved along, and the fourth lane: 0 to 1, no limit) */
+	low = _mm_max_ps(_mm_and_ps(low, ray->moving), _mm_setzero_ps());
+	high = _mm_min_ps(_mm_or_ps(_mm_and_ps(high, ray->moving), _mm_andnot_ps(ray->moving, _mm_set1_ps(1.0f))),
+		_mm_set1_ps(1.0f));
+	outside = _mm_and_ps(_mm_or_ps(_mm_cmplt_ps(ray->from, minimum), _mm_cmpgt_ps(ray->from, maximum)), ray->zero);
+	if (_mm_movemask_ps(outside))
+		return 0;
+	_mm_storeu_ps(near_far, low);
+	_mm_storeu_ps(near_far + 4, high);
+	return fmaxf(fmaxf(near_far[0], near_far[1]), near_far[2]) <= fminf(fminf(near_far[4], near_far[5]), near_far[6]);
+}
+
+/* (segment_triangle for a leaf's triangles at once, each lane in its
+order of operations (-ffp-contract=off) and its tests as its own, NaN
+passing where it passes: t, or -1, for each of count) */
+static void nearest_leaf(const struct acoustic_scene *scene, int first, int count, const float *from,
+	const float *direction, float *t)
+{
+	const float *packed = scene->packed + first;
+	int stride = scene->packed_stride;
+#define NEAREST_FIELD(k) _mm_loadu_ps(packed + (k) * stride)
+	__m128 d0 = _mm_set1_ps(direction[0]), d1 = _mm_set1_ps(direction[1]), d2 = _mm_set1_ps(direction[2]);
+	__m128 a0 = NEAREST_FIELD(0), a1 = NEAREST_FIELD(1), a2 = NEAREST_FIELD(2);
+	__m128 e10 = NEAREST_FIELD(3), e11 = NEAREST_FIELD(4), e12 = NEAREST_FIELD(5);
+	__m128 e20 = NEAREST_FIELD(6), e21 = NEAREST_FIELD(7), e22 = NEAREST_FIELD(8);
+	__m128 n0 = NEAREST_FIELD(9), n1 = NEAREST_FIELD(10), n2 = NEAREST_FIELD(11);
+#undef NEAREST_FIELD
+	__m128 facing = _mm_add_ps(_mm_add_ps(_mm_mul_ps(d0, n0), _mm_mul_ps(d1, n1)), _mm_mul_ps(d2, n2));
+	__m128 p0 = _mm_sub_ps(_mm_mul_ps(d1, e22), _mm_mul_ps(d2, e21));
+	__m128 p1 = _mm_sub_ps(_mm_mul_ps(d2, e20), _mm_mul_ps(d0, e22));
+	__m128 p2 = _mm_sub_ps(_mm_mul_ps(d0, e21), _mm_mul_ps(d1, e20));
+	__m128 determinant = _mm_add_ps(_mm_add_ps(_mm_mul_ps(e10, p0), _mm_mul_ps(e11, p1)), _mm_mul_ps(e12, p2));
+	__m128 s0 = _mm_sub_ps(_mm_set1_ps(from[0]), a0);
+	__m128 s1 = _mm_sub_ps(_mm_set1_ps(from[1]), a1);
+	__m128 s2 = _mm_sub_ps(_mm_set1_ps(from[2]), a2);
+	__m128 u = _mm_div_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(s0, p0), _mm_mul_ps(s1, p1)), _mm_mul_ps(s2, p2)),
+		determinant);
+	__m128 q0 = _mm_sub_ps(_mm_mul_ps(s1, e12), _mm_mul_ps(s2, e11));
+	__m128 q1 = _mm_sub_ps(_mm_mul_ps(s2, e10), _mm_mul_ps(s0, e12));
+	__m128 q2 = _mm_sub_ps(_mm_mul_ps(s0, e11), _mm_mul_ps(s1, e10));
+	__m128 v = _mm_div_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(d0, q0), _mm_mul_ps(d1, q1)), _mm_mul_ps(d2, q2)),
+		determinant);
+	__m128 hit = _mm_div_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(e20, q0), _mm_mul_ps(e21, q1)), _mm_mul_ps(e22, q2)),
+		determinant);
+	__m128 magnitude = _mm_andnot_ps(_mm_set1_ps(-0.0f), determinant);
+	__m128 missed = _mm_or_ps(_mm_cmpge_ps(facing, _mm_setzero_ps()), _mm_cmplt_ps(magnitude, _mm_set1_ps(1e-12f)));
+	__m128 kept;
+	float lanes[4];
+	int k;
+
+	missed = _mm_or_ps(missed, _mm_or_ps(_mm_cmplt_ps(u, _mm_setzero_ps()), _mm_cmpgt_ps(u, _mm_set1_ps(1.0f))));
+	missed = _mm_or_ps(missed, _mm_or_ps(_mm_cmplt_ps(v, _mm_setzero_ps()),
+		_mm_cmpgt_ps(_mm_add_ps(u, v), _mm_set1_ps(1.0f))));
+	kept = _mm_and_ps(_mm_cmpgt_ps(hit, _mm_set1_ps(SEGMENT_EPSILON)), _mm_cmplt_ps(hit, _mm_set1_ps(1.0f - SEGMENT_EPSILON)));
+	kept = _mm_andnot_ps(missed, kept);
+	hit = _mm_or_ps(_mm_and_ps(kept, hit), _mm_andnot_ps(kept, _mm_set1_ps(-1.0f)));
+	_mm_storeu_ps(lanes, hit);
+	for (k = 0; k < count; k++)
+		t[k] = lanes[k];
+}
+#endif
+
+/* (inhouse, survey #22: the triangles in the tree's order, packed for
+nearest_leaf; none, acoustic_nearest goes one by one) */
+static void scene_pack(struct acoustic_scene *scene)
+{
+	int n, stride = scene->triangle_count + 4, axis;
+
+	free(scene->packed);
+	scene->packed = calloc((size_t)stride * ACOUSTIC_PACKED_FIELDS, sizeof(float));
+	scene->packed_stride = stride;
+	for (n = 0; scene->packed && n < scene->triangle_count; n++)
+	{
+		const struct acoustic_triangle *triangle = &scene->triangles[scene->order[n]];
+
+		for (axis = 0; axis < 3; axis++)
+		{
+			scene->packed[(0 + axis) * stride + n] = triangle->a[axis];
+			scene->packed[(3 + axis) * stride + n] = triangle->b[axis] - triangle->a[axis];
+			scene->packed[(6 + axis) * stride + n] = triangle->c[axis] - triangle->a[axis];
+			scene->packed[(9 + axis) * stride + n] = triangle->normal[axis];
+		}
+	}
+}
+
 int acoustic_nearest(const struct acoustic_scene *scene, const float from[3], const float to[3], float *fraction)
 {
 	int stack[64], depth = 0, nearest = -1, n;
@@ -644,6 +757,63 @@ int acoustic_nearest(const struct acoustic_scene *scene, const float from[3], co
 	if (!scene->node_count)
 		return -1;
 	subtract(to, from, direction);
+#if defined(__SSE2__)
+	if (acoustic_nearest_simd && scene->packed && scene->packed_stride == scene->triangle_count + 4)
+	{
+		struct nearest_ray ray;
+		int axis;
+		float t[4];
+
+		ray.from = _mm_setr_ps(from[0], from[1], from[2], 0.0f);
+		ray.direction = _mm_setr_ps(direction[0], direction[1], direction[2], 1.0f);
+		ray.zero = _mm_setzero_ps();
+		ray.moving = _mm_setzero_ps();
+		{
+			unsigned int zero[4] = { 0, 0, 0, 0 }, moving[4] = { 0, 0, 0, 0 };
+
+			for (axis = 0; axis < 3; axis++)
+			{
+				if (fabsf(direction[axis]) < 1e-12f)
+					zero[axis] = 0xFFFFFFFFu;
+				else
+					moving[axis] = 0xFFFFFFFFu;
+			}
+			ray.zero = _mm_castsi128_ps(_mm_loadu_si128((const __m128i *)zero));
+			ray.moving = _mm_castsi128_ps(_mm_loadu_si128((const __m128i *)moving));
+		}
+		stack[depth++] = 0;
+		while (depth)
+		{
+			const struct acoustic_node *node = &scene->nodes[stack[--depth]];
+
+			if (!nearest_box(node, &ray))
+				continue;
+			if (!node->count)
+			{
+				stack[depth++] = node->children[0];
+				stack[depth++] = node->children[1];
+				continue;
+			}
+			for (n = node->first; n < node->first + node->count; n += 4)
+			{
+				int k, lanes = node->first + node->count - n < 4 ? node->first + node->count - n : 4;
+
+				nearest_leaf(scene, n, lanes, from, direction, t);
+				for (k = 0; k < lanes; k++)
+				{
+					if (t[k] >= 0.0f && t[k] < best)
+					{
+						best = t[k];
+						nearest = scene->order[n + k];
+					}
+				}
+			}
+		}
+		if (fraction)
+			*fraction = nearest >= 0 ? best : 1.0f;
+		return nearest;
+	}
+#endif
 	stack[depth++] = 0;
 	while (depth)
 	{
