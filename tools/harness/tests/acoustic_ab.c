@@ -333,11 +333,15 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	SCENE_NEXT_ROOM,
 	/* (survey #5: open ground, a stone ridge 3.7 m high between you; a sound
 	walking up to it from 18 m behind: heard over its edge) */
-	SCENE_HILL, SCENES_ALL };
+	SCENE_HILL,
+	/* (survey #14: the metal room, a sound standing still ahead and to one
+	side: its tail heard alike at both ears in the lows, apart in the highs) */
+	SCENE_TAIL_EARS, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
 	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk",
-	"furnished_room", "thick_wall", "open_side", "maze", "door_opening", "next_room", "hill" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0 };
+	"furnished_room", "thick_wall", "open_side", "maze", "door_opening", "next_room", "hill",
+	"tail_ears" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0 };
 
 struct moment
 {
@@ -526,6 +530,11 @@ static void scene_at(int which, double t, struct moment *moment)
 			set3(moment->listener, -1.2f, EAR_HEIGHT, 1.4f);
 			set3(moment->source, 1.2f, EAR_HEIGHT, 1.4f);
 		}
+		break;
+	case SCENE_TAIL_EARS:
+		moment->scene = &metal_room;
+		set3(moment->listener, -0.8f, EAR_HEIGHT, 0.0f);
+		set3(moment->source, 0.6f, EAR_HEIGHT, 0.6f);
 		break;
 	case SCENE_HILL:
 		moment->scene = &hill;
@@ -1240,6 +1249,19 @@ static float decay_fit(const float *energy, unsigned long frames, unsigned long 
 	free(left);
 	return start && end > start ? 60.0f / span * (float)(end - start) / OUTPUT_RATE : 0.0f;
 }
+/* (survey #14: the room's tail, on its own bus when heard at two ears, onto
+the reflections' bus as before, for the checks of the network itself) */
+static void fold_tail_bus(unsigned long frames)
+{
+	unsigned long k;
+	int speaker;
+
+	for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
+		for (k = 0; k < frames; k++)
+			echo_bus[speaker][k] += tail_bus[speaker][k];
+	memset(tail_bus, 0, sizeof(tail_bus));
+}
+
 
 /* S5: the other room's tail decays as its room (within 10%), and with the
 listener's room before it the sound decays in two slopes */
@@ -1272,6 +1294,7 @@ static int room_tail_checks(void)
 				room_tail.log_decay_hf = 0.0f;
 			}
 			tail_run(&room_tail, chunk, TRUE);
+			fold_tail_bus(chunk);
 			for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
 				for (k = 0; k < chunk; k++)
 					energy += (double)echo_bus[speaker][k] * echo_bus[speaker][k];
@@ -1314,6 +1337,7 @@ static int room_tail_checks(void)
 				room_tail.log_decay_hf = logf(0.6f);
 			}
 			tail_run(&room_tail, chunk, TRUE);
+			fold_tail_bus(chunk);
 			for (i = 0; i < chunk; i++)
 				heard[done + i] = echo_bus[0][i];
 			memset(echo_bus, 0, sizeof(echo_bus));
@@ -1404,6 +1428,7 @@ static int room_sized_checks(void)
 				room_tail.log_path = logf(paths[n]);
 			}
 			tail_run(&room_tail, chunk, TRUE);
+			fold_tail_bus(chunk);
 			for (k = 0; k < chunk; k++)
 			{
 				for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
@@ -1472,6 +1497,7 @@ static int room_direction_checks(void)
 			if (!done)
 				room_tail.send[0] = 1.0f;
 			tail_run(&room_tail, chunk, TRUE);
+			fold_tail_bus(chunk);
 			for (k = 0; k < chunk; k++)
 				for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
 				{
@@ -1484,6 +1510,7 @@ static int room_direction_checks(void)
 						others += e / 5.0;
 				}
 			memset(echo_bus, 0, sizeof(echo_bus));
+			memset(tail_bus, 0, sizeof(tail_bus));
 		}
 	}
 	printf("the room's tail half from +x: %.2f dB against all round, +x %.1f dB over each other way\n",
@@ -1496,7 +1523,119 @@ static int room_direction_checks(void)
 	memset(&room_tail, 0, sizeof(room_tail));
 	memset(&room_lines, 0, sizeof(room_lines));
 	memset(echo_bus, 0, sizeof(echo_bus));
+	memset(tail_bus, 0, sizeof(tail_bus));
 	echo_bus_used = echo_bus_was_used = FALSE;
+	tail_bus_used = tail_bus_was_used = FALSE;
+	return failures;
+}
+
+/* (survey #14) a band-pass (RBJ's, Q 1.4) for the ears' likeness by band */
+struct band_pass
+{
+	double b0, b2, a1, a2, x[2], y[2];
+};
+
+static void band_pass_set(struct band_pass *f, double frequency)
+{
+	double w = 6.283185307 * frequency / OUTPUT_RATE, alpha = sin(w) / (2.0 * 1.4), a0 = 1.0 + alpha;
+
+	memset(f, 0, sizeof(*f));
+	f->b0 = alpha / a0;
+	f->b2 = -alpha / a0;
+	f->a1 = -2.0 * cos(w) / a0;
+	f->a2 = (1.0 - alpha) / a0;
+}
+
+static double band_pass_run(struct band_pass *f, double x)
+{
+	double y = f->b0 * x + f->b2 * f->x[1] - f->a1 * f->y[0] - f->a2 * f->y[1];
+
+	f->x[1] = f->x[0];
+	f->x[0] = x;
+	f->y[1] = f->y[0];
+	f->y[0] = y;
+	return y;
+}
+
+/* (survey #14: the room's tail at the two ears as alike as a diffuse
+field's by band: near one at 150 Hz, near none at 3 kHz; panned six
+uncorrelated lines, before, 0.79 at every band; its level kept) */
+static int tail_ears_checks(void)
+{
+	static const double centres[3] = { 150.0, 600.0, 3000.0 };
+	const unsigned long frames = 3 * OUTPUT_RATE, chunk = 256;
+	double sums[2][3][3], level[2] = { 0.0, 0.0 };
+	unsigned long done, k;
+	unsigned int seed = 12345u;
+	int failures = 0, made, band, speaker;
+
+	for (made = 0; made < 2; made++)
+	{
+		struct band_pass filters[3][2];
+
+		memset(sums[made], 0, sizeof(sums[made]));
+		memset(&tail_ears, 0, sizeof(tail_ears));
+		for (band = 0; band < 3; band++)
+		{
+			band_pass_set(&filters[band][0], centres[band]);
+			band_pass_set(&filters[band][1], centres[band]);
+		}
+		for (done = 0; done < frames; done += chunk)
+		{
+			float ears[2 * 256];
+
+			for (k = 0; k < chunk; k++)
+			{
+				ears[2 * k] = ears[2 * k + 1] = 0.0f;
+				for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
+				{
+					const float *d = echo_speaker_directions[speaker];
+					float horizontal = sqrtf(d[0] * d[0] + d[2] * d[2]);
+					float pan = horizontal > 1.0e-4f ? d[0] / horizontal * 0.75f : 0.0f, angle = (pan + 1.0f) * 0.25f * 3.14159265f;
+					float noise;
+
+					seed = seed * 1664525u + 1013904223u;
+					noise = (float)((int)(seed >> 8) - (1 << 23)) / (float)(1 << 23);
+					ears[2 * k] += noise * cosf(angle);
+					ears[2 * k + 1] += noise * sinf(angle);
+				}
+			}
+			if (made)
+				tail_ears_run(ears, chunk);
+			/* (after its first half second) */
+			for (k = 0; k < chunk && done >= OUTPUT_RATE / 2; k++)
+			{
+				level[made] += (double)ears[2 * k] * ears[2 * k] + (double)ears[2 * k + 1] * ears[2 * k + 1];
+				for (band = 0; band < 3; band++)
+				{
+					double l = band_pass_run(&filters[band][0], ears[2 * k]), r = band_pass_run(&filters[band][1], ears[2 * k + 1]);
+
+					sums[made][band][0] += l * r;
+					sums[made][band][1] += l * l;
+					sums[made][band][2] += r * r;
+				}
+			}
+		}
+	}
+	for (band = 0; band < 3; band++)
+	{
+		double before = sums[0][band][0] / sqrt(sums[0][band][1] * sums[0][band][2]);
+		double after = sums[1][band][0] / sqrt(sums[1][band][1] * sums[1][band][2]);
+
+		printf("the tail's ears alike at %.0f Hz: %.2f (panned lines %.2f)\n", centres[band], after, before);
+		if ((band == 0 && after < 0.85) || (band == 2 && fabs(after) > 0.15) || (band == 1 && after > before - 0.2))
+		{
+			printf("FAILED: the tail's ears' likeness\n");
+			failures++;
+		}
+	}
+	printf("the tail's level with its ears made alike: %.2f dB\n", 10.0 * log10(level[1] / level[0]));
+	if (fabs(10.0 * log10(level[1] / level[0])) > 0.5)
+	{
+		printf("FAILED: the tail's level with its ears made alike\n");
+		failures++;
+	}
+	memset(&tail_ears, 0, sizeof(tail_ears));
 	return failures;
 }
 
@@ -2758,6 +2897,7 @@ static int checks(void)
 	failures += room_tail_checks();
 	failures += room_sized_checks();
 	failures += room_direction_checks();
+	failures += tail_ears_checks();
 #endif
 #ifdef NEAR_FIELD_DISTANCES
 	failures += near_checks();

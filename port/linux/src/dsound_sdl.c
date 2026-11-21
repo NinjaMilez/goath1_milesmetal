@@ -3036,6 +3036,154 @@ static struct echo_speaker
 static unsigned long echo_placed_channels;
 static BOOL echo_placed, echo_placed_hrtf;
 
+/* inhouse (survey #14): the listener's room's tail on its own six
+directions, heard at two ears (output_channels 2, the HRTF's or panned)
+through speakers of its own, then its two ears' likeness (coherence) set
+by band to a diffuse field's: near one low in the band (1, 0.2, 0), near none above
+some 700 Hz (where the head is larger than half the wave), as a real
+room's tail is heard; today's six uncorrelated lines, panned, are as alike
+at every frequency (0.79), wide but heard inside the head. The ears' mid
+and side split three ways (Linkwitz-Riley crossovers of the second order
+at 500 and 1100 Hz, the low band through the second's all-pass: the bands
+sum back to the signal, its phase only turned), each band's mid and side scaled so
+their powers (followed over 0.2 s) give the band's coherence, the sum
+kept; at most four times or a quarter. Leave-out letter i: the tail on
+the reflections' bus, as before */
+#define TAIL_BANDS 3
+static const float tail_coherence[TAIL_BANDS] = { 1.0f, 0.2f, 0.0f };
+static const float tail_crossovers[TAIL_BANDS - 1] = { 500.0f, 1100.0f };
+static float tail_bus[ECHO_SPEAKERS][MIX_CHUNK_FRAMES];
+static BOOL tail_bus_used, tail_bus_was_used;
+static struct echo_speaker tail_speakers[ECHO_SPEAKERS];
+static struct tail_ears
+{
+	float split[2][9]; /* (mid, side: the crossovers' states) */
+	float power[2][TAIL_BANDS];
+	float gain[2][TAIL_BANDS];
+	float heard[2], level; /* (the power in and made, followed; the level that keeps it) */
+	BOOL started;
+} tail_ears;
+static float tail_out[MIX_CHUNK_FRAMES * 2];
+
+static int tail_coherence_off(void)
+{
+	static int off = -1;
+
+	if (off < 0)
+	{
+		const char *letters = getenv("HALO_ACOUSTIC_OFF");
+
+		off = letters && strchr(letters, 'i') ? 1 : 0;
+	}
+	return off;
+}
+
+/* (the mixer's thread) where the room's tail goes this mix */
+static float (*tail_bus_for_room(void))[MIX_CHUNK_FRAMES]
+{
+	if (output_channels != 2 || tail_coherence_off())
+	{
+		echo_bus_used = TRUE;
+		return echo_bus;
+	}
+	tail_bus_used = TRUE;
+	return tail_bus;
+}
+
+static float tail_pole(float *state, float coefficient, float x)
+{
+	*state += coefficient * (x - *state);
+	return *state;
+}
+
+/* (a signal's three bands, states 9) */
+static void tail_split(float *state, const float *coefficient, float x, float *bands)
+{
+	float a, high;
+
+	a = tail_pole(&state[0], coefficient[0], x);
+	bands[0] = tail_pole(&state[1], coefficient[0], a);
+	a = x - tail_pole(&state[2], coefficient[0], x);
+	high = -(a - tail_pole(&state[3], coefficient[0], a));
+	/* (the low band through the second crossover's all-pass) */
+	bands[0] = 2.0f * tail_pole(&state[8], coefficient[1], bands[0]) - bands[0];
+	a = tail_pole(&state[4], coefficient[1], high);
+	bands[1] = tail_pole(&state[5], coefficient[1], a);
+	a = high - tail_pole(&state[6], coefficient[1], high);
+	bands[2] = -(a - tail_pole(&state[7], coefficient[1], a));
+}
+
+/* (the mixer's thread) out's two ears (frames, interleaved) made as alike
+by band as a diffuse field's */
+static void tail_ears_run(float *out, unsigned long frames)
+{
+	float coefficient[TAIL_BANDS - 1], follow = 1.0f - expf(-1.0f / (0.2f * OUTPUT_RATE));
+	float from[2][TAIL_BANDS], to[2][TAIL_BANDS], level_from;
+	unsigned long frame;
+	int band, k;
+
+	for (band = 0; band < TAIL_BANDS - 1; band++)
+		coefficient[band] = 1.0f - expf(-6.28318531f * tail_crossovers[band] / OUTPUT_RATE);
+	if (!tail_ears.started)
+	{
+		memset(&tail_ears, 0, sizeof(tail_ears));
+		for (band = 0; band < TAIL_BANDS; band++)
+			tail_ears.gain[0][band] = tail_ears.gain[1][band] = 1.0f;
+		tail_ears.level = 1.0f;
+		tail_ears.started = TRUE;
+	}
+	/* (this mix's gains from the powers so far, eased to from the last) */
+	for (band = 0; band < TAIL_BANDS; band++)
+	{
+		float mid = tail_ears.power[0][band], side = tail_ears.power[1][band], total = mid + side;
+
+		from[0][band] = tail_ears.gain[0][band];
+		from[1][band] = tail_ears.gain[1][band];
+		to[0][band] = from[0][band];
+		to[1][band] = from[1][band];
+		if (total > 1e-14f && mid > 1e-16f && side > 1e-16f)
+		{
+			to[0][band] = sqrtf(0.5f * (1.0f + tail_coherence[band]) * total / mid);
+			to[1][band] = sqrtf(0.5f * (1.0f - tail_coherence[band]) * total / side);
+			for (k = 0; k < 2; k++)
+				to[k][band] = to[k][band] < 0.25f ? 0.25f : to[k][band] > 4.0f ? 4.0f : to[k][band];
+		}
+		tail_ears.gain[0][band] = to[0][band];
+		tail_ears.gain[1][band] = to[1][band];
+	}
+	/* (its level: the power made as the power in, the bands' overlaps
+	taken out) */
+	level_from = tail_ears.level;
+	if (tail_ears.heard[0] > 1e-14f && tail_ears.heard[1] > 1e-14f)
+	{
+		tail_ears.level = sqrtf(tail_ears.heard[0] / tail_ears.heard[1]);
+		tail_ears.level = tail_ears.level < 0.5f ? 0.5f : tail_ears.level > 2.0f ? 2.0f : tail_ears.level;
+	}
+	for (frame = 0; frame < frames; frame++)
+	{
+		float t = (float)(frame + 1) / (float)frames, ears[2], level = level_from + (tail_ears.level - level_from) * t;
+
+		tail_ears.heard[0] += follow * (out[frame * 2] * out[frame * 2] + out[frame * 2 + 1] * out[frame * 2 + 1] - tail_ears.heard[0]);
+		ears[0] = 0.5f * (out[frame * 2] + out[frame * 2 + 1]);
+		ears[1] = 0.5f * (out[frame * 2] - out[frame * 2 + 1]);
+		for (k = 0; k < 2; k++)
+		{
+			float bands[TAIL_BANDS], made = 0.0f;
+
+			tail_split(tail_ears.split[k], coefficient, ears[k], bands);
+			for (band = 0; band < TAIL_BANDS; band++)
+			{
+				tail_ears.power[k][band] += follow * (bands[band] * bands[band] - tail_ears.power[k][band]);
+				made += bands[band] * (from[k][band] + (to[k][band] - from[k][band]) * t);
+			}
+			ears[k] = made;
+		}
+		tail_ears.heard[1] += follow * (2.0f * (ears[0] * ears[0] + ears[1] * ears[1]) - tail_ears.heard[1]);
+		out[frame * 2] = (ears[0] + ears[1]) * level;
+		out[frame * 2 + 1] = (ears[0] - ears[1]) * level;
+	}
+}
+
 /* a direction's six weights scaled to sum to one (the note above) */
 static void echo_weights_sum_to_one(float weights[ECHO_SPEAKERS])
 {
@@ -3160,6 +3308,7 @@ static void room_run(struct tail_network *net, unsigned long frames)
 	struct room_network *room = &room_lines;
 	float peak = 0.0f, target = room->scale > 0.0f ? room->scale : 1.0f, start[ROOM_LINES], end[ROOM_LINES];
 	float scale_from, cosine, gain_from[ECHO_SPEAKERS];
+	float (*bus)[MIX_CHUNK_FRAMES] = tail_bus_for_room();
 	unsigned long frame;
 	int line, speaker, k;
 
@@ -3289,7 +3438,7 @@ static void room_run(struct tail_network *net, unsigned long frames)
 		{
 			float lift = gain_from[speaker] + (room->speaker_lift[speaker] - gain_from[speaker]) * t;
 
-			echo_bus[speaker][frame] += out[speaker + 1] * room->level * (1.0f + lift);
+			bus[speaker][frame] += out[speaker + 1] * room->level * (1.0f + lift);
 			peak = fmaxf(peak, fabsf(out[speaker + 1]));
 		}
 		/* (the send into every line, its sign by the line's bits' parity) */
@@ -3301,7 +3450,6 @@ static void room_run(struct tail_network *net, unsigned long frames)
 		}
 		room->at++;
 	}
-	echo_bus_used = TRUE;
 	if (!net->sent && peak < 1.0e-6f && (room->quiet += frames) > ROOM_SIZE)
 	{
 		memset(room->lines, 0, sizeof(room->lines));
@@ -3772,6 +3920,8 @@ static void echo_decode(float *output, unsigned long frames)
 				at->hrtf.pair[1] = at->pair[1];
 			}
 		}
+		/* (survey #14: the tail's own, placed the same) */
+		memcpy(tail_speakers, echo_speakers, sizeof(tail_speakers));
 		echo_placed = TRUE;
 		echo_placed_channels = output_channels;
 		echo_placed_hrtf = hrtf_enabled;
@@ -3811,6 +3961,40 @@ static void echo_decode(float *output, unsigned long frames)
 	memset(echo_bus, 0, sizeof(echo_bus));
 	echo_bus_was_used = echo_bus_used;
 	echo_bus_used = FALSE;
+	/* (survey #14: the room's tail at the two ears, made as alike by band
+	as a diffuse field's, then added) */
+	if ((tail_bus_used || tail_bus_was_used) && output_channels == 2)
+	{
+		unsigned long sample;
+
+		memset(tail_out, 0, sizeof(float) * 2 * frames);
+		for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
+		{
+			struct echo_speaker *at = &tail_speakers[speaker];
+			const float *signal = tail_bus[speaker];
+
+			if (hrtf_enabled)
+			{
+				struct hrtf_parameters held = at->hrtf;
+
+				hrtf_run(&at->hrtf, at->kept, at->bands, signal, tail_out, frames, 0, &held, 1.0f, 0.0f, 1.0f);
+			}
+			else
+			{
+				for (frame = 0; frame < frames; frame++)
+				{
+					tail_out[frame * 2] += signal[frame] * at->left;
+					tail_out[frame * 2 + 1] += signal[frame] * at->right;
+				}
+			}
+		}
+		tail_ears_run(tail_out, frames);
+		for (sample = 0; sample < 2 * frames; sample++)
+			output[sample] += tail_out[sample];
+	}
+	memset(tail_bus, 0, sizeof(tail_bus));
+	tail_bus_was_used = tail_bus_used;
+	tail_bus_used = FALSE;
 }
 
 /* mixes one voice into output (frames of output_channels floats), and into
@@ -6205,7 +6389,7 @@ static void mix(float *output, unsigned long frames, BOOL wait)
 			reverb_clear();
 	}
 	/* audio.propagation "enhanced": the voices' early reflections */
-	if (echo_bus_used || echo_bus_was_used || coupled.active || coupled.sent)
+	if (echo_bus_used || echo_bus_was_used || coupled.active || coupled.sent || tail_bus_was_used)
 		echo_decode(output, frames);
 	if (mix_profile_on)
 		mix_part_end(_mix_part_reverb, &part_at);
