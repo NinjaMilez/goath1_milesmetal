@@ -3546,6 +3546,16 @@ void acoustic_turbulence(float metres, float wind, double seconds, unsigned seed
 	*high = (float)(-ACOUSTIC_TURBULENCE_HIGH * depth * (1.0 - sum / 3.0) / 2.0);
 }
 
+long acoustic_rain_mask(float metres, float rain, float loud)
+{
+	float far = (metres - ACOUSTIC_RAIN_MASK_FROM) / (ACOUSTIC_RAIN_MASK_FULL - ACOUSTIC_RAIN_MASK_FROM);
+
+	far = far < 0.0f ? 0.0f : far > 1.0f ? 1.0f : far;
+	rain = rain < 0.0f ? 0.0f : rain > 1.0f ? 1.0f : rain;
+	loud = loud < 0.0f ? 0.0f : loud > 2.0f ? 2.0f : loud;
+	return (long)(ACOUSTIC_RAIN_MASK_MB * far * rain * loud + 0.5f);
+}
+
 static int edge_over(const struct acoustic_scene *scene, const float *source, const float *listener, float *point,
 	float *before, float *after)
 {

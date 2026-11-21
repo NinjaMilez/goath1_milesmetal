@@ -33,6 +33,7 @@ debug.audio_propagation_key: F8 switches audio.propagation for the run
 
 #include "cseries.h"
 #include "real_math.h"
+#include "effects/weather_particle_systems.h"
 #include "game/game_globals.h"
 #include "objects/objects.h"
 #include "objects/object_definitions.h"
@@ -95,6 +96,8 @@ void dsound_sdl_set_steam_binaural(acoustic_game_binaural binaural, acoustic_gam
 void dsound_sdl_set_elevation_cues(int on);
 /* (survey #11) far sounds heard late, as far as sound takes to travel */
 void dsound_sdl_set_arrival_delay(int on);
+/* (survey #21) rain on the listener */
+void dsound_sdl_set_rain(float amount);
 
 /* audio.propagation "steam": the host's Steam Audio (guest_windows.c,
 host_steam_audio.c); none but on Windows */
@@ -356,6 +359,11 @@ static struct
 	(ACOUSTIC_GAME_WIND_STRONG), found again each update of the sound
 	manager's */
 	float wind;
+	/* inhouse (survey #21): the rain falling on the listener, 0 none to 1
+	(its share of streaks), found again each update of the sound manager's;
+	heard, the same eased over about a third of a second, for the far
+	sounds' masking */
+	float rain, rain_heard;
 	/* the walls round the listener, for the reflections: found again as the
 	listener moves, at most about fifteen times a second */
 	struct acoustic_walls walls;
@@ -1029,6 +1037,113 @@ static void acoustic_game_wind(real_point3d const *listener)
 	scenario_get_current_from_weather_palette(listener, &wind, FLAG(_scenario_current_simple_bit), palette);
 	speed = sqrtf(wind.i * wind.i + wind.j * wind.j + wind.k * wind.k) / ACOUSTIC_GAME_WIND_STRONG;
 	acoustic_game.wind = speed > 1.0f ? 1.0f : speed;
+}
+/* inhouse (survey #1, #21): whether a point is in one of the weather
+polyhedra, the shelters the designers marked in outdoor clusters where no
+rain or snow falls */
+static int acoustic_game_sheltered(real_point3d const *point)
+{
+	struct structure_bsp const *structure = acoustic_game.structure;
+	long n;
+
+	for (n = 0; structure && n < structure->weather_polyhedra.count; n++)
+	{
+		struct acoustic_game_weather_polyhedron const *polyhedron = TAG_BLOCK_GET_ELEMENT(&structure->weather_polyhedra,
+			n, struct acoustic_game_weather_polyhedron);
+		real radius = polyhedron->bounding_sphere_radius;
+		long k;
+
+		if (distance_squared3d(point, &polyhedron->bounding_sphere_center) > radius * radius)
+			continue;
+		for (k = 0; k < polyhedron->planes.count; k++)
+		{
+			if (plane3d_distance_to_point(TAG_BLOCK_GET_ELEMENT(&polyhedron->planes, k, real_plane3d), point) < 0.0f)
+				break;
+		}
+		if (k == polyhedron->planes.count && k > 0)
+			return 1;
+	}
+	return 0;
+}
+
+/* inhouse (survey #21): audio.inhouse_rain_level, how loud rain is heard
+where it falls on the listener, 0 (none) to 1; 0.25, a soft hiss under the
+game (about -46 dBFS), until the user's listening says otherwise */
+#define ACOUSTIC_GAME_RAIN_LEVEL 0.25f
+static float acoustic_game_rain_level(void)
+{
+	static unsigned long read_at;
+	static float level = ACOUSTIC_GAME_RAIN_LEVEL;
+	static int read;
+
+	if (!read || read_at != config_changes())
+	{
+		double value = config_real("audio.inhouse_rain_level");
+
+		level = value > 1.0 ? 1.0f : value > 0.0 ? (float)value : 0.0f;
+		read_at = config_changes();
+		read = 1;
+	}
+	return level;
+}
+
+/* inhouse (survey #21): the rain on the listener: its cluster's weather
+(read only) falling as streaks (weather_particle_system_port_streaks: rain,
+not snow), outside the weather polyhedra; to the mixer as its bed's level
+(dsound_sdl_set_rain). 0 where none falls, in every mode but inhouse, or
+leave-out G */
+static float acoustic_game_rain_given = -1.0f;
+static void acoustic_game_rain(real_point3d const *listener)
+{
+	struct structure_bsp const *structure = acoustic_game.structure;
+	short cluster = acoustic_game.listener_cluster, palette;
+	float rain = 0.0f, level = acoustic_game_rain_level(), heard;
+	static struct structure_bsp const *listed;
+
+	/* (traced: each weather's rain share, once a BSP) */
+	if (structure && structure != listed && getenv("HALO_ACOUSTIC_TRACE") && *getenv("HALO_ACOUSTIC_TRACE"))
+	{
+		long n;
+
+		for (n = 0; n < structure->weather_palette.count; n++)
+			platform_log("acoustic rain: weather %ld streaks %.2f", n, (double)weather_particle_system_port_streaks((short)n));
+		platform_log("acoustic rain: %ld weathers, %ld shelters", (long)structure->weather_palette.count,
+			(long)structure->weather_polyhedra.count);
+		listed = structure;
+	}
+	if (acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('G') && level > 0.0f && structure &&
+		cluster >= 0 && cluster < structure->clusters.count)
+	{
+		palette = TAG_BLOCK_GET_ELEMENT(&structure->clusters, cluster, struct structure_cluster)->weather_palette_index;
+		if (palette != NONE && palette < structure->weather_palette.count)
+		{
+			rain = (float)weather_particle_system_port_streaks(palette);
+			if (rain > 0.0f && acoustic_game_sheltered(listener))
+				rain = 0.0f;
+		}
+	}
+	if (rain != acoustic_game.rain && getenv("HALO_ACOUSTIC_TRACE") && *getenv("HALO_ACOUSTIC_TRACE"))
+		platform_log("acoustic rain: cl %d rain %.2f level %.2f", cluster, rain, level);
+	acoustic_game.rain = rain;
+	acoustic_game.rain_heard += (rain - acoustic_game.rain_heard) * 0.1f;
+	if (acoustic_game.rain_heard < 1e-3f && rain <= 0.0f)
+		acoustic_game.rain_heard = 0.0f;
+	heard = rain * level;
+	if (heard != acoustic_game_rain_given)
+	{
+		dsound_sdl_set_rain(heard);
+		acoustic_game_rain_given = heard;
+	}
+}
+/* (none heard: the setting turned off, or no scene, as between levels) */
+static void acoustic_game_rain_off(void)
+{
+	acoustic_game.rain = acoustic_game.rain_heard = 0.0f;
+	if (acoustic_game_rain_given != 0.0f)
+	{
+		dsound_sdl_set_rain(0.0f);
+		acoustic_game_rain_given = 0.0f;
+	}
 }
 static void acoustic_game_occluders(real_point3d const *listener)
 {
@@ -1762,8 +1877,7 @@ static float acoustic_game_open_gate(struct acoustic_room const *own)
 	static float open = -1.0f, gate;
 	struct structure_bsp const *structure = acoustic_game.structure;
 	short listener_cluster = acoustic_game.listener_cluster;
-	int sky = -1, sheltered = 0;
-	long n;
+	int sky = -1, sheltered;
 
 	if (!own || acoustic_game_left_out('o') || !structure)
 		return 0.0f;
@@ -1774,25 +1888,7 @@ static float acoustic_game_open_gate(struct acoustic_room const *own)
 		sky = TAG_BLOCK_GET_ELEMENT(&structure->clusters, listener_cluster, struct structure_cluster)->sky_index !=
 			NONE ? 1 : 0;
 	}
-	for (n = 0; n < structure->weather_polyhedra.count && !sheltered; n++)
-	{
-		struct acoustic_game_weather_polyhedron const *polyhedron = TAG_BLOCK_GET_ELEMENT(&structure->weather_polyhedra,
-			n, struct acoustic_game_weather_polyhedron);
-		real radius = polyhedron->bounding_sphere_radius;
-		long k;
-
-		if (distance_squared3d(&acoustic_game.listener_position, &polyhedron->bounding_sphere_center) > radius * radius)
-			continue;
-		for (k = 0; k < polyhedron->planes.count; k++)
-		{
-			if (plane3d_distance_to_point(TAG_BLOCK_GET_ELEMENT(&polyhedron->planes, k, real_plane3d),
-				&acoustic_game.listener_position) < 0.0f)
-			{
-				break;
-			}
-		}
-		sheltered = k == polyhedron->planes.count && k > 0;
-	}
+	sheltered = acoustic_game_sheltered(&acoustic_game.listener_position);
 	at = acoustic_game.listener_position;
 	cluster = listener_cluster;
 	open = own->open;
@@ -2238,7 +2334,8 @@ the table's elevation as the Xbox's), x guns and talkers heard by where
 they face (inhouse: all round alike), y far sounds heard as late as they
 arrive, past 30 m and at most 0.2 s (inhouse: at once), z soft ground's
 dip (dirt, sand, snow, leaves) in far sounds over it (inhouse: its floor
-bounce as hard ground's) */
+bounce as hard ground's), G rain heard where it falls on the listener, its
+hiss and far sounds' highs masked by it (inhouse: dry) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;
@@ -2361,6 +2458,7 @@ void acoustic_game_channel(
 	if (!acoustic_game_enhanced() || !location || !listener || !acoustic_game_scene())
 	{
 		acoustic_game_off(state, channel_index);
+		acoustic_game_rain_off();
 		/* (the room as the game's again, the setting turned off) */
 		if (acoustic_game.shaped && !acoustic_game_enhanced())
 		{
@@ -2380,6 +2478,7 @@ void acoustic_game_channel(
 			acoustic_game_steam_scene();
 		acoustic_game_occluders(&listener->position);
 		acoustic_game_wind(&listener->position);
+		acoustic_game_rain(&listener->position);
 	}
 	if (!acoustic_game.listener_found || memcmp(&acoustic_game.listener_position, &listener->position,
 		sizeof(real_point3d)))
@@ -2844,6 +2943,17 @@ void acoustic_game_channel(
 			direct_hf = direct_hf + (long)(100.0f * high * straight) < -10000 ? -10000 :
 				direct_hf + (long)(100.0f * high * straight);
 		}
+	}
+	/* inhouse (survey #21): rain on the listener masks a far sound's highs
+	(acoustic_rain_mask), as much as its hiss is loud */
+	if (acoustic_game.rain_heard > 0.0f && acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('G'))
+	{
+		float metres = 3.048f * sqrtf((source[0] - heard_from[0]) * (source[0] - heard_from[0]) +
+			(source[1] - heard_from[1]) * (source[1] - heard_from[1]) +
+			(source[2] - heard_from[2]) * (source[2] - heard_from[2]));
+		long mask = acoustic_rain_mask(metres, acoustic_game.rain_heard, acoustic_game_rain_level() / ACOUSTIC_GAME_RAIN_LEVEL);
+
+		direct_hf = direct_hf - mask < -10000 ? -10000 : direct_hf - mask;
 	}
 	/* inhouse (survey #17): water between: under it, the highs dulled and
 	the air's walls hardly heard; across its surface, muffled through it */

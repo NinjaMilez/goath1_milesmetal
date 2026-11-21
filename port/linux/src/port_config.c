@@ -814,6 +814,12 @@ static const struct config_setting config_settings[] =
 		"heard that much farther off (voices half as much farther), fading and\n"
 		"dulling with the distance rather than stopping. 1.0 is the Xbox's\n"
 		"reach; other modes always keep it." },
+	{ "audio.inhouse_rain_level", _config_real, "0.25", "HALO_AUDIO_INHOUSE_RAIN_LEVEL", _environment_value,
+		_platform_all,
+		"How loud rain is heard in \"inhouse\" (audio.propagation) where the\n"
+		"game's rain falls on the player, 0.0 (none) to 1.0: a soft hiss, and far\n"
+		"sounds' highs a little masked by it. Not under shelter or indoors, nor in\n"
+		"snow; other modes never hear it." },
 	{ "audio.listening_mode", _config_string, "\"default\"", "HALO_AUDIO_LISTENING_MODE", _environment_value,
 		_platform_all,
 		"How wide the sound's range of loudness is: \"default\" plays the mix as\n"

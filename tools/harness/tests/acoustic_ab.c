@@ -2288,6 +2288,92 @@ static int turbulence_checks(void)
 }
 #endif
 
+#if defined(ACOUSTIC_RAIN_MASK_MB) && defined(RAIN_RMS)
+/* (survey #21, rain: the mixer's hiss silent and untouched at 0 (the mix
+left as it was to the bit, its state never stepped); at 1, after its fade, about RAIN_RMS
+in each ear (within 1.5 dB), the ears' own (correlation under 0.1), above
+RAIN_LOW_HZ (under 5% of its power below 1 kHz), never past -12 dBFS; back
+gone (the mix again untouched) after 10 s of 0. The masking none to 20 m, rising to
+600 mB at 80 m and held past it, scaled by rain and level, never negative) */
+static int rain_checks(void)
+{
+	enum { SECONDS = 10 };
+	static float output[OUTPUT_RATE * SECONDS * 2];
+	float saved = rain_target, rms[2] = { 0.0f, 0.0f }, cross = 0.0f, peak = 0.0f, below = 0.0f, low = 0.0f;
+	float lowpass = 1.0f - expf(-2.0f * 3.14159265f * 1000.0f / OUTPUT_RATE);
+	unsigned long done, k, frames = OUTPUT_RATE * SECONDS, from = OUTPUT_RATE * 2;
+	int failures = 0, silent = 1;
+	double sums[3] = { 0.0, 0.0, 0.0 };
+
+	rain_target = 0.0f;
+	rain.amount = 0.0f;
+	for (k = 0; k < frames * 2; k++)
+		output[k] = (float)(k % 7) - 3.0f;
+	rain_mix(output, frames);
+	for (k = 0; k < frames * 2; k++)
+		silent &= output[k] == (float)(k % 7) - 3.0f;
+	if (!silent || rain.amount != 0.0f)
+	{
+		printf("FAIL: rain's hiss heard at 0 (amount %g)%c", rain.amount, 10);
+		failures++;
+	}
+	rain_target = 1.0f;
+	for (done = 0; done < frames; done += BLOCK)
+		mix(output + done * 2, BLOCK, TRUE);
+	for (k = from; k < frames; k++)
+	{
+		float l = output[k * 2], r = output[k * 2 + 1];
+
+		sums[0] += (double)l * l;
+		sums[1] += (double)r * r;
+		sums[2] += (double)l * r;
+		peak = fmaxf(peak, fmaxf(fabsf(l), fabsf(r)));
+		low += (l - low) * lowpass;
+		below += low * low;
+	}
+	rms[0] = (float)sqrt(sums[0] / (frames - from));
+	rms[1] = (float)sqrt(sums[1] / (frames - from));
+	cross = (float)(sums[2] / sqrt(sums[0] * sums[1]));
+	below = below / (float)sums[0];
+	if (fabsf(20.0f * log10f(rms[0] / RAIN_RMS)) > 1.5f || fabsf(20.0f * log10f(rms[1] / RAIN_RMS)) > 1.5f ||
+		fabsf(cross) > 0.1f || below > 0.05f || peak > 0.25f)
+	{
+		printf("FAIL: rain's hiss %.1f / %.1f dBFS, correlation %.3f, below 1 kHz %.3f, peak %.3f%c",
+			20.0f * log10f(rms[0]), 20.0f * log10f(rms[1]), cross, below, peak, 10);
+		failures++;
+	}
+	rain_target = 0.0f;
+	for (done = 0; done < frames; done += BLOCK)
+		mix(output + done * 2, BLOCK, TRUE);
+	silent = 1;
+	for (k = 0; k < frames * 2; k++)
+		output[k] = (float)(k % 5) - 2.0f;
+	rain_mix(output, frames);
+	for (k = 0; k < frames * 2; k++)
+		silent &= output[k] == (float)(k % 5) - 2.0f;
+	if (!silent || rain.amount != 0.0f)
+	{
+		printf("FAIL: rain's hiss still heard 3 s after 0 (amount %g)%c", rain.amount, 10);
+		failures++;
+	}
+	if (acoustic_rain_mask(20.0f, 1.0f, 1.0f) != 0 || acoustic_rain_mask(50.0f, 1.0f, 1.0f) != 300 ||
+		acoustic_rain_mask(80.0f, 1.0f, 1.0f) != 600 || acoustic_rain_mask(500.0f, 1.0f, 1.0f) != 600 ||
+		acoustic_rain_mask(500.0f, 0.5f, 1.0f) != 300 || acoustic_rain_mask(500.0f, 1.0f, 4.0f) != 1200 ||
+		acoustic_rain_mask(500.0f, 0.0f, 1.0f) != 0 || acoustic_rain_mask(500.0f, -1.0f, -1.0f) != 0)
+	{
+		printf("FAIL: rain's masking wrong%c", 10);
+		failures++;
+	}
+	rain_target = saved;
+	printf("rain: hiss %.1f / %.1f dBFS at 1 (%.1f), correlation %.3f, below 1 kHz %.3f, peak %.3f; masking 50 m %ld "
+		"mB, 80 m %ld%c", 20.0f * log10f(rms[0]), 20.0f * log10f(rms[1]), 20.0f * log10f(RAIN_RMS), cross, below, peak,
+		acoustic_rain_mask(50.0f, 1.0f, 1.0f), acoustic_rain_mask(80.0f, 1.0f, 1.0f), 10);
+	if (failures)
+		printf("FAIL: rain (%d)%c", failures, 10);
+	return failures;
+}
+#endif
+
 #ifdef ACOUSTIC_SECOND_TRIED
 /* (survey #19: two parallel metal walls 3 m apart and nothing else, inhouse:
 first order the two; with the second order on, each pair both ways round
@@ -3915,6 +4001,9 @@ static int checks(void)
 #endif
 #ifdef ACOUSTIC_SECOND_TRIED
 	failures += second_order_checks();
+#endif
+#if defined(ACOUSTIC_RAIN_MASK_MB) && defined(RAIN_RMS)
+	failures += rain_checks();
 #endif
 #ifdef ACOUSTIC_TURBULENCE_HIGH
 	failures += turbulence_checks();

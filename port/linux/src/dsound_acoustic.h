@@ -91,6 +91,10 @@ void dsound_sdl_set_elevation_cues(int on);
 arrive past 30 m, at most 0.2 s, held silent when it starts */
 void dsound_sdl_set_arrival_delay(int on);
 
+/* inhouse (survey #21): rain on the listener, 0 none to 1 (its level times
+audio.inhouse_rain_level); faded to over half a second */
+void dsound_sdl_set_rain(float amount);
+
 /* audio.propagation "steam": the host's Steam Audio HRTF for a voice's
 direct sound on headphones (key: the voice's own; input: frames, its gain
 given; direction: the voice's place, its listener's space; output: frames of

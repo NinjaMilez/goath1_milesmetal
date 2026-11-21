@@ -261,14 +261,23 @@ ACOUSTIC_TURBULENCE_FROM metres, their full depth from
 ACOUSTIC_TURBULENCE_FULL, half that in still air and all of it in a strong
 wind (wind 0 to 1), the LOW / HIGH dB the deepest. The highs more than the
 lows. dB to add to the direct
-path, at seconds (the game's paced clock), for the sound seed. The rain's
-own noise and its masking are left to the game's weather sounds; upwind
+path, at seconds (the game's paced clock), for the sound seed. Upwind
 shadows are not modelled */
 #define ACOUSTIC_TURBULENCE_FROM 30.0f
 #define ACOUSTIC_TURBULENCE_FULL 200.0f
 #define ACOUSTIC_TURBULENCE_LOW 1.0f
 #define ACOUSTIC_TURBULENCE_HIGH 3.0f
 void acoustic_turbulence(float metres, float wind, double seconds, unsigned seed, float *low, float *high);
+/* inhouse (survey #21; the game's leave-out letter G): rain on the listener
+(0 none to 1) masks a far sound's highs: none to ACOUSTIC_RAIN_MASK_FROM
+metres, rising to ACOUSTIC_RAIN_MASK_MB at ACOUSTIC_RAIN_MASK_FULL and past
+it, times loud (the rain's level over its default, at most 2). mB to take
+from the direct path's highs, 0 or more (the mixer's hiss itself is
+dsound_sdl.c's rain_mix) */
+#define ACOUSTIC_RAIN_MASK_FROM 20.0f
+#define ACOUSTIC_RAIN_MASK_FULL 80.0f
+#define ACOUSTIC_RAIN_MASK_MB 600.0f
+long acoustic_rain_mask(float metres, float rain, float loud);
 /* the way a reflection leaves the source (towards its wall's point): its
 image along arrival (from the listener) at the direct way plus delay's,
 the wall the plane halfway between source and image */
