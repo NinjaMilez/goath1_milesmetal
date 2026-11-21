@@ -52,6 +52,7 @@ debug.audio_propagation_key: F8 switches audio.propagation for the run
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /* (the C library's allocator, which the scene's thread may call, not the
 game's debug one, cseries.h's) */
@@ -1160,8 +1161,21 @@ cluster after another, as the bake was), each taking the next cluster. A
 cluster's room is its own (its rays seeded alone, the scene only read), so
 the rooms are the same, only sooner; baked_done stays the count baked from
 the first on, so they come into use in the order they did. The listener
-probes' workers are as many (inhouse-perf f96921a1c, ported)) */
-#define ACOUSTIC_GAME_BAKE_WORKERS 4
+probes' workers are as many (inhouse-perf f96921a1c, ported). Unset, it
+is two fewer than the processors (at least 1, at most 8), and every bake
+thread runs at the lowest priority, so the game's frames always come first;
+the bake may finish later, what it bakes is the same) */
+#define ACOUSTIC_GAME_BAKE_WORKERS_MOST 8
+
+long __guest_syscall(long long number, long long a, long long b, long long c, long long d, long long e, long long f);
+
+/* the calling thread at the lowest priority: setpriority(PRIO_PROCESS, 0, 19)
+through the runtime's dispatcher, as world_sdf.c's sdf_thread_background
+(Windows: background mode) */
+static void acoustic_game_bake_background(void)
+{
+	__guest_syscall(140, 0, 0, 19, 0, 0, 0);
+}
 
 static pthread_mutex_t acoustic_game_bake_lock = PTHREAD_MUTEX_INITIALIZER;
 static int acoustic_game_bake_next;
@@ -1170,9 +1184,9 @@ static unsigned char *acoustic_game_bake_finished;
 static int acoustic_game_bake_workers(void)
 {
 	char const *text = getenv("HALO_BAKE_WORKERS");
-	int workers = text && *text ? atoi(text) : ACOUSTIC_GAME_BAKE_WORKERS;
+	int workers = text && *text ? atoi(text) : (int)sysconf(_SC_NPROCESSORS_ONLN) - 2;
 
-	return workers < 1 ? 1 : workers > 8 ? 8 : workers;
+	return workers < 1 ? 1 : workers > ACOUSTIC_GAME_BAKE_WORKERS_MOST ? ACOUSTIC_GAME_BAKE_WORKERS_MOST : workers;
 }
 
 static void *acoustic_game_bake_worker(void *argument)
@@ -1181,6 +1195,7 @@ static void *acoustic_game_bake_worker(void *argument)
 	int count = acoustic_game.room_count, cluster, done;
 
 	(void)argument;
+	acoustic_game_bake_background();
 	while (!__atomic_load_n(&acoustic_game.bake_stop, __ATOMIC_ACQUIRE) &&
 		(cluster = __atomic_fetch_add(&acoustic_game_bake_next, 1, __ATOMIC_ACQ_REL)) < count)
 	{
@@ -1201,7 +1216,7 @@ static void *acoustic_game_bake_worker(void *argument)
 /* inhouse (survey #20): the probes' workers, as many as the rooms'
 (HALO_BAKE_WORKERS), each tracing the spots in turn; their seeds come from
 the spots, so how many there are changes nothing heard */
-#define ACOUSTIC_GAME_PROBE_WORKERS_MOST 8
+#define ACOUSTIC_GAME_PROBE_WORKERS_MOST ACOUSTIC_GAME_BAKE_WORKERS_MOST
 struct acoustic_game_probe_worker
 {
 	struct acoustic_probes_work *work;
@@ -1214,6 +1229,7 @@ static void *acoustic_game_probe_worker(void *argument)
 {
 	struct acoustic_game_probe_worker *worker = argument;
 
+	acoustic_game_bake_background();
 	acoustic_probes_work(worker->work, worker->kept);
 	__atomic_store_n(&worker->done, 1, __ATOMIC_RELEASE);
 	return NULL;
@@ -1402,6 +1418,7 @@ static void *acoustic_game_bake_thread(void *argument)
 	FILE *file;
 
 	(void)argument;
+	acoustic_game_bake_background();
 	if (acoustic_game_bake_path(path, sizeof(path), key) && (file = fopen(path, "rb")) != NULL)
 	{
 		unsigned int head[3];
@@ -1469,8 +1486,9 @@ static void *acoustic_game_bake_thread(void *argument)
 			platform_log("audio.propagation: the bake's cache %s could not be written (errno %d)", path, errno);
 	}
 	__atomic_store_n(&acoustic_game.baked_done, count, __ATOMIC_RELEASE);
-	platform_log("audio.propagation: rooms baked: %d clusters, %s, %.0f ms on its own thread", count,
-		from_cache ? "from the local cache" : "traced", (double)(SDL_GetTicksNS() - started) / 1e6);
+	platform_log("audio.propagation: rooms baked: %d clusters, %s, %.0f ms on %d workers at the lowest priority",
+		count, from_cache ? "from the local cache" : "traced", (double)(SDL_GetTicksNS() - started) / 1e6,
+		acoustic_game_bake_workers());
 	if (acoustic_game.probes_wanted)
 		acoustic_game_probes_bake(key);
 	return NULL;
