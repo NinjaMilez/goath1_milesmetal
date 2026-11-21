@@ -342,12 +342,15 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	SCENE_HEIGHT,
 	/* (survey #16: the yard, a marine 6 m away talking, turning from facing
 	you to facing away and back) */
-	SCENE_FACING, SCENES_ALL };
+	SCENE_FACING,
+	/* (survey #11: open ground, a sound starting over every 2 s 20, 50, 80
+	and 150 m away: heard as late as it arrives, past 30 m, at most 0.2 s) */
+	SCENE_FAR, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
 	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk",
 	"furnished_room", "thick_wall", "open_side", "maze", "door_opening", "next_room", "hill",
-	"tail_ears", "height", "facing" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0, 8.0, 8.0 };
+	"tail_ears", "height", "facing", "far" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0, 8.0, 8.0, 8.0 };
 
 struct moment
 {
@@ -554,6 +557,16 @@ static void scene_at(int which, double t, struct moment *moment)
 		moment->kind = ACOUSTIC_DIRECTIVITY_SPEECH;
 		set3(moment->facing, (float)-cos(2.0 * 3.14159265 * f), 0.0f, (float)sin(2.0 * 3.14159265 * f));
 #endif
+		break;
+	case SCENE_FAR:
+		{
+			static const float metres[4] = { 20.0f, 50.0f, 80.0f, 150.0f };
+			int segment = f < 0.25 ? 0 : f < 0.5 ? 1 : f < 0.75 ? 2 : 3;
+
+			moment->scene = &fire_open;
+			set3(moment->listener, 0.7f, EAR_HEIGHT, 0.1f);
+			set3(moment->source, 0.7f + metres[segment] / 3.048f, EAR_HEIGHT, 0.1f);
+		}
 		break;
 	case SCENE_HEIGHT:
 		moment->scene = &yard;
@@ -1033,6 +1046,11 @@ static float *scene_render(int which, BOOL enhanced, unsigned long *frames_out)
 	/* (inhouse, survey #15: height heard sharper, as the game sets it) */
 	elevation_cues_on = acoustic_inhouse && (!getenv("HALO_ACOUSTIC_OFF") || !strchr(getenv("HALO_ACOUSTIC_OFF"), 'u'));
 #endif
+#ifdef ARRIVAL_LONGEST
+	/* (inhouse, survey #11: far sounds heard late, as the game sets it) */
+	arrival_delay_on = enhanced && acoustic_inhouse &&
+		(!getenv("HALO_ACOUSTIC_OFF") || !strchr(getenv("HALO_ACOUSTIC_OFF"), 'y'));
+#endif
 	resampler_initialize();
 	resampler_phases_initialize();
 	environment = hall;
@@ -1060,6 +1078,13 @@ static float *scene_render(int which, BOOL enhanced, unsigned long *frames_out)
 	streams = stream;
 	for (done = 0; done < frames; done += BLOCK)
 	{
+		/* (the far scene's sound starting over at each distance) */
+		if (which == SCENE_FAR && impulse_time < 0.0 && done && done % (2 * OUTPUT_RATE) == 0)
+		{
+			stream->cursor = 0;
+			resampler_reset(stream);
+			stream->gains_valid = FALSE;
+		}
 		if (done % TICK_FRAMES == 0)
 		{
 			scene_at(which, impulse_time >= 0.0 ? impulse_time : (double)done / OUTPUT_RATE, &moment);
@@ -1672,6 +1697,101 @@ static int elevation_cue_checks(void)
 	if (steps[1] < 1.5f || apart[1] < 1.3f * apart[0] || most > ELEVATION_NOTCH_DEPTH || failures)
 	{
 		printf("FAIL: height not sharper, or a level sound changed (%d bands), or the notch %.1f dB%c", failures, most, 10);
+		failures++;
+	}
+	return failures;
+}
+#endif
+
+#ifdef ARRIVAL_LONGEST
+/* the first frame of a voice's direct sound a twentieth of its loudest (its
+onset; the reverb, which earlier checks leave ringing, off) */
+static long arrival_onset(float metres, BOOL on)
+{
+	unsigned long frames = OUTPUT_RATE / 2, done, n;
+	float *output = calloc(frames * 2 + BLOCK * 2, sizeof(float));
+	struct sdl_stream *stream;
+	long onset = -1;
+	float peak = 0.0f;
+	BOOL reverb_was = reverb_enabled;
+
+	hrtf_initialize();
+	resampler_initialize();
+	resampler_phases_initialize();
+	environment = hall;
+	environment_serial++;
+	reverb_initialize();
+	hrtf_enabled = TRUE;
+	listener.rolloff_factor = 1.0f;
+	listener.distance_factor = 3.048f;
+	set3(listener.position, 0.0f, 0.0f, 0.0f);
+	set3(listener.front, 0.0f, 0.0f, 1.0f);
+	set3(listener.top, 0.0f, 1.0f, 0.0f);
+	arrival_delay_on = on;
+	reverb_enabled = FALSE;
+	/* (what earlier checks left ringing let die away first) */
+	streams = NULL;
+	for (done = 0; done < 4 * OUTPUT_RATE; done += BLOCK)
+		mix(output, BLOCK, TRUE);
+	memset(output, 0, (frames * 2 + BLOCK * 2) * sizeof(float));
+	stream = voice_make(frames + OUTPUT_RATE);
+	stream->maximum_distance = 1000.0f;
+	set3(stream->position, 0.0f, 0.0f, metres / 3.048f);
+	pending_from_stream(stream);
+	streams = stream;
+	for (done = 0; done < frames; done += BLOCK)
+		mix(output + done * 2, BLOCK, TRUE);
+	for (n = 0; n < frames; n++)
+		peak = fmaxf(peak, fabsf(output[n * 2]) + fabsf(output[n * 2 + 1]));
+	for (n = 0; n < frames && onset < 0; n++)
+		if (fabsf(output[n * 2]) + fabsf(output[n * 2 + 1]) > 0.05f * peak)
+			onset = (long)n;
+	streams = NULL;
+	reverb_enabled = reverb_was;
+	free(stream->echo);
+	free(stream->mixing[0].samples);
+	free(stream);
+	free(output);
+	return onset;
+}
+
+/* (survey #11: a sound 20, 64.3 and 500 m off starting; held for its
+distance past 30 m over the speed of sound, at most 0.2 s; none head-relative
+or turned off) */
+static int arrival_checks(void)
+{
+	int failures = 0;
+	BOOL saved = arrival_delay_on;
+	struct sdl_stream *stream = voice_make(OUTPUT_RATE);
+	unsigned long near, mid, far, head, off;
+	long late[2];
+
+	set3(listener.position, 0.0f, 0.0f, 0.0f);
+	listener.distance_factor = 3.048f;
+	arrival_delay_on = TRUE;
+	set3(stream->position, 0.0f, 0.0f, 20.0f / 3.048f);
+	near = arrival_frames(stream);
+	set3(stream->position, 0.0f, 0.0f, (30.0f + 0.1f * 343.0f) / 3.048f);
+	mid = arrival_frames(stream);
+	set3(stream->position, 0.0f, 0.0f, 500.0f / 3.048f);
+	far = arrival_frames(stream);
+	stream->mode = DS3DMODE_HEADRELATIVE;
+	head = arrival_frames(stream);
+	stream->mode = DS3DMODE_NORMAL;
+	arrival_delay_on = FALSE;
+	off = arrival_frames(stream);
+	free(stream->mixing[0].samples);
+	free(stream);
+	late[0] = arrival_onset(80.0f, FALSE);
+	late[1] = arrival_onset(80.0f, TRUE);
+	arrival_delay_on = saved;
+	printf("arrival: 20 m %lu frames, 64.3 m %lu (4800), 500 m %lu (9600 at most); 80 m heard %.1f ms later "
+		"(%.1f; onsets %ld, %ld)%c", near, mid, far, (late[1] - late[0]) * 1000.0 / OUTPUT_RATE,
+		(80.0 - ARRIVAL_NEAR) / DOPPLER_SPEED_OF_SOUND * 1000.0, late[0], late[1], 10);
+	if (near || mid < 4790 || mid > 4810 || far != (unsigned long)(ARRIVAL_LONGEST * OUTPUT_RATE + 0.5f) || head || off ||
+		late[0] < 0 || labs(late[1] - late[0] - (long)((80.0f - ARRIVAL_NEAR) / DOPPLER_SPEED_OF_SOUND * OUTPUT_RATE + 0.5f)) > 2)
+	{
+		printf("FAIL: arrival delay wrong%c", 10);
 		failures++;
 	}
 	return failures;
@@ -3078,6 +3198,9 @@ static int checks(void)
 #endif
 #ifdef NEAR_FIELD_DISTANCES
 	failures += near_checks();
+#endif
+#ifdef ARRIVAL_LONGEST
+	failures += arrival_checks();
 #endif
 	printf(failures ? "FAILED %d\n" : "all checks pass\n", failures);
 	return failures != 0;

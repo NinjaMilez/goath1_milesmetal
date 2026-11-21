@@ -166,6 +166,13 @@ voice is shifted either way (an octave) */
 #define DOPPLER_FACTOR 1.0f
 #define DOPPLER_MAXIMUM_RATIO 2.0f
 
+/* inhouse (survey #11, dsound_sdl_set_arrival_delay): a far sound heard as
+late as its distance past ARRIVAL_NEAR (metres) takes sound to travel, at
+most ARRIVAL_LONGEST (s): gunfire across a beach landing after its flash,
+as thunder does, without the late cue harming play */
+#define ARRIVAL_NEAR 30.0f
+#define ARRIVAL_LONGEST 0.2f
+
 /* the HRTF (hrtf): the frames each ear keeps for its delay, the distance
 within which a sound's direction fades out (world units), the bands each
 ear's level is set in (HRTF_BANDS, split at hrtf_crossovers), and the
@@ -411,6 +418,11 @@ struct sdl_stream
 	double current_step;
 	/* the Doppler shift of the last mix (doppler) */
 	float current_doppler;
+	/* (inhouse, survey #11: a voice starting (over) held silent for the
+	frames its sound takes to arrive, worked out at its first mix:
+	arrival_frames) */
+	BOOL arrival_pending;
+	unsigned long arrival_wait;
 	float current_direct_lowpass, current_room_lowpass;
 	float current_surround[2][MAXIMUM_OUTPUT_CHANNELS];
 	float target_left, target_right, target_room;
@@ -783,6 +795,30 @@ static float doppler_heard(struct sdl_stream *stream)
 {
 	stream->current_doppler = doppler_ratio(stream);
 	return stream->current_doppler;
+}
+
+/* inhouse (survey #11): far sounds arrive late (dsound_sdl_set_arrival_delay) */
+static BOOL arrival_delay_on;
+
+/* the frames a voice starting where it is now is held for: its distance
+past ARRIVAL_NEAR over the speed of sound, at most ARRIVAL_LONGEST; none for
+a voice not in the world or head-relative */
+static unsigned long arrival_frames(const struct sdl_stream *stream)
+{
+	float offset[3], metres, seconds;
+	int axis;
+
+	if (!arrival_delay_on || !voice_in_world(stream) || stream->mode == DS3DMODE_HEADRELATIVE)
+		return 0;
+	for (axis = 0; axis < 3; axis++)
+		offset[axis] = stream->position[axis] - listener.position[axis];
+	metres = sqrtf(dot3(offset, offset)) * listener.distance_factor;
+	seconds = (metres - ARRIVAL_NEAR) / DOPPLER_SPEED_OF_SOUND;
+	if (seconds <= 0.0f)
+		return 0;
+	if (seconds > ARRIVAL_LONGEST)
+		seconds = ARRIVAL_LONGEST;
+	return (unsigned long)(seconds * OUTPUT_RATE + 0.5f);
 }
 
 /* ---------- the HRTF
@@ -2856,6 +2892,8 @@ static void resampler_reset(struct sdl_stream *stream)
 	stream->center = stream->history_count;
 	stream->phase = 0.0;
 	stream->silence = 0;
+	stream->arrival_pending = TRUE;
+	stream->arrival_wait = 0;
 }
 
 /* how much the low pass is narrowed for a voice taking frames step at a time:
@@ -4141,6 +4179,22 @@ static void mix_voice(struct sdl_stream *stream, float *output, float *send, uns
 		step = target_step;
 		scale = resampler_scale(step);
 		width = (long)ceilf(RESAMPLER_ZERO_CROSSINGS / scale);
+	}
+	/* (inhouse, survey #11: a far voice starting is held until its sound
+	arrives, the rest of the mix played from there) */
+	if (stream->arrival_pending)
+	{
+		stream->arrival_pending = FALSE;
+		stream->arrival_wait = arrival_frames(stream);
+	}
+	if (stream->arrival_wait)
+	{
+		unsigned long held = stream->arrival_wait < frames ? stream->arrival_wait : frames;
+
+		stream->arrival_wait -= held;
+		if (held < frames)
+			mix_voice(stream, output + held * output_channels, send + held, frames - held);
+		return;
 	}
 	voice_gains_spread(stream, &target_left, &target_right, pair, &target_room, &target_direct_lowpass,
 		&target_room_lowpass, &hrtf_on, &target_hrtf, &second);
@@ -7784,6 +7838,13 @@ void dsound_sdl_set_elevation_cues(int on)
 {
 	pthread_mutex_lock(&voices_lock);
 	elevation_cues_on = on ? TRUE : FALSE;
+	pthread_mutex_unlock(&voices_lock);
+}
+
+void dsound_sdl_set_arrival_delay(int on)
+{
+	pthread_mutex_lock(&voices_lock);
+	arrival_delay_on = on ? TRUE : FALSE;
 	pthread_mutex_unlock(&voices_lock);
 }
 

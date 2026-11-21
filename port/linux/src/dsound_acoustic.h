@@ -82,6 +82,10 @@ void dsound_sdl_set_near_field(int on);
 pinna notch moved with elevation above 4.5 kHz */
 void dsound_sdl_set_elevation_cues(int on);
 
+/* inhouse (survey #11): a far voice heard as late as its sound takes to
+arrive past 30 m, at most 0.2 s, held silent when it starts */
+void dsound_sdl_set_arrival_delay(int on);
+
 /* audio.propagation "steam": the host's Steam Audio HRTF for a voice's
 direct sound on headphones (key: the voice's own; input: frames, its gain
 given; direction: the voice's place, its listener's space; output: frames of
