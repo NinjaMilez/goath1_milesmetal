@@ -1159,6 +1159,47 @@ float acoustic_room_diffuse_ratio(const struct acoustic_room *room, float distan
 	return 50.2654825f * distance * distance / room->absorption_area;
 }
 
+float acoustic_room_openness(float open, int sky, int sheltered)
+{
+	float o = open < 0.0f ? 0.0f : open > 1.0f ? 1.0f : open, t;
+
+	/* (the sky's flag is the cluster's, which may hold a cave as well as a
+	beach: it moves the rays' share a fifth of the way to open; a weather
+	polyhedron, a shelter the designers marked inside it, halves it) */
+	if (sheltered)
+		o *= 0.5f;
+	else if (sky > 0)
+		o = 1.0f - (1.0f - o) * 0.8f;
+	t = (o - ACOUSTIC_OPEN_FROM) / (ACOUSTIC_OPEN_TO - ACOUSTIC_OPEN_FROM);
+	t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+	return t * t * (3.0f - 2.0f * t);
+}
+
+void acoustic_room_open_tail(float gate, float *area, float *decay)
+{
+	float keep = 1.0f - (gate < 0.0f ? 0.0f : gate > 1.0f ? 1.0f : gate);
+
+	if (keep >= 1.0f)
+		return;
+	if (keep < 0.02f)
+	{
+		*area = 0.0f;
+		return;
+	}
+	*area /= keep * keep;
+	*decay *= 0.5f + 0.5f * keep;
+	if (*decay < 0.1f)
+		*decay = 0.1f;
+}
+
+float acoustic_room_open_echo(float gate, float delay, float gain)
+{
+	if (delay <= 0.08f || gate <= 0.0f)
+		return gain;
+	gain *= 1.0f + 0.5f * (gate > 1.0f ? 1.0f : gate);
+	return gain < 1.0f ? gain : 1.0f;
+}
+
 int acoustic_segment_brute(const struct acoustic_scene *scene, const float from[3], const float to[3])
 {
 	float direction[3];

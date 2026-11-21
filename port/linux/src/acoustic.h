@@ -239,6 +239,27 @@ void acoustic_room_trace(const struct acoustic_scene *scene, const float point[3
 /* the room's reverberant energy over a source's direct energy at a
 distance (metres; a diffuse field, Q 1): 16 pi r^2 / A */
 float acoustic_room_diffuse_ratio(const struct acoustic_room *room, float distance);
+/* inhouse (survey #1, the openness gate; the game's leave-out letter o):
+how open the listener's place is, from the room's share of escaped bounces
+(open, 0 to 1), whether its cluster sees the sky (sky: 1 it does, 0 not, -1
+unknown) and whether a weather polyhedron shelters the point (sheltered:
+1), as the gate it gives the room's late tail: 0, the tail as it is (a
+closed room), to 1, none (open air has no exponential decay, only a few far
+echoes). It rises smoothly between ACOUSTIC_OPEN_FROM and ACOUSTIC_OPEN_TO
+of openness, so a canyon or a courtyard keeps part of its tail (the
+share's own scale: open ground, a floor alone, is 0.67, every ray up gone
+at once and every one down after a bounce; a 30 x 20 m yard 8 m deep 0.36;
+a closed room 0) */
+#define ACOUSTIC_OPEN_FROM 0.15f
+#define ACOUSTIC_OPEN_TO 0.6f
+float acoustic_room_openness(float open, int sky, int sheltered);
+/* the gated tail: its absorption area grown so its level is (1 - gate) of
+its amplitude (area 0: none left) and its decay shortened by up to half */
+void acoustic_room_open_tail(float gate, float *area, float *decay);
+/* a reflection's gain with the gate: an echo later than 80 ms (a far wall's)
+up to half as loud again, at most 1 (open space's discrete echoes in place
+of the tail) */
+float acoustic_room_open_echo(float gate, float delay, float gain);
 /* the same by trying every triangle (the tests' reference) */
 int acoustic_segment_brute(const struct acoustic_scene *scene, const float from[3], const float to[3]);
 

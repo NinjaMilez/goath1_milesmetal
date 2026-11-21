@@ -155,8 +155,10 @@ static void corner(struct acoustic_scene *scene)
 
 /* a box of a room, one cluster, its six sides 0.1 thick outside it (or
 only its floor: open ground) */
-static void box_room(struct acoustic_scene *scene, const float minimum[3], const float maximum[3], int material,
-	BOOL closed)
+/* (sides: a bit a side, its axis twice its number and 1 its far side;
+the floor bit 2) */
+static void box_room_sides(struct acoustic_scene *scene, const float minimum[3], const float maximum[3], int material,
+	unsigned sides)
 {
 	int side;
 
@@ -167,7 +169,7 @@ static void box_room(struct acoustic_scene *scene, const float minimum[3], const
 		int axis = side / 2, k;
 		float low[3], high[3];
 
-		if (!closed && side != 2)
+		if (!(sides & (1u << side)))
 			continue;
 		for (k = 0; k < 3; k++)
 		{
@@ -183,16 +185,25 @@ static void box_room(struct acoustic_scene *scene, const float minimum[3], const
 	acoustic_scene_build(scene);
 }
 
+static void box_room(struct acoustic_scene *scene, const float minimum[3], const float maximum[3], int material,
+	BOOL closed)
+{
+	box_room_sides(scene, minimum, maximum, material, closed ? 0x3Fu : 0x04u);
+}
+
 /* ---------- the scenes' scripts */
 
 enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCENE_LEAN, SCENE_CLEAR, SCENE_NEAR, SCENES,
 	/* (held still, for "impulse" alone: a sound at the player in a closed
 	hall, a closed corridor, and on open ground, for the room's response
 	to the player's own sounds) */
-	SCENE_FIRE_HALL = SCENES, SCENE_FIRE_CORRIDOR, SCENE_FIRE_OPEN, SCENE_BSP, SCENES_ALL };
+	SCENE_FIRE_HALL = SCENES, SCENE_FIRE_CORRIDOR, SCENE_FIRE_OPEN, SCENE_BSP,
+	/* (survey #1: a stone yard 30 x 8 x 20 m open to the sky, a sound
+	walking across it; you stand still) */
+	SCENE_YARD, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
-	"near", "fire_hall", "fire_corridor", "fire_open", "bsp" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0 };
+	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0 };
 
 struct moment
 {
@@ -201,7 +212,7 @@ struct moment
 };
 
 static struct acoustic_scene rooms_open, rooms_shut, corridor, panels[ACOUSTIC_MATERIALS];
-static struct acoustic_scene fire_hall, fire_corridor, fire_open;
+static struct acoustic_scene fire_hall, fire_corridor, fire_open, yard;
 /* ("bsp": a level's structure from its dump, bsp_load; the player at bsp_point) */
 static struct acoustic_scene bsp_scene;
 static float bsp_point[3];
@@ -227,6 +238,11 @@ static void scenes_build(void)
 		box_room(&fire_hall, hall_min, hall_max, ACOUSTIC_STONE, TRUE);
 		box_room(&fire_corridor, corridor_min, corridor_max, ACOUSTIC_METAL_THICK, TRUE);
 		box_room(&fire_open, open_min, open_max, ACOUSTIC_STONE, FALSE);
+	}
+	{
+		float yard_min[3] = { -4.92f, 0.0f, -3.28f }, yard_max[3] = { 4.92f, 2.62f, 3.28f };
+
+		box_room_sides(&yard, yard_min, yard_max, ACOUSTIC_STONE, 0x37u);
 	}
 }
 
@@ -296,6 +312,11 @@ static void scene_at(int which, double t, struct moment *moment)
 		moment->scene = which == SCENE_FIRE_HALL ? &fire_hall : which == SCENE_FIRE_CORRIDOR ? &fire_corridor : &fire_open;
 		set3(moment->listener, 0.7f, EAR_HEIGHT, 0.1f);
 		set3(moment->source, 0.7f + 0.5f / 3.048f, EAR_HEIGHT, 0.1f);
+		break;
+	case SCENE_YARD:
+		moment->scene = &yard;
+		set3(moment->listener, -2.0f, EAR_HEIGHT, 0.0f);
+		set3(moment->source, (float)(-1.0 + 4.0 * f), EAR_HEIGHT, (float)(-2.0 + 4.0 * f));
 		break;
 	case SCENE_BSP:
 		/* the player's own sound in a level, half a metre ahead (along x) */
@@ -570,6 +591,18 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 				acoustic.late_area = own->absorption_area;
 				acoustic.late_decay = own->decay[1];
 				acoustic.late_decay_hf = own->decay[2] / own->decay[1];
+				/* (survey #1: an open place's tail gated, its far echoes
+				raised, as acoustic_game.c; no sky flag here) */
+				if (!getenv("HALO_ACOUSTIC_OFF") || !strchr(getenv("HALO_ACOUSTIC_OFF"), 'o'))
+				{
+					float gate = acoustic_room_openness(own->open, -1, 0);
+					int k;
+
+					acoustic_room_open_tail(gate, &acoustic.late_area, &acoustic.late_decay);
+					for (k = 0; k < acoustic.reflection_count; k++)
+						acoustic.reflection_gain[k] = acoustic_room_open_echo(gate, acoustic.reflection_delay[k],
+							acoustic.reflection_gain[k]);
+				}
 			}
 			if (getenv("ACOUSTIC_AB_ROOM") && own && own != room_printed && (room_printed = own) != NULL)
 				fprintf(stderr, "room: volume %.0f m3, area %.1f m2, decay %.2f s, mean free path %.2f m, open %.2f\n",
@@ -1512,6 +1545,47 @@ static int sky_checks(void)
 	{
 		printf("FAILED: the sky's yard not open\n");
 		failures++;
+	}
+	/* (survey #1: the openness gate: the open yard's tail half gone (a
+	courtyard keeps some), open ground's all, the stone-lidded one's kept whole; the sky's flag opens a half-open place
+	further, a weather polyhedron's shelter closes it) */
+	{
+		float open_gate = acoustic_room_openness(estimated[0].open, -1, 0);
+		float shut_gate = acoustic_room_openness(estimated[2].open, -1, 0);
+		float area = 100.0f, decay = 2.0f, half = acoustic_room_openness(0.5f, -1, 0);
+
+		printf("sky: openness gate: open yard %.2f (open %.2f), stone lid %.2f (open %.2f); at 0.5 open %.2f, "
+			"with the sky %.2f, sheltered %.2f\n", open_gate, estimated[0].open, shut_gate, estimated[2].open, half,
+			acoustic_room_openness(0.5f, 1, 0), acoustic_room_openness(0.5f, 1, 1));
+		if (open_gate < 0.3f || open_gate > 0.7f || shut_gate > 0.05f || acoustic_room_openness(0.67f, -1, 0) < 0.99f)
+		{
+			printf("FAILED: the openness gate (open yard %.2f, stone lid %.2f)\n", open_gate, shut_gate);
+			failures++;
+		}
+		if (!(acoustic_room_openness(0.5f, 1, 0) > half && acoustic_room_openness(0.5f, 1, 1) < half))
+		{
+			printf("FAILED: the sky's flag or the shelter not heard in the gate\n");
+			failures++;
+		}
+		acoustic_room_open_tail(0.0f, &area, &decay);
+		if (area != 100.0f || decay != 2.0f)
+		{
+			printf("FAILED: a closed room's tail gated\n");
+			failures++;
+		}
+		acoustic_room_open_tail(0.5f, &area, &decay);
+		if (fabsf(area - 400.0f) > 0.1f || fabsf(decay - 1.5f) > 1e-3f)
+		{
+			printf("FAILED: the half-gated tail (area %.1f, decay %.2f)\n", area, decay);
+			failures++;
+		}
+		acoustic_room_open_tail(1.0f, &area, &decay);
+		if (area != 0.0f || acoustic_room_open_echo(1.0f, 0.05f, 0.4f) != 0.4f ||
+			fabsf(acoustic_room_open_echo(1.0f, 0.2f, 0.4f) - 0.6f) > 1e-6f)
+		{
+			printf("FAILED: the open place's tail or its far echoes\n");
+			failures++;
+		}
 	}
 	return failures;
 }

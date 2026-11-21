@@ -36,6 +36,7 @@ debug.audio_propagation_key: F8 switches audio.propagation for the run
 #include "game/game_globals.h"
 #include "objects/objects.h"
 #include "scenario/scenario.h"
+#include "shaders/shader_definitions.h"
 #include "sound/game_sound.h"
 #include "sound/sound_classes.h"
 #include "structures/structures.h"
@@ -195,6 +196,18 @@ sound's own minimum distance in place of S4's 0.5 wu floor): a small room
 answers the player's own shot as it answers a gun at that distance. No
 reflection louder than the sound */
 #define ACOUSTIC_GAME_REFLECTION_FLOOR 0.5f
+/* inhouse (survey #1): an environment shader's type (shader_definitions'),
+and a weather polyhedron as the BSP holds it (tag_schema_collision.c's): a
+shelter the designers marked in an outdoor cluster, where no rain or snow
+falls (weather_particle_systems.c: a point on the inside of all its planes) */
+#define ACOUSTIC_GAME_SHADER_ENVIRONMENT 3
+struct acoustic_game_weather_polyhedron
+{
+	real_point3d bounding_sphere_center;
+	real bounding_sphere_radius;
+	long unused;
+	struct tag_block planes;
+};
 static int acoustic_game_left_out(char part);
 /* "steam": how often its simulation is given the sources (its thread runs a
 pass each time), and how long a channel not heard of is kept */
@@ -441,6 +454,23 @@ static int acoustic_game_material(struct structure_bsp *structure, short materia
 		return ACOUSTIC_OPEN;
 	if (material_index >= structure->collision_materials.count)
 		return ACOUSTIC_STONE;
+	/* (survey #1: a two-sided sheet (bit 0) drawn alpha-tested, an
+	environment shader's cut-out (its flags' bit 0, after the shader's own
+	0x28 bytes): a grate or a fence, sound's opening too; a two-sided sheet
+	drawn solid, b40's dome and control glass, stays a wall. Leave-out o) */
+	if ((flags & 1) && !acoustic_game_left_out('o'))
+	{
+		struct structure_collision_material const *material = TAG_BLOCK_GET_ELEMENT(&structure->collision_materials,
+			material_index, struct structure_collision_material);
+		struct shader const *shader = material->shader.index != NONE ? shader_definition_get(material->shader.index) :
+			NULL;
+
+		if (shader && shader->base.type == ACOUSTIC_GAME_SHADER_ENVIRONMENT &&
+			(*(unsigned short const *)((char const *)shader + sizeof(struct shader)) & 1))
+		{
+			return ACOUSTIC_OPEN;
+		}
+	}
 	type = TAG_BLOCK_GET_ELEMENT(&structure->collision_materials, material_index,
 		struct structure_collision_material)->runtime_physics_material_type;
 	switch (type)
@@ -965,6 +995,57 @@ static void acoustic_game_shape_room(float const *listener_point)
 	}
 }
 
+/* inhouse (survey #1): the listener's openness gate for its room's late
+tail (acoustic_room_openness): the room's escaped share, its cluster's sky
+and the weather polyhedra's shelter at the listener; 0 while the room is
+unknown, or leave-out o. Worked out again as the listener moves */
+static float acoustic_game_open_gate(struct acoustic_room const *own)
+{
+	static real_point3d at;
+	static short cluster = NONE;
+	static float open = -1.0f, gate;
+	struct structure_bsp const *structure = acoustic_game.structure;
+	short listener_cluster = acoustic_game.listener_cluster;
+	int sky = -1, sheltered = 0;
+	long n;
+
+	if (!own || acoustic_game_left_out('o') || !structure)
+		return 0.0f;
+	if (cluster == listener_cluster && open == own->open && !memcmp(&at, &acoustic_game.listener_position, sizeof(at)))
+		return gate;
+	if (listener_cluster >= 0 && listener_cluster < structure->clusters.count)
+	{
+		sky = TAG_BLOCK_GET_ELEMENT(&structure->clusters, listener_cluster, struct structure_cluster)->sky_index !=
+			NONE ? 1 : 0;
+	}
+	for (n = 0; n < structure->weather_polyhedra.count && !sheltered; n++)
+	{
+		struct acoustic_game_weather_polyhedron const *polyhedron = TAG_BLOCK_GET_ELEMENT(&structure->weather_polyhedra,
+			n, struct acoustic_game_weather_polyhedron);
+		real radius = polyhedron->bounding_sphere_radius;
+		long k;
+
+		if (distance_squared3d(&acoustic_game.listener_position, &polyhedron->bounding_sphere_center) > radius * radius)
+			continue;
+		for (k = 0; k < polyhedron->planes.count; k++)
+		{
+			if (plane3d_distance_to_point(TAG_BLOCK_GET_ELEMENT(&polyhedron->planes, k, real_plane3d),
+				&acoustic_game.listener_position) < 0.0f)
+			{
+				break;
+			}
+		}
+		sheltered = k == polyhedron->planes.count && k > 0;
+	}
+	at = acoustic_game.listener_position;
+	cluster = listener_cluster;
+	open = own->open;
+	gate = acoustic_room_openness(own->open, sky, sheltered);
+	if (getenv("HALO_ACOUSTIC_TRACE") && *getenv("HALO_ACOUSTIC_TRACE"))
+		platform_log("acoustic open: cl %d open %.2f sky %d sheltered %d gate %.2f", cluster, open, sky, sheltered, gate);
+	return gate;
+}
+
 /* (inhouse: the trace's own thread) */
 static void *acoustic_game_trace_thread(void *argument)
 {
@@ -1330,7 +1411,8 @@ tail (inhouse), e the vehicles' engines' width and room (inhouse), g
 reflections from a sound's minimum distance (inhouse), w the way round's
 reflected share (inhouse), d distant walls' echoes (inhouse), t the traced
 room (inhouse: the cluster's, S5, in its place), a the map's own air
-(inhouse: 20 C and 50% everywhere) */
+(inhouse: 20 C and 50% everywhere), o the openness gate (inhouse: open
+places' tails as closed rooms', grates walls) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;
@@ -1627,6 +1709,15 @@ void acoustic_game_channel(
 	reflections made "enhanced" 2.1 dB louder than "xbox" on a10 and
 	clipped it (108 samples against 12); the room's late send is left as
 	it was */
+	/* inhouse (survey #1): open space's far echoes in place of the tail */
+	if (state->reflection_count > 0 && acoustic_inhouse && !acoustic_game.steam && acoustic_game.listener_cluster != NONE &&
+		acoustic_game.listener_cluster < acoustic_game.room_count && acoustic_game.room_known[acoustic_game.listener_cluster])
+	{
+		float gate = acoustic_game_open_gate(&acoustic_game.rooms[acoustic_game.listener_cluster]);
+
+		for (n = 0; n < state->reflection_count && gate > 0.0f; n++)
+			reflections[n * 6 + 4] = acoustic_room_open_echo(gate, reflections[n * 6 + 3], reflections[n * 6 + 4]);
+	}
 	if (state->reflection_count > 0 && acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('g'))
 	{
 		float distance = sqrtf((source[0] - heard_from[0]) * (source[0] - heard_from[0]) +
@@ -1713,6 +1804,9 @@ void acoustic_game_channel(
 			coupled[3] = own->absorption_area;
 			coupled[4] = own->decay[1];
 			coupled[5] = own->decay[2] / own->decay[1];
+			/* (survey #1: an open place's tail let through by its openness;
+			the high band's ratio kept) */
+			acoustic_room_open_tail(acoustic_game_open_gate(own), &coupled[3], &coupled[4]);
 			/* (its distance, world units: the setter's headroom share) */
 			coupled[6] = sqrtf((source[0] - heard_from[0]) * (source[0] - heard_from[0]) +
 				(source[1] - heard_from[1]) * (source[1] - heard_from[1]) +
