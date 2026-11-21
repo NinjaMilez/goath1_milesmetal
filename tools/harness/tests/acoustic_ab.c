@@ -326,11 +326,15 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	SCENE_MAZE,
 	/* (survey #7: the two rooms, a door sliding open across the doorway
 	between you over 1-7 s, shut before) */
-	SCENE_DOOR_OPENING, SCENES_ALL };
+	SCENE_DOOR_OPENING,
+	/* (survey #4: two rooms of the maze, the doorway between open; a sound
+	standing out of sight in the other: your own room rung by it as the
+	doorway lets in) */
+	SCENE_NEXT_ROOM, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
 	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk",
-	"furnished_room", "thick_wall", "open_side", "maze", "door_opening" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0 };
+	"furnished_room", "thick_wall", "open_side", "maze", "door_opening", "next_room" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0 };
 
 struct moment
 {
@@ -505,6 +509,11 @@ static void scene_at(int which, double t, struct moment *moment)
 			set3(moment->source, 1.2f, EAR_HEIGHT, 1.4f);
 		}
 		break;
+	case SCENE_NEXT_ROOM:
+		moment->scene = &maze_rooms;
+		set3(moment->listener, 0.5f, EAR_HEIGHT, 1.7f);
+		set3(moment->source, 3.5f, EAR_HEIGHT, 1.7f);
+		break;
 	case SCENE_MAZE:
 		moment->scene = &maze_rooms;
 		set3(moment->listener, 1.0f, EAR_HEIGHT, 1.0f);
@@ -676,6 +685,24 @@ static const struct acoustic_room *scene_room(const struct acoustic_scene *scene
 	}
 	return &room_cache[cluster];
 }
+
+/* (survey #4: a cluster's room's absorption area, its room from its box's
+middle if not yet known; 0 none) */
+static float scene_room_area(int cluster, void *context)
+{
+	const struct acoustic_scene *scene = context;
+	const struct acoustic_room *room;
+	float middle[3];
+	int k;
+
+	if (cluster < 0 || cluster >= scene->cluster_count)
+		return 0.0f;
+	for (k = 0; k < 3; k++)
+		middle[k] = 0.5f * (scene->clusters[cluster].minimum[k] + scene->clusters[cluster].maximum[k]);
+	middle[1] = scene->clusters[cluster].minimum[1] + EAR_HEIGHT;
+	room = scene_room(scene, cluster, middle);
+	return room && room->decay[1] > 0.0f ? room->absorption_area : 0.0f;
+}
 #endif
 static float (*replay)[6];
 static int replay_count, replay_tick;
@@ -809,7 +836,10 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 				room_shape[3] = 0.5f;
 				environment_serial++;
 			}
-			if (source_cluster >= 0 && source_cluster != listener_cluster && path.portals_crossed > 0)
+			int elsewhere = source_cluster >= 0 && source_cluster != listener_cluster && path.portals_crossed > 0;
+			float joined = 0.0f;
+
+			if (elsewhere)
 			{
 				const struct acoustic_room *other = scene_room(moment->scene, source_cluster, moment->source);
 
@@ -818,11 +848,18 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 					acoustic.coupled_gain = 0.03f * sqrtf(fmaxf(state->gain[1], 0.0f));
 					acoustic.coupled_decay = other->decay[1];
 					acoustic.coupled_decay_hf = other->decay[2] / other->decay[1];
+					/* (survey #4: the listener's room rung through the doorways
+					between, as acoustic_game.c) */
+					if (acoustic_inhouse && (!getenv("HALO_ACOUSTIC_OFF") || !strchr(getenv("HALO_ACOUSTIC_OFF"), 'j')))
+						joined = acoustic_room_chain_transfer(moment->scene, moment->source, source_cluster,
+							moment->listener, listener_cluster, scene_room_area, (void *)moment->scene);
 				}
 			}
 			/* inhouse: a sound in the listener's room rings it (the
-			diffuse field, at the level its walls give) */
-			else if (acoustic_inhouse && own && own->decay[1] > 0.0f && own->absorption_area > 0.0f && !getenv("ACOUSTIC_AB_NOLATE"))
+			diffuse field, at the level its walls give); survey #4, a sound
+			in another as much as the doorways let in */
+			if ((!elsewhere || joined > 0.0f) && acoustic_inhouse && own && own->decay[1] > 0.0f &&
+				own->absorption_area > 0.0f && !getenv("ACOUSTIC_AB_NOLATE"))
 			{
 				acoustic.late_area = own->absorption_area;
 				acoustic.late_decay = own->decay[1];
@@ -856,6 +893,8 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 				/* (survey #8: heard more from where it opens, as acoustic_game.c) */
 				if (!getenv("HALO_ACOUSTIC_OFF") || !strchr(getenv("HALO_ACOUSTIC_OFF"), 'p'))
 					acoustic_room_tail_direction(own, acoustic.late_direction);
+				if (elsewhere)
+					acoustic.late_area /= joined;
 			}
 			if (getenv("ACOUSTIC_AB_ROOM") && own && own != room_printed && (room_printed = own) != NULL)
 				fprintf(stderr, "room: volume %.0f m3, area %.1f m2, decay %.2f s, mean free path %.2f m, open %.2f\n",
@@ -2205,6 +2244,63 @@ static int door_checks(void)
 	return failures;
 }
 
+/* (survey #4: the listener's room rung by a sound in another, as much as the
+doorways between let in: the share falls with each, none past three or shut) */
+static float chain_area(int cluster, void *context)
+{
+	(void)cluster;
+	return *(const float *)context;
+}
+
+static int chain_checks(void)
+{
+	static struct acoustic_scene rooms, grid;
+	float source[3] = { 1.2f, EAR_HEIGHT, 1.4f }, listener[3] = { -1.2f, EAR_HEIGHT, 1.4f }, area = 1000.0f;
+	float doorway, one, shut, along[6], at[3];
+	int failures = 0, k, inhouse = acoustic_inhouse;
+
+	acoustic_inhouse = 1;
+	two_rooms(&rooms, FALSE, ACOUSTIC_STONE, TRUE);
+	doorway = 4.0f * sqrtf(dot(rooms.portals[0].u, rooms.portals[0].u)) * sqrtf(dot(rooms.portals[0].v, rooms.portals[0].v)) * 3.048f * 3.048f;
+	one = acoustic_room_chain_transfer(&rooms, source, acoustic_cluster_of(&rooms, source), listener,
+		acoustic_cluster_of(&rooms, listener), chain_area, &area);
+	rooms.portals[0].open = FALSE;
+	acoustic_scene_routes_open(&rooms);
+	shut = acoustic_room_chain_transfer(&rooms, source, acoustic_cluster_of(&rooms, source), listener,
+		acoustic_cluster_of(&rooms, listener), chain_area, &area);
+	printf("chain: one doorway of %.2f m2 into %.0f m2 of absorption lets in %.4f (shut %.4f)\n", doorway, area, one, shut);
+	if (fabsf(one - doorway / area) > 1e-4f * doorway / area || shut != 0.0f)
+	{
+		printf("FAILED: the chain through one doorway\n");
+		failures++;
+	}
+	maze(&grid, 6);
+	set3(at, 1.0f, EAR_HEIGHT, 1.0f);
+	for (k = 1; k < 6; k++)
+	{
+		float from[3];
+
+		set3(from, 1.0f + 2.0f * (float)k, EAR_HEIGHT, 1.0f);
+		along[k] = acoustic_room_chain_transfer(&grid, from, acoustic_cluster_of(&grid, from), at,
+			acoustic_cluster_of(&grid, at), chain_area, &area);
+		printf("chain: a sound %d rooms along lets in %.6f\n", k, along[k]);
+		if (k > 1 && along[k] > along[k - 1] * 1.0001f)
+		{
+			printf("FAILED: a sound further along lets in more\n");
+			failures++;
+		}
+	}
+	if (along[1] <= 0.0f || along[5] != 0.0f)
+	{
+		printf("FAILED: the chain's ends\n");
+		failures++;
+	}
+	acoustic_scene_dispose(&grid);
+	acoustic_scene_dispose(&rooms);
+	acoustic_inhouse = inhouse;
+	return failures;
+}
+
 static int opening_checks(void)
 {
 	struct acoustic_scene room, shut;
@@ -2583,6 +2679,7 @@ static int checks(void)
 	failures += opening_checks();
 	failures += route_checks();
 	failures += door_checks();
+	failures += chain_checks();
 	failures += air_checks();
 #if defined(COUPLED_LINES) && defined(HAVE_ACOUSTIC_SETTER)
 	failures += coupled_checks();

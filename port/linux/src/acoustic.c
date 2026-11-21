@@ -1914,6 +1914,37 @@ static int portal_route(const struct acoustic_scene *scene, const float *from, i
 	return n;
 }
 
+static float portal_covered(const struct acoustic_scene *scene, int portal);
+
+float acoustic_room_chain_transfer(const struct acoustic_scene *scene, const float source[3], int source_cluster,
+	const float listener[3], int listener_cluster, float (*area_of)(int cluster, void *context), void *context)
+{
+	int route[ACOUSTIC_ROUTE_MAXIMUM], count, n, cluster = source_cluster;
+	float length, transfer = 1.0f;
+
+	if (!scene || source_cluster < 0 || listener_cluster < 0 || source_cluster == listener_cluster)
+		return 0.0f;
+	count = portal_route(scene, source, source_cluster, listener, listener_cluster, 1, route, &length);
+	if (count < 1 || count > ACOUSTIC_CHAIN_MOST)
+		return 0.0f;
+	for (n = 0; n < count; n++)
+	{
+		const struct acoustic_portal *portal = &scene->portals[route[n]];
+		float area = area_of(cluster, context), doorway, u[3], v[3], step;
+
+		if (area <= 0.0f)
+			return 0.0f;
+		memcpy(u, portal->u, sizeof(u));
+		memcpy(v, portal->v, sizeof(v));
+		/* (its area, square metres: four half axes' rectangle) */
+		doorway = 4.0f * sqrtf(dot(u, u)) * sqrtf(dot(v, v)) * 3.048f * 3.048f * (1.0f - portal_covered(scene, route[n]));
+		step = doorway / area;
+		transfer *= step < 1.0f ? step : 1.0f;
+		cluster = portal->clusters[0] == cluster ? portal->clusters[1] : portal->clusters[0];
+	}
+	return transfer;
+}
+
 /* the point of the portal nearest the line from before to after: where the
 line crosses its plane, kept to its rectangle */
 static void portal_point(const struct acoustic_portal *portal, const float *before, const float *after, float *point)

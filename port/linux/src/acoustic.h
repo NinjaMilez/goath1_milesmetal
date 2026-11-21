@@ -131,6 +131,19 @@ cluster's portals to the listener's (the same way a search finds, without
 it); past this many portals, searched each time */
 #define ACOUSTIC_ROUTES_MOST 1024
 extern int acoustic_routes_on;
+/* inhouse (survey #4; the game's leave-out letter j): a sound in another
+room rings the listener's too, through the open doorways between them
+(at most ACOUSTIC_CHAIN_MOST of them): each room's reverberant power let
+into the next through a doorway of area S out of the room's absorption
+area A, S / A (Kuttruff's coupled rooms, the steady state, what comes back
+left out). The product along the way round from the source's cluster to
+the listener's (a moving door's covered share taken off its doorway), or 0
+(none, too many, or a room's area not known: area_of 0); the listener's
+room's absorption area over it is the sound's late_area */
+#define ACOUSTIC_CHAIN_MOST 3
+float acoustic_room_chain_transfer(const struct acoustic_scene *scene, const float source[3], int source_cluster,
+	const float listener[3], int listener_cluster, float (*area_of)(int cluster, void *context), void *context);
+
 /* the open portals' table worked out again (a door opened or shut: on the
 thread that finds the ways) */
 void acoustic_scene_routes_open(struct acoustic_scene *scene);

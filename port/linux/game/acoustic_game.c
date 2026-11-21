@@ -263,6 +263,9 @@ struct acoustic_game_channel
 	struct acoustic_reflection reflections[ACOUSTIC_REFLECTIONS];
 	/* (S5) its room when it is not the listener's and heard through doorways */
 	short coupled_cluster;
+	/* inhouse (survey #4): the share of its room's reverberant power the
+	doorways let into the listener's (acoustic_room_chain_transfer; 0 none) */
+	float joined;
 	/* the doors' count of changes it was last worked out with */
 	unsigned long doors_seen;
 };
@@ -1191,6 +1194,15 @@ static struct acoustic_room const *acoustic_game_known_room(short cluster)
 	return acoustic_game.room_known[cluster] ? &acoustic_game.rooms[cluster] : NULL;
 }
 
+/* (survey #4: a known room's absorption area, m^2, 0 not known) */
+static float acoustic_game_room_area(int cluster, void *context)
+{
+	struct acoustic_room const *room = acoustic_game_known_room((short)cluster);
+
+	(void)context;
+	return room && room->decay[1] > 0.0f ? room->absorption_area : 0.0f;
+}
+
 /* the cluster's room: NULL while unknown (survey #3: its baked one once
 the bake has it; else worked out from point on its own thread, one at a
 time, the first time it is asked for) */
@@ -1744,7 +1756,8 @@ the rooms' furnishing (inhouse: bare shells, as the BSP has them), k the
 walls' thickness (inhouse: every wall its material's typical one), p the
 tail's direction (inhouse: the room's tail all round, open or not), q the
 portals' ways worked out at load (inhouse: searched for each time), h
-doors part open as they move (inhouse: a moving door open) */
+doors part open as they move (inhouse: a moving door open), j the
+listener's room rung by sounds in others (inhouse: by its own only) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;
@@ -1915,6 +1928,7 @@ void acoustic_game_channel(
 				acoustic_game_trace_room(heard_from, now);
 			state->coupled_cluster = source_cluster != NONE && source_cluster != acoustic_game.listener_cluster ?
 				source_cluster : NONE;
+			state->joined = 0.0f;
 			state->computed_at = state->voice.started ? now :
 				now - (unsigned long long)((channel_index % 4) * (ACOUSTIC_GAME_UPDATE_SECONDS * 1e9f) / 4.0f);
 		}
@@ -1969,10 +1983,16 @@ void acoustic_game_channel(
 					acoustic_game_shape_room(heard_from);
 			}
 			state->coupled_cluster = NONE;
+			state->joined = 0.0f;
 			if (!acoustic_game_left_out('c') && source_cluster != NONE && source_cluster != acoustic_game.listener_cluster &&
 				state->path.portals_crossed > 0 && acoustic_game_room(source_cluster, source))
 			{
 				state->coupled_cluster = source_cluster;
+				/* (survey #4: and the listener's room rung through the doorways
+				between) */
+				if (acoustic_inhouse && !acoustic_game_left_out('j'))
+					state->joined = acoustic_room_chain_transfer(&acoustic_game.scene, source, source_cluster, heard_from,
+						acoustic_game.listener_cluster, acoustic_game_room_area, NULL);
 			}
 			acoustic_game.costs[2] += SDL_GetTicksNS() - started;
 			if (++acoustic_game.cost_counts[2] % 2000 == 0)
@@ -2122,7 +2142,7 @@ void acoustic_game_channel(
 	coupled[3] = coupled[4] = coupled[5] = coupled[6] = coupled[9] = 0.0f;
 	coupled[10] = coupled[11] = coupled[12] = coupled[13] = coupled[14] = coupled[15] = 0.0f;
 	if (acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('l') &&
-		state->coupled_cluster == NONE && acoustic_game_known_room(acoustic_game.listener_cluster))
+		(state->coupled_cluster == NONE || state->joined > 0.0f) && acoustic_game_known_room(acoustic_game.listener_cluster))
 	{
 		struct acoustic_room const *own = acoustic_game_known_room(acoustic_game.listener_cluster);
 
@@ -2149,6 +2169,9 @@ void acoustic_game_channel(
 					coupled[9] = own->mean_free_path;
 			}
 			acoustic_room_open_tail(acoustic_game_open_gate(own), &coupled[3], &coupled[4]);
+			/* (survey #4: a sound in another room, as much as reaches here) */
+			if (state->coupled_cluster != NONE)
+				coupled[3] /= state->joined;
 			/* (survey #8: heard more from where it opens, from where the
 			listener is: the latest traces' opening, smoothed, else the
 			bake's) */
