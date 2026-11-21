@@ -908,6 +908,122 @@ void acoustic_room_estimate(const struct acoustic_scene *scene, const float poin
 	}
 }
 
+/* inhouse (survey #3): a cluster's room baked from several points in it:
+a grid of three by three over its box, each dropped onto the floor below it
+(an upward-facing wall) and raised to the ear's height, the box's centre if
+none is had; each point's estimate (acoustic_room_estimate) pooled, the
+rays' shares and paths averaged and the decay worked out from them once.
+Returns the points used (0: none, the room left empty) */
+int acoustic_room_bake(const struct acoustic_scene *scene, int cluster, int rays, int bounces,
+	struct acoustic_room *room)
+{
+	const struct acoustic_cluster *box;
+	float points[ACOUSTIC_BAKE_POINTS][3], ear = 1.8f * acoustic_speed_of_sound / 343.0f;
+	int count = 0, k, axis, up = acoustic_up_axis, across = 0, along = up == 2 ? 1 : 2;
+
+	memset(room, 0, sizeof(*room));
+	if (!scene || cluster < 0 || cluster >= scene->cluster_count)
+		return 0;
+	box = &scene->clusters[cluster];
+	for (k = 0; k <= 9 && count < ACOUSTIC_BAKE_POINTS; k++)
+	{
+		float *point = points[count], below[3], fraction;
+		int wall;
+
+		if (k == 9)
+		{
+			/* (the centre, if no floor was found) */
+			if (count)
+				break;
+			for (axis = 0; axis < 3; axis++)
+				point[axis] = 0.5f * (box->minimum[axis] + box->maximum[axis]);
+		}
+		else
+		{
+			static const float grid[3] = { 0.2f, 0.5f, 0.8f };
+
+			point[across] = box->minimum[across] + grid[k % 3] * (box->maximum[across] - box->minimum[across]);
+			point[along] = box->minimum[along] + grid[k / 3] * (box->maximum[along] - box->minimum[along]);
+			point[up] = box->minimum[up] + 0.75f * (box->maximum[up] - box->minimum[up]);
+			memcpy(below, point, sizeof(below));
+			below[up] = box->minimum[up] - ear;
+			wall = acoustic_nearest(scene, point, below, &fraction);
+			if (wall < 0 || scene->triangles[wall].normal[up] < 0.5f)
+				continue;
+			point[up] += (below[up] - point[up]) * fraction;
+			/* (the ear's height, or halfway to the box's top in a low room) */
+			point[up] += fminf(ear, 0.5f * (box->maximum[up] - point[up]));
+		}
+		if (acoustic_cluster_of(scene, point) == cluster)
+			count++;
+	}
+	return acoustic_room_bake_at(scene, (const float (*)[3])points, count, rays, bounces, room);
+}
+
+int acoustic_room_bake_at(const struct acoustic_scene *scene, const float (*points)[3], int count, int rays,
+	int bounces, struct acoustic_room *room)
+{
+	double alpha[ACOUSTIC_BANDS] = { 0.0, 0.0, 0.0 }, path = 0.0, volume = 0.0, open = 0.0;
+	int used = 0, k, band;
+
+	memset(room, 0, sizeof(*room));
+	for (k = 0; scene && k < count; k++)
+	{
+		struct acoustic_room one;
+
+		acoustic_room_estimate(scene, points[k], rays, bounces, &one);
+		/* (a point in a solid: no room) */
+		if (one.decay[1] <= 0.0f || one.mean_free_path < 0.3f)
+			continue;
+		for (band = 0; band < ACOUSTIC_BANDS; band++)
+			alpha[band] += one.absorption[band];
+		path += one.mean_free_path;
+		volume += one.volume;
+		open += one.open;
+		used++;
+	}
+	if (!used)
+		return 0;
+	room->rays = rays * used;
+	room->open = (float)(open / used);
+	room->mean_free_path = (float)(path / used);
+	room->volume = (float)(volume / used);
+	for (band = 0; band < ACOUSTIC_BANDS; band++)
+	{
+		double a = alpha[band] / used, loss = -log(fmax(1.0 - a, 1e-6)) + air_absorption[band] * room->mean_free_path;
+
+		room->absorption[band] = (float)a;
+		room->decay[band] = (float)(0.161 * room->mean_free_path / 4.0 / loss);
+		if (band == 1)
+			room->absorption_area = (float)(4.0 * room->volume * loss / room->mean_free_path);
+	}
+	return used;
+}
+
+/* inhouse (survey #3): a key for a scene's bake: its walls, clusters and
+the air (FNV-1a, 64 bits), the bake's version in it */
+unsigned long long acoustic_bake_key(const struct acoustic_scene *scene)
+{
+	unsigned long long key = 1469598103934665603ULL;
+	const unsigned char *bytes;
+	size_t n, size;
+	int part;
+
+	for (part = 0; part < 4; part++)
+	{
+		static const int version = ACOUSTIC_BAKE_VERSION;
+
+		bytes = part == 0 ? (const unsigned char *)scene->triangles : part == 1 ? (const unsigned char *)scene->clusters :
+			part == 2 ? (const unsigned char *)air_absorption : (const unsigned char *)&version;
+		size = part == 0 ? (size_t)scene->triangle_count * sizeof(*scene->triangles) :
+			part == 1 ? (size_t)scene->cluster_count * sizeof(*scene->clusters) :
+			part == 2 ? sizeof(air_absorption) : sizeof(version);
+		for (n = 0; bytes && n < size; n++)
+			key = (key ^ bytes[n]) * 1099511628211ULL;
+	}
+	return key;
+}
+
 /* (inhouse) the listener's room traced: rays from the point bounce
 diffusely, each bounce's energy rained back on the point (a sphere of
 ACOUSTIC_TRACE_RECEIVER metres: a Lambertian patch sends cos r^2 / d^2 of

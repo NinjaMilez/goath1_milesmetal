@@ -230,6 +230,19 @@ struct acoustic_room
 };
 void acoustic_room_estimate(const struct acoustic_scene *scene, const float point[3], int rays, int bounces,
 	struct acoustic_room *room);
+/* inhouse (survey #3): a cluster's room baked at the level's load, from up
+to ACOUSTIC_BAKE_POINTS points on its floors at the ear's height, rays
+each (the points used; 0: none); a key for the scene's bake (its walls,
+clusters and air, and ACOUSTIC_BAKE_VERSION), for a local cache */
+#define ACOUSTIC_BAKE_POINTS 6
+#define ACOUSTIC_BAKE_RAYS 2048
+#define ACOUSTIC_BAKE_VERSION 1
+int acoustic_room_bake(const struct acoustic_scene *scene, int cluster, int rays, int bounces,
+	struct acoustic_room *room);
+/* (the same from the points given: the game's, its clusters having no box) */
+int acoustic_room_bake_at(const struct acoustic_scene *scene, const float (*points)[3], int count, int rays,
+	int bounces, struct acoustic_room *room);
+unsigned long long acoustic_bake_key(const struct acoustic_scene *scene);
 /* inhouse: the room round point as heard at it: rays (at most 1024) of
 bounces each from point, their energy rained back on it into a histogram
 by band and time; decay its T30, edt and c50 from Schroeder's integral of

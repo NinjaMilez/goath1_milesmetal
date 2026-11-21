@@ -203,10 +203,14 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	SCENE_YARD,
 	/* (survey #2: a closed room 8 x 3.5 x 6 m of thick metal, b40's
 	small rooms, a sound walking across it; you stand still) */
-	SCENE_METAL_ROOM, SCENES_ALL };
+	SCENE_METAL_ROOM,
+	/* (survey #3: the stone hall, you walking from its corner to its middle
+	with a sound beside you: the room first heard from the corner, or its
+	bake) */
+	SCENE_HALL_WALK, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
-	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0 };
+	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0 };
 
 struct moment
 {
@@ -325,6 +329,11 @@ static void scene_at(int which, double t, struct moment *moment)
 		moment->scene = &yard;
 		set3(moment->listener, -2.0f, EAR_HEIGHT, 0.0f);
 		set3(moment->source, (float)(-1.0 + 4.0 * f), EAR_HEIGHT, (float)(-2.0 + 4.0 * f));
+		break;
+	case SCENE_HALL_WALK:
+		moment->scene = &fire_hall;
+		set3(moment->listener, (float)(-2.7 + 2.7 * f), EAR_HEIGHT, (float)(-2.7 + 2.7 * f));
+		set3(moment->source, (float)(-2.4 + 2.7 * f), EAR_HEIGHT, (float)(-2.7 + 2.7 * f));
 		break;
 	case SCENE_METAL_ROOM:
 		moment->scene = &metal_room;
@@ -464,7 +473,13 @@ static const struct acoustic_room *scene_room(const struct acoustic_scene *scene
 	}
 	if (!room_cached[cluster])
 	{
-		acoustic_room_estimate(scene, point, 128, 16, &room_cache[cluster]);
+		/* (survey #3: inhouse, the cluster's baked room, as the game's;
+		leave-out b, or none baked: from the first point) */
+		if (!acoustic_inhouse || (getenv("HALO_ACOUSTIC_OFF") && strchr(getenv("HALO_ACOUSTIC_OFF"), 'b')) ||
+			!acoustic_room_bake(scene, cluster, ACOUSTIC_BAKE_RAYS, 16, &room_cache[cluster]))
+		{
+			acoustic_room_estimate(scene, point, 128, 16, &room_cache[cluster]);
+		}
 		room_cached[cluster] = 1;
 	}
 	return &room_cache[cluster];
@@ -1607,6 +1622,61 @@ one with nothing over it (within 10%: that one keeps its walls' rims over the
 lid's line), its energy gone (c10's sky lid, 44 units up, had outdoors heard
 as a 4 s room); with stone over it the yard rings longer; and elsewhere
 ("enhanced") the sky is still the stone it was */
+/* inhouse (survey #3): a cluster's bake is steadier than a room heard from
+one point: the metal room's and the hall's from several points on the
+floor, against 128-ray estimates from six points in each (the game's S5);
+the bake's mid decay within the points' spread and within 10% of a 4096-ray
+estimate from the middle, from four points at least; its key the same for
+the same scene, another for another */
+static int bake_checks(void)
+{
+	static const char *names[2] = { "metal room", "stone hall" };
+	struct acoustic_scene *scenes[2] = { &metal_room, &fire_hall };
+	int failures = 0, n, k;
+
+	for (n = 0; n < 2; n++)
+	{
+		const struct acoustic_cluster *box = &scenes[n]->clusters[0];
+		struct acoustic_room baked, one;
+		float least = 1e9f, most = 0.0f, middle[3];
+		double started = seconds_now();
+		int points = acoustic_room_bake(scenes[n], 0, ACOUSTIC_BAKE_RAYS, 16, &baked);
+		double took = 1000.0 * (seconds_now() - started);
+
+		for (k = 0; k < 6; k++)
+		{
+			float point[3];
+
+			point[0] = box->minimum[0] + (0.15f + 0.14f * k) * (box->maximum[0] - box->minimum[0]);
+			point[1] = EAR_HEIGHT;
+			point[2] = box->minimum[2] + (0.85f - 0.13f * k) * (box->maximum[2] - box->minimum[2]);
+			acoustic_room_estimate(scenes[n], point, 128, 16, &one);
+			least = fminf(least, one.decay[1]);
+			most = fmaxf(most, one.decay[1]);
+		}
+		for (k = 0; k < 3; k++)
+			middle[k] = 0.5f * (box->minimum[k] + box->maximum[k]);
+		middle[1] = EAR_HEIGHT;
+		acoustic_room_estimate(scenes[n], middle, 4096, 16, &one);
+		printf("the %s's bake: %d points, mid decay %.2f s (128-ray points %.2f to %.2f; 4096 rays %.2f), "
+			"mean free path %.2f, %.0f ms\n", names[n], points, baked.decay[1], least, most, one.decay[1],
+			baked.mean_free_path, took);
+		if (points < 4 || baked.decay[1] < least * 0.97f || baked.decay[1] > most * 1.03f ||
+			fabsf(baked.decay[1] / one.decay[1] - 1.0f) > 0.10f)
+		{
+			printf("FAILED: the bake\n");
+			failures++;
+		}
+	}
+	if (acoustic_bake_key(&metal_room) != acoustic_bake_key(&metal_room) ||
+		acoustic_bake_key(&metal_room) == acoustic_bake_key(&fire_hall))
+	{
+		printf("FAILED: the bake's key\n");
+		failures++;
+	}
+	return failures;
+}
+
 static int sky_checks(void)
 {
 	static const float yard[2][3] = { { 0.0f, 0.0f, 0.0f }, { 30.0f, 20.0f, 8.0f } };
@@ -1946,6 +2016,7 @@ static int checks(void)
 #endif
 	failures += room_checks();
 	failures += sky_checks();
+	failures += bake_checks();
 	failures += air_checks();
 #if defined(COUPLED_LINES) && defined(HAVE_ACOUSTIC_SETTER)
 	failures += coupled_checks();
@@ -2774,6 +2845,33 @@ int main(int argc, char **argv)
 			return 2;
 		if (!strcmp(argv[3], "rooms"))
 			return bsp_rooms(argc - 4, argv + 4);
+		/* (survey #3: every cluster baked, its time; then each point's
+		cluster's bake beside a 128-ray estimate from the point) */
+		if (!strcmp(argv[3], "bake"))
+		{
+			double started = seconds_now();
+			int cluster, k, baked = 0;
+			struct acoustic_room *rooms = calloc((size_t)bsp_scene.cluster_count + 1, sizeof(*rooms));
+
+			for (cluster = 0; cluster < bsp_scene.cluster_count; cluster++)
+				baked += acoustic_room_bake(&bsp_scene, cluster, ACOUSTIC_BAKE_RAYS, 16, &rooms[cluster]) > 0;
+			printf("baked %d of %d clusters in %.1f s, key %016llx\n", baked, bsp_scene.cluster_count,
+				seconds_now() - started, acoustic_bake_key(&bsp_scene));
+			for (k = 4; k + 2 < argc; k += 3)
+			{
+				float point[3] = { (float)atof(argv[k]), (float)atof(argv[k + 1]), (float)atof(argv[k + 2]) };
+				struct acoustic_room one;
+
+				cluster = acoustic_cluster_of(&bsp_scene, point);
+				acoustic_room_estimate(&bsp_scene, point, 128, 16, &one);
+				if (cluster >= 0)
+					printf("%.1f %.1f %.1f: cluster %d baked decay %.2f mfp %.1f open %.2f volume %.0f | point %.2f mfp %.1f open %.2f volume %.0f\n",
+						point[0], point[1], point[2], cluster, rooms[cluster].decay[1], rooms[cluster].mean_free_path,
+						rooms[cluster].open, rooms[cluster].volume, one.decay[1], one.mean_free_path, one.open, one.volume);
+			}
+			free(rooms);
+			return 0;
+		}
 		return 2;
 	}
 	if (argc >= 5 && !strcmp(argv[1], "scene"))
