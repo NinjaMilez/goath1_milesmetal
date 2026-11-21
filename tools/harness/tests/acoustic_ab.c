@@ -214,11 +214,15 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	/* (survey #13: the shut doorway's thick metal wall, 0.6 m, between
 	you: heard as the level's typical wall (0-3 s, 6-9 s), and in a level
 	whose walls are 0.2 m, a10's, as three times as thick (3-6 s)) */
-	SCENE_THICK_WALL, SCENES_ALL };
+	SCENE_THICK_WALL,
+	/* (survey #8: a stone room 18 x 6 x 12 m whose far end (+x) is open,
+	a sound walking across it; you stand still: its tail heard more from
+	the opening) */
+	SCENE_OPEN_SIDE, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
 	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk",
-	"furnished_room", "thick_wall" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0 };
+	"furnished_room", "thick_wall", "open_side" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0 };
 
 struct moment
 {
@@ -228,7 +232,7 @@ struct moment
 
 static struct acoustic_scene rooms_open, rooms_shut, corridor, panels[ACOUSTIC_MATERIALS];
 static struct acoustic_scene fire_hall, fire_corridor, fire_open, yard, metal_room, furnished_room, wall_typical,
-	wall_thick;
+	wall_thick, open_side;
 /* (its crates: bounding radii, metres) */
 static const float furnished_crates[6] = { 0.8f, 0.8f, 0.6f, 0.6f, 0.5f, 1.0f };
 /* ("bsp": a level's structure from its dump, bsp_load; the player at bsp_point) */
@@ -267,6 +271,11 @@ static void scenes_build(void)
 
 		box_room(&metal_room, metal_min, metal_max, ACOUSTIC_METAL_THICK, TRUE);
 		box_room(&furnished_room, metal_min, metal_max, ACOUSTIC_METAL_THICK, TRUE);
+	}
+	{
+		float side_min[3] = { -2.95f, 0.0f, -1.97f }, side_max[3] = { 2.95f, 1.97f, 1.97f };
+
+		box_room_sides(&open_side, side_min, side_max, ACOUSTIC_STONE, 0x3Du);
 	}
 	/* (the levels' typical thick metal walls: none known, so unchanged; and
 	a third of this wall's measured thickness) */
@@ -368,6 +377,11 @@ static void scene_at(int which, double t, struct moment *moment)
 		moment->scene = which == SCENE_METAL_ROOM ? &metal_room : &furnished_room;
 		set3(moment->listener, -0.8f, EAR_HEIGHT, 0.0f);
 		set3(moment->source, (float)(-0.4 + 1.4 * f), EAR_HEIGHT, (float)(-0.6 + 1.2 * f));
+		break;
+	case SCENE_OPEN_SIDE:
+		moment->scene = &open_side;
+		set3(moment->listener, -1.5f, EAR_HEIGHT, 0.0f);
+		set3(moment->source, (float)(-2.0 + 3.0 * f), EAR_HEIGHT, (float)(-1.2 + 2.4 * f));
 		break;
 	case SCENE_THICK_WALL:
 		moment->scene = t >= 3.0 && t < 6.0 ? &wall_thick : &wall_typical;
@@ -703,6 +717,9 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 						acoustic.reflection_gain[k] = acoustic_room_open_echo(gate, acoustic.reflection_delay[k],
 							acoustic.reflection_gain[k]);
 				}
+				/* (survey #8: heard more from where it opens, as acoustic_game.c) */
+				if (!getenv("HALO_ACOUSTIC_OFF") || !strchr(getenv("HALO_ACOUSTIC_OFF"), 'p'))
+					acoustic_room_tail_direction(own, acoustic.late_direction);
 			}
 			if (getenv("ACOUSTIC_AB_ROOM") && own && own != room_printed && (room_printed = own) != NULL)
 				fprintf(stderr, "room: volume %.0f m3, area %.1f m2, decay %.2f s, mean free path %.2f m, open %.2f\n",
@@ -1217,6 +1234,64 @@ static int room_sized_checks(void)
 	if (dense[0] <= dense[2])
 	{
 		printf("FAILED: the small room's tail is no denser than the large one's\n");
+		failures++;
+	}
+	memset(&room_tail, 0, sizeof(room_tail));
+	memset(&room_lines, 0, sizeof(room_lines));
+	memset(echo_bus, 0, sizeof(echo_bus));
+	echo_bus_used = echo_bus_was_used = FALSE;
+	return failures;
+}
+
+/* survey #8: the room's tail sent with a direction, half of it: that
+direction heard most, the energy the same as all round */
+static int room_direction_checks(void)
+{
+	double totals[2], facing = 0.0, others = 0.0;
+	int failures = 0, n;
+
+	if (room_network_off())
+		return 0;
+	for (n = 0; n < 2; n++)
+	{
+		unsigned long frames = OUTPUT_RATE, done, k;
+		int speaker;
+
+		memset(&room_tail, 0, sizeof(room_tail));
+		memset(&room_lines, 0, sizeof(room_lines));
+		memset(echo_bus, 0, sizeof(echo_bus));
+		totals[n] = 0.0;
+		for (done = 0; done < frames; done += 256)
+		{
+			unsigned long chunk = frames - done < 256 ? frames - done : 256;
+
+			room_tail.sent = TRUE;
+			room_tail.weight = 1.0f;
+			room_tail.log_decay = logf(0.6f);
+			room_tail.log_path = logf(8.0f);
+			room_tail.direction[0] = n ? 0.5f : 0.0f;
+			if (!done)
+				room_tail.send[0] = 1.0f;
+			tail_run(&room_tail, chunk, TRUE);
+			for (k = 0; k < chunk; k++)
+				for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
+				{
+					double e = (double)echo_bus[speaker][k] * echo_bus[speaker][k];
+
+					totals[n] += e;
+					if (n && speaker == 0)
+						facing += e;
+					else if (n)
+						others += e / 5.0;
+				}
+			memset(echo_bus, 0, sizeof(echo_bus));
+		}
+	}
+	printf("the room's tail half from +x: %.2f dB against all round, +x %.1f dB over each other way\n",
+		10.0 * log10(totals[1] / totals[0]), 10.0 * log10(facing / fmax(others, 1e-30)));
+	if (fabs(10.0 * log10(totals[1] / totals[0])) > 0.5 || facing < 4.0 * others)
+	{
+		printf("FAILED: the directed room tail\n");
 		failures++;
 	}
 	memset(&room_tail, 0, sizeof(room_tail));
@@ -1822,6 +1897,41 @@ static int thickness_checks(void)
 	return failures;
 }
 
+/* survey #8: a room open at one end leaves by it; a closed one's tail
+stays all round */
+static int opening_checks(void)
+{
+	struct acoustic_scene room, shut;
+	float minimum[3] = { -2.95f, 0.0f, -1.97f }, maximum[3] = { 2.95f, 1.97f, 1.97f }, centre[3] = { 0.0f, EAR_HEIGHT, 0.0f };
+	float way[3], none[3];
+	struct acoustic_room heard;
+	int failures = 0;
+
+	box_room_sides(&room, minimum, maximum, ACOUSTIC_STONE, 0x3Du);
+	box_room_sides(&shut, minimum, maximum, ACOUSTIC_STONE, 0x3Fu);
+	acoustic_room_estimate(&room, centre, 2048, 16, &heard);
+	acoustic_room_tail_direction(&heard, way);
+	printf("a room open at its +x end: opening %.2f %.2f %.2f (open %.2f), its tail's share that way %.2f\n",
+		heard.opening[0], heard.opening[1], heard.opening[2], heard.open, sqrtf(dot(way, way)));
+	if (heard.opening[0] < 0.5f || fabsf(heard.opening[1]) > 0.25f || fabsf(heard.opening[2]) > 0.25f ||
+		sqrtf(dot(way, way)) < 0.05f || sqrtf(dot(way, way)) > ACOUSTIC_DIRECTION_MOST + 1e-5f)
+	{
+		printf("FAILED: the open room's opening\n");
+		failures++;
+	}
+	acoustic_room_estimate(&shut, centre, 2048, 16, &heard);
+	acoustic_room_tail_direction(&heard, none);
+	printf("the same room closed: its tail's share any way %.4f (open %.4f)%c", sqrtf(dot(none, none)), heard.open, 10);
+	if (sqrtf(dot(none, none)) > 0.01f)
+	{
+		printf("FAILED: a closed room's tail has a direction\n");
+		failures++;
+	}
+	acoustic_scene_dispose(&room);
+	acoustic_scene_dispose(&shut);
+	return failures;
+}
+
 static int sky_checks(void)
 {
 	static const float yard[2][3] = { { 0.0f, 0.0f, 0.0f }, { 30.0f, 20.0f, 8.0f } };
@@ -2164,11 +2274,13 @@ static int checks(void)
 	failures += bake_checks();
 	failures += furnish_checks();
 	failures += thickness_checks();
+	failures += opening_checks();
 	failures += air_checks();
 #if defined(COUPLED_LINES) && defined(HAVE_ACOUSTIC_SETTER)
 	failures += coupled_checks();
 	failures += room_tail_checks();
 	failures += room_sized_checks();
+	failures += room_direction_checks();
 #endif
 #ifdef NEAR_FIELD_DISTANCES
 	failures += near_checks();

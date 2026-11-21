@@ -269,6 +269,10 @@ struct voice_acoustic
 	/* inhouse (survey #2): the listener's room's mean free path, metres (its
 	tail's delays sized to it; 0: the largest room's) */
 	float late_path;
+	/* inhouse (survey #8): where the listener's room's tail is heard more
+	from (the same space as position), its length the share of the tail
+	that comes that way (0: all round; acoustic_room_tail_direction) */
+	float late_direction[3];
 };
 #endif
 
@@ -3129,6 +3133,9 @@ struct room_network
 	float diffusers[TAIL_DIFFUSERS][1024];
 	unsigned long at, diffusers_at, quiet;
 	float decay, decay_hf, scale, gains_scale, level;
+	/* (survey #8: each direction's gain past 1, its gain the energy's share
+	it is heard from six times, sqrt'd: 0 each, all round) */
+	float speaker_lift[ECHO_SPEAKERS];
 	BOOL active;
 };
 static struct room_network room_lines;
@@ -3152,7 +3159,7 @@ static void room_run(struct tail_network *net, unsigned long frames)
 {
 	struct room_network *room = &room_lines;
 	float peak = 0.0f, target = room->scale > 0.0f ? room->scale : 1.0f, start[ROOM_LINES], end[ROOM_LINES];
-	float scale_from, cosine;
+	float scale_from, cosine, gain_from[ECHO_SPEAKERS];
 	unsigned long frame;
 	int line, speaker, k;
 
@@ -3175,6 +3182,28 @@ static void room_run(struct tail_network *net, unsigned long frames)
 		}
 		room->active = TRUE;
 		room->quiet = 0;
+	}
+	/* (survey #8: the tail's share from where the room opens, its senders'
+	weighted; the rest all round, the energy kept: each direction's share
+	of it (1 - m) / 6 and m by how far it faces that way, from this chunk's
+	gains to the new ones) */
+	memcpy(gain_from, room->speaker_lift, sizeof(gain_from));
+	if (net->sent && net->weight > 0.0f)
+	{
+		float way[3], m, faces[ECHO_SPEAKERS], sum = 0.0f;
+
+		for (k = 0; k < 3; k++)
+			way[k] = net->direction[k] / net->weight;
+		m = sqrtf(dot3(way, way));
+		m = m > 1.0f ? 1.0f : m;
+		for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
+		{
+			faces[speaker] = m > 1e-4f ? fmaxf(0.0f, dot3(way, echo_speaker_directions[speaker])) : 0.0f;
+			sum += faces[speaker];
+		}
+		for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
+			room->speaker_lift[speaker] = sum > 1e-6f ?
+				sqrtf(6.0f * ((1.0f - m) / 6.0f + m * faces[speaker] / sum)) - 1.0f : 0.0f;
 	}
 	/* (the scale toward the room's, slowly while it rings) */
 	scale_from = room->scale;
@@ -3258,7 +3287,9 @@ static void room_run(struct tail_network *net, unsigned long frames)
 		/* (each direction a row past the first: all sixteen lines, mixed) */
 		for (speaker = 0; speaker < ECHO_SPEAKERS; speaker++)
 		{
-			echo_bus[speaker][frame] += out[speaker + 1] * room->level;
+			float lift = gain_from[speaker] + (room->speaker_lift[speaker] - gain_from[speaker]) * t;
+
+			echo_bus[speaker][frame] += out[speaker + 1] * room->level * (1.0f + lift);
 			peak = fmaxf(peak, fabsf(out[speaker + 1]));
 		}
 		/* (the send into every line, its sign by the line's bits' parity) */
@@ -3687,6 +3718,8 @@ static void echo_mix(struct sdl_stream *stream, const float *input, unsigned lon
 				room_tail.log_decay_hf += wanted * logf(fmaxf(acoustic->late_decay_hf, 0.05f));
 				room_tail.log_path += wanted * logf(fmaxf(acoustic->late_path > 0.0f ? acoustic->late_path :
 					343.0f * ROOM_LENGTHS_MEAN, 0.5f));
+				for (axis = 0; axis < 3; axis++)
+					room_tail.direction[axis] += wanted * acoustic->late_direction[axis];
 			}
 			room_tail.sent = TRUE;
 			heard = TRUE;

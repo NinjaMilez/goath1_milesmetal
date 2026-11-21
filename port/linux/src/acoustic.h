@@ -257,6 +257,11 @@ struct acoustic_room
 	/* (acoustic_room_trace) the absorption area the energy rained back on
 	the point gives (square metres, mid band), escapes lost */
 	float heard_area;
+	/* inhouse (survey #8): the way the room's energy leaves it, as the point
+	sees it: the escaped rays' last legs' directions, each by the energy it
+	still had (mid band), their mean (its length how much they agree: 1 all
+	one way, 0 none escaped or every way alike) */
+	float opening[3];
 };
 void acoustic_room_estimate(const struct acoustic_scene *scene, const float point[3], int rays, int bounces,
 	struct acoustic_room *room);
@@ -266,7 +271,7 @@ each (the points used; 0: none); a key for the scene's bake (its walls,
 clusters and air, and ACOUSTIC_BAKE_VERSION), for a local cache */
 #define ACOUSTIC_BAKE_POINTS 6
 #define ACOUSTIC_BAKE_RAYS 2048
-#define ACOUSTIC_BAKE_VERSION 1
+#define ACOUSTIC_BAKE_VERSION 2
 int acoustic_room_bake(const struct acoustic_scene *scene, int cluster, int rays, int bounces,
 	struct acoustic_room *room);
 /* (the same from the points given: the game's, its clusters having no box) */
@@ -293,6 +298,16 @@ of openness, so a canyon or a courtyard keeps part of its tail (the
 share's own scale: open ground, a floor alone, is 0.67, every ray up gone
 at once and every one down after a bounce; a 30 x 20 m yard 8 m deep 0.36;
 a closed room 0) */
+/* inhouse (survey #8, directional late reverb; the game's leave-out letter
+p): the room's tail heard more from where it opens (a room onto the outside
+rings out through its opening, Triton's "perceived reverb direction"): the
+direction a share of it comes from, its length that share, at most
+ACOUSTIC_DIRECTION_MOST (the rest stays diffuse), the room's opening by
+its openness (open over ACOUSTIC_OPEN_FROM, 1 at most: full where the gate
+begins to quieten the tail; an 18 x 6 x 12 m room open at one end, 0.07,
+half of it): a closed room's tail stays all round */
+#define ACOUSTIC_DIRECTION_MOST 0.5f
+void acoustic_room_tail_direction(const struct acoustic_room *room, float direction[3]);
 #define ACOUSTIC_OPEN_FROM 0.15f
 #define ACOUSTIC_OPEN_TO 0.6f
 float acoustic_room_openness(float open, int sky, int sheltered);

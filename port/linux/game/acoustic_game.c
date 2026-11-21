@@ -357,6 +357,8 @@ static struct
 	unsigned long long traced_at, trace_ns;
 	unsigned long trace_seed, traces;
 	float trace_decay[ACOUSTIC_BANDS], trace_sent[ACOUSTIC_BANDS];
+	/* (survey #8: its escaped share and opening, smoothed as its decays) */
+	float trace_open, trace_opening[3];
 	struct acoustic_game_channel channels[ACOUSTIC_GAME_CHANNELS];
 	/* each channel's sound and its class, as it started
 	(acoustic_game_voice_started) */
@@ -1361,6 +1363,8 @@ static void acoustic_game_trace_end(boolean keep)
 				acoustic_game_decay_held(baked->volume, decays, ACOUSTIC_BANDS);
 				for (band = 0; band < ACOUSTIC_BANDS; band++)
 					acoustic_game.trace_decay[band] = decays[band] < 0.05f ? 0.05f : decays[band] > 20.0f ? 20.0f : decays[band];
+				acoustic_game.trace_open = baked->open;
+				memcpy(acoustic_game.trace_opening, baked->opening, sizeof(acoustic_game.trace_opening));
 				acoustic_game.traced = TRUE;
 			}
 		}
@@ -1372,6 +1376,14 @@ static void acoustic_game_trace_end(boolean keep)
 			acoustic_game.trace_decay[band] = acoustic_game.traced ?
 				expf((1.0f - ACOUSTIC_GAME_TRACE_WEIGHT) * logf(acoustic_game.trace_decay[band]) +
 					ACOUSTIC_GAME_TRACE_WEIGHT * logf(decay)) : decay;
+		}
+		{
+			float keep = acoustic_game.traced ? 1.0f - ACOUSTIC_GAME_TRACE_WEIGHT : 0.0f;
+			int k;
+
+			acoustic_game.trace_open = keep * acoustic_game.trace_open + (1.0f - keep) * job->room.open;
+			for (k = 0; k < 3; k++)
+				acoustic_game.trace_opening[k] = keep * acoustic_game.trace_opening[k] + (1.0f - keep) * job->room.opening[k];
 		}
 		acoustic_game.traced = TRUE;
 		acoustic_game.trace_ns += job->took_ns;
@@ -1706,7 +1718,8 @@ places' tails as closed rooms', grates walls), v the room's tail sized to
 it (inhouse: its eight lines, the largest room's, its decay unheld), b the
 rooms' bake (inhouse: each cluster's room from where it is first heard), f
 the rooms' furnishing (inhouse: bare shells, as the BSP has them), k the
-walls' thickness (inhouse: every wall its material's typical one) */
+walls' thickness (inhouse: every wall its material's typical one), p the
+tail's direction (inhouse: the room's tail all round, open or not) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;
@@ -1778,7 +1791,7 @@ void acoustic_game_channel(
 	long direct, direct_hf, room;
 	real_point3d place_point, relative;
 	boolean doors_changed = FALSE;
-	float reflections[ACOUSTIC_REFLECTIONS * 6], coupled[10];
+	float reflections[ACOUSTIC_REFLECTIONS * 6], coupled[16];
 	struct acoustic_room const *coupled_room;
 	int n;
 
@@ -2082,6 +2095,7 @@ void acoustic_game_channel(
 	share from the voice's distance, acoustic_room_diffuse_ratio's); a
 	sound in another room rings there (the coupled tail) */
 	coupled[3] = coupled[4] = coupled[5] = coupled[6] = coupled[9] = 0.0f;
+	coupled[10] = coupled[11] = coupled[12] = coupled[13] = coupled[14] = coupled[15] = 0.0f;
 	if (acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('l') &&
 		state->coupled_cluster == NONE && acoustic_game_known_room(acoustic_game.listener_cluster))
 	{
@@ -2110,6 +2124,20 @@ void acoustic_game_channel(
 					coupled[9] = own->mean_free_path;
 			}
 			acoustic_room_open_tail(acoustic_game_open_gate(own), &coupled[3], &coupled[4]);
+			/* (survey #8: heard more from where it opens, from where the
+			listener is: the latest traces' opening, smoothed, else the
+			bake's) */
+			if (!acoustic_game_left_out('p'))
+			{
+				struct acoustic_room heard = *own;
+
+				if (acoustic_game.traced)
+				{
+					heard.open = acoustic_game.trace_open;
+					memcpy(heard.opening, acoustic_game.trace_opening, sizeof(heard.opening));
+				}
+				acoustic_room_tail_direction(&heard, &coupled[10]);
+			}
 			/* (its distance, world units: the setter's headroom share) */
 			coupled[6] = sqrtf((source[0] - heard_from[0]) * (source[0] - heard_from[0]) +
 				(source[1] - heard_from[1]) * (source[1] - heard_from[1]) +

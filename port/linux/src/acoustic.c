@@ -986,6 +986,7 @@ void acoustic_room_estimate(const struct acoustic_scene *scene, const float poin
 	struct acoustic_room *room)
 {
 	double travelled = 0.0, absorbed[ACOUSTIC_BANDS] = { 0.0, 0.0, 0.0 }, volume = 0.0;
+	double way[3] = { 0.0, 0.0, 0.0 }, way_energy = 0.0;
 	long hits = 0, escapes = 0;
 	unsigned long state = 12345;
 	float far = acoustic_reflection_range * 4.0f, metres = 343.0f / acoustic_speed_of_sound;
@@ -998,7 +999,7 @@ void acoustic_room_estimate(const struct acoustic_scene *scene, const float poin
 		mean of the lengths between bounces is the room's mean free path,
 		4 V / S, whatever its shape) */
 		float z = 1.0f - 2.0f * (ray + 0.5f) / rays, r = sqrtf(fmaxf(0.0f, 1.0f - z * z));
-		float angle = 2.39996323f * ray, from[3], direction[3];
+		float angle = 2.39996323f * ray, from[3], direction[3], kept = 1.0f;
 
 		memcpy(from, point, sizeof(from));
 		direction[0] = r * cosf(angle);
@@ -1024,6 +1025,10 @@ void acoustic_room_estimate(const struct acoustic_scene *scene, const float poin
 			}
 			if (hit < 0)
 			{
+				/* (survey #8: the way it left, by the energy it kept) */
+				for (k = 0; k < 3; k++)
+					way[k] += kept * direction[k];
+				way_energy += kept;
 				escapes++;
 				break;
 			}
@@ -1032,6 +1037,7 @@ void acoustic_room_estimate(const struct acoustic_scene *scene, const float poin
 			travelled += fraction * far;
 			for (band = 0; band < ACOUSTIC_BANDS; band++)
 				absorbed[band] += 1.0f - material_energy(wall->material, band, 0);
+			kept *= material_energy(wall->material, 1, 0);
 			for (k = 0; k < 3; k++)
 				from[k] = from[k] + direction[k] * far * fraction + wall->normal[k] * far * 2.0f * SEGMENT_EPSILON;
 			/* (a Lambertian bounce off the wall's front) */
@@ -1061,6 +1067,8 @@ void acoustic_room_estimate(const struct acoustic_scene *scene, const float poin
 	room->rays = rays;
 	room->open = hits + escapes ? (float)escapes / (hits + escapes) : 1.0f;
 	room->mean_free_path = hits ? (float)(travelled / hits) * metres : 0.0f;
+	for (band = 0; band < 3 && way_energy > 0.0; band++)
+		room->opening[band] = (float)(way[band] / way_energy);
 	for (band = 0; band < ACOUSTIC_BANDS; band++)
 	{
 		/* (Eyring: T = 0.161 V / (-S ln(1 - a) + 4 m V), V / S the mean free
@@ -1135,6 +1143,7 @@ int acoustic_room_bake_at(const struct acoustic_scene *scene, const float (*poin
 	int bounces, struct acoustic_room *room)
 {
 	double alpha[ACOUSTIC_BANDS] = { 0.0, 0.0, 0.0 }, path = 0.0, volume = 0.0, open = 0.0;
+	double way[3] = { 0.0, 0.0, 0.0 };
 	int used = 0, k, band;
 
 	memset(room, 0, sizeof(*room));
@@ -1151,12 +1160,17 @@ int acoustic_room_bake_at(const struct acoustic_scene *scene, const float (*poin
 		path += one.mean_free_path;
 		volume += one.volume;
 		open += one.open;
+		/* (survey #8: each point's opening by how open it is) */
+		for (band = 0; band < 3; band++)
+			way[band] += one.open * one.opening[band];
 		used++;
 	}
 	if (!used)
 		return 0;
 	room->rays = rays * used;
 	room->open = (float)(open / used);
+	for (band = 0; band < 3 && open > 0.0; band++)
+		room->opening[band] = (float)(way[band] / open);
 	room->mean_free_path = (float)(path / used);
 	room->volume = (float)(volume / used);
 	for (band = 0; band < ACOUSTIC_BANDS; band++)
@@ -1241,6 +1255,7 @@ void acoustic_room_trace(const struct acoustic_scene *scene, const float point[3
 	float far = acoustic_reflection_range * 4.0f, metres = 343.0f / acoustic_speed_of_sound;
 	float receiver = ACOUSTIC_TRACE_RECEIVER / metres, turn = 6.28318531f * (float)(seed % 997) / 997.0f;
 	long hits = 0, escapes = 0;
+	double way[3] = { 0.0, 0.0, 0.0 }, way_energy = 0.0;
 	unsigned long state = 12345 + seed * 7919;
 	int ray, bounce, band, ended = 0;
 
@@ -1279,6 +1294,10 @@ void acoustic_room_trace(const struct acoustic_scene *scene, const float point[3
 			}
 			if (hit < 0)
 			{
+				/* (survey #8: the way it left, by the energy it kept) */
+				for (k = 0; k < 3; k++)
+					way[k] += (double)energy[1] * direction[k];
+				way_energy += energy[1];
 				escapes++;
 				escapes_first += bounce == 0;
 				for (band = 0; band < ACOUSTIC_BANDS; band++)
@@ -1363,6 +1382,8 @@ void acoustic_room_trace(const struct acoustic_scene *scene, const float point[3
 	room->open = hits + escapes ? (float)escapes / (hits + escapes) : 1.0f;
 	room->mean_free_path = hits ? (float)(travelled / hits) * metres : 0.0f;
 	room->volume = rays ? (float)(volume / rays) : 0.0f;
+	for (band = 0; band < 3 && way_energy > 0.0; band++)
+		room->opening[band] = (float)(way[band] / way_energy);
 	if (!hits || time_total <= 0.0)
 		return;
 	{
@@ -1444,6 +1465,16 @@ float acoustic_room_diffuse_ratio(const struct acoustic_room *room, float distan
 	if (!room || room->absorption_area <= 0.0f)
 		return 0.0f;
 	return 50.2654825f * distance * distance / room->absorption_area;
+}
+
+void acoustic_room_tail_direction(const struct acoustic_room *room, float direction[3])
+{
+	float share = room ? room->open / ACOUSTIC_OPEN_FROM : 0.0f;
+	int k;
+
+	share = share < 0.0f ? 0.0f : share > 1.0f ? 1.0f : share;
+	for (k = 0; k < 3; k++)
+		direction[k] = room ? ACOUSTIC_DIRECTION_MOST * share * room->opening[k] : 0.0f;
 }
 
 float acoustic_room_openness(float open, int sky, int sheltered)
