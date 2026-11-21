@@ -1163,10 +1163,14 @@ cluster's room is its own (its rays seeded alone, the scene only read), so
 the rooms are the same, only sooner; baked_done stays the count baked from
 the first on, so they come into use in the order they did. The listener
 probes' workers are as many (inhouse-perf f96921a1c, ported). Unset, it
-is two fewer than the processors (at least 1, at most 8), and every bake
-thread runs at the lowest priority, so the game's frames always come first;
-the bake may finish later, what it bakes is the same) */
+is a quarter of the processors (at least 1, at most 4): the workers slow the
+game by sharing its caches, not by taking its turns, so more than 4 only
+bake sooner (b30, 12 threads: 4 workers 43 s, 8 workers 27 s) while each
+game frame's audio costs more. Every bake thread runs at the lowest
+priority, so the game's frames come first; the bake may finish later, what
+it bakes is the same) */
 #define ACOUSTIC_GAME_BAKE_WORKERS_MOST 8
+#define ACOUSTIC_GAME_BAKE_WORKERS_DEFAULT_MOST 4
 
 long __guest_syscall(long long number, long long a, long long b, long long c, long long d, long long e, long long f);
 
@@ -1185,8 +1189,16 @@ static unsigned char *acoustic_game_bake_finished;
 static int acoustic_game_bake_workers(void)
 {
 	char const *text = getenv("HALO_BAKE_WORKERS");
-	int workers = text && *text ? atoi(text) : (int)sysconf(_SC_NPROCESSORS_ONLN) - 2;
+	int workers;
 
+	if (text && *text)
+		workers = atoi(text);
+	else
+	{
+		workers = (int)sysconf(_SC_NPROCESSORS_ONLN) / 4;
+		if (workers > ACOUSTIC_GAME_BAKE_WORKERS_DEFAULT_MOST)
+			workers = ACOUSTIC_GAME_BAKE_WORKERS_DEFAULT_MOST;
+	}
 	return workers < 1 ? 1 : workers > ACOUSTIC_GAME_BAKE_WORKERS_MOST ? ACOUSTIC_GAME_BAKE_WORKERS_MOST : workers;
 }
 
