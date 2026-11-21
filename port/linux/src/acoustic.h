@@ -115,7 +115,15 @@ struct acoustic_scene
 	float *route_distance[2];
 	unsigned short *route_next[2];
 	int route_portals;
+	/* inhouse (survey #7): each open portal's share a door moving across it
+	covers, 0 to 1 (acoustic_scene_build: all 0; the game sets them as its
+	doors move; a door at rest across one shuts it, open 0, instead) */
+	float *portal_covered;
 };
+
+/* (survey #7: whether portal_covered is heard: the game's leave-out h
+clears it, a moving door then open, as before) */
+extern int acoustic_doors_on;
 
 /* inhouse (survey #6; the game's leave-out letter q): the portals' ways
 worked out once at the level's load, each sound's then the best of its
@@ -123,6 +131,9 @@ cluster's portals to the listener's (the same way a search finds, without
 it); past this many portals, searched each time */
 #define ACOUSTIC_ROUTES_MOST 1024
 extern int acoustic_routes_on;
+/* the open portals' table worked out again (a door opened or shut: on the
+thread that finds the ways) */
+void acoustic_scene_routes_open(struct acoustic_scene *scene);
 
 /* inhouse (survey #13; the game's leave-out letter k): a wall's
 transmission by its thickness. The materials' table is the level's

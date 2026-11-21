@@ -323,11 +323,14 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	/* (survey #6: a maze of 3 x 3 stone rooms, two doors shut; you in a
 	corner room, a sound walking along the far row: heard by the ways
 	worked out at load) */
-	SCENE_MAZE, SCENES_ALL };
+	SCENE_MAZE,
+	/* (survey #7: the two rooms, a door sliding open across the doorway
+	between you over 1-7 s, shut before) */
+	SCENE_DOOR_OPENING, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
 	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk",
-	"furnished_room", "thick_wall", "open_side", "maze" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0 };
+	"furnished_room", "thick_wall", "open_side", "maze", "door_opening" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0 };
 
 struct moment
 {
@@ -337,7 +340,7 @@ struct moment
 
 static struct acoustic_scene rooms_open, rooms_shut, corridor, panels[ACOUSTIC_MATERIALS];
 static struct acoustic_scene fire_hall, fire_corridor, fire_open, yard, metal_room, furnished_room, wall_typical,
-	wall_thick, open_side, maze_rooms;
+	wall_thick, open_side, maze_rooms, door_opening;
 /* (its crates: bounding radii, metres) */
 static const float furnished_crates[6] = { 0.8f, 0.8f, 0.6f, 0.6f, 0.5f, 1.0f };
 /* ("bsp": a level's structure from its dump, bsp_load; the player at bsp_point) */
@@ -383,6 +386,7 @@ static void scenes_build(void)
 		box_room_sides(&open_side, side_min, side_max, ACOUSTIC_STONE, 0x3Du);
 	}
 	maze(&maze_rooms, 3);
+	two_rooms(&door_opening, FALSE, ACOUSTIC_STONE, TRUE);
 	/* (the levels' typical thick metal walls: none known, so unchanged; and
 	a third of this wall's measured thickness) */
 	two_rooms(&wall_typical, TRUE, ACOUSTIC_METAL_THICK, TRUE);
@@ -483,6 +487,23 @@ static void scene_at(int which, double t, struct moment *moment)
 		moment->scene = which == SCENE_METAL_ROOM ? &metal_room : &furnished_room;
 		set3(moment->listener, -0.8f, EAR_HEIGHT, 0.0f);
 		set3(moment->source, (float)(-0.4 + 1.4 * f), EAR_HEIGHT, (float)(-0.6 + 1.2 * f));
+		break;
+	case SCENE_DOOR_OPENING:
+		{
+			double covered = 1.0 - (t - 1.0) / 6.0;
+
+			covered = covered < 0.0 ? 0.0 : covered > 1.0 ? 1.0 : covered;
+			if (door_opening.portals[0].open != (covered < 1.0))
+			{
+				door_opening.portals[0].open = covered < 1.0;
+				acoustic_scene_routes_open(&door_opening);
+			}
+			if (door_opening.portal_covered)
+				door_opening.portal_covered[0] = covered < 1.0 ? (float)covered : 0.0f;
+			moment->scene = &door_opening;
+			set3(moment->listener, -1.2f, EAR_HEIGHT, 1.4f);
+			set3(moment->source, 1.2f, EAR_HEIGHT, 1.4f);
+		}
 		break;
 	case SCENE_MAZE:
 		moment->scene = &maze_rooms;
@@ -724,6 +745,8 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 		{
 			/* (survey #6: leave-out q, each way searched for, as the game's) */
 			acoustic_routes_on = getenv("HALO_ACOUSTIC_OFF") && strchr(getenv("HALO_ACOUSTIC_OFF"), 'q') ? 0 : 1;
+			/* (survey #7: leave-out h, a moving door open) */
+			acoustic_doors_on = getenv("HALO_ACOUSTIC_OFF") && strchr(getenv("HALO_ACOUSTIC_OFF"), 'h') ? 0 : 1;
 			acoustic_propagate(moment->scene, moment->source, SOURCE_RADIUS, moment->listener, &path);
 			acoustic_smooth(state, &path, (float)TICK_FRAMES / OUTPUT_RATE);
 		}
@@ -2015,11 +2038,12 @@ stays all round */
 /* survey #6: the ways from the tables are the search's: the same portals
 (or, a tie, the same length) between points in every two clusters, open
 only or not, in the two rooms, the corridor and mazes of 3 x 3 and 12 x 12
-rooms; and what each costs */
+rooms, and the large one again with a fifth of its doors changed (its
+open portals' table worked out again); and what each costs */
 static int route_checks(void)
 {
-	static struct acoustic_scene big;
-	const struct acoustic_scene *scenes[5];
+	static struct acoustic_scene big, biggest;
+	const struct acoustic_scene *scenes[6];
 	int failures = 0, s, compared = 0, differ = 0, inhouse = acoustic_inhouse, on = acoustic_routes_on;
 	double searched = 0.0, tabled = 0.0;
 
@@ -2029,11 +2053,24 @@ static int route_checks(void)
 	scenes[2] = &corridor;
 	scenes[3] = &maze_rooms;
 	scenes[4] = &big;
+	scenes[5] = &big;
 	acoustic_inhouse = 1;
-	for (s = 0; s < 5; s++)
+	for (s = 0; s < 6; s++)
 	{
 		const struct acoustic_scene *scene = scenes[s];
 		int a, b, open, trial;
+
+		if (s == 5)
+		{
+			int n;
+			double t0;
+
+			for (n = 0; n < big.portal_count; n += 5)
+				big.portals[n].open = !big.portals[n].open;
+			t0 = seconds_now();
+			acoustic_scene_routes_open(&big);
+			printf("routes: %d portals' open table again in %.1f ms\n", big.portal_count, 1e3 * (seconds_now() - t0));
+		}
 
 		if (scene->route_portals != scene->portal_count)
 		{
@@ -2045,7 +2082,7 @@ static int route_checks(void)
 		{
 			for (b = 0; b < scene->cluster_count; b++)
 			{
-				for (trial = 0; trial < (s == 4 ? 1 : 3); trial++)
+				for (trial = 0; trial < (s >= 4 ? 1 : 3); trial++)
 				{
 					float from[3], to[3];
 					int k;
@@ -2101,6 +2138,70 @@ static int route_checks(void)
 	acoustic_inhouse = inhouse;
 	acoustic_routes_on = on;
 	acoustic_scene_dispose(&big);
+	{
+		/* (the most a level may have: about ACOUSTIC_ROUTES_MOST) */
+		double t0 = seconds_now(), t1;
+
+		maze(&biggest, 22);
+		t1 = seconds_now();
+		acoustic_scene_routes_open(&biggest);
+		printf("routes: %d portals' scene built in %.1f ms, its open table again in %.1f ms\n", biggest.portal_count,
+			1e3 * (t1 - t0), 1e3 * (seconds_now() - t1));
+		acoustic_scene_dispose(&biggest);
+	}
+	return failures;
+}
+
+/* survey #7: a door moving across the doorway between the two rooms, the
+sound beyond it heard less as more of the doorway is covered (never more),
+nothing changed with none covered, and wholly covered as it still moves as
+loud as shut at rest (within 0.5 dB) */
+static int door_checks(void)
+{
+	static struct acoustic_scene rooms;
+	float source[3] = { 1.2f, EAR_HEIGHT, 1.4f }, listener[3] = { -1.2f, EAR_HEIGHT, 1.4f };
+	const float covers[6] = { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f, 1.0f };
+	float heard[6], open_heard;
+	int failures = 0, n, inhouse = acoustic_inhouse;
+	struct acoustic_path path;
+
+	acoustic_inhouse = 1;
+	two_rooms(&rooms, FALSE, ACOUSTIC_STONE, TRUE);
+	acoustic_propagate(&rooms, source, SOURCE_RADIUS, listener, &path);
+	open_heard = path.direct[1] * path.direct[1] + path.around[1] * path.around[1];
+	for (n = 0; n < 6; n++)
+	{
+		/* (the last: at rest across it, shut) */
+		rooms.portals[0].open = n < 5;
+		rooms.portal_covered[0] = n < 5 ? covers[n] : 0.0f;
+		acoustic_scene_routes_open(&rooms);
+		acoustic_propagate(&rooms, source, SOURCE_RADIUS, listener, &path);
+		heard[n] = path.direct[1] * path.direct[1] + path.around[1] * path.around[1];
+		printf("door %.0f%% covered%s: %.1f dB\n", covers[n] * 100.0f, n == 5 ? ", shut" : "",
+			10.0f * log10f(fmaxf(heard[n], 1e-12f)));
+		if (n && heard[n] > heard[n - 1] * 1.0001f)
+		{
+			printf("FAILED: the door more covered heard louder\n");
+			failures++;
+		}
+	}
+	if (fabsf(heard[0] - open_heard) > 1e-6f * (1.0f + open_heard))
+	{
+		printf("FAILED: a doorway none covers changed\n");
+		failures++;
+	}
+	if (fabsf(10.0f * log10f(fmaxf(heard[4], 1e-12f) / fmaxf(heard[5], 1e-12f))) > 0.5f)
+	{
+		printf("FAILED: wholly covered not as shut\n");
+		failures++;
+	}
+	if (heard[2] >= heard[0] * 0.9f)
+	{
+		printf("FAILED: half covered not quieter\n");
+		failures++;
+	}
+	acoustic_scene_dispose(&rooms);
+	acoustic_inhouse = inhouse;
 	return failures;
 }
 
@@ -2481,6 +2582,7 @@ static int checks(void)
 	failures += thickness_checks();
 	failures += opening_checks();
 	failures += route_checks();
+	failures += door_checks();
 	failures += air_checks();
 #if defined(COUPLED_LINES) && defined(HAVE_ACOUSTIC_SETTER)
 	failures += coupled_checks();

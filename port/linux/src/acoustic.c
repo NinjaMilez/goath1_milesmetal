@@ -311,6 +311,8 @@ void acoustic_scene_build(struct acoustic_scene *scene)
 	portal_wedges(scene);
 	scene_thickness(scene);
 	scene_routes(scene);
+	free(scene->portal_covered);
+	scene->portal_covered = calloc(scene->portal_count + 1, sizeof(float));
 }
 
 void acoustic_scene_dispose(struct acoustic_scene *scene)
@@ -328,6 +330,7 @@ void acoustic_scene_dispose(struct acoustic_scene *scene)
 	free(scene->route_distance[1]);
 	free(scene->route_next[0]);
 	free(scene->route_next[1]);
+	free(scene->portal_covered);
 	memset(scene, 0, sizeof(*scene));
 }
 
@@ -1652,13 +1655,76 @@ int acoustic_routes_on = 1;
 /* survey #6: Dijkstra's from each portal over the portals (each joined to
 the others of the two clusters it joins, as portal_route's search), the
 lengths and each portal's next toward the start kept */
+/* (one of the tables: open 1, the open portals' only) */
+static void scene_routes_table(struct acoustic_scene *scene, int open)
+{
+	int count = scene->portal_count, start, n, m, side, list_count, heap_size;
+	float *best;
+	int *heap = malloc((4 * count + 1) * sizeof(*heap));
+	unsigned char *done = malloc(count);
+	const int *list;
+
+	if (!scene->route_distance[open])
+		scene->route_distance[open] = malloc((size_t)count * count * sizeof(float));
+	if (!scene->route_next[open])
+		scene->route_next[open] = malloc((size_t)count * count * sizeof(unsigned short));
+	for (start = 0; start < count; start++)
+	{
+		float *row = &scene->route_distance[open][(size_t)start * count];
+		unsigned short *next_row = &scene->route_next[open][(size_t)start * count];
+
+		best = row;
+		for (n = 0; n < count; n++)
+		{
+			best[n] = 1e30f;
+			next_row[n] = (unsigned short)n;
+		}
+		memset(done, 0, count);
+		heap_size = 0;
+		if (open && !scene->portals[start].open)
+			continue;
+		best[start] = 0.0f;
+		heap_push(heap, &heap_size, best, start);
+		while (heap_size)
+		{
+			int at = heap_pop(heap, &heap_size, best);
+			const struct acoustic_portal *portal = &scene->portals[at];
+
+			if (done[at])
+				continue;
+			done[at] = 1;
+			for (side = 0; side < 2; side++)
+			{
+				if (side && portal->clusters[1] == portal->clusters[0])
+					break;
+				list = cluster_portal_list(scene, portal->clusters[side], &list_count);
+				for (m = 0; m < list_count; m++)
+				{
+					const struct acoustic_portal *other;
+					float step;
+
+					n = list ? list[m] : m;
+					other = &scene->portals[n];
+					if (done[n] || (!other->open && open) || (!list && !portal_touches(other, portal->clusters[side])))
+						continue;
+					step = best[at] + distance_between(portal->centre, other->centre);
+					if (step < best[n] && heap_size < 4 * count)
+					{
+						best[n] = step;
+						next_row[n] = (unsigned short)at; /* (toward the start) */
+						heap_push(heap, &heap_size, best, n);
+					}
+				}
+			}
+		}
+	}
+	free(heap);
+	free(done);
+}
+
 static void scene_routes(struct acoustic_scene *scene)
 {
-	int count = scene->portal_count, open, start, n, m, side, list_count, heap_size;
-	float *best;
-	int *heap;
-	unsigned char *done;
-	const int *list;
+	int open;
 
 	for (open = 0; open < 2; open++)
 	{
@@ -1668,68 +1734,17 @@ static void scene_routes(struct acoustic_scene *scene)
 		scene->route_next[open] = NULL;
 	}
 	scene->route_portals = 0;
-	if (count < 1 || count > ACOUSTIC_ROUTES_MOST || !scene->cluster_first)
+	if (scene->portal_count < 1 || scene->portal_count > ACOUSTIC_ROUTES_MOST || !scene->cluster_first)
 		return;
-	heap = malloc((4 * count + 1) * sizeof(*heap));
-	done = malloc(count);
 	for (open = 0; open < 2; open++)
-	{
-		scene->route_distance[open] = malloc((size_t)count * count * sizeof(float));
-		scene->route_next[open] = malloc((size_t)count * count * sizeof(unsigned short));
-		for (start = 0; start < count; start++)
-		{
-			float *row = &scene->route_distance[open][(size_t)start * count];
-			unsigned short *next_row = &scene->route_next[open][(size_t)start * count];
+		scene_routes_table(scene, open);
+	scene->route_portals = scene->portal_count;
+}
 
-			best = row;
-			for (n = 0; n < count; n++)
-			{
-				best[n] = 1e30f;
-				next_row[n] = (unsigned short)n;
-			}
-			memset(done, 0, count);
-			heap_size = 0;
-			if (open && !scene->portals[start].open)
-				continue;
-			best[start] = 0.0f;
-			heap_push(heap, &heap_size, best, start);
-			while (heap_size)
-			{
-				int at = heap_pop(heap, &heap_size, best);
-				const struct acoustic_portal *portal = &scene->portals[at];
-
-				if (done[at])
-					continue;
-				done[at] = 1;
-				for (side = 0; side < 2; side++)
-				{
-					if (side && portal->clusters[1] == portal->clusters[0])
-						break;
-					list = cluster_portal_list(scene, portal->clusters[side], &list_count);
-					for (m = 0; m < list_count; m++)
-					{
-						const struct acoustic_portal *other;
-						float step;
-
-						n = list ? list[m] : m;
-						other = &scene->portals[n];
-						if (done[n] || (!other->open && open) || (!list && !portal_touches(other, portal->clusters[side])))
-							continue;
-						step = best[at] + distance_between(portal->centre, other->centre);
-						if (step < best[n] && heap_size < 4 * count)
-						{
-							best[n] = step;
-							next_row[n] = (unsigned short)at; /* (toward the start) */
-							heap_push(heap, &heap_size, best, n);
-						}
-					}
-				}
-			}
-		}
-	}
-	free(heap);
-	free(done);
-	scene->route_portals = count;
+void acoustic_scene_routes_open(struct acoustic_scene *scene)
+{
+	if (scene->route_portals && scene->route_portals == scene->portal_count)
+		scene_routes_table(scene, 1);
 }
 
 /* portal_route from the tables: the best entry portal p (touching the
@@ -2300,6 +2315,21 @@ backend's door quads); the count. The cluster portals know a door is shut
 (the way round avoids it), but the level's own triangles have no door in
 them, so without this a sound behind a shut door was heard through the
 doorway as if it were open */
+int acoustic_doors_on = 1;
+
+/* (survey #7) the share of a portal a moving door covers (0: none, or not
+heard) */
+static float portal_covered(const struct acoustic_scene *scene, int portal)
+{
+	float covered;
+
+	if (!acoustic_doors_on || !scene->portal_covered || portal < 0 || portal >= scene->portal_count ||
+		!scene->portals[portal].open)
+		return 0.0f;
+	covered = scene->portal_covered[portal];
+	return covered < 0.0f ? 0.0f : covered > 1.0f ? 1.0f : covered;
+}
+
 static int shut_doors_crossed(const struct acoustic_scene *scene, const float from[3], const float to[3],
 	float through[ACOUSTIC_BANDS])
 {
@@ -2308,10 +2338,12 @@ static int shut_doors_crossed(const struct acoustic_scene *scene, const float fr
 	for (n = 0; n < scene->portal_count; n++)
 	{
 		const struct acoustic_portal *portal = &scene->portals[n];
-		float normal[3], offset[3], line[3], near_side, far_side, along, s, t;
+		float normal[3], offset[3], line[3], near_side, far_side, along, s, t, covered = portal_covered(scene, n);
 		int axis;
 
-		if (portal->open)
+		/* (survey #7: an open portal a moving door covers part of: the door
+		across its far side along u, from s = 1 - 2 covered to 1) */
+		if (portal->open && covered <= 0.0f)
 			continue;
 		cross(portal->u, portal->v, normal);
 		subtract(from, portal->centre, offset);
@@ -2326,7 +2358,7 @@ static int shut_doors_crossed(const struct acoustic_scene *scene, const float fr
 			offset[axis] = from[axis] + line[axis] * along - portal->centre[axis];
 		s = dot(offset, portal->u) / dot(portal->u, portal->u);
 		t = dot(offset, portal->v) / dot(portal->v, portal->v);
-		if (fabsf(s) > 1.0f || fabsf(t) > 1.0f)
+		if (fabsf(s) > 1.0f || fabsf(t) > 1.0f || (portal->open && s < 1.0f - 2.0f * covered))
 			continue;
 		crossed++;
 		for (band = 0; band < ACOUSTIC_BANDS; band++)
@@ -2498,11 +2530,19 @@ void acoustic_propagate_clusters(const struct acoustic_scene *scene, const float
 			}
 			path->portals_crossed = count;
 			path->first_portal = route[0];
-			for (band = 0; band < ACOUSTIC_BANDS; band++)
+			/* (survey #7: through a doorway a moving door covers part of, as
+			much as its opening's area passes) */
 			{
-				float farther = path->path_length > distance && path->path_length > 0.0f ? distance / path->path_length : 1.0f;
+				float gap = 1.0f;
 
-				path->around[band] = (1.0f - path->open) * powf(10.0f, -loss[band] / 20.0f) * farther;
+				for (n = 0; acoustic_inhouse && n < count; n++)
+					gap *= sqrtf(1.0f - portal_covered(scene, route[n]));
+				for (band = 0; band < ACOUSTIC_BANDS; band++)
+				{
+					float farther = path->path_length > distance && path->path_length > 0.0f ? distance / path->path_length : 1.0f;
+
+					path->around[band] = (1.0f - path->open) * powf(10.0f, -loss[band] / 20.0f) * farther * gap;
+				}
 			}
 			/* (heard from the doorway nearest the listener) */
 			subtract(points[count - 1], listener, via);

@@ -72,6 +72,7 @@ unsigned long long SDL_GetTicksNS(void);
 int frames_clock(unsigned long *milliseconds);
 /* port/linux/game/door_portals.c */
 boolean door_portals_portal_shut(short portal_index);
+real door_portals_portal_covered(short portal_index);
 /* source/sound/sound_dsound_xbox.c: a voice's path (on FALSE: the Xbox's
 again); place in the voice's own space (the listener's, DirectSound's axes),
 levels in millibels added to the voice's own */
@@ -861,7 +862,7 @@ static boolean acoustic_game_scene(void)
 any changed */
 static boolean acoustic_game_doors(void)
 {
-	boolean changed = FALSE;
+	boolean changed = FALSE, opened = FALSE;
 	int n;
 
 	/* (portals added in order, one each cluster portal: the same index) */
@@ -871,13 +872,33 @@ static boolean acoustic_game_doors(void)
 	for (n = 0; n < acoustic_game.scene.portal_count; n++)
 	{
 		int open = !door_portals_portal_shut((short)n);
+		/* (inhouse, survey #7: a moving door covers its portal part way, in
+		eighths so the paths are worked out again at most eight times a
+		door's travel, all of it shut; leave-out h, open as it starts to
+		move) */
+		float covered = acoustic_inhouse && open && acoustic_game.scene.portal_covered && !acoustic_game_left_out('h') ?
+			floorf(door_portals_portal_covered((short)n) * 8.0f + 0.5f) / 8.0f : 0.0f;
 
+		if (covered >= 1.0f)
+		{
+			open = 0;
+			covered = 0.0f;
+		}
 		if (acoustic_game.scene.portals[n].open != open)
 		{
 			acoustic_game.scene.portals[n].open = open;
 			changed = TRUE;
+			opened = TRUE;
+		}
+		if (acoustic_game.scene.portal_covered && acoustic_game.scene.portal_covered[n] != covered)
+		{
+			acoustic_game.scene.portal_covered[n] = covered;
+			changed = TRUE;
 		}
 	}
+	/* (survey #6: the open portals' ways as the doors now stand) */
+	if (opened)
+		acoustic_scene_routes_open(&acoustic_game.scene);
 	if (changed)
 		acoustic_game.doors_changed++;
 	return changed;
@@ -1722,7 +1743,8 @@ rooms' bake (inhouse: each cluster's room from where it is first heard), f
 the rooms' furnishing (inhouse: bare shells, as the BSP has them), k the
 walls' thickness (inhouse: every wall its material's typical one), p the
 tail's direction (inhouse: the room's tail all round, open or not), q the
-portals' ways worked out at load (inhouse: searched for each time) */
+portals' ways worked out at load (inhouse: searched for each time), h
+doors part open as they move (inhouse: a moving door open) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;
