@@ -435,6 +435,8 @@ static boolean acoustic_game_enhanced(void)
 			}
 		}
 		acoustic_inhouse = inhouse ? 1 : 0;
+		/* (survey #13: leave-out k, every wall as its material's table has it) */
+		acoustic_thickness_on = acoustic_game_left_out('k') ? 0 : 1;
 		if (steam != acoustic_game.steam)
 		{
 			int n;
@@ -768,6 +770,15 @@ static boolean acoustic_game_scene(void)
 			"game's thread, built in %.1f ms on its own)", bsp_index, acoustic_game.scene.triangle_count,
 			acoustic_game.scene.cluster_count, acoustic_game.scene.portal_count, (double)build->copied_ns / 1e6,
 			(double)build->built_ns / 1e6);
+		{
+			float median[ACOUSTIC_MATERIALS];
+			int count[ACOUSTIC_MATERIALS];
+
+			acoustic_thickness_medians(&acoustic_game.scene, median, count);
+			platform_log("audio.propagation: walls' median thickness (m, of walls known): stone %.2f (%d), thick metal %.2f (%d), "
+				"thin metal %.2f (%d), glass %.3f (%d), wood %.2f (%d)", median[0], count[0], median[1], count[1], median[2],
+				count[2], median[3], count[3], median[4], count[4]);
+		}
 		acoustic_game_build_end(TRUE);
 		acoustic_adaptive_rays = 1;
 		/* (a world unit is 10 feet: sound's 343 m/s, and the walls looked for
@@ -1694,7 +1705,8 @@ room (inhouse: the cluster's, S5, in its place), a the map's own air
 places' tails as closed rooms', grates walls), v the room's tail sized to
 it (inhouse: its eight lines, the largest room's, its decay unheld), b the
 rooms' bake (inhouse: each cluster's room from where it is first heard), f
-the rooms' furnishing (inhouse: bare shells, as the BSP has them) */
+the rooms' furnishing (inhouse: bare shells, as the BSP has them), k the
+walls' thickness (inhouse: every wall its material's typical one) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;

@@ -100,7 +100,37 @@ struct acoustic_scene
 	/* each portal's four edges' wedges (acoustic_scene_build): at s = -1
 	and +1 (along v), then t = -1 and +1 (along u) */
 	struct acoustic_wedge *wedges;
+	/* inhouse (survey #13): each triangle's wall thickness (metres), from
+	its middle straight in to the solid's far face (acoustic_scene_build);
+	0: not known (a sheet, or past ACOUSTIC_THICKNESS_MOST) */
+	float *thickness;
+	/* (each material's median of them: its typical wall here, 0 none) */
+	float thickness_median[ACOUSTIC_MATERIALS];
 };
+
+/* inhouse (survey #13; the game's leave-out letter k): a wall's
+transmission by its thickness. The materials' table is the level's
+typical wall of that material (typical: the median of its walls 2 m thick
+or less, 32 of them at least; none: no change); a thicker one passes less
+by the mass law
+(6 dB a doubling), a thinner more, at most 6 dB either way (a BSP's walls
+are shells, not solid, so their thickness is only a guide: b40's metal
+walls' median is 0.76 m, its glass's 1.9 m, the frames behind). Glass is
+changed only as a real pane: a real pane
+or sheet (under 5 cm) also passes 3 dB more in the band its coincidence
+frequency falls in (12 Hz m / thickness for glass: 6 mm, 2 kHz), and 3 dB
+less in its physical reference's (acoustic_thickness_reference: a10's
+glass, median 2 cm, is fuller below 800 Hz than the table's 6 mm). The amplitude's factor on the material's
+transmission (1: thickness 0, not known) */
+#define ACOUSTIC_THICKNESS_MOST 4.0f
+extern const float acoustic_thickness_reference[ACOUSTIC_MATERIALS];
+float acoustic_thickness_factor(int material, float thickness, float typical, int band);
+/* the median thickness of each material's walls (0: none known), and their
+count, for the log */
+void acoustic_thickness_medians(const struct acoustic_scene *scene, float median[ACOUSTIC_MATERIALS],
+	int count[ACOUSTIC_MATERIALS]);
+/* (whether acoustic_segment uses it: the game's leave-out k clears it) */
+extern int acoustic_thickness_on;
 
 /* the most portals a way through them crosses (past them, none is found:
 the sound is too far round to be heard) */

@@ -245,6 +245,7 @@ static int build_node(struct acoustic_scene *scene, int first, int count)
 }
 
 static void portal_wedges(struct acoustic_scene *scene);
+static void scene_thickness(struct acoustic_scene *scene);
 
 void acoustic_scene_build(struct acoustic_scene *scene)
 {
@@ -306,6 +307,7 @@ void acoustic_scene_build(struct acoustic_scene *scene)
 		scene->adjacency_portals = scene->portal_count;
 	}
 	portal_wedges(scene);
+	scene_thickness(scene);
 }
 
 void acoustic_scene_dispose(struct acoustic_scene *scene)
@@ -318,6 +320,7 @@ void acoustic_scene_dispose(struct acoustic_scene *scene)
 	free(scene->cluster_first);
 	free(scene->cluster_portals);
 	free(scene->wedges);
+	free(scene->thickness);
 	memset(scene, 0, sizeof(*scene));
 }
 
@@ -441,15 +444,183 @@ int acoustic_segment(const struct acoustic_scene *scene, const float from[3], co
 			if (transmission)
 			{
 				int material = triangle->material == ACOUSTIC_OPEN ? ACOUSTIC_STONE : triangle->material;
+				float thickness = acoustic_inhouse && acoustic_thickness_on && scene->thickness ?
+					scene->thickness[scene->order[n]] : 0.0f;
 
 				for (band = 0; band < ACOUSTIC_BANDS; band++)
+				{
 					transmission[band] *= acoustic_materials[material].transmission[band];
+					if (thickness > 0.0f)
+						transmission[band] *= acoustic_thickness_factor(material, thickness,
+							scene->thickness_median[material], band);
+				}
 			}
 			if (first_only)
 				return hits;
 		}
 	}
 	return hits;
+}
+
+/* ---------- walls' thickness (inhouse, survey #13) */
+
+/* (stone: 20 cm of concrete; thick metal: a hull's 2 cm of steel; thin
+metal: 3 mm sheet; glass: 6 mm; wood: 2 cm boards) */
+const float acoustic_thickness_reference[ACOUSTIC_MATERIALS] = { 0.20f, 0.02f, 0.003f, 0.006f, 0.02f };
+/* (the coincidence frequency times thickness, Hz m: concrete, steel,
+steel, glass, wood) */
+static const float coincidence[ACOUSTIC_MATERIALS] = { 18.0f, 12.4f, 12.4f, 12.0f, 20.0f };
+int acoustic_thickness_on = 1;
+
+static int coincidence_band(int material, float thickness)
+{
+	float frequency = coincidence[material] / thickness;
+
+	return frequency < 800.0f ? 0 : frequency < 4000.0f ? 1 : 2;
+}
+
+float acoustic_thickness_factor(int material, float thickness, float typical, int band)
+{
+	float reference, factor;
+
+	if (material < 0 || material >= ACOUSTIC_MATERIALS || thickness <= 0.0f)
+		return 1.0f;
+	/* (glass: a pane measured only when the BSP holds it as one; through
+	a thicker one the ray met its frame) */
+	if (material == ACOUSTIC_GLASS && thickness >= 0.05f)
+		return 1.0f;
+	if (typical <= 0.0f)
+		return 1.0f;
+	reference = acoustic_thickness_reference[material];
+	factor = typical / thickness;
+	factor = factor < 0.5f ? 0.5f : factor > 2.0f ? 2.0f : factor;
+	if (thickness < 0.05f && coincidence_band(material, thickness) != coincidence_band(material, reference))
+	{
+		if (band == coincidence_band(material, thickness))
+			factor *= 1.41f;
+		else if (band == coincidence_band(material, reference))
+			factor /= 1.41f;
+	}
+	return factor;
+}
+
+/* where along from + t direction the segment meets the triangle from
+either side (back: 1 if from behind), or -1 */
+static float segment_triangle_any(const struct acoustic_triangle *triangle, const float *from, const float *direction,
+	int *back)
+{
+	float edge1[3], edge2[3], p[3], q[3], s[3], determinant, u, v, t;
+
+	subtract(triangle->b, triangle->a, edge1);
+	subtract(triangle->c, triangle->a, edge2);
+	cross(direction, edge2, p);
+	determinant = dot(edge1, p);
+	if (fabsf(determinant) < 1e-12f)
+		return -1.0f;
+	subtract(from, triangle->a, s);
+	u = dot(s, p) / determinant;
+	if (u < 0.0f || u > 1.0f)
+		return -1.0f;
+	cross(s, edge1, q);
+	v = dot(direction, q) / determinant;
+	if (v < 0.0f || u + v > 1.0f)
+		return -1.0f;
+	t = dot(edge2, q) / determinant;
+	*back = dot(direction, triangle->normal) > 0.0f;
+	return t > SEGMENT_EPSILON && t < 1.0f - SEGMENT_EPSILON ? t : -1.0f;
+}
+
+/* each triangle's thickness: from just behind its middle straight in, the
+nearest surface met; met from behind (the solid's far face), the distance */
+static void scene_thickness(struct acoustic_scene *scene)
+{
+	float metres = 343.0f / acoustic_speed_of_sound, most = ACOUSTIC_THICKNESS_MOST / metres;
+	int index;
+
+	free(scene->thickness);
+	scene->thickness = calloc(scene->triangle_count + 1, sizeof(float));
+	if (!scene->thickness || !scene->node_count)
+		return;
+	for (index = 0; index < scene->triangle_count; index++)
+	{
+		const struct acoustic_triangle *triangle = &scene->triangles[index];
+		int stack[64], depth = 0, axis, nearest_back = 0, n;
+		float from[3], direction[3], best = 2.0f;
+
+		if (triangle->material == ACOUSTIC_OPEN)
+			continue;
+		for (axis = 0; axis < 3; axis++)
+		{
+			from[axis] = (triangle->a[axis] + triangle->b[axis] + triangle->c[axis]) / 3.0f -
+				triangle->normal[axis] * 1e-3f;
+			direction[axis] = -triangle->normal[axis] * most;
+		}
+		stack[depth++] = 0;
+		while (depth)
+		{
+			const struct acoustic_node *node = &scene->nodes[stack[--depth]];
+
+			if (!segment_box(node, from, direction))
+				continue;
+			if (!node->count)
+			{
+				stack[depth++] = node->children[0];
+				stack[depth++] = node->children[1];
+				continue;
+			}
+			for (n = node->first; n < node->first + node->count; n++)
+			{
+				int back = 0;
+				float t;
+
+				if (scene->order[n] == index)
+					continue;
+				t = segment_triangle_any(&scene->triangles[scene->order[n]], from, direction, &back);
+				if (t >= 0.0f && t < best)
+				{
+					best = t;
+					nearest_back = back;
+				}
+			}
+		}
+		if (best <= 1.0f && nearest_back)
+			scene->thickness[index] = (best * most + 1e-3f) * metres;
+	}
+	{
+		int counts[ACOUSTIC_MATERIALS];
+
+		acoustic_thickness_medians(scene, scene->thickness_median, counts);
+	}
+}
+
+static int float_order(const void *a, const void *b)
+{
+	float x = *(const float *)a, y = *(const float *)b;
+
+	return x < y ? -1 : x > y;
+}
+
+void acoustic_thickness_medians(const struct acoustic_scene *scene, float median[ACOUSTIC_MATERIALS],
+	int count[ACOUSTIC_MATERIALS])
+{
+	float *values = scene->thickness ? malloc((scene->triangle_count + 1) * sizeof(float)) : NULL;
+	int material, n;
+
+	for (material = 0; material < ACOUSTIC_MATERIALS; material++)
+	{
+		int found = 0;
+
+		for (n = 0; values && n < scene->triangle_count; n++)
+		{
+			if (scene->triangles[n].material == material && scene->thickness[n] > 0.0f && scene->thickness[n] <= 2.0f)
+				values[found++] = scene->thickness[n];
+		}
+		if (found)
+			qsort(values, found, sizeof(float), float_order);
+		median[material] = found >= 32 ? values[found / 2] : 0.0f;
+		count[material] = found;
+	}
+	free(values);
 }
 
 int acoustic_nearest(const struct acoustic_scene *scene, const float from[3], const float to[3], float *fraction)

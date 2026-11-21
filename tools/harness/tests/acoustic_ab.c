@@ -210,11 +210,15 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	SCENE_HALL_WALK,
 	/* (survey #10: the metal room with six crates in it, which the BSP
 	would not hold: as metal_room, the room heard furnished) */
-	SCENE_FURNISHED_ROOM, SCENES_ALL };
+	SCENE_FURNISHED_ROOM,
+	/* (survey #13: the shut doorway's thick metal wall, 0.6 m, between
+	you: heard as the level's typical wall (0-3 s, 6-9 s), and in a level
+	whose walls are 0.2 m, a10's, as three times as thick (3-6 s)) */
+	SCENE_THICK_WALL, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
 	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk",
-	"furnished_room" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0 };
+	"furnished_room", "thick_wall" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0 };
 
 struct moment
 {
@@ -223,7 +227,8 @@ struct moment
 };
 
 static struct acoustic_scene rooms_open, rooms_shut, corridor, panels[ACOUSTIC_MATERIALS];
-static struct acoustic_scene fire_hall, fire_corridor, fire_open, yard, metal_room, furnished_room;
+static struct acoustic_scene fire_hall, fire_corridor, fire_open, yard, metal_room, furnished_room, wall_typical,
+	wall_thick;
 /* (its crates: bounding radii, metres) */
 static const float furnished_crates[6] = { 0.8f, 0.8f, 0.6f, 0.6f, 0.5f, 1.0f };
 /* ("bsp": a level's structure from its dump, bsp_load; the player at bsp_point) */
@@ -262,6 +267,22 @@ static void scenes_build(void)
 
 		box_room(&metal_room, metal_min, metal_max, ACOUSTIC_METAL_THICK, TRUE);
 		box_room(&furnished_room, metal_min, metal_max, ACOUSTIC_METAL_THICK, TRUE);
+	}
+	/* (the levels' typical thick metal walls: none known, so unchanged; and
+	a third of this wall's measured thickness) */
+	two_rooms(&wall_typical, TRUE, ACOUSTIC_METAL_THICK, TRUE);
+	two_rooms(&wall_thick, TRUE, ACOUSTIC_METAL_THICK, TRUE);
+	wall_typical.thickness_median[ACOUSTIC_METAL_THICK] = 0.0f;
+	{
+		float measured = 0.0f;
+
+		for (n = 0; wall_thick.thickness && n < wall_thick.triangle_count; n++)
+		{
+			if (wall_thick.triangles[n].material == ACOUSTIC_METAL_THICK && wall_thick.thickness[n] <= 2.0f &&
+				wall_thick.thickness[n] > measured)
+				measured = wall_thick.thickness[n];
+		}
+		wall_thick.thickness_median[ACOUSTIC_METAL_THICK] = measured / 3.0f;
 	}
 }
 
@@ -347,6 +368,11 @@ static void scene_at(int which, double t, struct moment *moment)
 		moment->scene = which == SCENE_METAL_ROOM ? &metal_room : &furnished_room;
 		set3(moment->listener, -0.8f, EAR_HEIGHT, 0.0f);
 		set3(moment->source, (float)(-0.4 + 1.4 * f), EAR_HEIGHT, (float)(-0.6 + 1.2 * f));
+		break;
+	case SCENE_THICK_WALL:
+		moment->scene = t >= 3.0 && t < 6.0 ? &wall_thick : &wall_typical;
+		set3(moment->listener, -1.2f, EAR_HEIGHT, -1.0f);
+		set3(moment->source, 1.2f, EAR_HEIGHT, -1.0f);
 		break;
 	case SCENE_BSP:
 		/* the player's own sound in a level, half a metre ahead (along x) */
@@ -1749,6 +1775,53 @@ static int furnish_checks(void)
 	return failures;
 }
 
+/* survey #13: a wall's thickness measured through it, and the mass law
+and coincidence on its transmission */
+static int thickness_checks(void)
+{
+	struct acoustic_scene wall;
+	float minimum[3] = { -0.1f, 0.0f, -2.0f }, maximum[3] = { 0.1f, 1.0f, 2.0f }, speed = acoustic_speed_of_sound;
+	float through = 0.0f, high, mid;
+	int failures = 0, n, found = 0;
+
+	acoustic_speed_of_sound = 112.5f;
+	memset(&wall, 0, sizeof(wall));
+	acoustic_scene_add_box(&wall, minimum, maximum, ACOUSTIC_STONE);
+	acoustic_scene_build(&wall);
+	acoustic_speed_of_sound = speed;
+	for (n = 0; n < wall.triangle_count; n++)
+	{
+		if (fabsf(wall.triangles[n].normal[0]) > 0.9f && wall.thickness)
+		{
+			through += wall.thickness[n];
+			found++;
+		}
+	}
+	through = found ? through / found : 0.0f;
+	high = acoustic_thickness_factor(ACOUSTIC_GLASS, 0.003f, 0.006f, 2);
+	mid = acoustic_thickness_factor(ACOUSTIC_GLASS, 0.003f, 0.006f, 1);
+	printf("a stone wall 0.2 units thick measured %.3f m through; 3 mm glass by 6 mm's: mid x%.2f, high x%.2f\n",
+		through, mid, high);
+	if (found != 4 || fabsf(through - 0.2f * 3.048f) > 0.01f)
+	{
+		printf("FAILED: the wall's thickness\n");
+		failures++;
+	}
+	if (acoustic_thickness_factor(ACOUSTIC_STONE, 0.0f, 0.5f, 1) != 1.0f ||
+		fabsf(acoustic_thickness_factor(ACOUSTIC_STONE, 0.5f, 0.5f, 1) - 1.0f) > 1e-5f ||
+		fabsf(acoustic_thickness_factor(ACOUSTIC_STONE, 1.0f, 0.5f, 1) - 0.5f) > 1e-5f ||
+		fabsf(acoustic_thickness_factor(ACOUSTIC_STONE, 3.0f, 0.5f, 1) - 0.5f) > 1e-5f ||
+		fabsf(acoustic_thickness_factor(ACOUSTIC_STONE, 0.25f, 0.5f, 0) - 2.0f) > 1e-5f ||
+		fabsf(acoustic_thickness_factor(ACOUSTIC_GLASS, 0.006f, 0.006f, 1) - 1.0f) > 1e-5f ||
+		fabsf(high - 2.0f * 1.41f) > 1e-3f || fabsf(mid - 2.0f / 1.41f) > 1e-3f)
+	{
+		printf("FAILED: the thickness's factor\n");
+		failures++;
+	}
+	acoustic_scene_dispose(&wall);
+	return failures;
+}
+
 static int sky_checks(void)
 {
 	static const float yard[2][3] = { { 0.0f, 0.0f, 0.0f }, { 30.0f, 20.0f, 8.0f } };
@@ -2090,6 +2163,7 @@ static int checks(void)
 	failures += sky_checks();
 	failures += bake_checks();
 	failures += furnish_checks();
+	failures += thickness_checks();
 	failures += air_checks();
 #if defined(COUPLED_LINES) && defined(HAVE_ACOUSTIC_SETTER)
 	failures += coupled_checks();
