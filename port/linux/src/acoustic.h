@@ -458,6 +458,48 @@ int acoustic_room_bake(const struct acoustic_scene *scene, int cluster, int rays
 int acoustic_room_bake_at(const struct acoustic_scene *scene, const float (*points)[3], int count, int rays,
 	int bounces, struct acoustic_room *room);
 unsigned long long acoustic_bake_key(const struct acoustic_scene *scene);
+/* inhouse (survey #20): listener probes over the walkable floors (walls
+facing up, the ear's height above them, room for a head), one in each cube
+of ACOUSTIC_PROBE_SPACING metres (4 m if 3 m would give more than
+ACOUSTIC_PROBE_MOST), each the room as heard there (acoustic_room_trace,
+ACOUSTIC_PROBE_RAYS rays: T30, EDT, C50, absorption, the wet level as the
+heard absorption area, openness and the way it opens), and at run time the
+room at a point from the probes near it that it sees (acoustic_probes_at).
+Ray-traced room parameters at the listener only: no source positions, no
+wave solver, no impulse responses kept */
+#define ACOUSTIC_PROBE_SPACING 3.0f
+#define ACOUSTIC_PROBE_WIDE 4.0f
+#define ACOUSTIC_PROBE_MOST 6000
+#define ACOUSTIC_PROBE_RAYS 512
+#define ACOUSTIC_PROBE_BOUNCES 6
+#define ACOUSTIC_PROBE_VERSION 1
+struct acoustic_probe
+{
+	float point[3];
+	long long cell;
+	struct acoustic_room room;
+};
+struct acoustic_probes
+{
+	struct acoustic_probe *probes;
+	int count;
+	float spacing; /* world units */
+};
+/* the probes placed (at most most; their rooms empty) with spacing metres;
+returns how many */
+int acoustic_probes_place(const struct acoustic_scene *scene, float spacing, int most, struct acoustic_probe *probes);
+/* one probe's room traced (seed turns its rays) */
+void acoustic_probe_bake(const struct acoustic_scene *scene, struct acoustic_probe *probe, unsigned long seed);
+/* the probes made ready to look up: those in a solid (a mean free path
+under 30 cm) dropped, the rest in order of their cubes; returns how many
+are left */
+int acoustic_probes_index(struct acoustic_probes *set);
+/* the room at point from the probes within 1.5 spacings that it sees, by
+the inverse square of the distance (decays in logs; the decays, clarity
+and absorption from those that traced a room, else 0); returns how many
+were used, 0: none (room left empty) */
+int acoustic_probes_at(const struct acoustic_scene *scene, const struct acoustic_probes *set, const float point[3],
+	struct acoustic_room *room);
 /* inhouse: the room round point as heard at it: rays (at most 1024) of
 bounces each from point, their energy rained back on it into a histogram
 by band and time; decay its T30, edt and c50 from Schroeder's integral of

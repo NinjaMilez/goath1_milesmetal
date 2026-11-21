@@ -1660,6 +1660,203 @@ unsigned long long acoustic_bake_key(const struct acoustic_scene *scene)
 	return key;
 }
 
+/* inhouse (survey #20): a probe's cube's key (21 bits an axis) */
+static long long probe_cell(const float point[3], float spacing)
+{
+	long long key = 0;
+	int axis;
+
+	for (axis = 0; axis < 3; axis++)
+	{
+		long long i = (long long)floorf(point[axis] / spacing) + (1LL << 20);
+
+		key = (key << 21) | (i & ((1LL << 21) - 1));
+	}
+	return key;
+}
+
+int acoustic_probes_place(const struct acoustic_scene *scene, float spacing, int most, struct acoustic_probe *probes)
+{
+	float unit = spacing * acoustic_speed_of_sound / 343.0f, ear = 1.8f * acoustic_speed_of_sound / 343.0f;
+	int up = acoustic_up_axis, size = 1, count = 0, n, i, j, axis;
+	long long *taken;
+
+	if (!scene || most <= 0)
+		return 0;
+	while (size < 2 * most)
+		size <<= 1;
+	taken = malloc((size_t)size * sizeof(*taken));
+	if (!taken)
+		return 0;
+	for (n = 0; n < size; n++)
+		taken[n] = -1;
+	for (n = 0; n < scene->triangle_count && count < most; n++)
+	{
+		const struct acoustic_triangle *floor = &scene->triangles[n];
+		float edge1[3], edge2[3], edge3[3], longest;
+		int steps;
+
+		if (floor->normal[up] <= 0.7f || material_open(floor->material))
+			continue;
+		subtract(floor->b, floor->a, edge1);
+		subtract(floor->c, floor->a, edge2);
+		subtract(floor->c, floor->b, edge3);
+		longest = fmaxf(sqrtf(dot(edge1, edge1)), fmaxf(sqrtf(dot(edge2, edge2)), sqrtf(dot(edge3, edge3))));
+		steps = (int)ceilf(longest / unit);
+		steps = steps < 1 ? 1 : steps > 512 ? 512 : steps;
+		for (i = 0; i < steps && count < most; i++)
+			for (j = 0; i + j < steps && count < most; j++)
+			{
+				float u = (i + 1.0f / 3.0f) / steps, v = (j + 1.0f / 3.0f) / steps, ground[3], point[3];
+				long long cell;
+				unsigned long long slot;
+
+				for (axis = 0; axis < 3; axis++)
+				{
+					ground[axis] = floor->a[axis] + u * edge1[axis] + v * edge2[axis];
+					point[axis] = ground[axis];
+				}
+				ground[up] += 0.02f * ear;
+				point[up] += ear;
+				cell = probe_cell(point, unit);
+				slot = ((unsigned long long)cell * 11400714819323198485ULL) >> 20;
+				for (slot &= (unsigned long long)(size - 1); taken[slot] >= 0 && taken[slot] != cell;
+					slot = (slot + 1) & (unsigned long long)(size - 1))
+				{
+				}
+				if (taken[slot] == cell)
+					continue;
+				/* (room for a head above the floor) */
+				if (acoustic_segment(scene, ground, point, 1, NULL))
+					continue;
+				taken[slot] = cell;
+				memset(&probes[count], 0, sizeof(probes[count]));
+				memcpy(probes[count].point, point, sizeof(point));
+				probes[count].cell = cell;
+				count++;
+			}
+	}
+	free(taken);
+	return count;
+}
+
+void acoustic_probe_bake(const struct acoustic_scene *scene, struct acoustic_probe *probe, unsigned long seed)
+{
+	acoustic_room_trace(scene, probe->point, ACOUSTIC_PROBE_RAYS, ACOUSTIC_PROBE_BOUNCES, seed, &probe->room);
+}
+
+static int probe_order(const void *a, const void *b)
+{
+	long long x = ((const struct acoustic_probe *)a)->cell, y = ((const struct acoustic_probe *)b)->cell;
+
+	return x < y ? -1 : x > y;
+}
+
+int acoustic_probes_index(struct acoustic_probes *set)
+{
+	int kept = 0, n;
+
+	for (n = 0; n < set->count; n++)
+	{
+		const struct acoustic_room *room = &set->probes[n].room;
+
+		/* (in a solid: a tiny space; open sky, nothing traced back, is kept
+		for its openness) */
+		if (room->mean_free_path > 0.0f && room->mean_free_path < 0.3f)
+			continue;
+		set->probes[kept++] = set->probes[n];
+	}
+	set->count = kept;
+	qsort(set->probes, (size_t)kept, sizeof(*set->probes), probe_order);
+	return kept;
+}
+
+int acoustic_probes_at(const struct acoustic_scene *scene, const struct acoustic_probes *set, const float point[3],
+	struct acoustic_room *room)
+{
+	double weights = 0.0, decayed = 0.0, logs[2][ACOUSTIC_BANDS], sums[ACOUSTIC_BANDS * 2 + 9];
+	float reach, soft;
+	int used = 0, dx, dy, dz, band, k;
+
+	memset(room, 0, sizeof(*room));
+	if (!set || !set->probes || set->count <= 0 || set->spacing <= 0.0f)
+		return 0;
+	reach = 1.5f * set->spacing;
+	soft = 0.0625f * set->spacing * set->spacing;
+	memset(logs, 0, sizeof(logs));
+	memset(sums, 0, sizeof(sums));
+	for (dx = -2; dx <= 2; dx++)
+		for (dy = -2; dy <= 2; dy++)
+			for (dz = -2; dz <= 2; dz++)
+			{
+				float near[3] = { point[0] + dx * set->spacing, point[1] + dy * set->spacing, point[2] + dz * set->spacing };
+				long long cell = probe_cell(near, set->spacing);
+				int low = 0, high = set->count;
+
+				while (low < high)
+				{
+					int middle = (low + high) / 2;
+
+					if (set->probes[middle].cell < cell)
+						low = middle + 1;
+					else
+						high = middle;
+				}
+				for (k = low; k < set->count && set->probes[k].cell == cell; k++)
+				{
+					const struct acoustic_probe *probe = &set->probes[k];
+					const struct acoustic_room *one = &probe->room;
+					float d = distance_between(point, probe->point);
+					double w;
+
+					if (d > reach || acoustic_segment(scene, point, probe->point, 1, NULL))
+						continue;
+					w = 1.0 / (d * d + soft);
+					weights += w;
+					/* (the decays, clarity and absorption from those that
+					traced a room) */
+					if (one->decay[1] > 0.0f)
+					{
+						decayed += w;
+						for (band = 0; band < ACOUSTIC_BANDS; band++)
+						{
+							logs[0][band] += w * log(fmax(one->decay[band], 1e-3));
+							logs[1][band] += w * log(fmax(one->edt[band], 1e-3));
+							sums[band] += w * one->c50[band];
+							sums[ACOUSTIC_BANDS + band] += w * one->absorption[band];
+						}
+					}
+					sums[2 * ACOUSTIC_BANDS] += w * one->open;
+					sums[2 * ACOUSTIC_BANDS + 1] += w * one->opening[0];
+					sums[2 * ACOUSTIC_BANDS + 2] += w * one->opening[1];
+					sums[2 * ACOUSTIC_BANDS + 3] += w * one->opening[2];
+					sums[2 * ACOUSTIC_BANDS + 4] += w * one->volume;
+					sums[2 * ACOUSTIC_BANDS + 5] += w * one->mean_free_path;
+					sums[2 * ACOUSTIC_BANDS + 6] += w * one->absorption_area;
+					sums[2 * ACOUSTIC_BANDS + 7] += w * one->heard_area;
+					room->rays += one->rays;
+					used++;
+				}
+			}
+	if (!used)
+		return 0;
+	for (band = 0; band < ACOUSTIC_BANDS && decayed > 0.0; band++)
+	{
+		room->decay[band] = (float)exp(logs[0][band] / decayed);
+		room->edt[band] = (float)exp(logs[1][band] / decayed);
+		room->c50[band] = (float)(sums[band] / decayed);
+		room->absorption[band] = (float)(sums[ACOUSTIC_BANDS + band] / decayed);
+	}
+	room->open = (float)(sums[2 * ACOUSTIC_BANDS] / weights);
+	for (k = 0; k < 3; k++)
+		room->opening[k] = (float)(sums[2 * ACOUSTIC_BANDS + 1 + k] / weights);
+	room->volume = (float)(sums[2 * ACOUSTIC_BANDS + 4] / weights);
+	room->mean_free_path = (float)(sums[2 * ACOUSTIC_BANDS + 5] / weights);
+	room->absorption_area = (float)(sums[2 * ACOUSTIC_BANDS + 6] / weights);
+	room->heard_area = (float)(sums[2 * ACOUSTIC_BANDS + 7] / weights);
+	return used;
+}
+
 /* (inhouse) the listener's room traced: rays from the point bounce
 diffusely, each bounce's energy rained back on the point (a sphere of
 ACOUSTIC_TRACE_RECEIVER metres: a Lambertian patch sends cos r^2 / d^2 of
