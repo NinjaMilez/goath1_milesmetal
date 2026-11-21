@@ -351,12 +351,15 @@ enum { SCENE_WALL, SCENE_DOORWAY, SCENE_CORNER, SCENE_DOOR, SCENE_MATERIALS, SCE
 	SCENE_GROUND,
 	/* (survey #17: the yard, a sound 10 m away: in the air, then under
 	water, then the listener under with it, then the listener alone) */
-	SCENE_UNDERWATER, SCENES_ALL };
+	SCENE_UNDERWATER,
+	/* (survey #18: the yard, a sound 10 m away, a vehicle's body driving
+	across between) */
+	SCENE_VEHICLE, SCENES_ALL };
 static const char *const scene_names[SCENES_ALL] = { "wall", "doorway", "corner", "door", "materials", "lean", "clear",
 	"near", "fire_hall", "fire_corridor", "fire_open", "bsp", "yard", "metal_room", "hall_walk",
 	"furnished_room", "thick_wall", "open_side", "maze", "door_opening", "next_room", "hill",
-	"tail_ears", "height", "facing", "far", "ground", "underwater" };
-static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0, 8.0, 8.0, 8.0, 9.0, 8.0 };
+	"tail_ears", "height", "facing", "far", "ground", "underwater", "vehicle" };
+static const double scene_seconds[SCENES_ALL] = { 9.0, 9.0, 9.0, 9.0, 12.5, 8.0, 4.0, 8.0, 4.0, 4.0, 4.0, 4.0, 6.0, 6.0, 6.0, 6.0, 9.0, 6.0, 8.0, 8.0, 6.0, 8.0, 6.0, 8.0, 8.0, 8.0, 9.0, 8.0, 8.0 };
 
 struct moment
 {
@@ -370,6 +373,10 @@ struct moment
 #ifdef ACOUSTIC_UNDERWATER_HIGH
 	/* (survey #17: whether each is under water) */
 	int listener_under, source_under;
+#endif
+#ifdef ACOUSTIC_OCCLUDERS
+	/* (survey #18: a body in the way; radius 0 none) */
+	struct acoustic_occluder occluder;
 #endif
 };
 
@@ -485,6 +492,9 @@ static void scene_at(int which, double t, struct moment *moment)
 #ifdef ACOUSTIC_UNDERWATER_HIGH
 	moment->listener_under = moment->source_under = 0;
 #endif
+#ifdef ACOUSTIC_OCCLUDERS
+	memset(&moment->occluder, 0, sizeof(moment->occluder));
+#endif
 	switch (which)
 	{
 	case SCENE_WALL:
@@ -580,6 +590,18 @@ static void scene_at(int which, double t, struct moment *moment)
 #ifdef ACOUSTIC_DIRECTIVITY_NEAR
 		moment->kind = ACOUSTIC_DIRECTIVITY_SPEECH;
 		set3(moment->facing, (float)-cos(2.0 * 3.14159265 * f), 0.0f, (float)sin(2.0 * 3.14159265 * f));
+#endif
+		break;
+	case SCENE_VEHICLE:
+		moment->scene = &yard;
+		set3(moment->listener, -2.0f, EAR_HEIGHT, 0.0f);
+		set3(moment->source, -2.0f + 10.0f / 3.048f, EAR_HEIGHT, 0.0f);
+#ifdef ACOUSTIC_OCCLUDERS
+		/* (a Warthog's bounding sphere halved, as the game: 0.75 units, its
+		middle at the ear's height, from 3 units to one side to 3 to the
+		other) */
+		set3(moment->occluder.centre, -2.0f + 5.0f / 3.048f, EAR_HEIGHT, (float)(-3.0 + 6.0 * f));
+		moment->occluder.radius = 0.75f;
 #endif
 		break;
 	case SCENE_UNDERWATER:
@@ -938,6 +960,21 @@ static void tick(struct sdl_stream *stream, const struct moment *moment, BOOL en
 			direct = direct + (long)(100.0f * underwater[0]) < -10000 ? -10000 : direct + (long)(100.0f * underwater[0]);
 			direct_hf = direct_hf + (long)(100.0f * underwater[1]) < -10000 ? -10000 :
 				direct_hf + (long)(100.0f * underwater[1]);
+		}
+#endif
+#ifdef ACOUSTIC_OCCLUDERS
+		/* (inhouse, survey #18, as the game: a body in the way, as much as
+		the way is the straight one) */
+		if (acoustic_inhouse && !replay_count && moment->occluder.radius > 0.0f &&
+			(!getenv("HALO_ACOUSTIC_OFF") || !strchr(getenv("HALO_ACOUSTIC_OFF"), 'B')))
+		{
+			float low, high, straight = path.open < 1.0f ? path.open : 1.0f;
+
+			acoustic_occluder_loss(acoustic_occluded_share(&moment->occluder, 1, moment->source, SOURCE_RADIUS,
+				moment->listener), &low, &high);
+			direct = direct + (long)(100.0f * low * straight) < -10000 ? -10000 : direct + (long)(100.0f * low * straight);
+			direct_hf = direct_hf + (long)(100.0f * high * straight) < -10000 ? -10000 :
+				direct_hf + (long)(100.0f * high * straight);
 		}
 #endif
 #ifdef GROUND_Q
@@ -2034,6 +2071,44 @@ static int arrival_checks(void)
 #ifdef ACOUSTIC_DIRECTIVITY_NEAR
 /* (survey #16: a talker and a gun facing you, to the side and away, 6 m
 off; the player's own gun half a metre away; 3 m: half) */
+#ifdef ACOUSTIC_OCCLUDERS
+/* (survey #18: a body 1 across between, hiding all of a 0.3 source 10
+away; one to the side, or round the listener, nothing; a small one, part;
+half hidden, half the loss) */
+static int occluder_checks(void)
+{
+	struct acoustic_occluder body = { { 5.0f, 0.0f, 0.0f }, 1.0f };
+	float source[3] = { 0.0f, 0.0f, 0.0f }, listener[3] = { 10.0f, 0.0f, 0.0f }, share, low, high;
+	int failures = 0;
+
+	share = acoustic_occluded_share(&body, 1, source, 0.3f, listener);
+	if (share < 0.999f)
+	{
+		printf("FAIL: a body between hides %.2f%c", share, 10);
+		failures++;
+	}
+	body.centre[2] = 3.0f;
+	failures += acoustic_occluded_share(&body, 1, source, 0.3f, listener) != 0.0f;
+	set3(body.centre, 10.2f, 0.0f, 0.0f);
+	failures += acoustic_occluded_share(&body, 1, source, 0.3f, listener) != 0.0f;
+	set3(body.centre, 5.0f, 0.0f, 0.0f);
+	body.radius = 0.12f;
+	share = acoustic_occluded_share(&body, 1, source, 0.3f, listener);
+	if (share <= 0.0f || share >= 1.0f)
+	{
+		printf("FAIL: a small body hides %.2f%c", share, 10);
+		failures++;
+	}
+	acoustic_occluder_loss(0.5f, &low, &high);
+	failures += fabsf(low - 0.5f * ACOUSTIC_OCCLUDER_LOW) > 0.01f || fabsf(high - 0.5f * ACOUSTIC_OCCLUDER_HIGH) > 0.01f;
+	printf("a vehicle between: %.0f / %.0f dB, a small body %.2f of the face%c", ACOUSTIC_OCCLUDER_LOW,
+		ACOUSTIC_OCCLUDER_HIGH, share, 10);
+	if (failures)
+		printf("FAIL: occluders (%d)%c", failures, 10);
+	return failures;
+}
+#endif
+
 #ifdef ACOUSTIC_UNDERWATER_HIGH
 /* (survey #17: with the game's -12 dB counted in: both under, -12 low and
 -27 high; across either way -18 and -30, the room's send and reflections
@@ -3466,6 +3541,9 @@ static int checks(void)
 #endif
 #ifdef ACOUSTIC_UNDERWATER_HIGH
 	failures += underwater_checks();
+#endif
+#ifdef ACOUSTIC_OCCLUDERS
+	failures += occluder_checks();
 #endif
 #endif
 #ifdef NEAR_FIELD_DISTANCES

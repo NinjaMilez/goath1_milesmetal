@@ -282,6 +282,9 @@ struct acoustic_game_channel
 	/* inhouse (survey #17): whether it is under water, worked out with its
 	path */
 	boolean underwater;
+	/* inhouse (survey #18): the share of its face the vehicles between hide,
+	worked out with its path */
+	float occluded;
 };
 
 /* a cluster's room worked out on its own thread (3 ms or so: a hitch on the
@@ -336,6 +339,10 @@ static struct
 	boolean listener_found;
 	/* inhouse (survey #17): whether the listener is under water there */
 	boolean listener_underwater;
+	/* inhouse (survey #18): the vehicles near the listener, as bodies in
+	the way, found again each update of the sound manager's */
+	struct acoustic_occluder occluders[ACOUSTIC_OCCLUDERS];
+	int occluder_count;
 	/* the walls round the listener, for the reflections: found again as the
 	listener moves, at most about fifteen times a second */
 	struct acoustic_walls walls;
@@ -960,6 +967,37 @@ static short acoustic_game_cluster(real_point3d const *point)
 
 	scenario_location_from_point(&location, point);
 	return location.cluster_index;
+}
+
+/* inhouse (survey #18; leave-out B): the vehicles within
+ACOUSTIC_GAME_OCCLUDER_RANGE of the listener as bodies in the way: each its
+bounding sphere, ACOUSTIC_GAME_OCCLUDER_SHRINK of it (a sphere round a
+vehicle is mostly air above and about it) */
+#define ACOUSTIC_GAME_OCCLUDER_RANGE (60.0f / 3.048f)
+#define ACOUSTIC_GAME_OCCLUDER_SHRINK 0.5f
+static void acoustic_game_occluders(real_point3d const *listener)
+{
+	struct object_iterator iterator;
+
+	acoustic_game.occluder_count = 0;
+	if (!acoustic_inhouse || acoustic_game.steam || acoustic_game_left_out('B'))
+		return;
+	object_iterator_new(&iterator, _object_mask_vehicle, 0);
+	while (object_iterator_next(&iterator) && acoustic_game.occluder_count < ACOUSTIC_OCCLUDERS)
+	{
+		struct object_datum *object = object_get(iterator.index);
+		real_point3d const *centre = &object->object.bounding_sphere_center;
+		struct acoustic_occluder *occluder;
+		float dx = centre->x - listener->x, dy = centre->y - listener->y, dz = centre->z - listener->z;
+
+		if (dx * dx + dy * dy + dz * dz > ACOUSTIC_GAME_OCCLUDER_RANGE * ACOUSTIC_GAME_OCCLUDER_RANGE)
+			continue;
+		occluder = &acoustic_game.occluders[acoustic_game.occluder_count++];
+		occluder->centre[0] = centre->x;
+		occluder->centre[1] = centre->y;
+		occluder->centre[2] = centre->z;
+		occluder->radius = ACOUSTIC_GAME_OCCLUDER_SHRINK * object->object.bounding_sphere_radius;
+	}
 }
 
 /* inhouse (survey #17): whether a point is below a water fog plane (as the
@@ -1963,6 +2001,7 @@ void acoustic_game_channel(
 		acoustic_game_doors();
 		if (acoustic_game.steam)
 			acoustic_game_steam_scene();
+		acoustic_game_occluders(&listener->position);
 	}
 	if (!acoustic_game.listener_found || memcmp(&acoustic_game.listener_position, &listener->position,
 		sizeof(real_point3d)))
@@ -2075,6 +2114,11 @@ void acoustic_game_channel(
 					state->reflection_count);
 				state->grounded = TRUE;
 			}
+			/* inhouse (survey #18): the vehicles in the way, over the
+			sound's face */
+			state->occluded = acoustic_game.occluder_count > 0 && !acoustic_game_left_out('B') ?
+				acoustic_occluded_share(acoustic_game.occluders, acoustic_game.occluder_count, source,
+				acoustic_game_source_radius(channel_index, sound_index), heard_from) : 0.0f;
 			started = SDL_GetTicksNS();
 			acoustic_game.costs[1] += started - reflected;
 			acoustic_game.cost_counts[1]++;
@@ -2374,6 +2418,17 @@ void acoustic_game_channel(
 			direct_hf + (long)(100.0f * state->ground.high);
 		coupled[13] = state->ground.dip_frequency;
 		coupled[14] = state->ground.dip_depth;
+	}
+	/* inhouse (survey #18): a vehicle in the way, as much as the way is
+	the straight one */
+	if (acoustic_inhouse && !acoustic_game.steam && !acoustic_game_left_out('B') && state->occluded > 0.0f)
+	{
+		float low, high, straight = state->path.open < 1.0f ? state->path.open : 1.0f;
+
+		acoustic_occluder_loss(state->occluded, &low, &high);
+		direct = direct + (long)(100.0f * low * straight) < -10000 ? -10000 : direct + (long)(100.0f * low * straight);
+		direct_hf = direct_hf + (long)(100.0f * high * straight) < -10000 ? -10000 :
+			direct_hf + (long)(100.0f * high * straight);
 	}
 	/* inhouse (survey #17): water between: under it, the highs dulled and
 	the air's walls hardly heard; across its surface, muffled through it */

@@ -234,6 +234,26 @@ walls hardly heard, and across, through the surface as the direct sound */
 #define ACOUSTIC_UNDERWATER_REFLECTION_HIGH -14.0f
 void acoustic_underwater(int listener_under, int source_under, float *low, float *high, float *room,
 	float *reflection, float *reflection_high);
+
+/* ("inhouse", survey #18) bodies the BSP does not hold in the way (the
+game's vehicles: spheres, its leave-out letter B): the share of the
+source's face (its ACOUSTIC_RAYS points over the disc it shows the
+listener) whose rays to the listener pass through one, at most
+ACOUSTIC_OCCLUDERS looked at; one holding the source or the listener (its
+own vehicle, or the one ridden) in nothing's way. acoustic_occluder_loss:
+dB to the direct sound's low and high bands for that share (a car's body
+between, as a small barrier: a few dB below, about ten above) */
+#define ACOUSTIC_OCCLUDERS 32
+#define ACOUSTIC_OCCLUDER_LOW -3.0f
+#define ACOUSTIC_OCCLUDER_HIGH -10.0f
+struct acoustic_occluder
+{
+	float centre[3];
+	float radius;
+};
+float acoustic_occluded_share(const struct acoustic_occluder *occluders, int count, const float source[3], float radius,
+	const float listener[3]);
+void acoustic_occluder_loss(float share, float *low, float *high);
 /* the way a reflection leaves the source (towards its wall's point): its
 image along arrival (from the listener) at the direct way plus delay's,
 the wall the plane halfway between source and image */

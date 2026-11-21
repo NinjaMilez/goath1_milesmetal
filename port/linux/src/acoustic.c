@@ -2746,6 +2746,76 @@ void acoustic_underwater(int listener_under, int source_under, float *low, float
 	}
 }
 
+float acoustic_occluded_share(const struct acoustic_occluder *occluders, int count, const float source[3], float radius,
+	const float listener[3])
+{
+	float toward_source[3], length;
+	int ray, n, blocked = 0, used = 0;
+	const struct acoustic_occluder *near[ACOUSTIC_OCCLUDERS];
+
+	subtract(source, listener, toward_source);
+	length = normalize(toward_source);
+	if (length < 1e-3f || count <= 0)
+		return 0.0f;
+	/* (the bodies the line passes near, none holding either end: the
+	listener's own vehicle, or the sound's) */
+	for (n = 0; n < count && used < ACOUSTIC_OCCLUDERS; n++)
+	{
+		const struct acoustic_occluder *o = &occluders[n];
+		float to_centre[3], along, side[3], reach = o->radius + radius;
+		int k;
+
+		if (o->radius <= 0.0f)
+			continue;
+		subtract(o->centre, listener, to_centre);
+		if (dot(to_centre, to_centre) <= o->radius * o->radius)
+			continue;
+		subtract(o->centre, source, side);
+		if (dot(side, side) <= o->radius * o->radius)
+			continue;
+		along = dot(to_centre, toward_source);
+		if (along < -o->radius || along > length + o->radius)
+			continue;
+		for (k = 0; k < 3; k++)
+			side[k] = to_centre[k] - along * toward_source[k];
+		if (dot(side, side) > reach * reach)
+			continue;
+		near[used++] = o;
+	}
+	if (!used)
+		return 0.0f;
+	for (ray = 0; ray < ACOUSTIC_RAYS; ray++)
+	{
+		float point[3], line[3], span;
+
+		source_point(source, radius, toward_source, ray, point);
+		subtract(point, listener, line);
+		span = normalize(line);
+		for (n = 0; n < used; n++)
+		{
+			float to_centre[3], along, closest[3];
+			int k;
+
+			subtract(near[n]->centre, listener, to_centre);
+			along = dot(to_centre, line);
+			along = along < 0.0f ? 0.0f : along > span ? span : along;
+			for (k = 0; k < 3; k++)
+				closest[k] = to_centre[k] - along * line[k];
+			if (dot(closest, closest) < near[n]->radius * near[n]->radius)
+				break;
+		}
+		blocked += n < used;
+	}
+	return (float)blocked / ACOUSTIC_RAYS;
+}
+
+void acoustic_occluder_loss(float share, float *low, float *high)
+{
+	share = share < 0.0f ? 0.0f : share > 1.0f ? 1.0f : share;
+	*low = ACOUSTIC_OCCLUDER_LOW * share;
+	*high = ACOUSTIC_OCCLUDER_HIGH * share;
+}
+
 static int edge_over(const struct acoustic_scene *scene, const float *source, const float *listener, float *point,
 	float *before, float *after)
 {
