@@ -395,6 +395,9 @@ static struct
 	unsigned char *bake_point_count;
 	int baked_done, bake_stop;
 	boolean bake_working;
+	/* (prebake: the bake begun for this scene while inhouse; a bake runs
+	only then, its rooms traced by inhouse's rules) */
+	boolean bake_tried;
 	pthread_t bake_thread;
 	/* inhouse (survey #20): the listener probes, baked after the rooms on
 	the bake's thread (or read back from the local cache) unless left out
@@ -447,6 +450,10 @@ static unsigned long long acoustic_game_now(void)
 
 /* ---------- the setting */
 
+static void acoustic_game_bake_mode(boolean may_start);
+static boolean acoustic_game_bake_write(char const *path, void const *head, size_t head_size, void const *more,
+	size_t more_size, void const *body, size_t body_size);
+
 static boolean acoustic_game_enhanced(void)
 {
 	if (!acoustic_game.read || acoustic_game.read_at != config_changes())
@@ -495,6 +502,9 @@ static boolean acoustic_game_enhanced(void)
 			}
 		}
 		acoustic_inhouse = inhouse ? 1 : 0;
+		/* (prebake: a bake still going stopped, unkept, once inhouse is
+		left; begun again by the scene on the way back) */
+		acoustic_game_bake_mode(FALSE);
 		/* (survey #13: leave-out k, every wall as its material's table has it) */
 		acoustic_thickness_on = acoustic_game_left_out('k') ? 0 : 1;
 		/* (survey #6: leave-out q, each sound's way searched for again) */
@@ -718,6 +728,7 @@ static void acoustic_game_bake_end(void);
 static void acoustic_game_rooms_free(void)
 {
 	acoustic_game_bake_end();
+	acoustic_game.bake_tried = FALSE;
 	acoustic_game_room_end(FALSE);
 	acoustic_game_trace_end(FALSE);
 	acoustic_game.trace_started = FALSE;
@@ -845,7 +856,10 @@ static boolean acoustic_game_scene(void)
 		(acoustic_game.built || acoustic_game.build))
 	{
 		if (acoustic_game.built)
+		{
+			acoustic_game_bake_mode(TRUE);
 			return TRUE;
+		}
 		/* (its thread done: the scene taken) */
 		build = acoustic_game.build;
 		if (acoustic_game.building && !__atomic_load_n(&build->done, __ATOMIC_ACQUIRE))
@@ -886,7 +900,8 @@ static boolean acoustic_game_scene(void)
 		acoustic_game.room_count = acoustic_game.scene.cluster_count;
 		acoustic_game.rooms = calloc(acoustic_game.room_count ? acoustic_game.room_count : 1, sizeof(struct acoustic_room));
 		acoustic_game.room_known = calloc(acoustic_game.room_count ? acoustic_game.room_count : 1, 1);
-		acoustic_game_bake_start();
+		acoustic_game.bake_tried = FALSE;
+		acoustic_game_bake_mode(TRUE);
 		acoustic_game.listener_found = FALSE;
 		return TRUE;
 	}
@@ -1517,18 +1532,17 @@ static boolean acoustic_game_probes_bake(unsigned long long key)
 		}
 		if (baked < 0)
 			return FALSE;
-		if (can && set->count > 0 && (file = fopen(path, "wb")) != NULL)
+		if (can && set->count > 0)
 		{
 			unsigned int head[4] = { ACOUSTIC_GAME_PROBE_MAGIC, (unsigned int)sizeof(struct acoustic_probe),
 				(unsigned int)set->count, ACOUSTIC_PROBE_VERSION };
 
-			fwrite(head, sizeof(head), 1, file);
-			fwrite(&set->spacing, sizeof(set->spacing), 1, file);
-			fwrite(set->probes, sizeof(*set->probes), (size_t)set->count, file);
-			fclose(file);
+			if (!acoustic_game_bake_write(path, head, sizeof(head), &set->spacing, sizeof(set->spacing), set->probes,
+				sizeof(*set->probes) * (size_t)set->count))
+			{
+				platform_log("audio.propagation: the probes' cache %s could not be written (errno %d)", path, errno);
+			}
 		}
-		else if (can && set->count > 0)
-			platform_log("audio.propagation: the probes' cache %s could not be written (errno %d)", path, errno);
 	}
 	__atomic_store_n(&acoustic_game.probes_ready, 1, __ATOMIC_RELEASE);
 	if (cached)
@@ -1543,12 +1557,53 @@ static boolean acoustic_game_probes_bake(unsigned long long key)
 	return TRUE;
 }
 
+/* prebake: the scene's key (acoustic_bake_key) with the game's own bake
+constants in it, so a cache kept by a build that bakes otherwise is not
+read back */
+static unsigned long long acoustic_game_bake_key(void)
+{
+	static const int constants[] = { ACOUSTIC_GAME_ROOM_BOUNCES, ACOUSTIC_GAME_BAKE_FLOORS, ACOUSTIC_BAKE_RAYS,
+		ACOUSTIC_BAKE_POINTS, ACOUSTIC_PROBE_VERSION };
+	unsigned long long key = acoustic_bake_key(&acoustic_game.scene);
+	const unsigned char *bytes = (const unsigned char *)constants;
+	size_t n;
+
+	for (n = 0; n < sizeof(constants); n++)
+		key = (key ^ bytes[n]) * 1099511628211ULL;
+	return key;
+}
+
+/* prebake: a cache file written whole or not at all (a .tmp renamed over
+it), so a game closed mid-write leaves none half-written */
+static boolean acoustic_game_bake_write(char const *path, void const *head, size_t head_size, void const *more,
+	size_t more_size, void const *body, size_t body_size)
+{
+	char temporary[1100];
+	FILE *file;
+	boolean written;
+
+	snprintf(temporary, sizeof(temporary), "%s.tmp", path);
+	if ((file = fopen(temporary, "wb")) == NULL)
+		return FALSE;
+	written = fwrite(head, 1, head_size, file) == head_size && (!more_size || fwrite(more, 1, more_size, file) == more_size) &&
+		fwrite(body, 1, body_size, file) == body_size;
+	written = fclose(file) == 0 && written;
+	if (written)
+	{
+		remove(path);
+		written = rename(temporary, path) == 0;
+	}
+	if (!written)
+		remove(temporary);
+	return written;
+}
+
 /* (the bake's own thread) */
 static void *acoustic_game_bake_thread(void *argument)
 {
 	struct acoustic_room *baked = acoustic_game.baked, *raw = acoustic_game.bake_raw;
 	int count = acoustic_game.room_count, cluster, from_cache = 0;
-	unsigned long long started = SDL_GetTicksNS(), key = acoustic_bake_key(&acoustic_game.scene);
+	unsigned long long started = SDL_GetTicksNS(), key = acoustic_game_bake_key();
 	char path[1024];
 	FILE *file;
 
@@ -1609,16 +1664,13 @@ static void *acoustic_game_bake_thread(void *argument)
 			acoustic_room_furnish(&baked[cluster], acoustic_game.furnish[cluster]);
 			__atomic_store_n(&acoustic_game.baked_done, cluster + 1, __ATOMIC_RELEASE);
 		}
-		if (acoustic_game_bake_path(path, sizeof(path), key) && (file = fopen(path, "wb")) != NULL)
+		if (acoustic_game_bake_path(path, sizeof(path), key))
 		{
 			unsigned int head[3] = { ACOUSTIC_GAME_BAKE_MAGIC, (unsigned int)sizeof(struct acoustic_room), (unsigned int)count };
 
-			fwrite(head, sizeof(head), 1, file);
-			fwrite(raw, sizeof(*raw), (size_t)count, file);
-			fclose(file);
+			if (!acoustic_game_bake_write(path, head, sizeof(head), NULL, 0, raw, sizeof(*raw) * (size_t)count))
+				platform_log("audio.propagation: the bake's cache %s could not be written (errno %d)", path, errno);
 		}
-		else if (acoustic_game_bake_path(path, sizeof(path), key))
-			platform_log("audio.propagation: the bake's cache %s could not be written (errno %d)", path, errno);
 	}
 	__atomic_store_n(&acoustic_game.baked_done, count, __ATOMIC_RELEASE);
 	platform_log("audio.propagation: rooms baked: %d clusters, %s, %.0f ms on %d workers at the lowest priority",
@@ -1751,6 +1803,30 @@ static void acoustic_game_bake_end(void)
 	free(acoustic_game.probes.probes);
 	memset(&acoustic_game.probes, 0, sizeof(acoustic_game.probes));
 	acoustic_game.probes_ready = 0;
+}
+
+/* prebake: the bake only while inhouse is heard. Its rooms and probes are
+traced by the mode's own rules (acoustic_inhouse: openings, absorption),
+so a bake begun in "enhanced" or "steam" traced inhouse's rooms otherwise
+and kept them in the cache under the same key, which inhouse then read
+back; and only inhouse hears them. may_start: begun if inhouse and not
+yet (the game's thread, the scene built); a bake still going once
+inhouse is left is stopped, unkept, and begun again on the way back */
+static void acoustic_game_bake_mode(boolean may_start)
+{
+	if (acoustic_inhouse && may_start && acoustic_game.built && !acoustic_game.bake_tried)
+	{
+		acoustic_game.bake_tried = TRUE;
+		acoustic_game_bake_start();
+	}
+	else if (!acoustic_inhouse && acoustic_game.bake_tried && acoustic_game.bake_working &&
+		(__atomic_load_n(&acoustic_game.baked_done, __ATOMIC_ACQUIRE) < acoustic_game.room_count ||
+		(acoustic_game.probes_wanted && !__atomic_load_n(&acoustic_game.probes_ready, __ATOMIC_ACQUIRE))))
+	{
+		acoustic_game_bake_end();
+		acoustic_game.bake_tried = FALSE;
+		platform_log("audio.propagation: prebake: the bake stopped unkept (inhouse left)");
+	}
 }
 
 /* the cluster's room if it is known (baked, for inhouse, or worked out

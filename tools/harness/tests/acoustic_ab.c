@@ -3377,6 +3377,54 @@ static int bake_checks(void)
 	return failures;
 }
 
+/* prebake: a bake's rooms follow the mode's rules (acoustic_inhouse: the
+sky an opening, inhouse's absorption) but its key does not, so a level
+first loaded in "enhanced" baked rooms that inhouse then read back from
+the cache as its own: the sky-lidded yard baked from the same six points
+first by "enhanced" and then by inhouse, the key the same both times and
+the rooms not (acoustic_game.c's bake runs only while inhouse is heard
+for this) */
+static int bake_mode_checks(void)
+{
+	static const float yard[2][3] = { { 0.0f, 0.0f, 0.0f }, { 30.0f, 20.0f, 8.0f } };
+	int walls[6] = { ACOUSTIC_METAL_THICK, ACOUSTIC_METAL_THICK, ACOUSTIC_STONE, ACOUSTIC_STONE, ACOUSTIC_STONE,
+		ACOUSTIC_OPEN };
+	float points[ACOUSTIC_BAKE_POINTS][3];
+	struct acoustic_scene scene;
+	struct acoustic_room first, again;
+	unsigned long long first_key, again_key;
+	int failures = 0, n, saved = acoustic_inhouse, used_first, used_again;
+
+	acoustic_speed_of_sound = 343.0f;
+	shoebox(&scene, yard, walls);
+	for (n = 0; n < ACOUSTIC_BAKE_POINTS; n++)
+	{
+		points[n][0] = 4.0f + 4.4f * n;
+		points[n][1] = 5.0f + 2.0f * (n % 3);
+		points[n][2] = 1.6f;
+	}
+	acoustic_inhouse = 0;
+	used_first = acoustic_room_bake_at(&scene, (const float (*)[3])points, ACOUSTIC_BAKE_POINTS, ACOUSTIC_BAKE_RAYS, 16,
+		&first);
+	first_key = acoustic_bake_key(&scene);
+	acoustic_inhouse = 1;
+	used_again = acoustic_room_bake_at(&scene, (const float (*)[3])points, ACOUSTIC_BAKE_POINTS, ACOUSTIC_BAKE_RAYS, 16,
+		&again);
+	again_key = acoustic_bake_key(&scene);
+	acoustic_inhouse = saved;
+	acoustic_scene_dispose(&scene);
+	printf("prebake: the yard's bake by \"enhanced\" mid decay %.2f s open %.2f, by inhouse %.2f s open %.2f "
+		"(%d and %d points); the key %s\n", first.decay[1], first.open, again.decay[1], again.open, used_first, used_again,
+		first_key == again_key ? "the same" : "not the same");
+	if (used_first < 4 || used_again < 4 || first_key != again_key ||
+		fabsf(first.decay[1] / again.decay[1] - 1.0f) < 0.10f || again.open < first.open + 0.2f)
+	{
+		printf("FAILED: the bake's mode (the hazard not shown)\n");
+		failures++;
+	}
+	return failures;
+}
+
 /* survey #10: furnishing shortens a room's decay by its share of the
 absorption area, at most by half, and leaves a bare room as it is */
 static int furnish_checks(void)
@@ -4193,6 +4241,7 @@ static int checks(void)
 	failures += room_checks();
 	failures += sky_checks();
 	failures += bake_checks();
+	failures += bake_mode_checks();
 	failures += furnish_checks();
 	failures += thickness_checks();
 	failures += opening_checks();
