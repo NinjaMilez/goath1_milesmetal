@@ -1053,6 +1053,13 @@ PAGES = {
             ("RESAMPLER", "audio.resampler", [("XBOX", "xbox"), ("CLEAN", "sinc"), ("CLASSIC", "linear")],
              "How sounds are converted to your speakers' rate. Xbox sounds as the Xbox did; Clean is clearer; "
              "Classic is brighter but harsher. Xbox and Classic cost a little less.", None),
+            # (port/linux/game/acoustic_game.c's prebake; dimmed unless
+            # audio.propagation is "inhouse": settings_condition_term's
+            # inhouse_heard)
+            ("PRE-BAKE BEFORE PLAY", "audio.inhouse_prebake", ON_OFF,
+             "In-house 3D audio (a test) works out each area's echoes as it loads, so every room sounds right "
+             "from the first second.|The load waits for it the first time: seconds on a fast processor, up to "
+             "two minutes on a slow one. After that it is read from disk.", None),
         ],
     },
     VOICE_CHAT[0]: {
@@ -2834,6 +2841,8 @@ SETTINGS_ROW_ENABLED = {
     # (the subtitles: MCC's install found, its pack's; the language while
     # they are on: subtitles.c's subtitles_available)
     "subtitles": "mcc_subtitles", "subtitles_language": "mcc_subtitles+subtitles=true",
+    # (audio.inhouse_prebake: only "inhouse" bakes: settings_condition_term's inhouse_heard)
+    "inhouse_prebake": "inhouse_heard",
 }
 
 

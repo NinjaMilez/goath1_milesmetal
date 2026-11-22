@@ -820,6 +820,13 @@ static const struct config_setting config_settings[] =
 		"game's rain falls on the player, 0.0 (none) to 1.0: a soft hiss, and far\n"
 		"sounds' highs a little masked by it. Not under shelter or indoors, nor in\n"
 		"snow; other modes never hear it." },
+	{ "audio.inhouse_prebake", _config_boolean, "false", "HALO_AUDIO_INHOUSE_PREBAKE", _environment_value,
+		_platform_all,
+		"Whether \"inhouse\" (audio.propagation) works out every room's echoes\n"
+		"and the listening points before play, the level's load and each area\n"
+		"change waiting for it (seconds on many cores, up to two minutes on two;\n"
+		"a few milliseconds once kept on disk), rather than while you play, its\n"
+		"sounds estimated until then. Other modes never bake." },
 	{ "audio.listening_mode", _config_string, "\"default\"", "HALO_AUDIO_LISTENING_MODE", _environment_value,
 		_platform_all,
 		"How wide the sound's range of loudness is: \"default\" plays the mix as\n"

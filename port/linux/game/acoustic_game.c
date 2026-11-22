@@ -64,6 +64,7 @@ game's debug one, cseries.h's) */
 /* port/linux/src/port_config.c */
 const char *config_string(const char *name);
 double config_real(const char *name);
+int config_boolean(const char *name);
 unsigned long config_changes(void);
 /* port/linux/src (halo.log) */
 void platform_log(const char *format, ...);
@@ -1314,9 +1315,27 @@ long __guest_syscall(long long number, long long a, long long b, long long c, lo
 /* the calling thread at the lowest priority: setpriority(PRIO_PROCESS, 0, 19)
 through the runtime's dispatcher, as world_sdf.c's sdf_thread_background
 (Windows: background mode) */
+static boolean acoustic_game_prebake_wait(void);
+
 static void acoustic_game_bake_background(void)
 {
+	/* (prebake "wait": the game waits for it, so it is not held back) */
+	if (acoustic_game_prebake_wait())
+		return;
 	__guest_syscall(140, 0, 0, 19, 0, 0, 0);
+}
+
+/* prebake (audio.inhouse_prebake, off by default): the game's thread
+waits for the scene's whole bake (rooms and probes) where it is begun, at
+the level's load or a bsp switch, so none of it runs in play; its workers
+all but two processors (at most 8) unless HALO_BAKE_WORKERS says. Read
+once per bake, as it is begun (acoustic_game_bake_mode), so the bake's
+thread and the game's agree on it */
+static int acoustic_game_prebake;
+
+static boolean acoustic_game_prebake_wait(void)
+{
+	return acoustic_game_prebake ? TRUE : FALSE;
 }
 
 static pthread_mutex_t acoustic_game_bake_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -1330,6 +1349,8 @@ static int acoustic_game_bake_workers(void)
 
 	if (text && *text)
 		workers = atoi(text);
+	else if (acoustic_game_prebake_wait())
+		workers = (int)sysconf(_SC_NPROCESSORS_ONLN) - 2;
 	else
 	{
 		workers = (int)sysconf(_SC_NPROCESSORS_ONLN) / 4;
@@ -1673,9 +1694,10 @@ static void *acoustic_game_bake_thread(void *argument)
 		}
 	}
 	__atomic_store_n(&acoustic_game.baked_done, count, __ATOMIC_RELEASE);
-	platform_log("audio.propagation: rooms baked: %d clusters, %s, %.0f ms on %d workers at the lowest priority",
+	platform_log("audio.propagation: rooms baked: %d clusters, %s, %.0f ms on %d workers %s",
 		count, from_cache ? "from the local cache" : "traced", (double)(SDL_GetTicksNS() - started) / 1e6,
-		acoustic_game_bake_workers());
+		acoustic_game_bake_workers(),
+		acoustic_game_prebake_wait() ? "at normal priority, the game waiting (prebake)" : "at the lowest priority");
 	if (acoustic_game.probes_wanted)
 		acoustic_game_probes_bake(key);
 	return NULL;
@@ -1811,13 +1833,24 @@ so a bake begun in "enhanced" or "steam" traced inhouse's rooms otherwise
 and kept them in the cache under the same key, which inhouse then read
 back; and only inhouse hears them. may_start: begun if inhouse and not
 yet (the game's thread, the scene built); a bake still going once
-inhouse is left is stopped, unkept, and begun again on the way back */
+inhouse is left is stopped, unkept, and begun again on the way back. With
+audio.inhouse_prebake the game's thread waits for it here */
 static void acoustic_game_bake_mode(boolean may_start)
 {
 	if (acoustic_inhouse && may_start && acoustic_game.built && !acoustic_game.bake_tried)
 	{
 		acoustic_game.bake_tried = TRUE;
+		acoustic_game_prebake = config_boolean("audio.inhouse_prebake") ? 1 : 0;
 		acoustic_game_bake_start();
+		if (acoustic_game.bake_working && acoustic_game_prebake_wait())
+		{
+			unsigned long long started = SDL_GetTicksNS();
+
+			pthread_join(acoustic_game.bake_thread, NULL);
+			acoustic_game.bake_working = FALSE;
+			platform_log("audio.propagation: prebake: the game waited %.0f ms for the bake",
+				(double)(SDL_GetTicksNS() - started) / 1e6);
+		}
 	}
 	else if (!acoustic_inhouse && acoustic_game.bake_tried && acoustic_game.bake_working &&
 		(__atomic_load_n(&acoustic_game.baked_done, __ATOMIC_ACQUIRE) < acoustic_game.room_count ||
