@@ -129,6 +129,42 @@ boolean menu_view_safe_area(rectangle2d const *window, rectangle2d *safe)
 	return smaller;
 }
 
+boolean menu_view_screen(rectangle2d *screen, rectangle2d *safe)
+{
+	rectangle2d window, bounds;
+	long view[4], safe_bounds[4];
+	struct safe_area_fit fit;
+
+	window.x0 = 0;
+	window.y0 = 0;
+	window.x1 = (short)halo_screen_width();
+	window.y1 = MENU_VIEW_HEIGHT;
+	if (!menu_view_safe_area(&window, &bounds))
+		return FALSE;
+	view[0] = window.x0;
+	view[1] = window.y0;
+	view[2] = window.x1;
+	view[3] = window.y1;
+	safe_bounds[0] = bounds.x0;
+	safe_bounds[1] = bounds.y0;
+	safe_bounds[2] = bounds.x1;
+	safe_bounds[3] = bounds.y1;
+	safe_area_fit_of(view, safe_bounds, MENU_VIEW_WIDTH, MENU_VIEW_HEIGHT, &fit);
+	/* (across in the design's units, its 0 the menus' (the centring moves
+	it, halo_screen_ui_offset_to); down from the canvas's top, where the
+	screen's offset puts what it draws) */
+	screen->x0 = (short)-fit.left;
+	screen->y0 = 0;
+	screen->x1 = (short)(fit.width - fit.left);
+	screen->y1 = (short)fit.height;
+	/* (the safe rectangle in those units, at the scale) */
+	safe->x0 = (short)(screen->x0 + safe_area_round(bounds.x0 / fit.scale));
+	safe->y0 = (short)safe_area_round(bounds.y0 / fit.scale);
+	safe->x1 = (short)(screen->x0 + safe_area_round(bounds.x1 / fit.scale));
+	safe->y1 = (short)safe_area_round(bounds.y1 / fit.scale);
+	return TRUE;
+}
+
 void menu_view_begin(struct widget_instance const *screen, rectangle2d const *design, rectangle2d const *window,
 	rectangle2d *clip, point2d *offset)
 {
