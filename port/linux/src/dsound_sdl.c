@@ -69,7 +69,7 @@ buffer, so streams still drain at their real rate.
 
 audio.volume sets the master volume (default 1.0); audio.reverb = false
 turns the reverb off, and audio.doppler = false the Doppler shift;
-audio.listening_mode "night" evens the loudness out (night_compress);
+audio.listening_mode "night" keeps the dialogue clear at a low volume (night_mix);
 audio.spatial chooses the HRTF or the pan ("auto", "headphones", "speakers");
 audio.hrtf_file fits the HRTF to a SOFA file's measured responses in place of the
 Xbox's (hrtf_load, hrtf_fit);
@@ -297,6 +297,8 @@ struct voice_settings
 	float volume;
 	float mix_left, mix_right;
 	BOOL stereo_positioned;
+	/* audio.listening_mode "night"'s bus for its sound (dsound_sdl_stream_set_bus) */
+	int bus;
 	float surround_bins[2][MAXIMUM_OUTPUT_CHANNELS];
 	DWORD mode;
 	float position[3], velocity[3];
@@ -353,6 +355,8 @@ struct sdl_stream
 	velocity and minimum distance below, its volume holding the game's fade
 	with distance (dsound_sdl_stream_set_stereo_position, voice_in_world) */
 	BOOL stereo_positioned;
+	/* the sound's bus: NIGHT_BUS_EFFECTS, _DIALOGUE or _MUSIC (night_mix) */
+	int bus;
 	float headroom;
 	/* on 5.1 (output_channels 6): the gains from each source channel to
 	each speaker mix bin (SetMixBins, SetMixBinVolumes) */
@@ -5585,6 +5589,51 @@ are. Only a sum over full scale is turned down. */
 #define LIMITER_LOOKAHEAD 64
 #define LIMITER_RELEASE_SECONDS 0.1f
 
+/* The improved master stage (master_improved: audio.propagation "enhanced",
+"inhouse" or "steam", or audio.listening_mode "night"; "xbox" without night
+is the Xbox's, above, to the bit). The same limiter and its delay, with:
+  - true-peak detection (ITU-R BS.1770 Annex 2): besides each frame's
+    samples, the values between them, 4 times oversampled (TRUE_PEAK_PHASES,
+    a 128-tap interpolator, 32 a phase), so a peak between two samples, which
+    a device's resampler or a lossy encoder after the game rebuilds, is held
+    too; the interpolator needs TRUE_PEAK_DELAY frames after the pair, so the
+    gain is the average of the last LIMITER_LOOKAHEAD - TRUE_PEAK_DELAY held
+    values, never more than a peak needs when it plays;
+  - a ceiling under full scale, MASTER_CEILING (-1 dBTP, EBU R128 s1's and
+    the streaming services' figure: what that resampling or encoding needs);
+  - (any presentation but the Xbox's, not night alone) the mix 1 dB down
+    before the limiter, MASTER_TRIM: with the ceiling 1 dB lower, the limiter
+    then works as often and as deep as the Xbox's does at full scale, where
+    without it the loudest passages lost 0.9 dB of peak-to-loudness ratio;
+    night's output peaks at -4 to -9 dBTP and needs no room. It moves to a
+    new value over MASTER_TRIM_SECONDS, so a change of setting is no step;
+  - the same release (LIMITER_RELEASE_SECONDS): one that slows while the
+    limiter keeps working (against pumping) left gunfire's every shot a
+    deeper, longer hole after it (shots 0.5 s apart: the mix 4.4 dB down
+    200 ms after each, against 0.9).
+TRUE_PEAK_BOUND is the most a phase can give of the largest sample around
+it (its taps' absolute sum): while that is under the ceiling the phases are
+not worked out, which is nearly always. */
+#define MASTER_CEILING 0.891250938f /* -1 dBTP */
+#define TRUE_PEAK_TAPS 32
+#define TRUE_PEAK_DELAY 16
+#define TRUE_PEAK_BOUND 2.3108f
+#define MASTER_TRIM 0.891250938f /* -1 dB */
+#define MASTER_TRIM_SECONDS 0.01f
+#define MASTER_AVERAGE (LIMITER_LOOKAHEAD - TRUE_PEAK_DELAY)
+
+/* (a Kaiser-windowed sinc, beta 7, 4 phases between two samples, each summing
+to 1: a steady tone reads within 0.5 dB of its peak up to 20 kHz) */
+static const float true_peak_phases[4][TRUE_PEAK_TAPS] = {
+	{ -0.000045600f, 0.000156904f, -0.000365841f, 0.000716810f, -0.001263997f, 0.002072246f, -0.003219035f, 0.004799026f, -0.006934019f, 0.009794182f, -0.013644093f, 0.018948819f, -0.026647442f, 0.038999659f, -0.063141155f, 0.139009730f, 0.973068110f, -0.105235258f, 0.052764245f, -0.033042828f, 0.022394058f, -0.015640790f, 0.010993470f, -0.007663916f, 0.005242013f, -0.003483613f, 0.002225746f, -0.001349211f, 0.000761149f, -0.000386746f, 0.000165235f, -0.000047861f },
+	{ -0.000111662f, 0.000384631f, -0.000897921f, 0.001761852f, -0.003111977f, 0.005112004f, -0.007959972f, 0.011901777f, -0.017260176f, 0.024496526f, -0.034346265f, 0.048138717f, -0.068654454f, 0.102948221f, -0.175594099f, 0.469053874f, 0.781756457f, -0.207520299f, 0.113784876f, -0.073739969f, 0.050889501f, -0.035943766f, 0.025457174f, -0.017845267f, 0.012257054f, -0.008172237f, 0.005235185f, -0.003180372f, 0.001797445f, -0.000914705f, 0.000391321f, -0.000113478f },
+	{ -0.000113478f, 0.000391321f, -0.000914705f, 0.001797445f, -0.003180372f, 0.005235185f, -0.008172237f, 0.012257054f, -0.017845267f, 0.025457174f, -0.035943766f, 0.050889501f, -0.073739969f, 0.113784876f, -0.207520299f, 0.781756457f, 0.469053874f, -0.175594099f, 0.102948221f, -0.068654454f, 0.048138717f, -0.034346265f, 0.024496526f, -0.017260176f, 0.011901777f, -0.007959972f, 0.005112004f, -0.003111977f, 0.001761852f, -0.000897921f, 0.000384631f, -0.000111662f },
+	{ -0.000047861f, 0.000165235f, -0.000386746f, 0.000761149f, -0.001349211f, 0.002225746f, -0.003483613f, 0.005242013f, -0.007663916f, 0.010993470f, -0.015640790f, 0.022394058f, -0.033042828f, 0.052764245f, -0.105235258f, 0.973068110f, 0.139009730f, -0.063141155f, 0.038999659f, -0.026647442f, 0.018948819f, -0.013644093f, 0.009794182f, -0.006934019f, 0.004799026f, -0.003219035f, 0.002072246f, -0.001263997f, 0.000716810f, -0.000365841f, 0.000156904f, -0.000045600f },
+};
+
+static BOOL master_improved = FALSE;
+static BOOL master_trimmed = FALSE;
+
 static struct
 {
 	/* the frames the output is delayed by, and the gain each needs */
@@ -5598,6 +5647,15 @@ static struct
 	/* its last LIMITER_LOOKAHEAD values, and their sum */
 	float history[LIMITER_LOOKAHEAD];
 	double history_sum;
+	/* (master_improved) the sum of the last MASTER_AVERAGE of them; the last
+	TRUE_PEAK_TAPS frames of each channel, twice over, so that a window of
+	them is always in one piece. Kept in either mode, so that a change of
+	mode is heard as the gain moving, nothing more. */
+	double average_sum;
+	float taps[MAXIMUM_OUTPUT_CHANNELS][2 * TRUE_PEAK_TAPS];
+	unsigned long tap;
+	/* the trim (MASTER_TRIM, 1 in the Xbox's mix), on its way to its value */
+	float trim;
 	unsigned long position;
 	BOOL initialized;
 } limiter;
@@ -5645,101 +5703,397 @@ static float sound_fade(float *output, unsigned long frames, unsigned long chann
 
 /* ---------- night (audio.listening_mode)
 
-"night" evens the loudness out for quiet play: one compressor before the
-limiter, on the whole mix (the players' voices too), both channels (all six
-on 5.1) alike. Its level is the loudest channel's, its power smoothed over
-NIGHT_DETECT_SECONDS, so that it follows syllables and shots but not each
-wave of them. Around NIGHT_PIVOT_DB (about where speech and the game's
-middle sit after OUTPUT_GAIN), the level moves NIGHT_RATIO times less: 3 to
-1, a quiet sound 12 dB under the pivot brought up 8 dB, a loud one 12 dB
-over it brought down 8, at most NIGHT_MOST_DB either way. Under
-NIGHT_FLOOR_DB the lift fades out to none NIGHT_FLOOR_RANGE_DB further down,
-so that silence and hiss are not brought up. The gain comes down within
-NIGHT_ATTACK_SECONDS (an explosion is caught; the limiter after it takes
-what gets past) and goes back up over NIGHT_RELEASE_SECONDS, slow enough
-that a steady sound's gain does not pump. "default" never runs it: the mix is
-as it was, to the bit; turned off as it plays, its gain goes back to 1 over
-its release first, then it stops. */
+"night" keeps the dialogue clear at a low volume. The game's sound classes
+mark each sound dialogue (a class marked speech), music or effects
+(dsound_sdl_stream_set_bus), and at night the dialogue's voices mix apart
+from the rest (night_dialogue_out) until the night stage sums them, before
+the limiter:
 
-#define NIGHT_PIVOT_DB (-24.0f)
-#define NIGHT_RATIO 3.0f
-#define NIGHT_MOST_DB 12.0f
-#define NIGHT_FLOOR_DB (-60.0f)
-#define NIGHT_FLOOR_RANGE_DB 12.0f
-#define NIGHT_DETECT_SECONDS 0.01f
+- the effects (and the music, the rain and the players' voices) through a
+  compressor whose level is BS.1770's K-weighted power over all channels,
+  smoothed over NIGHT_DETECT_SECONDS: left alone between NIGHT_NULL_BOTTOM_DB
+  and NIGHT_NULL_TOP_DB, cut NIGHT_CUT_RATIO to 1 above it (at most
+  NIGHT_CUT_MOST_DB) and brought up NIGHT_BOOST_RATIO to 1 below it (at most
+  NIGHT_BOOST_MOST_DB, fading out to none under NIGHT_BOOST_FLOOR_DB, so that
+  silence and hiss are not brought up);
+- the dialogue levelled towards NIGHT_DIALOGUE_TARGET_DB, 2 to 1 (at most
+  NIGHT_DIALOGUE_MOST_DB either way, held while it is under
+  NIGHT_DIALOGUE_GATE_DB), and given NIGHT_PRESENCE_DB at NIGHT_PRESENCE_HZ;
+- while the dialogue plays, the effects ducked to NIGHT_DUCK_DER dB under it
+  (at most NIGHT_DUCK_MOST_DB);
+- under full volume (audio.volume), the dialogue lifted NIGHT_LIFT_PER_DB per
+  dB (at most NIGHT_LIFT_MOST_DB), and the whole sum given low and high
+  shelves as the ear loses the bass and the treble first;
+- while another player talks (voice chat, voice_audio.c, mixed apart in
+  night_chat_out), the game's dialogue and effects together ducked to
+  NIGHT_CHAT_DER dB under the voices (at most NIGHT_CHAT_DUCK_MOST_DB). The
+  voices are summed after the shelves, as they come (audio.voice_volume is
+  theirs, not audio.volume's). A player's own microphone never comes back,
+  so it ducks nothing.
+
+The presentations but the Xbox's (audio.propagation "enhanced", "inhouse"
+or "steam", master_trimmed) run it without night's dynamics: the dialogue's
+presence, its duck of the rest and the voice chat's duck only, neither
+compressor nor level nor the shelves (measured there: presence and duck
+clearer, the dialogue's levelling not).
+
+The levels are read as they were before audio.volume, so that the
+compressor and the duck work alike at every volume. Measured against the
+Xbox's mix on the campaign's scenes: STOI, ESTOI and the speech STI with a
+listener of normal hearing and one of mild loss, at several volumes.
+"default" never runs it: the mix is as it was, to the bit; turned off as it
+plays, its gains go back to 0 dB over their releases first, then it stops. */
+
+#define NIGHT_BUS_EFFECTS 0
+#define NIGHT_BUS_DIALOGUE 1
+#define NIGHT_BUS_MUSIC 2
+
+#define NIGHT_NULL_TOP_DB (-20.0f)
+#define NIGHT_NULL_BOTTOM_DB (-32.0f)
+#define NIGHT_CUT_RATIO 3.0f
+#define NIGHT_CUT_MOST_DB 18.0f
+#define NIGHT_BOOST_RATIO 2.0f
+#define NIGHT_BOOST_MOST_DB 8.0f
+#define NIGHT_BOOST_FLOOR_DB (-55.0f)
+#define NIGHT_BOOST_FLOOR_RANGE_DB 10.0f
+#define NIGHT_DETECT_SECONDS 0.05f
 #define NIGHT_ATTACK_SECONDS 0.01f
-#define NIGHT_RELEASE_SECONDS 0.3f
+#define NIGHT_RELEASE_SECONDS 0.8f
+#define NIGHT_DIALOGUE_TARGET_DB (-20.0f)
+#define NIGHT_DIALOGUE_MOST_DB 8.0f
+#define NIGHT_DIALOGUE_GATE_DB (-50.0f)
+#define NIGHT_DIALOGUE_DETECT_SECONDS 0.3f
+#define NIGHT_DIALOGUE_ATTACK_SECONDS 0.1f
+#define NIGHT_DIALOGUE_RELEASE_SECONDS 0.5f
+#define NIGHT_PRESENCE_HZ 2500.0
+#define NIGHT_PRESENCE_Q 0.8
+#define NIGHT_PRESENCE_DB 3.0
+#define NIGHT_DUCK_DER 4.0f
+#define NIGHT_DUCK_MOST_DB 6.0f
+/* (turned off: every gain back to 0 dB with this time constant, stopped within 3 s) */
+#define NIGHT_OFF_SECONDS 0.3f
+#define NIGHT_DUCK_DETECT_SECONDS 0.1f
+#define NIGHT_DUCK_ATTACK_SECONDS 0.04f
+#define NIGHT_DUCK_RELEASE_SECONDS 0.5f
+#define NIGHT_DUCK_ACTIVE_DB (-50.0f)
+/* the game's dialogue and effects under the players' voices (voice chat) */
+#define NIGHT_CHAT_DER 4.0f
+#define NIGHT_CHAT_DUCK_MOST_DB 6.0f
+#define NIGHT_LIFT_PER_DB 0.25f
+#define NIGHT_LIFT_MOST_DB 6.0f
+#define NIGHT_BELOW_MOST_DB 30.0f
+#define NIGHT_LOW_SHELF_HZ 120.0
+#define NIGHT_LOW_SHELF_PER_DB 0.25f
+#define NIGHT_LOW_SHELF_MOST_DB 6.0f
+#define NIGHT_HIGH_SHELF_HZ 8000.0
+#define NIGHT_HIGH_SHELF_PER_DB 0.10f
+#define NIGHT_HIGH_SHELF_MOST_DB 3.0f
 
 /* audio.listening_mode "night" */
 static BOOL night_enabled = FALSE;
 
+struct night_biquad
+{
+	double b0, b1, b2, a1, a2;
+	double z[MAXIMUM_OUTPUT_CHANNELS][2];
+};
+
+/* a K-weighted mean-square level over all channels, one-pole smoothed */
+struct night_detector
+{
+	struct night_biquad k[2];
+	double power, coefficient;
+};
+
 static struct
 {
-	/* the level's power, and the gain (dB) */
-	float power;
-	float gain_db;
 	BOOL running;
+	/* the gains (dB): the effects' compressor, the dialogue's (its lift
+	under full volume in it), the effects' duck */
+	float effects_db, dialogue_db, duck_db;
+	/* (the game's dialogue and effects under the players' voices) */
+	float chat_duck_db;
+	struct night_detector effects, dialogue, duck_dialogue, duck_effects, chat, chat_game;
+	struct night_biquad presence, low, high;
+	/* the dB under full volume the shelves are set for, and the presence's
+	gain (0 once turned off) */
+	float shelved_below, presence_db;
 } night;
 
-/* the gain (dB) the compressor wants for a level (dB) */
-static float night_curve(float level_db)
+/* this chunk's dialogue, mixed apart at night (night_routing) */
+static BOOL night_routing = FALSE;
+static float night_dialogue_out[MIX_CHUNK_FRAMES * MAXIMUM_OUTPUT_CHANNELS];
+/* (and the players' voices, voice chat) */
+static float night_chat_out[MIX_CHUNK_FRAMES * MAXIMUM_OUTPUT_CHANNELS];
+
+static void night_biquad_set(struct night_biquad *q, double b0, double b1, double b2, double a0, double a1,
+	double a2)
 {
-	float gain_db = (NIGHT_PIVOT_DB - level_db) * (1.0f - 1.0f / NIGHT_RATIO);
-
-	if (gain_db > NIGHT_MOST_DB)
-		gain_db = NIGHT_MOST_DB;
-	if (gain_db < -NIGHT_MOST_DB)
-		gain_db = -NIGHT_MOST_DB;
-	if (gain_db > 0.0f && level_db < NIGHT_FLOOR_DB)
-	{
-		float share = 1.0f - (NIGHT_FLOOR_DB - level_db) / NIGHT_FLOOR_RANGE_DB;
-
-		gain_db *= share > 0.0f ? share : 0.0f;
-	}
-	return gain_db;
+	q->b0 = b0 / a0;
+	q->b1 = b1 / a0;
+	q->b2 = b2 / a0;
+	q->a1 = a1 / a0;
+	q->a2 = a2 / a0;
 }
 
-static void night_compress(float *output, unsigned long frames)
+static double night_biquad_run(struct night_biquad *q, unsigned long channel, double x)
 {
-	float detect = 1.0f - expf(-1.0f / (NIGHT_DETECT_SECONDS * OUTPUT_RATE));
+	double y = q->b0 * x + q->z[channel][0];
+
+	q->z[channel][0] = q->b1 * x - q->a1 * y + q->z[channel][1];
+	q->z[channel][1] = q->b2 * x - q->a2 * y;
+	return y;
+}
+
+/* (the RBJ cookbook's peaking and shelving filters; their state kept) */
+static void night_peaking(struct night_biquad *q, double hz, double quality, double db)
+{
+	double a = pow(10.0, db / 40.0), w = 2.0 * 3.14159265358979323846 * hz / OUTPUT_RATE, alpha = sin(w) / (2.0 * quality);
+
+	night_biquad_set(q, 1.0 + alpha * a, -2.0 * cos(w), 1.0 - alpha * a, 1.0 + alpha / a, -2.0 * cos(w),
+		1.0 - alpha / a);
+}
+
+static void night_shelf(struct night_biquad *q, double hz, double db, BOOL high)
+{
+	double a = pow(10.0, db / 40.0), w = 2.0 * 3.14159265358979323846 * hz / OUTPUT_RATE, c = cos(w);
+	double s = 2.0 * sqrt(a) * (sin(w) / 2.0 * sqrt(2.0));
+
+	if (high)
+		night_biquad_set(q, a * ((a + 1.0) + (a - 1.0) * c + s), -2.0 * a * ((a - 1.0) + (a + 1.0) * c),
+			a * ((a + 1.0) + (a - 1.0) * c - s), (a + 1.0) - (a - 1.0) * c + s, 2.0 * ((a - 1.0) - (a + 1.0) * c),
+			(a + 1.0) - (a - 1.0) * c - s);
+	else
+		night_biquad_set(q, a * ((a + 1.0) - (a - 1.0) * c + s), 2.0 * a * ((a - 1.0) - (a + 1.0) * c),
+			a * ((a + 1.0) - (a - 1.0) * c - s), (a + 1.0) + (a - 1.0) * c + s, -2.0 * ((a - 1.0) + (a + 1.0) * c),
+			(a + 1.0) + (a - 1.0) * c - s);
+}
+
+static void night_detector_start(struct night_detector *detector, double seconds)
+{
+	memset(detector, 0, sizeof(*detector));
+	/* (BS.1770's K-weighting at 48 kHz: its shelf, then its high pass) */
+	night_biquad_set(&detector->k[0], 1.53512485958697, -2.69169618940638, 1.19839281085285, 1.0,
+		-1.69065929318241, 0.73248077421585);
+	night_biquad_set(&detector->k[1], 1.0, -2.0, 1.0, 1.0, -1.99004745483398, 0.99007225036621);
+	detector->coefficient = 1.0 - exp(-1.0 / (seconds * OUTPUT_RATE));
+}
+
+/* (dB, BS.1770's -0.691 in it) */
+static float night_detector_run(struct night_detector *detector, const float *frame)
+{
+	double sum = 0.0;
+	unsigned long channel;
+
+	for (channel = 0; channel < output_channels; channel++)
+	{
+		double y = night_biquad_run(&detector->k[1], channel, night_biquad_run(&detector->k[0], channel, frame[channel]));
+
+		sum += y * y;
+	}
+	detector->power += (sum - detector->power) * detector->coefficient;
+	if (detector->power < 1e-30)
+		detector->power = 0.0;
+	return (float)(-0.691 + 10.0 * log10(detector->power + 1e-12));
+}
+
+/* the gain (dB) the effects' compressor wants for a level (dB) */
+static float night_curve(float level_db)
+{
+	float gain_db = 0.0f;
+
+	if (level_db > NIGHT_NULL_TOP_DB)
+		gain_db = -(level_db - NIGHT_NULL_TOP_DB) * (1.0f - 1.0f / NIGHT_CUT_RATIO);
+	else if (level_db < NIGHT_NULL_BOTTOM_DB)
+	{
+		float share = level_db < NIGHT_BOOST_FLOOR_DB ?
+			1.0f - (NIGHT_BOOST_FLOOR_DB - level_db) / NIGHT_BOOST_FLOOR_RANGE_DB : 1.0f;
+
+		gain_db = (NIGHT_NULL_BOTTOM_DB - level_db) * (1.0f - 1.0f / NIGHT_BOOST_RATIO);
+		if (gain_db > NIGHT_BOOST_MOST_DB)
+			gain_db = NIGHT_BOOST_MOST_DB;
+		gain_db *= share > 0.0f ? share : 0.0f;
+	}
+	return gain_db < -NIGHT_CUT_MOST_DB ? -NIGHT_CUT_MOST_DB : gain_db;
+}
+
+static float night_smooth(float now, float wanted, float attack, float release)
+{
+	return now + (wanted - now) * (wanted < now ? attack : release);
+}
+
+/* (frames of output_channels) the dialogue mixed apart, levelled and
+brightened, summed into output, the rest compressed and ducked under it;
+then both ducked under the players' voices (chat) and those added */
+static void night_mix(float *output, const float *dialogue, const float *chat, unsigned long frames)
+{
 	float attack = 1.0f - expf(-1.0f / (NIGHT_ATTACK_SECONDS * OUTPUT_RATE));
 	float release = 1.0f - expf(-1.0f / (NIGHT_RELEASE_SECONDS * OUTPUT_RATE));
+	float dialogue_attack = 1.0f - expf(-1.0f / (NIGHT_DIALOGUE_ATTACK_SECONDS * OUTPUT_RATE));
+	float dialogue_release = 1.0f - expf(-1.0f / (NIGHT_DIALOGUE_RELEASE_SECONDS * OUTPUT_RATE));
+	float duck_attack = 1.0f - expf(-1.0f / (NIGHT_DUCK_ATTACK_SECONDS * OUTPUT_RATE));
+	float duck_release = 1.0f - expf(-1.0f / (NIGHT_DUCK_RELEASE_SECONDS * OUTPUT_RATE));
+	float off = 1.0f - expf(-1.0f / (NIGHT_OFF_SECONDS * OUTPUT_RATE));
+	float below = 0.0f, lift_db, presence_db;
+	/* (the dialogue's presence, duck and the voice chat's duck: night, or the presentations but the Xbox's) */
+	BOOL clear = night_enabled || master_trimmed;
 	unsigned long frame, channel;
 
-	if (!night_enabled && !night.running)
+	if (!night_routing)
 		return;
 	if (!night.running)
 	{
-		night.power = 0.0f;
-		night.gain_db = 0.0f;
+		memset(&night, 0, sizeof(night));
+		night_detector_start(&night.effects, NIGHT_DETECT_SECONDS);
+		night_detector_start(&night.dialogue, NIGHT_DIALOGUE_DETECT_SECONDS);
+		night_detector_start(&night.duck_dialogue, NIGHT_DUCK_DETECT_SECONDS);
+		night_detector_start(&night.duck_effects, NIGHT_DUCK_DETECT_SECONDS);
+		night_detector_start(&night.chat, NIGHT_DUCK_DETECT_SECONDS);
+		night_detector_start(&night.chat_game, NIGHT_DUCK_DETECT_SECONDS);
+		night_peaking(&night.presence, NIGHT_PRESENCE_HZ, NIGHT_PRESENCE_Q, 0.0);
+		night_shelf(&night.low, NIGHT_LOW_SHELF_HZ, 0.0, FALSE);
+		night_shelf(&night.high, NIGHT_HIGH_SHELF_HZ, 0.0, TRUE);
 		night.running = TRUE;
 	}
-	for (frame = 0; frame < frames; frame++)
+	/* (dB under full volume: the levels read as before it, the lift and shelves for it) */
+	if (night_enabled && master_volume < 1.0f)
 	{
-		float *sample = output + frame * output_channels;
-		float peak = 0.0f, wanted, gain;
-
-		for (channel = 0; channel < output_channels; channel++)
-		{
-			float power = sample[channel] * sample[channel];
-
-			peak = power > peak ? power : peak;
-		}
-		night.power = flush_denormal(night.power + (peak - night.power) * detect);
-		wanted = night_enabled ? night_curve(10.0f * log10f(night.power + 1.0e-12f)) : 0.0f;
-		night.gain_db += (wanted - night.gain_db) * (wanted < night.gain_db ? attack : release);
-		gain = powf(10.0f, night.gain_db / 20.0f);
-		for (channel = 0; channel < output_channels; channel++)
-			sample[channel] *= gain;
+		below = master_volume > 0.001f ? -20.0f * log10f(master_volume) : 60.0f;
+		if (below > NIGHT_BELOW_MOST_DB)
+			below = NIGHT_BELOW_MOST_DB;
 	}
-	/* (off, and back at 1: stopped, the mix as it was) */
-	if (!night_enabled && fabsf(night.gain_db) < 0.001f)
+	lift_db = fminf(NIGHT_LIFT_PER_DB * below, NIGHT_LIFT_MOST_DB);
+	presence_db = clear ? (float)NIGHT_PRESENCE_DB : 0.0f;
+	if (presence_db != night.presence_db)
+	{
+		night_peaking(&night.presence, NIGHT_PRESENCE_HZ, NIGHT_PRESENCE_Q, presence_db);
+		night.presence_db = presence_db;
+	}
+	if (below != night.shelved_below)
+	{
+		night_shelf(&night.low, NIGHT_LOW_SHELF_HZ, fminf(NIGHT_LOW_SHELF_PER_DB * below, NIGHT_LOW_SHELF_MOST_DB), FALSE);
+		night_shelf(&night.high, NIGHT_HIGH_SHELF_HZ, fminf(NIGHT_HIGH_SHELF_PER_DB * below, NIGHT_HIGH_SHELF_MOST_DB),
+			TRUE);
+		night.shelved_below = below;
+	}
+	/* (the levels before audio.volume: master_volume is in every voice's gain) */
+	{
+		float offset = master_volume > 0.001f && master_volume < 1.0f ? -20.0f * log10f(master_volume) : 0.0f;
+
+		for (frame = 0; frame < frames; frame++)
+		{
+			float *effects = output + frame * output_channels;
+			float voice[MAXIMUM_OUTPUT_CHANNELS];
+			float level, wanted, effects_gain, dialogue_gain, duck_gain;
+
+			for (channel = 0; channel < output_channels; channel++)
+				voice[channel] = dialogue[frame * output_channels + channel];
+			/* the dialogue levelled (held through its pauses), lifted, brightened */
+			level = night_detector_run(&night.dialogue, voice) + offset;
+			if (!night_enabled)
+				night.dialogue_db = night_smooth(night.dialogue_db, 0.0f, off, off);
+			else if (level > NIGHT_DIALOGUE_GATE_DB)
+			{
+				wanted = (NIGHT_DIALOGUE_TARGET_DB - level) * 0.5f;
+				wanted = wanted > NIGHT_DIALOGUE_MOST_DB ? NIGHT_DIALOGUE_MOST_DB :
+					wanted < -NIGHT_DIALOGUE_MOST_DB ? -NIGHT_DIALOGUE_MOST_DB : wanted;
+				night.dialogue_db = night_smooth(night.dialogue_db, wanted + lift_db, dialogue_attack, dialogue_release);
+			}
+			dialogue_gain = powf(10.0f, night.dialogue_db / 20.0f);
+			for (channel = 0; channel < output_channels; channel++)
+				voice[channel] = (float)night_biquad_run(&night.presence, channel, voice[channel] * dialogue_gain);
+			/* the rest compressed */
+			wanted = night_enabled ? night_curve(night_detector_run(&night.effects, effects) + offset) : 0.0f;
+			night.effects_db = night_enabled ? night_smooth(night.effects_db, wanted, attack, release) :
+				night_smooth(night.effects_db, 0.0f, off, off);
+			effects_gain = powf(10.0f, night.effects_db / 20.0f);
+			for (channel = 0; channel < output_channels; channel++)
+				effects[channel] *= effects_gain;
+			/* and ducked under the dialogue */
+			{
+				float heard = night_detector_run(&night.duck_dialogue, voice) + offset;
+				float rest = night_detector_run(&night.duck_effects, effects) + offset;
+
+				wanted = 0.0f;
+				if (clear && heard > NIGHT_DUCK_ACTIVE_DB)
+				{
+					wanted = rest - (heard - NIGHT_DUCK_DER);
+					wanted = wanted < 0.0f ? 0.0f : wanted > NIGHT_DUCK_MOST_DB ? NIGHT_DUCK_MOST_DB : wanted;
+				}
+				night.duck_db = clear ? night_smooth(night.duck_db, -wanted, duck_attack, duck_release) :
+					night_smooth(night.duck_db, 0.0f, off, off);
+			}
+			duck_gain = powf(10.0f, night.duck_db / 20.0f);
+			/* the two summed, through the shelves for the volume (on 5.1 not the LFE's, 3: its band is
+			its own, the speakers' bass management after it) */
+			for (channel = 0; channel < output_channels; channel++)
+			{
+				float summed = effects[channel] * duck_gain + voice[channel];
+
+				effects[channel] = output_channels == 6 && channel == 3 ? summed : (float)night_biquad_run(&night.high,
+					channel, night_biquad_run(&night.low, channel, summed));
+			}
+			/* the game ducked under the players' voices (as heard: their level is not audio.volume's), and they
+			added */
+			{
+				const float *voices = chat + frame * output_channels;
+				float talk = night_detector_run(&night.chat, voices);
+				float game = night_detector_run(&night.chat_game, effects), chat_gain;
+
+				wanted = 0.0f;
+				if (clear && talk > NIGHT_DUCK_ACTIVE_DB)
+				{
+					wanted = game - (talk - NIGHT_CHAT_DER);
+					wanted = wanted < 0.0f ? 0.0f : wanted > NIGHT_CHAT_DUCK_MOST_DB ? NIGHT_CHAT_DUCK_MOST_DB : wanted;
+				}
+				night.chat_duck_db = clear ? night_smooth(night.chat_duck_db, -wanted, duck_attack,
+					duck_release) : night_smooth(night.chat_duck_db, 0.0f, off, off);
+				chat_gain = powf(10.0f, night.chat_duck_db / 20.0f);
+				for (channel = 0; channel < output_channels; channel++)
+					effects[channel] = effects[channel] * chat_gain + voices[channel];
+			}
+		}
+	}
+	/* (off, its gains back at 0 dB and its filters flat: stopped, the mix as it was) */
+	if (!clear && fabsf(night.effects_db) < 0.001f && fabsf(night.dialogue_db) < 0.001f &&
+		fabsf(night.duck_db) < 0.001f && fabsf(night.chat_duck_db) < 0.001f)
 		night.running = FALSE;
+}
+
+/* (master_improved) the largest of channel's values between the frames
+TRUE_PEAK_DELAY and TRUE_PEAK_DELAY - 1 old, 4 times oversampled; 0 when
+they cannot reach ceiling */
+static float true_peak_between(const float *window, float ceiling)
+{
+	float most = 0.0f;
+	unsigned long phase, tap;
+
+	for (tap = 0; tap < TRUE_PEAK_TAPS; tap++)
+	{
+		if (fabsf(window[tap]) > most)
+			most = fabsf(window[tap]);
+	}
+	if (most * TRUE_PEAK_BOUND <= ceiling)
+		return 0.0f;
+	most = 0.0f;
+	for (phase = 0; phase < 4; phase++)
+	{
+		float value = 0.0f;
+
+		for (tap = 0; tap < TRUE_PEAK_TAPS; tap++)
+			value += window[tap] * true_peak_phases[phase][tap];
+		if (fabsf(value) > most)
+			most = fabsf(value);
+	}
+	return most;
 }
 
 static void limit(float *output, unsigned long frames)
 {
 	float release = 1.0f - expf(-1.0f / (LIMITER_RELEASE_SECONDS * OUTPUT_RATE));
+	float ceiling = master_improved ? MASTER_CEILING : LIMITER_CEILING;
+	float trim = master_trimmed ? MASTER_TRIM : 1.0f;
+	float trim_step = (1.0f - MASTER_TRIM) / (MASTER_TRIM_SECONDS * OUTPUT_RATE);
 	unsigned long frame, index, channel;
 
 	if (!limiter.initialized)
@@ -5751,6 +6105,8 @@ static void limit(float *output, unsigned long frames)
 		}
 		limiter.held = 1.0f;
 		limiter.history_sum = LIMITER_LOOKAHEAD;
+		limiter.average_sum = MASTER_AVERAGE;
+		limiter.trim = 1.0f;
 		limiter.initialized = TRUE;
 	}
 	for (frame = 0; frame < frames; frame++)
@@ -5758,18 +6114,52 @@ static void limit(float *output, unsigned long frames)
 		float *sample = output + frame * output_channels;
 		unsigned long position = limiter.position;
 		unsigned long oldest = (position + 1) % LIMITER_LOOKAHEAD;
-		float peak = 0.0f, lowest, gain;
+		float peak = 0.0f, between = 0.0f, lowest, gain;
 
+		if (limiter.trim != trim)
+		{
+			if (limiter.trim < trim)
+				limiter.trim = limiter.trim + trim_step < trim ? limiter.trim + trim_step : trim;
+			else
+				limiter.trim = limiter.trim - trim_step > trim ? limiter.trim - trim_step : trim;
+		}
 		/* the new frame takes the slot of the oldest, which has played */
 		for (channel = 0; channel < output_channels; channel++)
 		{
+			if (limiter.trim != 1.0f)
+				sample[channel] *= limiter.trim;
 			if (fabsf(sample[channel]) > peak)
 				peak = fabsf(sample[channel]);
 			limiter.delay[position][channel] = sample[channel];
+			limiter.taps[channel][limiter.tap] = limiter.taps[channel][limiter.tap + TRUE_PEAK_TAPS] = sample[channel];
+			if (master_improved)
+			{
+				float value = true_peak_between(&limiter.taps[channel][limiter.tap + 1], ceiling);
+
+				between = value > between ? value : between;
+			}
 		}
+		limiter.tap = (limiter.tap + 1) % TRUE_PEAK_TAPS;
 		limiter.limiting -= limiter.needed[position] < 1.0f;
-		limiter.needed[position] = peak > LIMITER_CEILING ? LIMITER_CEILING / peak : 1.0f;
+		limiter.needed[position] = peak > ceiling ? ceiling / peak : 1.0f;
 		limiter.limiting += limiter.needed[position] < 1.0f;
+		/* (master_improved) a peak between the frames TRUE_PEAK_DELAY and
+		TRUE_PEAK_DELAY - 1 old: both of them held under it */
+		if (between > ceiling)
+		{
+			unsigned long pair;
+
+			for (pair = TRUE_PEAK_DELAY - 1; pair <= TRUE_PEAK_DELAY; pair++)
+			{
+				unsigned long slot = (position + LIMITER_LOOKAHEAD - pair) % LIMITER_LOOKAHEAD;
+
+				if (ceiling / between < limiter.needed[slot])
+				{
+					limiter.limiting += limiter.needed[slot] >= 1.0f;
+					limiter.needed[slot] = ceiling / between;
+				}
+			}
+		}
 		lowest = 1.0f;
 		if (limiter.limiting)
 		{
@@ -5785,8 +6175,10 @@ static void limit(float *output, unsigned long frames)
 		else
 			limiter.held += (lowest - limiter.held) * release;
 		limiter.history_sum += limiter.held - limiter.history[position];
+		limiter.average_sum += limiter.held - limiter.history[(position + TRUE_PEAK_DELAY) % LIMITER_LOOKAHEAD];
 		limiter.history[position] = limiter.held;
-		gain = (float)(limiter.history_sum / LIMITER_LOOKAHEAD);
+		gain = master_improved ? (float)(limiter.average_sum / MASTER_AVERAGE) :
+			(float)(limiter.history_sum / LIMITER_LOOKAHEAD);
 		/* the frame LIMITER_LOOKAHEAD - 1 frames old plays */
 		for (channel = 0; channel < output_channels; channel++)
 			sample[channel] = limiter.delay[oldest][channel] * gain;
@@ -6271,6 +6663,7 @@ static void voice_settings_take(struct sdl_stream *stream)
 	stream->mix_left = settings->mix_left;
 	stream->mix_right = settings->mix_right;
 	stream->stereo_positioned = settings->stereo_positioned;
+	stream->bus = settings->bus;
 	memcpy(stream->surround_bins, settings->surround_bins, sizeof(stream->surround_bins));
 	stream->mode = settings->mode;
 	memcpy(stream->position, settings->position, sizeof(stream->position));
@@ -6676,9 +7069,9 @@ out, audio.listening_mode "night", the limiter and the master stage, and
 the recording (debug.audio_record) before or after the last two */
 static void mix_end(float *output, unsigned long frames)
 {
+	/* (audio.listening_mode "night": the dialogue mixed apart joins the rest) */
+	night_mix(output, night_dialogue_out, night_chat_out, frames);
 	subsonic(output, frames);
-	/* (audio.listening_mode "night") */
-	night_compress(output, frames);
 	record(output, frames, FALSE);
 	limit(output, frames);
 	sound_gain = sound_fade(output, frames, output_channels, sound_gain,
@@ -6793,6 +7186,13 @@ static void mix(float *output, unsigned long frames, BOOL wait)
 	}
 	memset(output, 0, frames * output_channels * sizeof(float));
 	memset(reverb.send, 0, frames * sizeof(float));
+	/* (audio.listening_mode "night": the dialogue's voices mixed apart, night_mix) */
+	night_routing = night_enabled || master_trimmed || night.running;
+	if (night_routing)
+	{
+		memset(night_dialogue_out, 0, frames * output_channels * sizeof(float));
+		memset(night_chat_out, 0, frames * output_channels * sizeof(float));
+	}
 	echo_send = reverb.send;
 	voices_hand_off(wait);
 	if (mix_profile_on)
@@ -6802,8 +7202,10 @@ static void mix(float *output, unsigned long frames, BOOL wait)
 	}
 	for (stream = mixing_streams; stream; stream = stream->mixing_link)
 	{
-		mix_voice(stream, output, reverb.send, frames);
-		mix_cut(stream, output, reverb.send, frames);
+		float *into = night_routing && stream->bus == NIGHT_BUS_DIALOGUE ? night_dialogue_out : output;
+
+		mix_voice(stream, into, reverb.send, frames);
+		mix_cut(stream, into, reverb.send, frames);
 		mix_profile.voices += mix_profile_on;
 	}
 	if (mix_profile_on)
@@ -6846,27 +7248,31 @@ static void mix(float *output, unsigned long frames, BOOL wait)
 
 		for (sample = 0; sample < samples; sample++)
 			output[sample] *= OUTPUT_GAIN;
+		if (night_routing)
+			for (sample = 0; sample < samples; sample++)
+				night_dialogue_out[sample] *= OUTPUT_GAIN;
 	}
 	/* inhouse (survey #21): rain on the listener */
 	rain_mix(output, frames);
 	/* the players' voices (voice_audio.c), dry, under the limiter; on 5.1
-	from the front pair */
+	from the front pair (at night apart, night_chat_out, for night_mix) */
 	if (output_channels == 6)
 	{
 		float voices[MIX_CHUNK_FRAMES * OUTPUT_CHANNELS];
+		float *chat_into = night_routing ? night_chat_out : output;
 		unsigned long frame;
 
 		memset(voices, 0, frames * OUTPUT_CHANNELS * sizeof(float));
 		voice_audio_mix(voices, frames);
 		for (frame = 0; frame < frames; frame++)
 		{
-			output[frame * 6] += voices[frame * 2];
-			output[frame * 6 + 1] += voices[frame * 2 + 1];
+			chat_into[frame * 6] += voices[frame * 2];
+			chat_into[frame * 6 + 1] += voices[frame * 2 + 1];
 		}
 	}
 	else
 	{
-		voice_audio_mix(output, frames);
+		voice_audio_mix(night_routing ? night_chat_out : output, frames);
 	}
 	if (mix_profile_on)
 		mix_part_end(_mix_part_chat, &part_at);
@@ -7557,6 +7963,17 @@ static void hrtf_load(const char *path)
 	hrtf_sofa_free(&sofa);
 }
 
+/* the improved master stage: any presentation but the Xbox's, or night; the
+trim for those presentations only */
+static BOOL master_improved_read(void)
+{
+	const char *propagation = config_string("audio.propagation");
+
+	master_trimmed = !strcmp(propagation, "enhanced") || !strcmp(propagation, "inhouse") ||
+		!strcmp(propagation, "steam");
+	return night_enabled || master_trimmed;
+}
+
 static void audio_start(void)
 {
 	if (audio_started)
@@ -7566,6 +7983,7 @@ static void audio_start(void)
 	reverb_enabled = config_boolean("audio.reverb");
 	doppler_enabled = config_boolean("audio.doppler");
 	night_enabled = !strcmp(config_string("audio.listening_mode"), "night");
+	master_improved = master_improved_read();
 	stereo_spread = stereo_spread_read();
 	sound_on = config_boolean("audio.enabled");
 	background_volume = (float)config_real("audio.background_volume");
@@ -7907,6 +8325,19 @@ void dsound_sdl_stream_set_stereo_position(IDirectSoundStream *object, BOOL posi
 	pthread_mutex_unlock(&voices_lock);
 }
 
+/* the bus of the stream's sound for audio.listening_mode "night" (night_mix):
+0 effects, 1 dialogue (a sound class marked speech), 2 music (sound_manager.c:
+sound_dsound_xbox.c calls this). Every other mode mixes them alike. */
+void dsound_sdl_stream_set_bus(IDirectSoundStream *object, int bus)
+{
+	struct sdl_stream *stream = stream_from_interface(object);
+
+	pthread_mutex_lock(&voices_lock);
+	stream->pending.bus = bus;
+	stream->pending_changed = TRUE;
+	pthread_mutex_unlock(&voices_lock);
+}
+
 static IDirectSoundStreamVtbl stream_vtable =
 {
 	stream_add_reference,
@@ -8053,6 +8484,7 @@ VOID WINAPI DirectSoundDoWork(void)
 		reverb_enabled = config_boolean("audio.reverb");
 		doppler_enabled = config_boolean("audio.doppler");
 		night_enabled = !strcmp(config_string("audio.listening_mode"), "night");
+		master_improved = master_improved_read();
 		stereo_spread = stereo_spread_read();
 		sound_on = config_boolean("audio.enabled");
 		background_volume = (float)config_real("audio.background_volume");
