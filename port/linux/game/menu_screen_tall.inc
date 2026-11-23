@@ -139,6 +139,11 @@ room about its rows and the box (opaque, ringed as a focused plate) */
 #define TALL_LIST_MOST 10
 #define TALL_LIST_PAD 6.0f
 #define TALL_LIST_FILL 0xFF020A29UL
+/* port: (a plate's label under a heading among its rows, from the first
+heading on: in by the OG's sub-options' indent, 35 to 66 in the 640
+frame (PC-1D23D595's JOIN GAME rows); its heading's words the labels'
+blue, M5 item 16) */
+#define TALL_PLATE_INDENT 31
 #define TALL_PLATE_BAR_X 5.0f
 #define TALL_PLATE_BAR_INSET 5.0f
 #define TALL_PLATE_SEEN 0x020A29UL
@@ -486,6 +491,9 @@ struct screen_row_widgets
 	waiting, not enabled; this frame's) */
 	short control_spin[TALL_MAXIMUM_COLUMNS], control_opens[TALL_MAXIMUM_COLUMNS];
 	boolean plate_heading, plate_edited, plate_disabled;
+	/* port: (a plate's row under a heading: its label in by
+	TALL_PLATE_INDENT; this frame's) */
+	boolean plate_under;
 };
 
 struct screen_search
@@ -3148,6 +3156,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 	boolean touch = ui_widget_port_touch_menus() != 0;
 	long index, column_index;
 	short focused = NONE;
+	short headed = NONE;
 
 	for (index = 0; index < tall->row_count; index++)
 	{
@@ -3195,6 +3204,20 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		tall_focus(tall->body, tall->titles);
 	if (tall->lanes > 1)
 		tall_lanes_frame(tall);
+	/* port: (a table of plates' first heading among all its rows, not
+	only those in sight: the rows from it on are under a heading, whatever
+	the source's grouping) */
+	if (tall->plates && tall->lanes < 2 && tall->source)
+	{
+		unsigned short heading_words[MENU_TABLE_TEXT_LENGTH];
+		short row;
+
+		for (row = 0; row < view->count && headed == NONE; row++)
+		{
+			if (tall->source->heading(row, heading_words, MENU_TABLE_TEXT_LENGTH))
+				headed = row;
+		}
+	}
 	for (index = 0; index < tall->row_count; index++)
 	{
 		struct screen_row_widgets *row = &tall->rows[index];
@@ -3220,6 +3243,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		heading = tall->lanes < 2 && tall->source && tall->source->heading(row_index, words, MENU_TABLE_TEXT_LENGTH);
 		visible_set_safe(row->heading, heading);
 		row->plate_heading = heading;
+		row->plate_under = !heading && headed != NONE && row_index > headed;
 		row->plate_edited = FALSE;
 		row->plate_disabled = FALSE;
 		/* (the game chosen marked while the focus is on the rows, the
@@ -3234,7 +3258,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		{
 			pc_menu_text_fit(row->heading, words, tall_width(tall, row->heading));
 			/* (dimmer than the rows under it, a section's label, not a row) */
-			tall_color(tall, row->heading, TALL_HEADING_COLOR);
+			tall_color(tall, row->heading, tall->plates ? TALL_CONTROL_WORDS_BLUE : TALL_HEADING_COLOR);
 		}
 		for (column_index = 0; column_index < tall->column_count; column_index++)
 		{
@@ -3308,6 +3332,8 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 					cell.text[end + 1] = 0;
 				}
 			}
+			if (row->plate_under && column->block->cell == MENU_SCREEN_CELL_STRONG)
+				room = (short)(room + TALL_PLATE_INDENT);
 			drawn = pc_menu_text_fit(row->text[column_index], cell.text, (short)(width - room));
 			if (column->block->cell == MENU_SCREEN_CELL_SYMBOL)
 			{
@@ -3401,16 +3427,38 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		if (bar->child)
 			bar->child->animation.current_frame_index = (short)(tall->body->focused_child == bar);
 	}
-	/* port: (a table scrolling by the pixel: its slots drawn up by the
-	part of a row scrolled past, from where tall_place put them this frame) */
-	tall->shift = 0;
-	if (tall->scrolls)
+	/* port: (a table scrolling by the pixel: the part of a row scrolled
+	past, its slots drawn up by it in tall_rows_offsets) */
+	tall->shift = tall->scrolls ? (short)(view->shift + 0.5f) : 0;
+}
+
+/* port: a table's rows moved from where tall_place put them, after its
+last placing this frame (M5): its slots up by the part of a row scrolled
+past, and a plate's label under a heading (its words, pill and lock) in by
+TALL_PLATE_INDENT */
+static void tall_rows_offsets(struct screen_tall *tall)
+{
+	long index, column_index;
+
+	for (index = 0; index < tall->row_count; index++)
 	{
-		tall->shift = (short)(view->shift + 0.5f);
-		for (index = 0; index < tall->row_count; index++)
+		struct screen_row_widgets *row = &tall->rows[index];
+
+		if (!row->row)
+			continue;
+		row->row->vertical_offset = (short)(row->row->vertical_offset - tall->shift);
+		if (!tall->plates || !row->plate_under)
+			continue;
+		for (column_index = 0; column_index < tall->column_count; column_index++)
 		{
-			if (tall->rows[index].row)
-				tall->rows[index].row->vertical_offset = (short)(tall->rows[index].row->vertical_offset - tall->shift);
+			if (tall->columns[column_index].block->cell != MENU_SCREEN_CELL_STRONG)
+				continue;
+			if (row->text[column_index])
+				row->text[column_index]->horizontal_offset = (short)(row->text[column_index]->horizontal_offset + TALL_PLATE_INDENT);
+			if (row->badge[column_index])
+				row->badge[column_index]->horizontal_offset = (short)(row->badge[column_index]->horizontal_offset + TALL_PLATE_INDENT);
+			if (row->lock[column_index])
+				row->lock[column_index]->horizontal_offset = (short)(row->lock[column_index]->horizontal_offset + TALL_PLATE_INDENT);
 		}
 	}
 }
@@ -4261,6 +4309,8 @@ static void tall_frame(struct screen_open *open)
 		}
 	}
 	tall_place(tall, screen);
+	if (tall->table)
+		tall_rows_offsets(tall);
 	/* (the panel's Spartan and pictures: in the middle of the panel as wide
 	as it is now, at their lines' places; the Spartan in its color now) */
 	if (tall->panel_widget)
