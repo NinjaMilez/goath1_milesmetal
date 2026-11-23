@@ -230,7 +230,13 @@ VECTOR_BITMAPS = {
 # (one, or two separated by a space, the second over the first), width,
 # height and slice (four edges for each SVG, its element's sizing), for the
 # screens whose originals have frames (<item backdrop=...>); none yet
-VECTOR_PORT_BITMAPS = {}
+VECTOR_PORT_BITMAPS = {
+    # (GOAT H1's Settings' plates' arrows: the CE's arrow_sm, dim and lit,
+    # and arrow_sm_up, drawn turned down for a list: menu_screen_tall.inc)
+    "goat/arrow_sm": [("vector/elements/arrow_sm-67e06c8fe412.svg", 6, 11, None),
+                      ("vector/elements/arrow_sm-9d4efade3f69.svg", 6, 11, None),
+                      ("vector/elements/arrow_sm_up-a0364724a858.svg", 11, 6, None)],
+}
 # the frames with no redraw that are drawn from a frame of the Xbox map's
 # bitmap of the same name, whose other frames differ (<frame map=...>):
 # the same picture, or for the profile settings the Xbox's for the same

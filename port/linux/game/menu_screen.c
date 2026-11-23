@@ -3005,6 +3005,8 @@ boolean menu_screen_text_scale(long definition_index, short wide_extra, real *sc
 		*scale = (definition_index == screens.card_title_tag ? title_scale : 1.0f) * card_scale;
 		return TRUE;
 	}
+	if (screens.blocks_found && tall_text_scale(definition_index, scale))
+		return TRUE;
 	if (!screens.blocks_found || definition_index != screens.item_tag)
 		return FALSE;
 	*scale = ITEM_SCALE_LEAST + (ITEM_SCALE_MOST - ITEM_SCALE_LEAST) * (real)MIN(wide_extra, WIDE_LAYOUT_EXTRA) /
