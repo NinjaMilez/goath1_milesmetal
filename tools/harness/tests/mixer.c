@@ -946,13 +946,16 @@ static void octave_levels(const float *signal, unsigned long frames, unsigned lo
 /* frames of a voice mixed alone on 5.1, CHUNK at a time, after its first mix
 (its ramps): each speaker's energy (dB; -400 silent), and the frames
 themselves in output (frames of 6; NULL: not wanted) */
+/* the speakers render_surround mixes to: 5.1 unless a case asks for 7.1 */
+static unsigned long surround_channels = 6;
+
 static void render_surround(struct sdl_stream *stream, unsigned long frames, double *energy_db, float *output)
 {
 	static float buffer[CHUNK * MAXIMUM_OUTPUT_CHANNELS], send[CHUNK];
 	double energy[MAXIMUM_OUTPUT_CHANNELS] = { 0 };
 	unsigned long done, frame, speaker, saved = output_channels;
 
-	output_channels = 6;
+	output_channels = surround_channels;
 	for (done = 0; done < frames + CHUNK; done += CHUNK)
 	{
 		memset(buffer, 0, sizeof(buffer));
@@ -962,18 +965,18 @@ static void render_surround(struct sdl_stream *stream, unsigned long frames, dou
 			continue;
 		for (frame = 0; frame < CHUNK && done - CHUNK + frame < frames; frame++)
 		{
-			for (speaker = 0; speaker < MAXIMUM_OUTPUT_CHANNELS; speaker++)
+			for (speaker = 0; speaker < surround_channels; speaker++)
 			{
-				float x = buffer[frame * MAXIMUM_OUTPUT_CHANNELS + speaker];
+				float x = buffer[frame * surround_channels + speaker];
 
 				energy[speaker] += (double)x * x;
 				if (output)
-					output[(done - CHUNK + frame) * MAXIMUM_OUTPUT_CHANNELS + speaker] = x;
+					output[(done - CHUNK + frame) * surround_channels + speaker] = x;
 			}
 		}
 	}
 	output_channels = saved;
-	for (speaker = 0; speaker < MAXIMUM_OUTPUT_CHANNELS; speaker++)
+	for (speaker = 0; speaker < surround_channels; speaker++)
 		energy_db[speaker] = energy[speaker] > 0.0 ? 10.0 * log10(energy[speaker]) : -400.0;
 }
 
@@ -2723,6 +2726,193 @@ holds what is heard under full scale. The stereo16 file is the old one:
 		}
 		return 0;
 	}
+	/* audio.speaker_render "panned" on 5.1 and 7.1: audio.channels' choice
+	with it; the panner's power 1 all round, above and below, the LFE and any
+	channel past the layout silent, every speaker reaching its whole gain (to
+	1%: the least spread's) for a voice at it, straight up or down the even
+	field (its energy vector nothing), the least spread 15 degrees */
+	CASE("speaker-pan")
+	{
+		static const struct { const char *setting; int device_channels; BOOL panned; unsigned long expected; } choices[] = {
+			{ "7.1", 8, TRUE, 8 }, { "7.1", 2, TRUE, 8 }, { "7.1", 8, FALSE, 6 }, { "auto", 8, TRUE, 8 },
+			{ "auto", 8, FALSE, 6 }, { "auto", 6, TRUE, 6 }, { "5.1", 8, TRUE, 6 }, { "stereo", 8, TRUE, 2 },
+			{ "auto", 2, TRUE, 2 }, { "", 8, TRUE, 2 },
+		};
+		unsigned long layout;
+
+		for (index = 0; index < sizeof(choices) / sizeof(choices[0]); index++)
+		{
+			unsigned long chosen = output_channels_choose_render(choices[index].setting, choices[index].device_channels,
+				choices[index].panned);
+
+			CHECK(chosen == choices[index].expected, "audio.channels \"%s\" on %d channels (%s): %lu, not %lu",
+				choices[index].setting, choices[index].device_channels, choices[index].panned ? "panned" : "xbox", chosen,
+				choices[index].expected);
+		}
+		for (layout = 6; layout <= 8; layout += 2)
+		{
+			const float *azimuths = layout == 8 ? speaker_azimuths_8 : speaker_azimuths_6;
+			float most[MAXIMUM_OUTPUT_CHANNELS] = { 0 }, gains[MAXIMUM_OUTPUT_CHANNELS];
+			unsigned long speaker;
+			int azimuth, elevation;
+
+			speaker_layout_set(layout);
+			CHECK(fabsf(speaker_layout.minimum_spread - 15.0f) < 1.0e-4f, "the least spread on %lu: %g", layout,
+				speaker_layout.minimum_spread);
+			for (elevation = -90; elevation <= 90; elevation += 15)
+			{
+				for (azimuth = -180; azimuth < 180; azimuth++)
+				{
+					double a = azimuth * PI / 180.0, e = elevation * PI / 180.0, power = 0.0, x = 0.0, z = 0.0;
+
+					speaker_pan((float)(sin(a) * cos(e)), (float)sin(e), (float)(cos(a) * cos(e)), 0.0f, gains);
+					for (speaker = 0; speaker < MAXIMUM_OUTPUT_CHANNELS; speaker++)
+					{
+						BOOL heard = speaker < layout && speaker != SPEAKER_LFE;
+
+						CHECK(gains[speaker] >= 0.0f && (heard || gains[speaker] == 0.0f),
+							"on %lu at %d degrees, %d up: speaker %lu at %g", layout, azimuth, elevation, speaker,
+							gains[speaker]);
+						power += (double)gains[speaker] * gains[speaker];
+						if (heard)
+						{
+							x += (double)gains[speaker] * gains[speaker] * sin(azimuths[speaker] * PI / 180.0);
+							z += (double)gains[speaker] * gains[speaker] * cos(azimuths[speaker] * PI / 180.0);
+						}
+						if (!elevation && gains[speaker] > most[speaker])
+							most[speaker] = gains[speaker];
+					}
+					CHECK(fabs(power - 1.0) < 1.0e-5, "on %lu at %d degrees, %d up: the power %.7f", layout, azimuth,
+						elevation, power);
+					CHECK(abs(elevation) != 90 || sqrt(x * x + z * z) < 1.0e-4,
+						"on %lu straight %s: the energy vector %g", layout, elevation > 0 ? "up" : "down", sqrt(x * x + z * z));
+				}
+			}
+			for (speaker = 0; speaker < layout; speaker++)
+			{
+				CHECK(speaker == SPEAKER_LFE || most[speaker] > 0.99f, "on %lu speaker %lu at most %g", layout, speaker,
+					most[speaker]);
+			}
+		}
+		speaker_layout_set(0);
+		return 0;
+	}
+	/* "speaker-pan-dump": the panner's gains on 5.1 and 7.1 round and above
+	and below at three spreads, as text (layout azimuth elevation spread then
+	the gains), for the offline reference (speaker3d_sweep.py) to check */
+	CASE("speaker-pan-dump")
+	{
+		static const int elevations[] = { -60, -20, 0, 30, 75 };
+		static const float spreads[] = { 0.0f, 40.0f, 120.0f };
+		unsigned long layout, speaker;
+		float gains[MAXIMUM_OUTPUT_CHANNELS];
+		int azimuth, e, s;
+
+		for (layout = 6; layout <= 8; layout += 2)
+		{
+			speaker_layout_set(layout);
+			for (e = 0; e < 5; e++)
+			{
+				for (s = 0; s < 3; s++)
+				{
+					for (azimuth = -180; azimuth < 180; azimuth += 7)
+					{
+						double a = azimuth * PI / 180.0, el = elevations[e] * PI / 180.0;
+
+						speaker_pan((float)(sin(a) * cos(el)), (float)sin(el), (float)(cos(a) * cos(el)), spreads[s], gains);
+						printf("%lu %d %d %g", layout, azimuth, elevations[e], spreads[s]);
+						for (speaker = 0; speaker < layout; speaker++)
+							printf(" %.7f", gains[speaker]);
+						printf("\n");
+					}
+				}
+			}
+		}
+		speaker_layout_set(0);
+		return 0;
+	}
+	/* panned 7.1 through the mixer: a mono 3D voice of noise 2 units away
+	at each speaker loudest from it (by 15 dB: the least spread), never the
+	LFE; nearer than its minimum distance wider (the front pair louder
+	against the center); behind from the back pair alike; and a 2D voice's
+	5.1 mix bins heard from their 5.1 directions, the back left's 110
+	degrees from the back left and the side left alone */
+	CASE("surround-71")
+	{
+		static const struct { float right, ahead; unsigned long loudest; } places[] = {
+			{ 0.0f, 2.0f, 2 }, { -1.0f, 1.732f, 0 }, { 1.0f, 1.732f, 1 }, { -2.0f, 0.0f, 6 }, { 2.0f, 0.0f, 7 },
+			{ -1.0f, -1.732f, 4 }, { 1.0f, -1.732f, 5 },
+		};
+		unsigned long frames = 4800, speaker;
+		short *samples = noise_samples(frames + 8192);
+		double energy_db[MAXIMUM_OUTPUT_CHANNELS], far_front;
+		struct sdl_stream *stream;
+
+		hrtf_initialize();
+		listener_reset();
+		hrtf_enabled = FALSE;
+		speaker_panned = TRUE;
+		speaker_layout_set(8);
+		surround_channels = 8;
+		for (index = 0; index < sizeof(places) / sizeof(places[0]); index++)
+		{
+			stream = voice_placed(samples, frames + 8192, 48000, places[index].right, 0.0f, places[index].ahead);
+			render_surround(stream, frames, energy_db, NULL);
+			voice_delete(stream);
+			CHECK(energy_db[SPEAKER_LFE] == -400.0, "a 3D voice on 7.1: the LFE at %.2f dB", energy_db[SPEAKER_LFE]);
+			for (speaker = 0; speaker < 8; speaker++)
+			{
+				CHECK(speaker == places[index].loudest || energy_db[speaker] < energy_db[places[index].loudest] - 15.0,
+					"a 3D voice at %g right, %g ahead on 7.1: speaker %lu at %.2f dB, speaker %lu at %.2f dB",
+					places[index].right, places[index].ahead, speaker, energy_db[speaker], places[index].loudest,
+					energy_db[places[index].loudest]);
+			}
+		}
+		/* (near: ahead at a fifth of the minimum distance) */
+		stream = voice_placed(samples, frames + 8192, 48000, 0.0f, 0.0f, 2.0f);
+		render_surround(stream, frames, energy_db, NULL);
+		voice_delete(stream);
+		far_front = energy_db[0] - energy_db[2];
+		stream = voice_placed(samples, frames + 8192, 48000, 0.0f, 0.0f, 0.2f);
+		render_surround(stream, frames, energy_db, NULL);
+		voice_delete(stream);
+		CHECK(energy_db[0] - energy_db[2] > far_front + 6.0 && fabs(energy_db[0] - energy_db[1]) < 0.5 &&
+			energy_db[4] > -400.0, "a near 3D voice on 7.1: the front left against the center %.2f dB (far: %.2f dB), "
+			"the back left %.2f dB", energy_db[0] - energy_db[2], far_front, energy_db[4]);
+		/* (a 2D voice: its mix bins) */
+		{
+			static const struct { unsigned long bin; unsigned long heard[2]; } beds[] = {
+				{ 0, { 0, 0 } }, { 1, { 1, 1 } }, { 2, { 2, 2 } }, { 3, { 3, 3 } }, { 4, { 6, 4 } }, { 5, { 7, 5 } },
+			};
+
+			for (index = 0; index < sizeof(beds) / sizeof(beds[0]); index++)
+			{
+				stream = voice_new(samples, frames + 8192, 1, 48000, 0);
+				stream->mix_left = stream->mix_right = 0.0f;
+				memset(stream->surround_bins, 0, sizeof(stream->surround_bins));
+				stream->surround_bins[0][beds[index].bin] = 1.0f;
+				render_surround(stream, frames, energy_db, NULL);
+				voice_delete(stream);
+				for (speaker = 0; speaker < 8; speaker++)
+				{
+					BOOL heard = speaker == beds[index].heard[0] || speaker == beds[index].heard[1];
+
+					CHECK(heard ? energy_db[speaker] > -400.0 : energy_db[speaker] == -400.0,
+						"a 2D voice to bin %lu on 7.1: speaker %lu at %.2f dB", beds[index].bin, speaker, energy_db[speaker]);
+				}
+				CHECK(energy_db[beds[index].heard[0]] >= energy_db[beds[index].heard[1]],
+					"a 2D voice to bin %lu on 7.1: speaker %lu at %.2f dB, speaker %lu at %.2f dB", beds[index].bin,
+					beds[index].heard[0], energy_db[beds[index].heard[0]], beds[index].heard[1],
+					energy_db[beds[index].heard[1]]);
+			}
+		}
+		surround_channels = 6;
+		speaker_panned = FALSE;
+		speaker_layout_set(0);
+		output_channels = 2;
+		free(samples);
+		return 0;
+	}
 	/* a 3D voice on 5.1 as the Xbox's AC-3, recorded: from the
 	front pair and the back pair, never the center or the LFE, its power
 	split between them by its direction as measured, through the HRTF and
@@ -2824,7 +3014,7 @@ holds what is heard under full scale. The stereo16 file is the old one:
 				stream->surround_bins[0][alone[index]] = 1.0f;
 				render_surround(stream, frames, energy_db, NULL);
 				voice_delete(stream);
-				for (speaker = 0; speaker < MAXIMUM_OUTPUT_CHANNELS; speaker++)
+				for (speaker = 0; speaker < 6; speaker++)
 				{
 					CHECK(speaker == alone[index] ? fabs(energy_db[speaker] - reference_db[0]) < 0.01 :
 						energy_db[speaker] == -400.0, "a 2D voice to channel %lu alone on 5.1: channel %lu at %.2f dB "
@@ -2863,7 +3053,7 @@ holds what is heard under full scale. The stereo16 file is the old one:
 			stream->surround_bins[1][5] = 0.5f;
 			mix_voice(stream, output, send, count);
 			/* (the left +8000, the right -8000: each speaker its side's sign) */
-			n = 2048 * MAXIMUM_OUTPUT_CHANNELS;
+			n = 2048 * 6;
 			CHECK(output[n] > 0.2f && output[n + 1] < -0.2f && fabsf(output[n + 4] - 0.5f * output[n]) < 1.0e-3f &&
 				fabsf(output[n + 5] - 0.5f * output[n + 1]) < 1.0e-3f && output[n + 2] == 0.0f && output[n + 3] == 0.0f,
 				"a stereo 2D voice on 5.1: %f %f %f %f %f %f", output[n], output[n + 1], output[n + 2], output[n + 3],
@@ -3526,7 +3716,7 @@ holds what is heard under full scale. The stereo16 file is the old one:
 				if (kind == 2)
 				{
 					render_surround(stream, frames, energy, output);
-					fwrite(output, sizeof(float), frames * MAXIMUM_OUTPUT_CHANNELS, stdout);
+					fwrite(output, sizeof(float), frames * surround_channels, stdout);
 				}
 				else
 				{
