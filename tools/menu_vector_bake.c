@@ -3,8 +3,9 @@ MENU_VECTOR_BAKE.C
 
 The menus' heavy vector art drawn when the game is built
 (tools/embed_assets.py, which compiles this with the build computer's C
-compiler beside port/linux/src/menu_vector.c and plutosvg, so that it draws
-as the game does): an SVG drawn for a frame of width by height of the
+compiler beside port/linux/src/menu_vector.c, gvp.c, plutovg and, for the
+SVG, tools/menu_vector_svg.c and plutosvg, so that it draws, makes RGBA and
+bleeds as the game does): an SVG drawn for a frame of width by height of the
 menus' units at scale pixels each, written as its texels (straight RGBA,
 rows from the top) after a header of "OHVR" and the width and height
 (32-bit, little-endian).
@@ -13,6 +14,10 @@ rows from the top) after a header of "OHVR" and the width and height
 */
 
 #include "menu_vector.h"
+
+/* (tools/menu_vector_svg.c) */
+int menu_vector_svg_draw(void *surface, const void *svg, unsigned long size, int width, int height, float scale,
+	const float *slice);
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -49,6 +54,7 @@ int main(int argc, char **argv)
 	fclose(file);
 	size = (unsigned long)length;
 	layers[0] = svg;
+	menu_vector_svg = menu_vector_svg_draw;
 	texels = menu_vector_pixels(1, layers, &size, atol(argv[2]), atol(argv[3]), (float)atof(argv[4]), NULL, &width,
 		&height);
 	if (!texels)

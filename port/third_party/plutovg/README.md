@@ -14,8 +14,9 @@ gradients and compositing on 32-bit premultiplied ARGB surfaces.
   `(OpenH1)`): `src/plutovg-ft-raster.c` notes a full cell table with a flag
   instead of FreeType's `longjmp` (the game's guests have no `setjmp`), and
   splits the band the same way.
-- What uses it: plutosvg (`port/third_party/plutosvg`), for the menus' vector
-  art (`port/linux/src/menu_vector.c`), in every build's guest
-  (`tools/build_common.py`, `plutosvg_sources`). The releases carry the
+- What uses it: the menus' vector art (`port/linux/src/menu_vector.c`,
+  drawing GVP display lists), in every build's guest
+  (`tools/build_common.py`, `plutovg_sources`); and plutosvg
+  (`port/third_party/plutosvg`) when the game is built. The releases carry the
   licences as `plutovg-LICENSE.txt` and `plutovg-FTL.txt`
   (`tools/linux_package.py`, `tools/frame_package.py`).

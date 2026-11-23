@@ -1462,6 +1462,10 @@ static unsigned char *art_pixels(char const *name, int vector, int layers, const
 	if (pixels)
 		platform_log("menus: %s drawn at %lux%lu in %.2f ms", name, *width, *height,
 			(double)(SDL_GetTicksNS() - start) / 1e6);
+	else
+		/* (a menus folder's own SVG: the game draws the GVP tools/svg2gvp.py
+		makes of it, put in its place under the SVG's name) */
+		platform_log("menus: %s cannot be drawn (the game draws GVP, made of an SVG by tools/svg2gvp.py)", name);
 	return pixels;
 }
 

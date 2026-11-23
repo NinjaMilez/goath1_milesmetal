@@ -24,5 +24,10 @@ A small SVG renderer in C by Samuel Ugochukwu, on plutovg's canvas
     `feColorMatrix` (matrix, saturate, luminanceToAlpha) and `feMerge`, from
     `SourceGraphic`, `SourceAlpha` or the previous result, worked in sRGB;
   - a `use` of a `symbol` sized by the use's `width` and `height`.
-- What uses it: the menus' vector art (`port/linux/src/menu_vector.c`), in
-  every build's guest (`tools/build_common.py`, `plutosvg_sources`).
+- What uses it: only the build. The game draws GVP display lists
+  (`port/linux/src/gvp.h`, made from the SVGs by `tools/svg2gvp.py`) on
+  plutovg, never SVG; plutosvg draws the heavy art (filters other than one
+  Gaussian blur, hundreds of paths: the title logo) when the game is built
+  (`tools/menu_vector_svg.c`, in `tools/menu_vector_bake.c`, which
+  `tools/embed_assets.py` compiles with the build computer's compiler). It
+  is in no guest or game binary.
