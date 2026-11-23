@@ -187,7 +187,7 @@ struct settings_spec_row const settings_spec_rows[] =
 		"main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen",
 		"vsync", SETTINGS_SPEC_SWITCH, 0,
 		"", "", "", "",
-		"screen tearing tear sync v-sync vsync vertical lines fast vsink v sink vee" },
+		"screen tearing tear sync v-sync vsync vertical lines fast vsink vee" },
 	{ "S087", 1, "FRAME RATE & SYNC", "VARIABLE REFRESH",
 		"main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen",
 		"vrr", SETTINGS_SPEC_SEGMENTED, 0,
