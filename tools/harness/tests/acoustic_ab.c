@@ -2649,6 +2649,74 @@ static int probe_checks(void)
 		}
 		free(built.probes);
 		free(built.open);
+		/* (the reachable-floor filter: seeded on the floor under the roof,
+		every place reached and the same probes; seeded where no place is,
+		none reached, a coarse few kept, and under the roof a room still
+		found from them) */
+		{
+			float seed[3] = { under_point[0], under_point[1] - EAR_HEIGHT, under_point[2] };
+			float nowhere[3] = { 500.0f, 0.0f, 500.0f };
+			int plain = baked;
+
+			acoustic_probes_seeds(seed, 1);
+			baked = acoustic_probes_build(&overhang, ACOUSTIC_PROBE_SPACING, ACOUSTIC_PROBE_MOST, NULL, &built);
+			printf("probes: seeded under the roof: %d of %d places reached, %d coarse, %d kept\n",
+				acoustic_probes_reach_last.reached, acoustic_probes_reach_last.places, acoustic_probes_reach_last.coarse,
+				built.count);
+			if (acoustic_probes_reach_last.seeded != 1 || acoustic_probes_reach_last.reached != acoustic_probes_reach_last.places ||
+				baked != plain)
+			{
+				printf("FAILED: the filter seeded on the floor\n");
+				failures++;
+			}
+			free(built.probes);
+			free(built.open);
+			acoustic_probes_seeds(nowhere, 1);
+			acoustic_probes_build(&overhang, ACOUSTIC_PROBE_SPACING, ACOUSTIC_PROBE_MOST, NULL, &built);
+			k = acoustic_probes_at(&overhang, &built, under_point, &c);
+			printf("probes: seeded nowhere: %d reached, %d coarse of %d places, %d kept; under the roof %d used, T30 %.2f s\n",
+				acoustic_probes_reach_last.reached, acoustic_probes_reach_last.coarse, acoustic_probes_reach_last.places,
+				built.count, k, c.decay[1]);
+			if (acoustic_probes_reach_last.reached != 0 || acoustic_probes_reach_last.coarse <= 0 ||
+				acoustic_probes_reach_last.coarse * 4 > acoustic_probes_reach_last.places || !k)
+			{
+				printf("FAILED: the filter seeded nowhere (a hole, or not coarse)\n");
+				failures++;
+			}
+			free(built.probes);
+			free(built.open);
+			acoustic_probes_seeds(NULL, 0);
+		}
+		/* (the adaptive refinement: halfway probes at the roof's edge, at most
+		a quarter more, in order of their cubes, the same twice, and the room
+		under the roof still found) */
+		{
+			struct acoustic_probe_spot *spots;
+			int before, added, again, pairs, spot_count, ordered = 1;
+
+			acoustic_probes_build(&overhang, ACOUSTIC_PROBE_SPACING, ACOUSTIC_PROBE_MOST, NULL, &built);
+			before = built.count;
+			spot_count = acoustic_probes_refine_spots(&overhang, &built, &spots, &pairs);
+			free(spots);
+			added = acoustic_probes_refine(&overhang, &built, ACOUSTIC_PROBE_SPACING, NULL);
+			for (k = 1; k < built.count; k++)
+				ordered &= built.probes[k - 1].cell <= built.probes[k].cell;
+			k = acoustic_probes_at(&overhang, &built, under_point, &c);
+			printf("probes: refined: %d disagreeing pairs, %d spots, %d probes added to %d; under the roof %d used, T30 "
+				"%.2f s\n", pairs, spot_count, added, before, k, c.decay[1]);
+			free(built.probes);
+			free(built.open);
+			acoustic_probes_build(&overhang, ACOUSTIC_PROBE_SPACING, ACOUSTIC_PROBE_MOST, NULL, &built);
+			again = acoustic_probes_refine(&overhang, &built, ACOUSTIC_PROBE_SPACING, NULL);
+			if (spot_count <= 0 || added <= 0 || added > spot_count || spot_count > (int)(before * ACOUSTIC_PROBE_REFINE_SHARE) + 1 || !ordered || !k ||
+				again != added || built.count != before + added)
+			{
+				printf("FAILED: the probes' refinement\n");
+				failures++;
+			}
+			free(built.probes);
+			free(built.open);
+		}
 		if (acoustic_probes_build(&overhang, ACOUSTIC_PROBE_SPACING, ACOUSTIC_PROBE_MOST, &stop, &built) != -1 ||
 			built.probes || built.count || built.open)
 		{

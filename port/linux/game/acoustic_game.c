@@ -32,6 +32,9 @@ debug.audio_propagation_key: F8 switches audio.propagation for the run
 */
 
 #include "cseries.h"
+#include "ai/ai_scenario_definitions.h"
+#include "objects/object_types.h"
+#include "scenario/scenario_definitions.h"
 #include "real_math.h"
 #include "effects/weather_particle_systems.h"
 #include "game/game_globals.h"
@@ -407,6 +410,7 @@ static struct
 	struct acoustic_probes probes;
 	int probes_ready;
 	boolean probes_wanted;
+	unsigned long long seeds_key; /* (the reachable-floor seeds' key, mixed into the probes' cache key) */
 	unsigned long probe_heard;
 	short shaped_cluster;
 	boolean shaped;
@@ -848,6 +852,93 @@ static void acoustic_game_dump(struct structure_bsp *structure, short bsp_index,
 	platform_log("audio.propagation: dump: %ld triangles written to %s", build->triangles.count, path);
 }
 
+
+/* inhouse: the reachable-floor filter's seeds (acoustic_probes_seeds), on
+the game's thread as the scene is built: where the scenario's players start
+(its own and its encounters'), where its bipeds, vehicles, weapons and
+equipment are placed, and where its AI start and stand (squads' starting
+locations, firing positions); a seed no place is near (another bsp's) finds
+none. Leave-out R: none (every place probed). Returns the seeds' key for
+the probes' cache, 0 none */
+static void acoustic_game_seed_add(float **seeds, int *count, int *capacity, real_point3d const *at)
+{
+	if (*count >= *capacity)
+	{
+		int grown_capacity = *capacity ? *capacity * 2 : 256;
+		float *grown = realloc(*seeds, (size_t)grown_capacity * 3 * sizeof(*grown));
+
+		if (!grown)
+			return;
+		*seeds = grown;
+		*capacity = grown_capacity;
+	}
+	(*seeds)[*count * 3 + 0] = at->x;
+	(*seeds)[*count * 3 + 1] = at->y;
+	(*seeds)[*count * 3 + 2] = at->z;
+	(*count)++;
+}
+
+static unsigned long long acoustic_game_seeds(void)
+{
+	static const short types[] = { _object_type_biped, _object_type_vehicle, _object_type_weapon, _object_type_equipment };
+	struct scenario *scenario = global_scenario_try_and_get();
+	float *seeds = NULL;
+	int count = 0, capacity = 0, players = 0, objects = 0, ai = 0;
+	unsigned long long key = 1469598103934665603ULL;
+	long n, m, k;
+	size_t b;
+
+	if (!scenario || acoustic_game_left_out('R'))
+	{
+		acoustic_probes_seeds(NULL, 0);
+		return 0;
+	}
+	for (n = 0; n < scenario->players.count; n++)
+		acoustic_game_seed_add(&seeds, &count, &capacity,
+			&TAG_BLOCK_GET_ELEMENT(&scenario->players, n, struct player_starting_location)->position);
+	players = count;
+	for (k = 0; k < (long)NUMBEROF(types); k++)
+	{
+		long size = 0;
+		struct tag_block *block = scenario_get_object_type_scenario_datums(scenario, types[k], &size);
+
+		for (n = 0; block && size > 0 && n < block->count; n++)
+			acoustic_game_seed_add(&seeds, &count, &capacity,
+				&((struct scenario_object_datum *)tag_block_get_element_with_size(block, n, size))->position);
+	}
+	objects = count - players;
+	for (n = 0; n < scenario->ai_encounters.count; n++)
+	{
+		struct encounter_definition *encounter = TAG_BLOCK_GET_ELEMENT(&scenario->ai_encounters, n,
+			struct encounter_definition);
+
+		for (m = 0; m < encounter->squads.count; m++)
+		{
+			struct squad_definition *squad = TAG_BLOCK_GET_ELEMENT(&encounter->squads, m, struct squad_definition);
+
+			for (k = 0; k < squad->starting_locations.count; k++)
+				acoustic_game_seed_add(&seeds, &count, &capacity,
+					&TAG_BLOCK_GET_ELEMENT(&squad->starting_locations, k, struct actor_starting_location)->position);
+		}
+		for (m = 0; m < encounter->firing_positions.count; m++)
+			acoustic_game_seed_add(&seeds, &count, &capacity,
+				&TAG_BLOCK_GET_ELEMENT(&encounter->firing_positions, m, struct firing_position_definition)->position);
+		for (m = 0; m < encounter->player_starting_locations.count; m++)
+			acoustic_game_seed_add(&seeds, &count, &capacity,
+				&TAG_BLOCK_GET_ELEMENT(&encounter->player_starting_locations, m,
+					struct encounter_player_starting_location)->position);
+	}
+	ai = count - players - objects;
+	if (!acoustic_probes_seeds(seeds, count))
+		count = 0;
+	for (b = 0; b < (size_t)count * 3 * sizeof(float); b++)
+		key = (key ^ ((unsigned char const *)seeds)[b]) * 1099511628211ULL;
+	free(seeds);
+	platform_log("audio.propagation: reachable-floor seeds: %d (%d players' starts, %d placed objects, %d AI)", count,
+		players, objects, ai);
+	return count > 0 ? key : 0;
+}
+
 static boolean acoustic_game_scene(void)
 {
 	struct structure_bsp *structure = global_scenario_try_and_get() ? global_structure_bsp_get() : NULL;
@@ -898,6 +989,7 @@ static boolean acoustic_game_scene(void)
 		acoustic_echo_range = acoustic_game_left_out('d') ? 0.0f : 95.0f / 3.048f;
 		acoustic_game_air();
 		acoustic_game.built = TRUE;
+		acoustic_game.seeds_key = acoustic_game_seeds();
 		acoustic_game.steam_scene_sent = FALSE;
 		acoustic_game.walls_found = FALSE;
 		acoustic_game_rooms_free();
@@ -1429,6 +1521,12 @@ static int acoustic_game_probes_build(float metres, struct acoustic_probes *set,
 		&kept[0].open_count);
 	if (count < 0)
 		return -1;
+	if (acoustic_probes_reach_last.seeds > 0)
+		platform_log("audio.propagation: reachable-floor filter: %d of %d seeds on a place; %d of %d places reached, %d coarse "
+			"ones kept of the rest; %.1f MB listed, %.0f ms", acoustic_probes_reach_last.seeded,
+			acoustic_probes_reach_last.seeds, acoustic_probes_reach_last.reached, acoustic_probes_reach_last.places,
+			acoustic_probes_reach_last.coarse, (double)acoustic_probes_reach_last.bytes / 1048576.0,
+			(double)(SDL_GetTicksNS() - started) / 1e6);
 	kept[0].open_capacity = kept[0].open_count;
 	memset(&work, 0, sizeof(work));
 	memset(workers, 0, sizeof(workers));
@@ -1504,6 +1602,75 @@ static int acoustic_game_probes_build(float metres, struct acoustic_probes *set,
 	return result;
 }
 
+/* inhouse: the adaptive refinement's spots (acoustic_probes_refine_spots)
+traced by the workers and merged into the set; returns the probes added,
+-1 stopped or out of memory (the set as it was) */
+#define ACOUSTIC_GAME_REFINE_KEY 0x9e3779b97f4a7c15ull
+static int acoustic_game_probes_refine(float metres, struct acoustic_probes *set)
+{
+	struct acoustic_game_probe_worker workers[ACOUSTIC_GAME_PROBE_WORKERS_MOST];
+	struct acoustic_probes_kept kept[ACOUSTIC_GAME_PROBE_WORKERS_MOST];
+	struct acoustic_probes_work work;
+	struct acoustic_probes extra;
+	struct acoustic_probe_spot *spots;
+	int count, pairs, n, many = acoustic_game_bake_workers(), running = 0, added, markers;
+	unsigned long long started = SDL_GetTicksNS();
+	double found;
+
+	count = acoustic_probes_refine_spots(&acoustic_game.scene, set, &spots, &pairs);
+	found = (double)(SDL_GetTicksNS() - started) / 1e6;
+	if (count <= 0)
+	{
+		platform_log("audio.propagation: refinement: %d disagreeing pairs, nothing added, %.0f ms", pairs, found);
+		return count;
+	}
+	memset(kept, 0, sizeof(kept));
+	memset(&work, 0, sizeof(work));
+	memset(workers, 0, sizeof(workers));
+	work.scene = &acoustic_game.scene;
+	work.spots = spots;
+	work.count = count;
+	work.most = count;
+	work.stop = &acoustic_game.bake_stop;
+	for (n = 0; n < many; n++)
+	{
+		workers[n].work = &work;
+		workers[n].kept = &kept[n];
+		workers[n].started = pthread_create(&workers[n].thread, NULL, acoustic_game_probe_worker, &workers[n]) == 0;
+		running += workers[n].started;
+	}
+	if (!running)
+		acoustic_probes_work(&work, &kept[0]);
+	for (n = 0; n < many; n++)
+		if (workers[n].started)
+			pthread_join(workers[n].thread, NULL);
+	free(spots);
+	if (__atomic_load_n(&acoustic_game.bake_stop, __ATOMIC_ACQUIRE) ||
+		acoustic_probes_keep(&extra, kept, many, count, metres) < 0)
+	{
+		for (n = 0; n < many; n++)
+		{
+			free(kept[n].probes);
+			free(kept[n].open);
+		}
+		return -1;
+	}
+	added = extra.count;
+	markers = extra.open_count;
+	if (!acoustic_probes_merge(set, &extra))
+	{
+		free(extra.probes);
+		free(extra.open);
+		return -1;
+	}
+	platform_log("audio.propagation: refinement: %d disagreeing pairs, %d spots (found in %.0f ms), %d probes and %d "
+		"open-sky markers added (%.2f MB more), %.0f ms on %d workers", pairs, count, found, added, markers,
+		(double)added * sizeof(struct acoustic_probe) / 1048576.0 +
+		(double)markers * sizeof(struct acoustic_probe_open) / 1048576.0,
+		(double)(SDL_GetTicksNS() - started) / 1e6, running ? running : 1);
+	return added;
+}
+
 /* inhouse (survey #20; the bake's own thread): the listener probes placed
 (ACOUSTIC_PROBE_SPACING apart, ACOUSTIC_PROBE_WIDE where that would be too
 many) and each traced, or read back from the local cache (next to the
@@ -1516,7 +1683,7 @@ static boolean acoustic_game_probes_bake(unsigned long long key)
 	boolean cached = FALSE, can = acoustic_game_bake_path(path, sizeof(path), key);
 	FILE *file;
 	float metres = ACOUSTIC_PROBE_SPACING;
-	int baked = 0, spots = 0, traced = 0, solid = 0, workers = 0;
+	int baked = 0, spots = 0, traced = 0, solid = 0, workers = 0, refined = 0;
 
 	memset(set, 0, sizeof(*set));
 	if (can)
@@ -1590,6 +1757,13 @@ static boolean acoustic_game_probes_bake(unsigned long long key)
 		}
 		if (baked < 0)
 			return FALSE;
+		/* (halfway probes where neighbours disagree: a room's edge) */
+		if (!acoustic_game_left_out('P') && set->count > 0 && (refined = acoustic_game_probes_refine(metres, set)) < 0)
+		{
+			if (__atomic_load_n(&acoustic_game.bake_stop, __ATOMIC_ACQUIRE))
+				return FALSE;
+			refined = 0;
+		}
 		if (can && set->count > 0)
 		{
 			unsigned int head[4] = { ACOUSTIC_GAME_PROBE_MAGIC, (unsigned int)sizeof(struct acoustic_probe),
@@ -1619,11 +1793,11 @@ static boolean acoustic_game_probes_bake(unsigned long long key)
 			"%.0f ms", set->count, set->open_count, set->spacing * 343.0f / acoustic_speed_of_sound,
 			(double)(SDL_GetTicksNS() - started) / 1e6);
 	else
-		platform_log("audio.propagation: listener probes: %d kept and %d open-sky markers, %.1f m apart%s; of %d spots %d "
-			"taken, %d open sky (quick trace), %d no room, %d solid; %d workers, %.0f ms", set->count, set->open_count,
+		platform_log("audio.propagation: listener probes: %d kept (%d halfway) and %d open-sky markers, %.1f m apart%s; of "
+			"%d spots %d taken, %d open sky (quick trace), %d no room, %d solid; %d workers, %.0f ms", set->count, refined, set->open_count,
 			set->spacing * 343.0f / acoustic_speed_of_sound,
 			set->count >= ACOUSTIC_PROBE_MOST ? " (full: the rest unprobed)" : "", spots, baked, baked - traced,
-			traced - solid - set->count, solid, workers, (double)(SDL_GetTicksNS() - started) / 1e6);
+			traced - solid - (set->count - refined), solid, workers, (double)(SDL_GetTicksNS() - started) / 1e6);
 	return TRUE;
 }
 
@@ -1748,7 +1922,8 @@ static void *acoustic_game_bake_thread(void *argument)
 		acoustic_game_bake_workers(),
 		acoustic_game_prebake_wait() ? "at normal priority, the game waiting (prebake)" : "at the lowest priority");
 	if (acoustic_game.probes_wanted)
-		acoustic_game_probes_bake(key);
+		acoustic_game_probes_bake(key ^ acoustic_game.seeds_key ^
+			(acoustic_game_left_out('P') ? 0ull : ACOUSTIC_GAME_REFINE_KEY));
 	return NULL;
 }
 
@@ -2521,7 +2696,11 @@ arrive, past 30 m and at most 0.2 s (inhouse: at once), z soft ground's
 dip (dirt, sand, snow, leaves) in far sounds over it (inhouse: its floor
 bounce as hard ground's), G rain heard where it falls on the listener, its
 hiss and far sounds' highs masked by it (inhouse: dry), H a far voice's
-path traced with half the rays (inhouse: all of them for every voice) */
+path traced with half the rays (inhouse: all of them for every voice), P
+the listener probes 3 m apart throughout (inhouse: halfway ones added
+where neighbours disagree, acoustic_probes_refine_spots), R a probe at
+every floor place (inhouse: the reachable-floor filter, coarse ones out of
+bounds) */
 static int acoustic_game_left_out(char part)
 {
 	static char const *off = (char const *)-1;

@@ -491,7 +491,7 @@ wave solver, no impulse responses kept */
 #define ACOUSTIC_PROBE_RAYS 512
 #define ACOUSTIC_PROBE_BOUNCES 6
 #define ACOUSTIC_PROBE_QUICK_RAYS 128 /* (open sky, no room traced, told from these first) */
-#define ACOUSTIC_PROBE_VERSION 3
+#define ACOUSTIC_PROBE_VERSION 4
 struct acoustic_probe
 {
 	float point[3];
@@ -540,6 +540,26 @@ int acoustic_probes_spots(const struct acoustic_scene *scene, float spacing, str
 memory: free it), *open_count of them */
 int acoustic_probes_spots_open(const struct acoustic_scene *scene, float spacing, struct acoustic_probe_spot **spots,
 	int *places, struct acoustic_probe_open **open, int *open_count);
+/* inhouse: the reachable-floor filter. With seeds given (the ground where
+players, vehicles and AI start or stand, world units, three floats each;
+copied), acoustic_probes_spots(_open) floods the places from them (the 26
+cubes round a place reached, a step up or down of one; a fall of up to
+ACOUSTIC_PROBE_REACH_DROP cubes) and keeps those reached, and of the rest
+only one a block of ACOUSTIC_PROBE_COARSE cubes a side (so out of bounds
+has a coarse probe or marker near it, not a hole). No seeds (count 0): every
+place kept. FALSE out of memory (the old seeds kept) */
+#define ACOUSTIC_PROBE_REACH_DROP 4
+#define ACOUSTIC_PROBE_COARSE 3
+int acoustic_probes_seeds(const float *points, int count);
+/* the last filtered gathering's counts: places in all, reached from the
+seeds, coarse ones kept of the rest; seeds given and those that found a
+place; the list's bytes at its largest */
+struct acoustic_probes_reach
+{
+	int places, reached, coarse, seeds, seeded;
+	long long bytes;
+};
+extern struct acoustic_probes_reach acoustic_probes_reach_last;
 /* TRUE: nothing within two trace legs of point but one plane below it
 (no room there: acoustic_probe_trace_spot then traces nothing) */
 int acoustic_probe_spot_bare(const struct acoustic_scene *scene, const float point[3]);
@@ -592,6 +612,33 @@ taken when full), -1: stopped (*stop set) or out of memory (the set then
 empty) */
 int acoustic_probes_build(const struct acoustic_scene *scene, float spacing, int most, const int *stop,
 	struct acoustic_probes *set);
+/* inhouse: adaptive refinement (the game's leave-out letter P). Where two
+neighbouring probes that see each other disagree (one's T30 over
+ACOUSTIC_PROBE_REFINE_RATIO times the other's, or their openness either
+side of the gate's middle, an open-sky marker counting as open 1), a spot
+half way between them: dropped to the floor under it, at the ear's height
+with room for a head, seen from both. Those disagreeing most first, at most
+ACOUSTIC_PROBE_REFINE_SHARE of the set's probes, none twice in a cube of
+half a spacing; traced like any spot (their indices from
+ACOUSTIC_PROBE_REFINE_INDEX, so their seeds are their own) and merged into
+the set in its cubes (acoustic_probes_merge), so a room's edge has probes
+1.5 m apart where 3 m would blur it. Returns how many spots (*spots their
+own memory: free it; *pairs the disagreeing pairs found), -1 out of
+memory */
+#define ACOUSTIC_PROBE_REFINE_RATIO 1.5f
+#define ACOUSTIC_PROBE_REFINE_SHARE 0.4f
+#define ACOUSTIC_PROBE_REFINE_INDEX (1 << 28)
+int acoustic_probes_refine_spots(const struct acoustic_scene *scene, const struct acoustic_probes *set,
+	struct acoustic_probe_spot **spots, int *pairs);
+/* extra's probes and markers moved into set, each kept in order of their
+cubes (extra emptied); FALSE out of memory (set as it was) */
+int acoustic_probes_merge(struct acoustic_probes *set, struct acoustic_probes *extra);
+/* the refinement on one thread (spots, trace, keep, merge); returns the
+probes added, -1 stopped or out of memory (set as it was) */
+int acoustic_probes_refine(const struct acoustic_scene *scene, struct acoustic_probes *set, float spacing,
+	const int *stop);
+/* (none it sees there: those within ACOUSTIC_PROBE_COARSE spacings it sees,
+the coarse ones out of bounds) */
 /* the room at point from the probes within 1.5 spacings that it sees, by
 the inverse square of the distance (decays in logs; the decays, clarity
 and absorption from those that traced a room, else 0); an open-sky marker
