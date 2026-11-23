@@ -104,16 +104,47 @@ static boolean goat_model_condition(struct halo_menu_model_screen const *screen,
 	return holds;
 }
 
+/* whether a model's row's condition (when=) holds but for its terms of
+another row's value ("<key>=<value>", "!" or not, as holding): a row only
+another's value hides is shown, dimmed (ce10: WINDOW SIZE under BORDERLESS),
+a platform's or the game's state's hiding it still */
+static boolean goat_model_shown(char const *condition)
+{
+	if (!condition || !*condition)
+		return TRUE;
+	while (*condition)
+	{
+		unsigned long length = (unsigned long)strcspn(condition, " ");
+		char const *end = condition + length;
+		boolean all = length > 0;
+
+		while (condition < end)
+		{
+			unsigned long term = (unsigned long)strcspn(condition, "+ ");
+			boolean not = *condition == '!';
+
+			if (!memchr(condition, '=', term) && settings_condition_term(NULL, condition + not, term - not) == not)
+				all = FALSE;
+			condition += term;
+			if (*condition == '+')
+				condition++;
+		}
+		if (all)
+			return TRUE;
+		while (*condition == ' ')
+			condition++;
+	}
+	return FALSE;
+}
+
 /* a spec row's model's row: the first of its keys (a platform's or an
-add-on's each its own row) whose row is shown, NULL if none is (or its
-page's profile is not there) */
-static struct halo_menu_model_row const *goat_model_row(struct halo_menu_model_screen const *screen,
-	char const *keys)
+add-on's each its own row) whose row is shown, or (loose) only another row's
+value hides (goat_model_shown), NULL if none is */
+static struct halo_menu_model_row const *goat_model_row_of(struct halo_menu_model_screen const *screen,
+	char const *keys, boolean loose)
 {
 	struct halo_menu_model const *model = menu_engine_model();
 
-	if (!model || !screen || (screen->profile && !player_ui_get_edit_player_profile()))
-		return NULL;
 	while (*keys)
 	{
 		unsigned long length = (unsigned long)strcspn(keys, " ");
@@ -124,7 +155,7 @@ static struct halo_menu_model_row const *goat_model_row(struct halo_menu_model_s
 			struct halo_menu_model_row const *row = &model->rows[screen->first_row + index];
 
 			if (row->key && strlen(row->key) == length && !strncmp(row->key, keys, length) &&
-				goat_model_condition(screen, row->when))
+				(loose ? goat_model_shown(row->when) : goat_model_condition(screen, row->when)))
 			{
 				return row;
 			}
@@ -134,6 +165,20 @@ static struct halo_menu_model_row const *goat_model_row(struct halo_menu_model_s
 			keys++;
 	}
 	return NULL;
+}
+
+/* a spec row's model's row: the first of its keys shown, else the first
+only another row's value hides (shown dimmed: goat_row_dimmed), NULL if
+none is (or its page's profile is not there) */
+static struct halo_menu_model_row const *goat_model_row(struct halo_menu_model_screen const *screen,
+	char const *keys)
+{
+	struct halo_menu_model_row const *row;
+
+	if (!menu_engine_model() || !screen || (screen->profile && !player_ui_get_edit_player_profile()))
+		return NULL;
+	row = goat_model_row_of(screen, keys, FALSE);
+	return row ? row : goat_model_row_of(screen, keys, TRUE);
 }
 
 /* whether a spec row's keys (space-separated) have the key */
@@ -229,10 +274,12 @@ static struct goat_row const *goat_row_at(short index)
 	return index >= 0 && index < goat.count && goat.rows[index].spec != NONE ? &goat.rows[index] : NULL;
 }
 
-/* whether a row listed is dimmed: its row not enabled (enabled=) */
+/* whether a row listed is dimmed: its row not enabled (enabled=), or
+another row's value hiding it (when=, goat_model_row's second pass) */
 static boolean goat_row_dimmed(struct goat_row const *listed)
 {
-	return listed->row->enabled && !goat_model_condition(listed->screen, listed->row->enabled);
+	return (listed->row->enabled && !goat_model_condition(listed->screen, listed->row->enabled)) ||
+		(listed->row->when && !goat_model_condition(listed->screen, listed->row->when));
 }
 
 /* whether a row listed has a change waiting (C15's marker) */
@@ -300,10 +347,14 @@ static short goat_restart_pending(void)
 	return count;
 }
 
-/* the spec row that dims a row (the first of its greyed_by), NONE if none */
+/* the spec row that dims a row (the first of its greyed_by; a row another's
+value hides, shown dimmed, its hidden_by's), NONE if none */
 static short goat_dimmed_by(struct goat_row const *listed)
 {
 	char const *ids = settings_spec_rows[listed->spec].greyed_by;
+
+	if ((!ids || !*ids) && listed->row->when && !goat_model_condition(listed->screen, listed->row->when))
+		ids = settings_spec_rows[listed->spec].hidden_by;
 
 	while (ids && *ids)
 	{
