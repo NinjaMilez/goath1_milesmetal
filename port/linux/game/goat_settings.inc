@@ -1324,7 +1324,10 @@ static void goat_link_cell(struct goat_row const *listed, char const *column, st
 	if (!strcmp(column, "label"))
 		snprintf(text, sizeof(text), "%s", listed->heading);
 	else if (!strcmp(column, "value"))
+	{
 		snprintf(text, sizeof(text), "%s", GOAT_OPENS);
+		cell->opens = MENU_TABLE_OPENS_PAGE;
+	}
 	else
 		return;
 	halo_menus_utf16(text, cell->text, MENU_TABLE_TEXT_LENGTH);
