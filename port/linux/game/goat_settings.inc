@@ -430,7 +430,8 @@ static void goat_value_text(struct goat_row const *listed, char *text, unsigned 
 		index = goat_choice_index(listed, &setting);
 		if (index == NONE)
 		{
-			if (!settings_value(row->setting, text, size))
+			/* (a choice row without a setting name of its own: none) */
+			if (!row->setting || !settings_value(row->setting, text, size))
 				text[0] = 0;
 			return;
 		}
