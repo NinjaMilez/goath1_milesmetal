@@ -768,6 +768,15 @@ static long tall_tag(char const *name)
 	return tag_loaded(UI_WIDGET_DEFINITION_TAG, tag_name);
 }
 
+/* whether a table's rows take left and right (its left and right
+actions; with display.goat_menus only: off, rows leave them to the menu as
+stock does) */
+static boolean tall_table_steps(struct screen_tall const *tall)
+{
+	return tall->table && (tall->table->left_action || tall->table->right_action) &&
+		config_boolean("display.goat_menus");
+}
+
 /* the band: its detail, its button */
 static void tall_build_header(struct screen_tall *tall, struct widget_instance *screen,
 	struct menu_screen const *file, long header_index)
@@ -1166,7 +1175,8 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 			row_grow = (short)(TALL_TABLE_GROW / tall->lanes);
 			row_move = (short)(-106 + lane * row_grow);
 		}
-		row->row = tall_add(tall, tall->body, tall_tag(laned ? "lane_row" : touch ? "touch_row" : "row"), row_x, y,
+		row->row = tall_add(tall, tall->body, tall_tag(laned ? "lane_row" : touch ? "touch_row" :
+			tall_table_steps(tall) ? "step_row" : "row"), row_x, y,
 			row_move, row_grow, row_width, laned ? tall->row_height : 0);
 		if (!row->row)
 			break;

@@ -812,8 +812,13 @@ Left and right (`goat left`, `goat right`) step a choice or a slider; A (`goat r
 page of any other row (a binding, a status row, a link). Changes wait in `settings_pending`, as the stock pages'
 do: OK (`goat ok`) writes them, BACK (`goat back`) forgets them. Still to come: the Quality preset does not change
 the rows it sets until OK (nor does a row of a preset's make it CUSTOM), sliders take no typed number, BACK with
-changes asks nothing, and a tab's page opened from a row and left with its own BACK or OK lets go of the changes
-and the profile being edited.
+changes asks nothing.
+
+A row's page is opened with the changes kept aside (`goat.kept`) and the profile being edited noted; when the
+screen is opened again on the way back (`goat_opened`), whatever that page's own BACK or OK (a tab's page runs
+`cancel` or `ok`) let go of is put back: the profile edited again and each change kept that the page did not
+itself write. With `display.goat_menus` a table that has `left` or `right` makes its rows `screens/step_row`
+(a row that takes left and right, `tall_table_steps`); off, rows are `screens/row`, which leaves them to the menu.
 
 ## The pause menu
 

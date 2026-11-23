@@ -53,6 +53,13 @@ static struct
 	the first row (a tab opened) */
 	short first, chosen;
 	boolean refocus;
+	/* while a page a row opened is open: the changes kept as it opened and
+	the profile being edited (a tab's page's own BACK and OK let go of every
+	change and of the profile: goat_returned puts them back) */
+	boolean away;
+	struct settings_pending kept[SETTINGS_PENDING_COUNT];
+	short kept_count;
+	long profile_index;
 } goat;
 
 static struct halo_menu_model_screen const *goat_model_screen(char const *name)
@@ -396,8 +403,40 @@ static void goat_cell(short index, char const *column, int focused, struct menu_
 		cell->color = GOAT_DIMMED_COLOR;
 }
 
+/* back from a page a row opened: the profile edited again if the page let
+go of it, and each change kept as it opened that the page dropped and is
+not now the setting's own (a page's OK writes them: then they are) put back,
+the page's own kept as they are */
+static void goat_returned(void)
+{
+	char stored[96];
+	short index;
+
+	if (goat.profile_index != NONE && !player_ui_get_edit_player_profile())
+		player_ui_begin_editing_profile(goat.profile_index);
+	for (index = 0; index < goat.kept_count; index++)
+	{
+		struct settings_pending const *entry = &goat.kept[index];
+
+		if (settings_pending_find(entry->name) != NONE)
+			continue;
+		if (setting_text(entry->name, stored, sizeof(stored), FALSE) && settings_values_same(stored, entry->value))
+			continue;
+		settings_pending_set(entry->name, entry->value);
+	}
+	goat.kept_count = 0;
+}
+
+/* opened: from Settings, on the tab's first row; back from a page a row
+opened, where it was, with the changes kept */
 static void goat_opened(void)
 {
+	if (goat.away)
+	{
+		goat.away = FALSE;
+		goat_returned();
+		return;
+	}
 	goat.refocus = TRUE;
 }
 
@@ -494,6 +533,8 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	}
 	if (!strcmp(name, "goat ok") || !strcmp(name, "goat back"))
 	{
+		goat.away = FALSE;
+		goat.kept_count = 0;
 		if (!strcmp(name, "goat ok"))
 		{
 			platform_log("menus: GOAT settings OK, %d changes", (int)settings_pending.count);
@@ -544,8 +585,15 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		page = goat_row_page(listed);
 		if (!page)
 			return FALSE;
+		memcpy(goat.kept, settings_pending.entries, sizeof(goat.kept));
+		goat.kept_count = settings_pending.count;
+		goat.profile_index = player_ui_get_edit_profile_index();
+		goat.away = TRUE;
 		if (!menu_tags_open(widget, event, page, &widget_deleted))
+		{
+			goat.away = FALSE;
 			platform_log("menus: GOAT settings: there is no screen %s", page);
+		}
 		*deleted = widget_deleted;
 		return TRUE;
 	}
