@@ -112,6 +112,7 @@ symbols in this file:
 #include "view_fov.h" /* port: port/linux/game/view_fov.c */
 #include "panini.h" /* port: port/linux/game/panini.c */
 #include "lowered_reticle.h" /* port: port/linux/game/lowered_reticle.c */
+#include "menu_view.h" /* port: port/linux/game/menu_view.c */
 
 #ifdef HALO_VR
 #include "../../port/linux/src/vr.h"
@@ -1458,6 +1459,40 @@ void hud_zoomed_layout_end(
 	rectangle2d const *saved_window_bounds)
 {
 	render.camera.window_bounds = *saved_window_bounds;
+}
+
+/* port: display.safe_area (with GOAT H1's menus, port/linux/game/
+safe_area.inc): while the HUD draws, its window (which its elements are
+anchored to, its corners and middle) is the view's safe rectangle, the
+menus' (menu_view_safe_area), the same each side of the view's middle, so
+the crosshair stays where the view aims; the elements keep their size. The
+MCC HUD's frame (mcc_hud_anchor_point) still measures the game's own window.
+Without GOAT H1's menus, or at 100%, nothing changes */
+void hud_safe_area_begin(
+	rectangle2d *saved_window_bounds)
+{
+	rectangle2d safe;
+	rectangle2d inset = { 0, 0, 0, 0 };
+
+	*saved_window_bounds = render.camera.window_bounds;
+	if (menu_view_safe_area(saved_window_bounds, &safe))
+	{
+		render.camera.window_bounds = safe;
+		inset.x0 = (short)(safe.x0 - saved_window_bounds->x0);
+		inset.y0 = (short)(safe.y0 - saved_window_bounds->y0);
+		inset.x1 = (short)(saved_window_bounds->x1 - safe.x1);
+		inset.y1 = (short)(saved_window_bounds->y1 - safe.y1);
+	}
+	mcc_hud_safe_area(&inset);
+}
+
+void hud_safe_area_end(
+	rectangle2d const *saved_window_bounds)
+{
+	rectangle2d none = { 0, 0, 0, 0 };
+
+	render.camera.window_bounds = *saved_window_bounds;
+	mcc_hud_safe_area(&none);
 }
 
 void hud_draw_static_element(

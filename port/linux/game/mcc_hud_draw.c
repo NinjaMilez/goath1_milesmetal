@@ -344,6 +344,15 @@ static short mcc_hud_frame_inset(short gap,long maximum)
     return gap>4 ? (short)MIN(gap-gap/3,maximum) : 0;
 }
 
+/* The safe area (display.safe_area) moves the HUD's window in from the
+ * game's own; the title-safe correction measures the game's own window. */
+static rectangle2d mcc_hud_safe_inset;
+
+void mcc_hud_safe_area(rectangle2d const *inset)
+{
+    mcc_hud_safe_inset=*inset;
+}
+
 boolean mcc_hud_anchor_point(short anchor, struct hud_placement_definition const *placement,
     struct bitmap_data const *bitmap, real scale, rectangle2d const *window,
     rectangle2d const *viewport, point2d *point)
@@ -360,10 +369,10 @@ boolean mcc_hud_anchor_point(short anchor, struct hud_placement_definition const
      * inset alone. Cap the correction at 5% of the 480p screen so zoom
      * layouts retain their extra inset. Centre anchors use the native path. */
     frame=*window;
-    frame.x0-=mcc_hud_frame_inset(window->x0-viewport->x0,horizontal_inset);
-    frame.x1+=mcc_hud_frame_inset(viewport->x1-window->x1,horizontal_inset);
-    frame.y0-=mcc_hud_frame_inset(window->y0-viewport->y0,24);
-    frame.y1+=mcc_hud_frame_inset(viewport->y1-window->y1,24);
+    frame.x0-=mcc_hud_frame_inset(window->x0-mcc_hud_safe_inset.x0-viewport->x0,horizontal_inset);
+    frame.x1+=mcc_hud_frame_inset(viewport->x1-window->x1-mcc_hud_safe_inset.x1,horizontal_inset);
+    frame.y0-=mcc_hud_frame_inset(window->y0-mcc_hud_safe_inset.y0-viewport->y0,24);
+    frame.y1+=mcc_hud_frame_inset(viewport->y1-window->y1-mcc_hud_safe_inset.y1,24);
     if (anchor<4) {
         x=(anchor&1 ? frame.x1 : frame.x0)+placement->offset.x*scale*(anchor&1 ? -1 : 1);
         y=(anchor&2 ? frame.y1 : frame.y0)+placement->offset.y*scale*(anchor&2 ? -1 : 1);
