@@ -52,12 +52,14 @@ struct settings_spec_row
 	short control;
 	unsigned short flags;
 	/* the rows (ids, space-separated) that dim and hide it, and the spec's
-	words for when; its search words */
+	words for when; its search words; the submenu page it sits on ("" for
+	its tab's page) */
 	char const *greyed_by;
 	char const *greyed_state;
 	char const *hidden_by;
 	char const *hidden_state;
 	char const *search;
+	char const *submenu;
 };
 
 extern struct settings_spec_row const settings_spec_rows[];

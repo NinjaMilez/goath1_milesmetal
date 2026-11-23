@@ -222,6 +222,17 @@ static struct halo_menu_model_row const *goat_spec_row(short spec)
 	return row;
 }
 
+/* (submenu pages: goat_submenu.inc's, the hooks at this file's end) */
+#include "goat_submenu.inc"
+static void goat_submenu_frame(void);
+static void goat_list_tab(char const **section);
+static boolean goat_link(struct goat_row const *listed);
+static boolean goat_link_edited(struct goat_row const *listed);
+static void goat_link_cell(struct goat_row const *listed, char const *column, struct menu_table_cell *cell);
+static boolean goat_link_value(struct goat_row const *listed, char const *name, char *value, unsigned long size);
+static boolean goat_link_action(struct goat_row const *listed, char const *name);
+static boolean goat_submenu_back(void);
+
 /* a spec row listed, after its section's heading where it is the first of
 its section (QUICK's under none) */
 static void goat_list_add(short spec, char const **section)
@@ -262,11 +273,7 @@ static void goat_list(void)
 			goat_list_add(settings_spec_quick[index], NULL);
 		return;
 	}
-	for (index = 0; index < settings_spec_row_count; index++)
-	{
-		if (settings_spec_rows[index].tab == goat.tab)
-			goat_list_add(index, &section);
-	}
+	goat_list_tab(&section);
 }
 
 static struct goat_row const *goat_row_at(short index)
@@ -278,6 +285,8 @@ static struct goat_row const *goat_row_at(short index)
 another row's value hiding it (when=, goat_model_row's second pass) */
 static boolean goat_row_dimmed(struct goat_row const *listed)
 {
+	if (goat_link(listed))
+		return FALSE;
 	return (listed->row->enabled && !goat_model_condition(listed->screen, listed->row->enabled)) ||
 		(listed->row->when && !goat_model_condition(listed->screen, listed->row->when));
 }
@@ -285,6 +294,8 @@ static boolean goat_row_dimmed(struct goat_row const *listed)
 /* whether a row listed has a change waiting (C15's marker) */
 static boolean goat_row_edited(struct goat_row const *listed)
 {
+	if (goat_link(listed))
+		return goat_link_edited(listed);
 	return listed->row->setting && settings_pending_find(listed->row->setting) != NONE;
 }
 
@@ -799,6 +810,7 @@ static void goat_update(struct menu_table_view *view)
 	short focused = view->focused;
 	short index;
 
+	goat_submenu_frame();
 	goat_list();
 	if (goat.refocus && shown > 0 && goat.count > 0)
 	{
@@ -857,6 +869,11 @@ static void goat_cell(short index, char const *column, int focused, struct menu_
 	cell->frame = NONE;
 	if (!listed)
 		return;
+	if (goat_link(listed))
+	{
+		goat_link_cell(listed, column, cell);
+		return;
+	}
 	/* (C15: its plate's bar while a change waits; C16: both a third as
 	strong while the row is not enabled) */
 	cell->edited = (short)goat_row_edited(listed);
@@ -939,6 +956,8 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 	struct goat_row const *listed = goat_row_at(goat.chosen);
 
 	value[0] = 0;
+	if (goat_link_value(listed, name, value, size))
+		return value[0] != 0;
 	if (!strcmp(name, "goat.tab"))
 	{
 		char const *tab = settings_spec_tabs[PIN(goat.tab, 0, settings_spec_tab_count - 1)];
@@ -1067,6 +1086,8 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		if (!strcmp(name, "goat ok"))
 			text_field_end(TRUE);
 	}
+	if (!strcmp(name, "goat back") && goat_submenu_back())
+		return TRUE;
 	if (!strcmp(name, "goat ok") || !strcmp(name, "goat back"))
 	{
 		goat.away = FALSE;
@@ -1089,6 +1110,8 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	listed = goat_row_at(row == NONE ? goat.chosen : (short)(goat.first + row));
 	if (!listed)
 		return FALSE;
+	if (goat_link(listed))
+		return goat_link_action(listed, name);
 	if (!strcmp(name, "goat reset"))
 	{
 		/* (C15: X lets go of the row's change waiting) */
@@ -1175,4 +1198,185 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		return TRUE;
 	}
 	return FALSE;
+}
+
+/* ---- submenu pages (BACKLOG B0: a cluster of a tab's rows on its own
+page, one level deep; goat_submenu.inc lists them). On a tab's page a
+submenu is one row, its link (heading: the submenu's name; spec, screen and
+row: its first row shown's), at its first row's place; A opens its page, B
+there comes back to the link. Kept apart from the code above while M5
+rewrites it. ---- */
+
+/* the most spec rows the submenu lists look over (settings_spec_rows: past
+it, a row is not shown) */
+#define GOAT_SUBMENU_SPEC_ROWS 512
+
+static struct goat_submenu goat_sub;
+/* whether this refocus's page was chosen (once per refocus: back clears) */
+static boolean goat_sub_refocused;
+static struct goat_submenu_row goat_sub_rows[GOAT_SUBMENU_SPEC_ROWS];
+
+/* each spec row's tab and submenu; shown: of the tab shown (goat_spec_row's) */
+static short goat_submenu_rows(boolean shown)
+{
+	short count = (short)MIN(settings_spec_row_count, GOAT_SUBMENU_SPEC_ROWS);
+	short index;
+
+	for (index = 0; index < count; index++)
+	{
+		struct settings_spec_row const *spec_row = &settings_spec_rows[index];
+
+		goat_sub_rows[index].tab = spec_row->tab;
+		goat_sub_rows[index].submenu = spec_row->submenu ? spec_row->submenu : "";
+		goat_sub_rows[index].shown = shown && spec_row->tab == goat.tab && goat_spec_row(index) != NULL;
+	}
+	return count;
+}
+
+/* each frame, before the rows are listed: on a refocus, the page it is on
+(a jump to a submenu's row opens its page; back, a tab or the screen opened
+its tab's) */
+static void goat_submenu_frame(void)
+{
+	if (!goat.refocus)
+	{
+		goat_sub_refocused = FALSE;
+		return;
+	}
+	if (goat_sub_refocused)
+		return;
+	goat_sub_refocused = TRUE;
+	if (goat.tab == 0)
+	{
+		goat_sub.name = NULL;
+		goat_sub.back = FALSE;
+		return;
+	}
+	goat_submenu_refocus(&goat_sub, goat_sub_rows, goat_submenu_rows(FALSE), goat.jump);
+}
+
+/* the tab's rows (not QUICK's): its page's, or the submenu's page's under
+the submenu's name */
+static void goat_list_tab(char const **section)
+{
+	struct goat_submenu_entry entries[GOAT_ROWS];
+	short count = goat_submenu_list(goat_sub_rows, goat_submenu_rows(TRUE), goat.tab, goat_sub.name, entries,
+		GOAT_ROWS);
+	short index;
+
+	if (goat_sub.name && goat_sub.name[0] && goat.count < GOAT_ROWS - 1)
+	{
+		struct goat_row *listed = &goat.rows[goat.count++];
+
+		listed->spec = NONE;
+		listed->heading = goat_sub.name;
+		listed->screen = NULL;
+		listed->row = NULL;
+	}
+	for (index = 0; index < count; index++)
+	{
+		struct settings_spec_row const *spec_row = &settings_spec_rows[entries[index].spec];
+		struct goat_row *listed;
+
+		if (!entries[index].link)
+		{
+			goat_list_add(entries[index].spec, section);
+			continue;
+		}
+		if (goat.count >= GOAT_ROWS - 1)
+			break;
+		/* (a link: under the heading before it) */
+		listed = &goat.rows[goat.count++];
+		listed->spec = entries[index].spec;
+		listed->heading = spec_row->submenu;
+		listed->screen = goat_model_screen(spec_row->screen);
+		listed->row = goat_spec_row(entries[index].spec);
+	}
+}
+
+/* whether a row listed is a submenu's link */
+static boolean goat_link(struct goat_row const *listed)
+{
+	return listed && listed->spec != NONE && listed->heading != NULL;
+}
+
+/* whether a link's submenu has a change waiting */
+static boolean goat_link_edited(struct goat_row const *listed)
+{
+	short count = goat_submenu_rows(FALSE);
+	short index;
+
+	for (index = 0; index < count; index++)
+	{
+		if (goat_submenu_member(goat_sub_rows, index, listed->heading) && goat_spec_pending(index))
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* a link's cells: the submenu's name, and the mark of a row opening a page */
+static void goat_link_cell(struct goat_row const *listed, char const *column, struct menu_table_cell *cell)
+{
+	char text[96];
+
+	cell->edited = (short)goat_link_edited(listed);
+	cell->disabled = FALSE;
+	if (!strcmp(column, "label"))
+		snprintf(text, sizeof(text), "%s", listed->heading);
+	else if (!strcmp(column, "value"))
+		snprintf(text, sizeof(text), "%s", GOAT_OPENS);
+	else
+		return;
+	halo_menus_utf16(text, cell->text, MENU_TABLE_TEXT_LENGTH);
+}
+
+/* a link's goat.* binding (TRUE where it is the link's own: value then
+set): its title, crumb and help the submenu's, and its RESET never shown */
+static boolean goat_link_value(struct goat_row const *listed, char const *name, char *value, unsigned long size)
+{
+	if (!goat_link(listed))
+		return FALSE;
+	if (!strcmp(name, "goat.title"))
+		snprintf(value, size, "%s", listed->heading);
+	else if (!strcmp(name, "goat.crumb"))
+		snprintf(value, size, "%s \342\200\272 %s", settings_spec_tabs[PIN(goat.tab, 0, settings_spec_tab_count - 1)],
+			listed->heading);
+	else if (!strcmp(name, "goat.help"))
+		snprintf(value, size, "Opens %s.", listed->heading);
+	else if (!strcmp(name, "goat.edited"))
+		value[0] = 0;
+	else
+		return FALSE;
+	return TRUE;
+}
+
+/* a link's action: A opens its submenu's page on its first row; nothing
+else does anything */
+static boolean goat_link_action(struct goat_row const *listed, char const *name)
+{
+	struct goat_submenu_entry link;
+
+	if (strcmp(name, "goat row"))
+		return FALSE;
+	link.spec = listed->spec;
+	link.link = TRUE;
+	goat.jump = goat_submenu_enter(&link);
+	goat.refocus = TRUE;
+	ui_play_audio_feedback_sound(SOUND_CURSOR);
+	return TRUE;
+}
+
+/* B on a submenu's page: back to its tab's page, on its link (FALSE on a
+tab's page: B leaves the screen) */
+static boolean goat_submenu_back(void)
+{
+	short jump;
+
+	if (goat.tab == 0 || !goat_sub.name || !goat_sub.name[0])
+		return FALSE;
+	jump = goat_submenu_leave(&goat_sub, goat_sub_rows, goat_submenu_rows(TRUE), goat.tab);
+	goat.jump = jump;
+	goat.refocus = TRUE;
+	ui_play_audio_feedback_sound(SOUND_BACK);
+	return TRUE;
 }
