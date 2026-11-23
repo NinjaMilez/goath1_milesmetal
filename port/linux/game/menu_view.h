@@ -20,6 +20,13 @@ void menu_view_begin(struct widget_instance const *screen, rectangle2d const *de
 	rectangle2d *clip, point2d *offset);
 void menu_view_end(void);
 
+/* a view's safe rectangle (display.safe_area, with GOAT H1's menus:
+safe_area.inc), in the screen's units: the view cut down to the screen's
+safe area; FALSE if it is the whole view (always without GOAT H1's menus,
+or at 100%). The menus' screens are fitted into it (menu_view_begin), the
+HUD anchored to it (hud.c) */
+boolean menu_view_safe_area(rectangle2d const *window, rectangle2d *safe);
+
 /* how far the canvas the menus are drawn in reaches left of the menus' 0,
 in their units: the screen's past the menus' 640 at full screen ((the
 screen's width - 640) / 2), a split screen view's past the screen's design
