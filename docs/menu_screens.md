@@ -814,6 +814,12 @@ do: OK (`goat ok`) writes them, BACK (`goat back`) forgets them. Still to come: 
 the rows it sets until OK (nor does a row of a preset's make it CUSTOM), sliders take no typed number, BACK with
 changes asks nothing.
 
+A row with a change waiting has a dot (its `edited` column, a `dot` cell of blue's frame) and RESET (X, `goat reset`,
+shown while `goat.edited` has a value) lets go of it. A change to a row the sheet marks as applied at restart has a
+RESTART pill after its value, and `goat.pending` (the band) counts them (`2 CHANGES · 1 AT RESTART`). A on a dimmed
+row chooses the row that dims it (the first of the sheet's `greyed_by`), on that row's tab; a row the sheet names none
+for (dimmed by what the computer has) only sounds its error.
+
 A row's page is opened with the changes kept aside (`goat.kept`) and the profile being edited noted; when the
 screen is opened again on the way back (`goat_opened`), whatever that page's own BACK or OK (a tab's page runs
 `cancel` or `ok`) let go of is put back: the profile edited again and each change kept that the page did not

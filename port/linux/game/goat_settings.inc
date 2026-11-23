@@ -53,6 +53,9 @@ static struct
 	the first row (a tab opened) */
 	short first, chosen;
 	boolean refocus;
+	/* the row chosen as a tab opens: its spec's index + 1 (0: the tab's
+	first row; a dimmed row's A jumps to the row that dims it) */
+	short jump;
 	/* while a page a row opened is open: the changes kept as it opened and
 	the profile being edited (a tab's page's own BACK and OK let go of every
 	change and of the profile: goat_returned puts them back) */
@@ -178,6 +181,56 @@ static struct goat_row const *goat_row_at(short index)
 static boolean goat_row_dimmed(struct goat_row const *listed)
 {
 	return listed->row->enabled && !goat_model_condition(listed->screen, listed->row->enabled);
+}
+
+/* whether a row listed has a change waiting (C15's marker) */
+static boolean goat_row_edited(struct goat_row const *listed)
+{
+	return listed->row->setting && settings_pending_find(listed->row->setting) != NONE;
+}
+
+/* the changes waiting that apply when the game restarts (C19's legend):
+each spec row's marked so whose setting has one */
+static short goat_restart_pending(void)
+{
+	short index, count = 0;
+
+	for (index = 0; settings_pending.count && index < settings_spec_row_count; index++)
+	{
+		struct settings_spec_row const *spec_row = &settings_spec_rows[index];
+		struct halo_menu_model_row const *row;
+
+		if (!(spec_row->flags & SETTINGS_SPEC_RESTART))
+			continue;
+		row = goat_model_row(goat_model_screen(spec_row->screen), spec_row->row);
+		if (row && row->setting && settings_pending_find(row->setting) != NONE)
+			count++;
+	}
+	return count;
+}
+
+/* the spec row that dims a row (the first of its greyed_by), NONE if none */
+static short goat_dimmed_by(struct goat_row const *listed)
+{
+	char const *ids = settings_spec_rows[listed->spec].greyed_by;
+
+	while (ids && *ids)
+	{
+		unsigned long length = (unsigned long)strcspn(ids, " ");
+		short index;
+
+		for (index = 0; index < settings_spec_row_count; index++)
+		{
+			char const *id = settings_spec_rows[index].id;
+
+			if (strlen(id) == length && !strncmp(id, ids, length))
+				return index;
+		}
+		ids += length;
+		while (*ids == ' ')
+			ids++;
+	}
+	return NONE;
 }
 
 /* a choice row's value's index of its setting's values (NONE: none of
@@ -343,6 +396,7 @@ static void goat_update(struct menu_table_view *view)
 {
 	short shown = view->shown;
 	short focused = view->focused;
+	short index;
 
 	goat_list();
 	if (goat.refocus && shown > 0 && goat.count > 0)
@@ -350,7 +404,16 @@ static void goat_update(struct menu_table_view *view)
 		goat.refocus = FALSE;
 		goat.first = 0;
 		goat.chosen = (short)(goat.rows[0].spec == NONE && goat.count > 1 ? 1 : 0);
-		focused = goat.chosen;
+		for (index = 0; goat.jump && index < goat.count; index++)
+		{
+			if (goat.rows[index].spec == goat.jump - 1)
+			{
+				goat.chosen = index;
+				goat.first = (short)PIN(index - shown / 2, 0, MAX(0, goat.count - shown));
+			}
+		}
+		goat.jump = 0;
+		focused = (short)(goat.chosen - goat.first);
 		view->focus = focused;
 	}
 	if (focused != NONE && focused == shown - 1 && goat.first + shown < goat.count && list_scrolls_at_end())
@@ -392,10 +455,21 @@ static void goat_cell(short index, char const *column, int focused, struct menu_
 	cell->frame = NONE;
 	if (!listed)
 		return;
+	if (!strcmp(column, "edited"))
+	{
+		/* (C15: a dot while a change waits, blue's) */
+		cell->frame = (short)(goat_row_edited(listed) ? 1 : NONE);
+		return;
+	}
 	if (!strcmp(column, "label"))
 		snprintf(text, sizeof(text), "%s", settings_spec_rows[listed->spec].label);
 	else if (!strcmp(column, "value"))
+	{
 		goat_value_text(listed, text, sizeof(text));
+		/* (C19: a change waiting that applies when the game restarts) */
+		if ((settings_spec_rows[listed->spec].flags & SETTINGS_SPEC_RESTART) && goat_row_edited(listed))
+			halo_menus_utf16("RESTART", cell->badge, MENU_TABLE_BADGE_LENGTH);
+	}
 	else
 		return;
 	halo_menus_utf16(text, cell->text, MENU_TABLE_TEXT_LENGTH);
@@ -488,12 +562,22 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 				settings_spec_rows[listed->spec].greyed_state);
 		}
 	}
+	else if (!strcmp(name, "goat.edited"))
+	{
+		/* (the chosen row has a change waiting: its RESET shown) */
+		if (listed && goat_row_edited(listed))
+			snprintf(value, size, "1");
+	}
 	else if (!strcmp(name, "goat.pending"))
 	{
+		short restart = goat_restart_pending();
+
 		if (settings_pending.count == 1)
 			snprintf(value, size, "1 CHANGE");
 		else if (settings_pending.count > 1)
 			snprintf(value, size, "%d CHANGES", (int)settings_pending.count);
+		if (restart)
+			snprintf(value + strlen(value), size - strlen(value), " \302\267 %d AT RESTART", (int)restart);
 	}
 	else
 		return FALSE;
@@ -553,8 +637,28 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	listed = goat_row_at(row == NONE ? goat.chosen : (short)(goat.first + row));
 	if (!listed)
 		return FALSE;
+	if (!strcmp(name, "goat reset"))
+	{
+		/* (C15: X lets go of the row's change waiting) */
+		if (!goat_row_edited(listed))
+			return FALSE;
+		settings_pending_remove(listed->row->setting);
+		ui_play_audio_feedback_sound(SOUND_CURSOR);
+		return TRUE;
+	}
 	if (goat_row_dimmed(listed))
 	{
+		short by = goat_dimmed_by(listed);
+
+		/* (C16: A on a dimmed row chooses the row that dims it, on its tab) */
+		if (!strcmp(name, "goat row") && by != NONE)
+		{
+			goat.tab = settings_spec_rows[by].tab;
+			goat.jump = (short)(by + 1);
+			goat.refocus = TRUE;
+			ui_play_audio_feedback_sound(SOUND_CURSOR);
+			return TRUE;
+		}
 		ui_play_audio_feedback_sound(SOUND_ERROR);
 		return TRUE;
 	}

@@ -535,6 +535,7 @@ static struct screen_action const screen_actions[] =
 	{ "goat right", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat row", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat ok", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat reset", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat back", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 };
 
@@ -559,7 +560,7 @@ static char const *const screen_action_names[] =
 	"layout color right", "layout bindings use", "dlss accept", "dlss remove", "dlss restart", "dlss page up",
 	"dlss page down", "data add", "data open folder", "goat tab quick", "goat tab video", "goat tab audio",
 	"goat tab controls", "goat tab interface", "goat tab accessibility", "goat tab profiles", "goat tab mods",
-	"goat tab online", "goat tab vr", "goat left", "goat right", "goat row", "goat ok", "goat back",
+	"goat tab online", "goat tab vr", "goat left", "goat right", "goat row", "goat ok", "goat reset", "goat back",
 };
 
 /* a binding's value: the saved game's mission and difficulty (player 1's
@@ -603,7 +604,7 @@ static char const *const screen_binding_names[] =
 	"dlss.detail", "dlss.heading", "dlss.status", "dlss.credit", "dlss.license.empty", "dlss.can_accept",
 	"dlss.can_remove", "dlss.can_restart", "dlss.panel",
 	"data.detail", "data.heading", "data.status", "data.from", "data.folder", "data.opened", "data.add",
-	"goat.tab", "goat.title", "goat.crumb", "goat.help", "goat.pending",
+	"goat.tab", "goat.title", "goat.crumb", "goat.help", "goat.pending", "goat.edited",
 };
 
 /* the row sources a table may name (menu_table.h), and their names */
