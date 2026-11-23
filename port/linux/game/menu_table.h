@@ -88,6 +88,21 @@ struct menu_table_cell
 	/* its words the text field being typed into (pc_menu_text_field_show
 	shows them, its caret blinking), in the place of its control */
 	short editing;
+	/* (a table of plates', style="plate") its row has a change waiting: a
+	bar at its plate's left (C15); and what its value opens
+	(MENU_TABLE_OPENS_*) */
+	short edited;
+	short opens;
+};
+
+/* what a control cell's value opens (menu_table_cell's opens) */
+enum
+{
+	MENU_TABLE_OPENS_NONE,
+	/* (a list: a down arrow in the place of its right one) */
+	MENU_TABLE_OPENS_LIST,
+	/* (a page: no words, a right arrow alone) */
+	MENU_TABLE_OPENS_PAGE,
 };
 
 /* a control cell's controls (menu_table_cell's control) */

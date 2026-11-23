@@ -513,7 +513,7 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 
 	if (parent_element == _element_screen && !strcmp(name, "tabs"))
 	{
-		static char const *const names[] = { "id", "current", "if", "when", NULL };
+		static char const *const names[] = { "id", "current", "if", "when", "style", "marked", NULL };
 
 		*element = _element_tabs;
 		attributes_read(reader, name, attributes, names, values);
@@ -525,8 +525,15 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 			screen->blocks[block].value = values[1];
 			screen->blocks[block].condition = values[2];
 			screen->blocks[block].when = values[3];
+			screen->blocks[block].marked = values[5];
 			if (values[1])
 				binding_check(reader, values[1]);
+			if (!reader->failed && values[4] && strcmp(values[4], "stock") && strcmp(values[4], "folder"))
+				reader_problem(reader, "a <tabs>' style is stock or folder", NULL);
+			if (values[4] && !strcmp(values[4], "folder"))
+				screen->blocks[block].style = MENU_SCREEN_STYLE_FOLDER;
+			if (!reader->failed && values[5])
+				binding_check(reader, values[5]);
 			shown_check(reader, values[2], values[3]);
 		}
 	}
@@ -559,7 +566,7 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 	}
 	else if (parent_element == _element_screen && !strcmp(name, "table"))
 	{
-		static char const *const names[] = { "id", "source", "sorted", "do", "empty", "lanes", "left", "right", NULL };
+		static char const *const names[] = { "id", "source", "sorted", "do", "empty", "lanes", "left", "right", "style", NULL };
 
 		*element = _element_table;
 		attributes_read(reader, name, attributes, names, values);
@@ -592,6 +599,12 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 				action_check(reader, table->left_action);
 			if (!reader->failed && table->right_action)
 				action_check(reader, table->right_action);
+			if (!reader->failed && values[8] && strcmp(values[8], "stock") && strcmp(values[8], "plate"))
+				reader_problem(reader, "a <table>'s style is stock or plate", NULL);
+			if (values[8] && !strcmp(values[8], "plate"))
+				table->style = MENU_SCREEN_STYLE_PLATE;
+			if (!reader->failed && table->style == MENU_SCREEN_STYLE_PLATE && table->lanes > 1)
+				reader_problem(reader, "a <table> of plates has no lanes", NULL);
 		}
 	}
 	else if (parent_element == _element_table && !strcmp(name, "lane"))

@@ -14,9 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, menu_layout, mutated, read, run  # noqa: E402
 
 SOURCE = "port/linux/game/menu_shapes.c"
-CASES = ["inside", "texture", "cut"]
+CASES = ["inside", "texture", "cut", "triangle"]
 FUNCTIONS = ("menu_shape_rectangle", "menu_shape_corner", "menu_shape_rounded", "menu_shape_pixel_edge",
-             "menu_shape_rounded_picture")
+             "menu_shape_rounded_picture", "menu_shape_triangle_pixels")
 
 # a fault in the code, and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -31,6 +31,11 @@ NEGATIVE_CONTROLS = {
     # the picture square: no radius
     "picture-square": (("\t\tfloorf(radius * pixels + 0.5f), 0.0f, color, 0);", "\t\t0.0f, 0.0f, color, 0);"),
                        "cut"),
+    # a triangle's corners kept as given: one given the other way round culled
+    "triangle-unturned": (("order[1] = (short)(turn > 0.0f ? 1 : 2);", "order[1] = 1;"), "triangle"),
+    # its sides blended inward, over its fill, not a pixel past them
+    "triangle-inward": (("out_x = dy / length;\n\t\tout_y = -dx / length;",
+                         "out_x = -dy / length;\n\t\tout_y = dx / length;"), "triangle"),
 }
 
 

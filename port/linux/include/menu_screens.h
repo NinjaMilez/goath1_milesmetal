@@ -10,8 +10,8 @@ types, for both.
 A screen file holds <screen> (name, back), and in it, from the top of the
 screen down: <title-art/>, <header> (title, picture, detail, a <button>),
 <list> (focus) holding <item>s (id, label, hint or <hint>s, do, when, picture, backdrop),
-<cards> holding <card>s, <tabs> (current) holding <tab>s, <table> (source,
-sorted, do, empty, lanes, left, right) holding <lane>s, <column>s (each a <search> in its title) and a
+<cards> holding <card>s, <tabs> (current, style, marked) holding <tab>s, <table> (source,
+sorted, do, empty, lanes, left, right, style) holding <lane>s, <column>s (each a <search> in its title) and a
 <button>, <search>, <panel>s (each its if) holding <heading>, <text>, <pills> of <pill>s,
 <pair>, <choice>, <picture>, <spartan> and <button>s, <chat> (source, lines, do, if), <space/>, <box> (x, y, width, align) holding a
 <list> and a <legend> (x), <objectives> (title), <dialog> (title, text) holding a <list> of its
@@ -111,6 +111,17 @@ enum menu_screen_block_kind
 
 /* a <dialog>'s choices, at most */
 #define MENU_SCREEN_MAXIMUM_CHOICES 4
+
+/* a <table>'s or <tabs>' style: stock's (its rows' and tabs' pictures), or
+drawn as shapes: a table's rows as plates (a value between arrows, no
+column titles), the tabs as a folder (the current one's outline open into
+the panel, the others words, marked ones with a dot) */
+enum menu_screen_style
+{
+	MENU_SCREEN_STYLE_STOCK,
+	MENU_SCREEN_STYLE_PLATE,
+	MENU_SCREEN_STYLE_FOLDER
+};
 
 /* a <spartan>'s color: the focused <colors> item's, the profile's, or a
 binding's (its value, the block's value: a color's number, random, or none
@@ -218,6 +229,10 @@ struct menu_screen_block
 	char const *left_action;
 	char const *right_action;
 	char const *dim;
+	/* (a table's or tabs' style, menu_screen_style; a tabs' marked: the
+	binding naming its marked tabs, their ids split by spaces) */
+	short style;
+	char const *marked;
 	/* (a <dialog>'s words, under its title; a <stick>'s reading) */
 	char const *text;
 	/* (a <stick>'s line under its reading) */

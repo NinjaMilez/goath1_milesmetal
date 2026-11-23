@@ -4,12 +4,13 @@ first tab (video_settings_screen) as SETTINGS opens it. The tall layout: the tab
 tab's rows in the table at the left (the row source settings.rows, port/linux/game/goat_settings.inc: each row a row of
 the settings pages' own, as tools/settings_spec.py lists them in port/linux/game/settings_spec.inc), and in the panel the
 chosen row's help. Left and right step a row's value, A steps it on or opens its page; the values wait until OK (Y),
-which writes and applies them as the pages' OK does; B lets them go and goes back. A row with a change waiting has a
-dot (the edited column) and RESET (X) lets go of it; one that applies at restart has a RESTART pill, and the band
-counts them. A on a dimmed row chooses the row that dims it. -->
+which writes and applies them as the pages' OK does; B lets them go and goes back. The rows are plates (style="plate",
+as ce10 draws them): a label, its value centred between arrows. A row with a change waiting has a bar at its plate's
+left, its tab a dot (marked="goat.tab_edited"), and RESET (X) lets go of it; one that applies at restart has a RESTART
+pill, and the band counts them. A on a dimmed row chooses the row that dims it. -->
 <screen name="goat_settings" back="goat back">
 	<header title="SETTINGS" detail="{goat.pending}"/>
-	<tabs current="goat.tab">
+	<tabs current="goat.tab" style="folder" marked="goat.tab_edited">
 		<tab id="quick" label="QUICK" do="goat tab quick"/>
 		<tab id="video" label="VIDEO" do="goat tab video"/>
 		<tab id="audio" label="AUDIO" do="goat tab audio"/>
@@ -21,10 +22,9 @@ counts them. A on a dimmed row chooses the row that dims it. -->
 		<tab id="online" label="ONLINE" do="goat tab online"/>
 		<tab id="vr" label="VR" do="goat tab vr"/>
 	</tabs>
-	<table source="settings.rows" do="goat row" left="goat left" right="goat right" empty="No settings here on this computer.">
-		<column id="edited" kind="dot" width="8" gap="0" touch="2 22 8 0 0"/>
-		<column id="label" label="SETTING" kind="strong" width="196" grow="72" title-width="96" touch="12 7 200 0 72"/>
-		<column id="value" label="VALUE" kind="control" width="184" grow="72" align="right" touch="212 7 140 72 72"/>
+	<table source="settings.rows" do="goat row" left="goat left" right="goat right" style="plate" empty="No settings here on this computer.">
+		<column id="label" label="SETTING" kind="strong" width="200" grow="72" title-width="96" touch="12 7 200 0 72"/>
+		<column id="value" label="VALUE" kind="control" width="160" gap="16" grow="72" align="right" touch="212 7 140 72 72"/>
 	</table>
 	<panel>
 		<heading text="{goat.title}" lines="2"/>

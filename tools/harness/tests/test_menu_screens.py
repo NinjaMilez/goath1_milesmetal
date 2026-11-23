@@ -55,10 +55,10 @@ NEGATIVE_CONTROLS = {
     # a table's left not checked: an action the game has not got taken
     "table-left-unchecked": ("\t\t\t\taction_check(reader, table->left_action);\n", "\n", "lanes"),
     # a dot's column refused (the kinds counted short)
-    "dot-unknown": ("for (kind = 0; kind < 7 && values[2]; kind++)", "for (kind = 0; kind < 4 && values[2]; kind++)",
+    "dot-unknown": ("for (kind = 0; kind < (int)(sizeof(kinds) / sizeof(kinds[0])) && values[2]; kind++)", "for (kind = 0; kind < 4 && values[2]; kind++)",
                     "lanes"),
     # a swatch's column refused (the kinds counted short): Profile Color's file refused
-    "swatch-unknown": ("for (kind = 0; kind < 7 && values[2]; kind++)",
+    "swatch-unknown": ("for (kind = 0; kind < (int)(sizeof(kinds) / sizeof(kinds[0])) && values[2]; kind++)",
                        "for (kind = 0; kind < 5 && values[2]; kind++)", "profile_color"),
     # a choice with no right taken
     "choice-no-right": ("else if (!choice->left_action || !choice->right_action)", "else if (!choice->left_action)",

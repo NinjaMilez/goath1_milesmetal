@@ -30,6 +30,10 @@ none of its rows opens */
 #define GOAT_SETTINGS_PAGE "main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen"
 /* a dimmed row's words, 0xRRGGBBAA */
 #define GOAT_DIMMED_COLOR 0x808080FFUL
+/* the fewest choices a segmented row shows as segments (C13; fewer, its
+words between arrows, as ce10's on and off rows): MENU_TABLE_CHOICES + 1
+for none */
+#define GOAT_SEGMENTS_LEAST 3
 /* a row that opens a page's value: an arrow (U+203A, as a link's label ends) */
 #define GOAT_OPENS "\342\200\272"
 
@@ -237,6 +241,37 @@ static boolean goat_row_edited(struct goat_row const *listed)
 	return listed->row->setting && settings_pending_find(listed->row->setting) != NONE;
 }
 
+/* whether a spec row's setting has a change waiting (its page's row looked
+up alone: a row listed twice is the one setting) */
+static boolean goat_spec_pending(short spec)
+{
+	struct settings_spec_row const *spec_row = &settings_spec_rows[spec];
+	struct halo_menu_model_row const *row = goat_model_row(goat_model_screen(spec_row->screen), spec_row->row);
+
+	return row && row->setting && settings_pending_find(row->setting) != NONE;
+}
+
+/* the tabs (of settings_spec_tabs) with a row with a change waiting, in one
+pass (QUICK's its rows'), the first most of them; none while nothing waits */
+static void goat_tabs_edited(boolean *edited, short most)
+{
+	short index;
+
+	for (index = 0; index < most; index++)
+		edited[index] = FALSE;
+	if (!settings_pending.count || most < 1)
+		return;
+	for (index = 0; index < settings_spec_quick_count && !edited[0]; index++)
+		edited[0] = goat_spec_pending(settings_spec_quick[index]);
+	for (index = 0; index < settings_spec_row_count; index++)
+	{
+		short tab = settings_spec_rows[index].tab;
+
+		if (tab > 0 && tab < most && !edited[tab])
+			edited[tab] = goat_spec_pending(index);
+	}
+}
+
 /* the changes waiting that apply when the game restarts (C19's legend):
 the settings of the listed spec rows marked so that have one, each once
 (two rows of one setting one change) */
@@ -427,23 +462,6 @@ static boolean goat_slider_step(struct goat_row const *listed, short step)
 	return TRUE;
 }
 
-/* whether an on/off value is on (1), off (0), or neither word (NONE) */
-static short goat_switch_on(char const *value)
-{
-	static char const *const on[] = { "true", "on", "yes", "1", "enabled" };
-	static char const *const off[] = { "false", "off", "no", "0", "disabled" };
-	short index;
-
-	for (index = 0; index < (short)NUMBEROF(on); index++)
-	{
-		if (!_stricmp(value, on[index]))
-			return 1;
-		if (!_stricmp(value, off[index]))
-			return 0;
-	}
-	return NONE;
-}
-
 /* a slider's place along it, in thousandths */
 static short goat_slider_thousandths(struct settings_slider const *slider, double value)
 {
@@ -473,7 +491,7 @@ static void goat_control(struct goat_row const *listed, struct menu_table_cell *
 		index = goat_choice_index(listed, &setting);
 		if (!setting)
 			return;
-		if (spec_row->control == SETTINGS_SPEC_SEGMENTED && setting->value_count >= 2 &&
+		if (spec_row->control == SETTINGS_SPEC_SEGMENTED && setting->value_count >= GOAT_SEGMENTS_LEAST &&
 			setting->value_count <= MENU_TABLE_CHOICES)
 		{
 			char word[96];
@@ -488,12 +506,8 @@ static void goat_control(struct goat_row const *listed, struct menu_table_cell *
 				halo_menus_utf16(word, cell->choices[choice], MENU_TABLE_CHOICE_LENGTH);
 			}
 		}
-		else if (spec_row->control == SETTINGS_SPEC_SWITCH && index != NONE &&
-			goat_switch_on(setting->values[index]) != NONE)
-		{
-			cell->control = MENU_TABLE_CONTROL_PIP;
-			cell->control_value = goat_switch_on(setting->values[index]);
-		}
+		else if (spec_row->control == SETTINGS_SPEC_DROPDOWN)
+			cell->opens = MENU_TABLE_OPENS_LIST;
 		return;
 	}
 	if (!strcmp(row->kind, "slider") && (slider = settings_slider_made(row)) != NULL)
@@ -509,7 +523,9 @@ static void goat_control(struct goat_row const *listed, struct menu_table_cell *
 		{
 			cell->control_mark = goat_slider_thousandths(slider, fallback);
 		}
+		return;
 	}
+	cell->opens = MENU_TABLE_OPENS_PAGE;
 }
 
 /* a click or a tap along a row's segments or bar (pick, in thousandths):
@@ -725,12 +741,10 @@ static void goat_cell(short index, char const *column, int focused, struct menu_
 	cell->frame = NONE;
 	if (!listed)
 		return;
-	if (!strcmp(column, "edited"))
-	{
-		/* (C15: a dot while a change waits, blue's) */
-		cell->frame = (short)(goat_row_edited(listed) ? 1 : NONE);
-		return;
-	}
+	/* (C15: its plate's bar while a change waits; C16: both a third as
+	strong while the row is not enabled) */
+	cell->edited = (short)goat_row_edited(listed);
+	cell->disabled = (short)goat_row_dimmed(listed);
 	if (!strcmp(column, "label"))
 		snprintf(text, sizeof(text), "%s", settings_spec_rows[listed->spec].label);
 	else if (!strcmp(column, "value"))
@@ -843,6 +857,27 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 		/* (the chosen row has a change waiting: its RESET shown) */
 		if (listed && goat_row_edited(listed))
 			snprintf(value, size, "1");
+	}
+	else if (!strcmp(name, "goat.tab_edited"))
+	{
+		/* (the tabs with a change waiting, their ids: QUICK's its rows') */
+		boolean edited[32];
+		short tab, most = (short)PIN(settings_spec_tab_count, 0, (short)NUMBEROF(edited));
+
+		goat_tabs_edited(edited, most);
+		for (tab = 0; tab < most; tab++)
+		{
+			char const *id = settings_spec_tabs[tab];
+			unsigned long at = strlen(value), letter;
+
+			if (!edited[tab] || at + strlen(id) + 2 > size)
+				continue;
+			if (at)
+				value[at++] = ' ';
+			for (letter = 0; id[letter]; letter++)
+				value[at++] = (char)tolower((unsigned char)id[letter]);
+			value[at] = 0;
+		}
 	}
 	else if (!strcmp(name, "goat.pending"))
 	{

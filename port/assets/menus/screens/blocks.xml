@@ -126,6 +126,13 @@ picture, the line, the words for no rows) -->
 		<on event="start" run="port screen do"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
 	</widget>
+	<!-- a tab of tabs drawn as folders (style="folder"): no picture, the
+	current one's outline drawn (menu_screen_tall.inc's tall_tabs_draw) -->
+	<widget name="screens/folder_tab" type="text" width="86" height="22" font="ui\small_ui" color="#FF2896FF" align="center" text_y="2">
+		<on event="a" run="port screen do"/>
+		<on event="start" run="port screen do"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
 	<widget name="screens/chip" type="text" width="92" height="52" bitmap="main_menu/parts/chip_92x52" font="ui\small_ui" color="#FF2896FF" align="center" text_y="19">
 		<on event="a" run="port screen do"/>
 		<on event="start" run="port screen do"/>
@@ -196,6 +203,23 @@ picture, the line, the words for no rows) -->
 	<!-- a row whose table steps a value with left and right (GOAT H1's
 	Settings, display.goat_menus): the row's, and the table's left and right -->
 	<widget name="screens/step_row" width="404" height="24" flags="keep_ends" bitmap="main_menu/parts/row_404x24">
+		<on event="a" run="port screen do"/>
+		<on event="start" run="port screen do"/>
+		<on event="left" run="port screen left"/>
+		<on event="right" run="port screen right"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="port screen do"/>
+	</widget>
+	<!-- a row of a table of plates (style="plate", GOAT H1's Settings): no
+	picture, its plate drawn (tall_plate_draw); the row's, and one that steps
+	a value with left and right -->
+	<widget name="screens/plate_row" width="404" height="24">
+		<on event="a" run="port screen do"/>
+		<on event="start" run="port screen do"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="port screen do"/>
+	</widget>
+	<widget name="screens/plate_step_row" width="404" height="24">
 		<on event="a" run="port screen do"/>
 		<on event="start" run="port screen do"/>
 		<on event="left" run="port screen left"/>

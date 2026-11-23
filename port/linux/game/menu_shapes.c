@@ -8,7 +8,8 @@ keys, source/interface/virtual_keyboard.c; the keyboard's panels shaded
 from one colour at the top to another at the bottom), a picture with its corners cut
 round (a menu bitmap's radius: the campaign's mission pictures,
 source/interface/ui_widget.c), a text field's caret (a bar about the
-capitals, source/interface/ui_widget.c), and a band shaded from one colour
+capitals, source/interface/ui_widget.c), a triangle (a spinner's arrows,
+GOAT H1's Settings' plates: port/linux/game/menu_screen_tall.inc), and a band shaded from one colour
 at its top to another at its bottom (the name keyboard's backdrop, as the
 menus' bitmaps\gradient has it). Each is drawn as quadrilaterals of the
 maps' white texture (the game globals' default textures), or of the
@@ -43,6 +44,7 @@ void menu_shape_rounded_picture(struct bitmap_data *bitmap, real x0, real y0, re
 	real u1, real v1, real radius, pixel32 color);
 void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bottom);
 void menu_shape_caret(real x, real y0, real y1, real width, pixel32 color);
+void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, pixel32 color);
 real menu_shape_pixels(void);
 
 /* ---------- constants */
@@ -245,6 +247,55 @@ static void menu_shape_rounded(struct bitmap_data *white, struct menu_shape_text
 	}
 }
 
+/* a triangle in the display's pixels, filled, its sides blended to nothing
+over a pixel past them (as a glyph's edges are); each quadrilateral's
+corners turning as the rectangles' do, which the renderer may cull
+otherwise, whichever way its corners were given */
+static void menu_shape_triangle_pixels(struct bitmap_data *white, real pixels, real const x[3], real const y[3],
+	pixel32 color)
+{
+	real turn = (x[1] - x[0]) * (y[2] - y[0]) - (y[1] - y[0]) * (x[2] - x[0]);
+	pixel32 clear = color & 0x00FFFFFFUL;
+	short order[3], side;
+	real qx[4], qy[4];
+	pixel32 colors[4];
+
+	if (turn == 0.0f)
+		return;
+	/* (its corners in the rectangles' turn: a positive cross product) */
+	order[0] = 0;
+	order[1] = (short)(turn > 0.0f ? 1 : 2);
+	order[2] = (short)(turn > 0.0f ? 2 : 1);
+	/* (the fill: a quadrilateral of its last corner twice) */
+	qx[0] = x[order[0]]; qy[0] = y[order[0]];
+	qx[1] = x[order[1]]; qy[1] = y[order[1]];
+	qx[2] = x[order[2]]; qy[2] = y[order[2]];
+	qx[3] = x[order[2]]; qy[3] = y[order[2]];
+	colors[0] = colors[1] = colors[2] = colors[3] = color;
+	menu_shape_quad(white, NULL, pixels, qx, qy, colors);
+	/* (each side's pixel past it, from its colour to none) */
+	for (side = 0; side < 3; side++)
+	{
+		short from = order[side], to = order[(side + 1) % 3];
+		real dx = x[to] - x[from], dy = y[to] - y[from];
+		real length = sqrtf(dx * dx + dy * dy);
+		real out_x, out_y;
+
+		if (length <= 0.0f)
+			continue;
+		/* (outward: left of the way round, the y axis down) */
+		out_x = dy / length;
+		out_y = -dx / length;
+		qx[0] = x[from] + out_x; qy[0] = y[from] + out_y;
+		qx[1] = x[to] + out_x; qy[1] = y[to] + out_y;
+		qx[2] = x[to]; qy[2] = y[to];
+		qx[3] = x[from]; qy[3] = y[from];
+		colors[0] = colors[1] = clear;
+		colors[2] = colors[3] = color;
+		menu_shape_quad(white, NULL, pixels, qx, qy, colors);
+	}
+}
+
 /* a position in the screen's units as the display's pixel edge nearest it */
 static real menu_shape_pixel_edge(real units, real pixels)
 {
@@ -399,6 +450,33 @@ void menu_shape_band(
 		return;
 	menu_shape_rectangle(white, NULL, pixels, menu_shape_pixel_edge(x0, pixels), menu_shape_pixel_edge(y0, pixels),
 		menu_shape_pixel_edge(x1, pixels), menu_shape_pixel_edge(y1, pixels), top, bottom);
+}
+
+/* a triangle in the screen's units (a spinner's arrow), its corners in the
+display's pixels where they fall (not on their edges: a point's place is
+its own), its sides blended over a pixel */
+void menu_shape_triangle(
+	real x0,
+	real y0,
+	real x1,
+	real y1,
+	real x2,
+	real y2,
+	pixel32 color)
+{
+	struct bitmap_data *white = menu_shape_white();
+	real pixels = menu_shape_pixels();
+	real x[3], y[3];
+
+	if (!white || !(color >> 24))
+		return;
+	x[0] = (x0 - MENU_SHAPE_PIXEL_ORIGIN) * pixels;
+	y[0] = (y0 - MENU_SHAPE_PIXEL_ORIGIN) * pixels;
+	x[1] = (x1 - MENU_SHAPE_PIXEL_ORIGIN) * pixels;
+	y[1] = (y1 - MENU_SHAPE_PIXEL_ORIGIN) * pixels;
+	x[2] = (x2 - MENU_SHAPE_PIXEL_ORIGIN) * pixels;
+	y[2] = (y2 - MENU_SHAPE_PIXEL_ORIGIN) * pixels;
+	menu_shape_triangle_pixels(white, pixels, x, y, color);
 }
 
 /* a text field's caret: a bar from x, width units wide (a pixel at least),

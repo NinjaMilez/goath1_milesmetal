@@ -606,7 +606,7 @@ static char const *const screen_binding_names[] =
 	"dlss.detail", "dlss.heading", "dlss.status", "dlss.credit", "dlss.license.empty", "dlss.can_accept",
 	"dlss.can_remove", "dlss.can_restart", "dlss.panel",
 	"data.detail", "data.heading", "data.status", "data.from", "data.folder", "data.opened", "data.add",
-	"goat.tab", "goat.title", "goat.crumb", "goat.help", "goat.pending", "goat.edited",
+	"goat.tab", "goat.title", "goat.crumb", "goat.help", "goat.pending", "goat.edited", "goat.tab_edited",
 };
 
 /* the row sources a table may name (menu_table.h), and their names */
@@ -2462,6 +2462,8 @@ void menu_screen_widget_drawing(struct widget_instance const *widget, point2d of
 		Layout's) */
 		if (open->widget && tall_screens[index])
 		{
+			tall_plate_draw(tall_screens[index], widget, offset);
+			tall_tabs_draw(tall_screens[index], widget, offset);
 			tall_symbol_draw(tall_screens[index], widget, offset);
 			tall_control_draw(tall_screens[index], widget, offset);
 		}
