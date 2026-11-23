@@ -138,7 +138,10 @@ enum menu_screen_cell_kind
 	/* (a controller layout's symbol: its legend, the cell's words, in a
 	cap of the cell's fill, round or square by its frame; Controller
 	Layout's) */
-	MENU_SCREEN_CELL_SYMBOL
+	MENU_SCREEN_CELL_SYMBOL,
+	/* (its words, or a control in their place as its row's source says:
+	segments, a bar, a pip; menu_table.h's MENU_TABLE_CONTROL_*) */
+	MENU_SCREEN_CELL_CONTROL
 };
 
 /* a building block: its kind, the block it is in (-1: the screen), and what

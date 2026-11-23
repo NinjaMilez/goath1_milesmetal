@@ -497,7 +497,7 @@ int main(int argc, char **argv)
 		menu_screen_free(&screen);
 		/* (a column of a kind there is none of refused, naming the kinds) */
 		refused("<screen name=\"main\"><table source=\"test.rows\"><column id=\"a\" kind=\"chip\" width=\"9\"/>"
-			"</table></screen>", "text, strong, ping, star, dot, swatch or symbol");
+			"</table></screen>", "text, strong, ping, star, dot, swatch, symbol or control");
 		/* (a background neither own nor tall refused) */
 		refused("<screen name=\"main\" background=\"blue\"><list><item label=\"A\" do=\"quit\"/></list></screen>",
 			"background is own or tall");
@@ -580,7 +580,7 @@ int main(int argc, char **argv)
 		refused(TABLE("<column label=\"A\" width=\"10\"/>"), "<column> has no id");
 		refused(TABLE("<column id=\"a\"/>"), "<column> has no width");
 		refused(TABLE("<column id=\"a\" width=\"wide\"/>"), "width is a number");
-		refused(TABLE("<column id=\"a\" width=\"10\" kind=\"bars\"/>"), "kind is text, strong, ping, star, dot, swatch or symbol");
+		refused(TABLE("<column id=\"a\" width=\"10\" kind=\"bars\"/>"), "kind is text, strong, ping, star, dot, swatch, symbol or control");
 		refused(TABLE("<column id=\"a\" width=\"10\" align=\"center\"/>"), "align is left or right");
 		refused(TABLE("<column id=\"a\" width=\"10\" touch=\"1 2\"/>"), "touch is");
 		refused(TABLE("<column id=\"a\" width=\"10\" sort=\"sort nowhere\"/>"), "no action \"sort nowhere\"");
@@ -1064,7 +1064,24 @@ int main(int argc, char **argv)
 		CHECK(kind_total(&screen, MENU_SCREEN_COLUMN, -2) == 3 && kind_total(&screen, MENU_SCREEN_CHOICE, -2) == 2,
 			"its columns and choices");
 		menu_screen_free(&screen);
-		refused(TABLE("<column id=\"a\" width=\"10\" kind=\"symbols\"/>"), "swatch or symbol");
+		refused(TABLE("<column id=\"a\" width=\"10\" kind=\"symbols\"/>"), "symbol or control");
+	}
+	else if (!strcmp(name, "goat_settings"))
+	{
+		struct menu_screen_block const *value;
+
+		/* (GOAT H1's Settings: its ten tabs, its value column a control's;
+		a control column read, a kind past it refused) */
+		CHECK(read_text(goat_settings_xml, &screen, problem), "GOAT H1's Settings' file is refused: %s", problem);
+		CHECK(kind_total(&screen, MENU_SCREEN_TAB, -2) == 10, "its ten tabs");
+		value = block_of(&screen, "value");
+		CHECK(value && value->kind == MENU_SCREEN_COLUMN && value->cell == MENU_SCREEN_CELL_CONTROL,
+			"its value column a control's");
+		menu_screen_free(&screen);
+		CHECK(read_text(TABLE("<column id=\"a\" width=\"10\" kind=\"control\"/>"), &screen, problem),
+			"a control column refused: %s", problem);
+		menu_screen_free(&screen);
+		refused(TABLE("<column id=\"a\" width=\"10\" kind=\"controls\"/>"), "symbol or control");
 	}
 	else if (!strcmp(name, "keyboard"))
 	{

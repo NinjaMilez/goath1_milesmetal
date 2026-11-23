@@ -326,6 +326,8 @@ static boolean screen_call_goat(struct widget_instance *widget, struct event_rec
 /* the row of the table an action is run for (0 up, on the table), NONE for
 none (a key's, a button's) */
 static short screen_action_row = NONE;
+/* (menu_table.h's) */
+short menu_table_control_pick = NONE;
 
 static struct screen_action const screen_actions[] =
 {
@@ -2459,7 +2461,10 @@ void menu_screen_widget_drawing(struct widget_instance const *widget, point2d of
 		/* (its table's symbols' caps, under their legends: Controller
 		Layout's) */
 		if (open->widget && tall_screens[index])
+		{
 			tall_symbol_draw(tall_screens[index], widget, offset);
+			tall_control_draw(tall_screens[index], widget, offset);
+		}
 		/* (its chat's on-screen keyboard, over everything) */
 		if (open->widget && tall_screens[index] && tall_screens[index]->chat_keyboard == widget)
 			tall_chat_keyboard_draw(tall_screens[index], offset);

@@ -24,7 +24,7 @@ counts them. A on a dimmed row chooses the row that dims it. -->
 	<table source="settings.rows" do="goat row" left="goat left" right="goat right" empty="No settings here on this computer.">
 		<column id="edited" kind="dot" width="8" gap="0" touch="2 22 8 0 0"/>
 		<column id="label" label="SETTING" kind="strong" width="196" grow="72" title-width="96" touch="12 7 200 0 72"/>
-		<column id="value" label="VALUE" width="184" grow="72" align="right" touch="212 7 140 72 72"/>
+		<column id="value" label="VALUE" kind="control" width="184" grow="72" align="right" touch="212 7 140 72 72"/>
 	</table>
 	<panel>
 		<heading text="{goat.title}" lines="2"/>
