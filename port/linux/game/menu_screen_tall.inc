@@ -31,6 +31,9 @@ the PC version's gradient's, so that the title is under the title band's top (CE
 the band and all under it (its title, detail and button, the tabs, the table and the panel) this much lower,
 the rows' and the panel's foot where they were (on a touchscreen, the tall layout's own) */
 #define TALL_CE_BAND_DROP 30
+/* and its footer, as ce10 draws it: the gradient's footer's line at 409 and its band to 443 (34, a prompt's
+height and its gap each side), the scene under it; the bar, the rows' and the panel's foot this much higher */
+#define TALL_CE_FOOT_LIFT 34
 #define TALL_DETAIL_X 300
 #define TALL_DETAIL_Y 11
 #define TALL_DETAIL_WIDTH 312
@@ -497,6 +500,8 @@ struct screen_tall
 	struct menu_screen_block const *header;
 	/* how much lower the band and all under it are (TALL_CE_BAND_DROP, or 0) */
 	short drop;
+	/* how much higher the footer and the rows' and the panel's foot are (TALL_CE_FOOT_LIFT, or 0) */
+	short lift;
 	struct widget_instance *detail;
 	struct widget_instance *header_bar;
 	struct screen_prompt header_button;
@@ -1075,7 +1080,7 @@ static void tall_lanes_frame(struct screen_tall *tall);
 /* the table's rows' foot: over its chat, if it has one */
 static short tall_rows_bottom(struct screen_tall const *tall)
 {
-	short bottom = ui_widget_port_touch_menus() ? TOUCH_ROWS_BOTTOM : TALL_ROWS_BOTTOM;
+	short bottom = ui_widget_port_touch_menus() ? TOUCH_ROWS_BOTTOM : (short)(TALL_ROWS_BOTTOM - tall->lift);
 
 	return (short)(tall->chat ? bottom - tall->chat_height - TALL_CHAT_GAP : bottom);
 }
@@ -1500,7 +1505,7 @@ static void tall_build_panel(struct screen_tall *tall, struct screen_open *open,
 	short left = touch ? TOUCH_PANEL_X : TALL_PANEL_X;
 	short top = touch ? TOUCH_ROWS_Y : (short)(TALL_PANEL_Y + tall->drop);
 	short width = touch ? TOUCH_PANEL_WIDTH : TALL_PANEL_WIDTH;
-	short height = touch ? TOUCH_PANEL_HEIGHT : (short)(TALL_PANEL_HEIGHT - tall->drop);
+	short height = touch ? TOUCH_PANEL_HEIGHT : (short)(TALL_PANEL_HEIGHT - tall->drop - tall->lift);
 	short inner_x, inner_width = (short)(width - 2 * TALL_PANEL_INSET);
 	short y, previous = NONE;
 	short button_height = touch ? TOUCH_TAP : TALL_PROMPT_HEIGHT, buttons = 0;
@@ -1963,7 +1968,7 @@ tall_bar_lay_out */
 static void tall_build_bar(struct screen_tall *tall, struct menu_screen const *file, long bar_index)
 {
 	boolean touch = ui_widget_port_touch_menus() != 0;
-	short y = touch ? TOUCH_BAR_Y : TALL_BAR_Y;
+	short y = touch ? TOUCH_BAR_Y : (short)(TALL_BAR_Y - tall->lift);
 	long index, count = 0, last_right = NONE;
 
 	tall->bar = tall_add(tall, tall->body, tall_tag(touch ? "bar" : "prompts"), 0, y, 0, 0, 0, touch ? TOUCH_TAP : 0);
@@ -2030,7 +2035,7 @@ static void tall_build_chat(struct screen_tall *tall)
 {
 	boolean touch = ui_widget_port_touch_menus() != 0;
 	short width = touch ? TOUCH_TABLE_WIDTH : TALL_TABLE_WIDTH;
-	short bottom = touch ? TOUCH_ROWS_BOTTOM : TALL_ROWS_BOTTOM;
+	short bottom = touch ? TOUCH_ROWS_BOTTOM : (short)(TALL_ROWS_BOTTOM - tall->lift);
 	short top = (short)(bottom - tall->chat_height), y;
 	short line_height = touch ? TOUCH_CHAT_LINE : TALL_CHAT_LINE;
 	short input_height = touch ? TOUCH_CHAT_INPUT : TALL_CHAT_INPUT;
@@ -2104,6 +2109,7 @@ static boolean tall_build(struct screen_open *open, struct menu_screen const *sc
 	layout's) */
 	tall->drop = screen->tall_background == MENU_SCREEN_BACKGROUND_CE && !ui_widget_port_touch_menus() ?
 		TALL_CE_BAND_DROP : 0;
+	tall->lift = tall->drop ? TALL_CE_FOOT_LIFT : 0;
 	if (screen->tall_background)
 		menu_tags_background_set(widget->definition_tag_index, tall_tag(tall->drop ? "background_ce" : "background"));
 	if (menu_tags_background(widget->definition_tag_index) == NONE)
@@ -4188,7 +4194,7 @@ static void tall_chat_keyboard_draw(struct screen_tall *tall, point2d offset)
 	{
 		x0 = panel->at_x;
 		x1 = (short)(panel->at_x + tall_width(tall, tall->panel_widget));
-		y1 = (short)(TALL_PANEL_Y + TALL_PANEL_HEIGHT - 4);
+		y1 = (short)(TALL_PANEL_Y + TALL_PANEL_HEIGHT - tall->lift - 4);
 	}
 	y0 = (short)(y1 - 5 * TALL_CHAT_KEYBOARD_ROW);
 	{
