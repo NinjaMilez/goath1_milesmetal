@@ -27,7 +27,7 @@ from harness import skip_without_32_bit_abi  # noqa: E402
 SOURCE = "port/linux/src/dsound_sdl.c"
 CASES = ["reference", "impulse", "sines", "aliases", "silent-voice", "mono", "linear", "cut", "cuts", "adpcm", "doppler", "doppler-step",
          "parameter-ramp", "block-size", "hrtf-simd",
-         "limiter", "record", "night", "obstruction", "room-send", "room-send-images", "quiet-levels", "quiet-levels-3d", "resampler-xbox", "resampler-xbox-images", "channels", "surround", "speaker-pan", "surround-71", "lfe", "spatial-choice", "hrtf-cues", "hrtf-paths", "hrtf-switch", "stereo-in-world",
+         "limiter", "record", "night", "obstruction", "room-send", "room-send-images", "quiet-levels", "quiet-levels-3d", "resampler-xbox", "resampler-xbox-images", "channels", "surround", "speaker-pan", "surround-71", "crossover", "lfe", "spatial-choice", "hrtf-cues", "hrtf-paths", "hrtf-switch", "stereo-in-world",
          "stereo-spread",
          "dry-2d",
          "master-volume", "buffers", "sound-off", "background",
@@ -168,6 +168,10 @@ NEGATIVE_CONTROLS = {
     "speaker-seven-one-as-five-one": (("return panned ? 8 : 6;", "return 6;"), "speaker-pan"),
     "speaker-bed-as-five-one": (("speaker_bed_add(gains[0], bins[0]);",
                                  "memcpy(gains[0], bins[0], SPEAKER_BED_BINS * sizeof(float));"), "surround-71"),
+    # audio.crossover_hz: the LFE's share at the mains' level (not 10 dB down), a Butterworth's one half alone
+    "crossover-lfe-level": (("#define LFE_IN_BAND 0.31622776601683794", "#define LFE_IN_BAND 1.0"), "crossover"),
+    "crossover-half": (("for (section = 0; section < 2; section++)\n\t\t\t\tx = crossover_biquad(",
+                        "for (section = 0; section < 1; section++)\n\t\t\t\tx = crossover_biquad("), "crossover"),
     "speaker-near-narrow": (("if (spread || stream->minimum_distance <= 0.0f", "if (1 || stream->minimum_distance <= 0.0f"),
                             "surround-71"),
     # the LFE on 5.1 full range, as it was (an Xbox's AC-3 carried only its bass)

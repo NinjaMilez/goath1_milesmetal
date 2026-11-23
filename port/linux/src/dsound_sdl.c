@@ -5862,6 +5862,104 @@ static void lfe_lowpass(float *output, unsigned long frames)
 	}
 }
 
+/* ---------- bass management
+
+audio.crossover_hz (with audio.speaker_render "panned" on 5.1 and 7.1): the
+bass of every main speaker below the crossover moved to the LFE, for mains
+too small to play it (a PC's speakers, a soundbar's satellites) where the
+receiver does not: each main through a 4th order Linkwitz-Riley high pass,
+their sum through its low pass added to the LFE 10 dB down (the LFE channel
+plays 10 dB above the mains in band, ITU-R BS.775), so a main's sound and
+its bass from the subwoofer add up flat (the two halves sum to an
+all-pass). 0, the default: off. CROSSOVER_LOWEST to CROSSOVER_HIGHEST Hz. */
+#define CROSSOVER_LOWEST 40.0
+#define CROSSOVER_HIGHEST 200.0
+#define LFE_IN_BAND 0.31622776601683794
+
+static struct
+{
+	/* the crossover (Hz; 0 off); each biquad's b0, b1, b2, a1 and a2 (a0
+	1), low pass and high pass, the Linkwitz-Riley's two Butterworth halves
+	alike; the mains' high passes' and the sum's low pass's states
+	(transposed direct form II) */
+	double hz, low[5], high[5];
+	double main_state[MAXIMUM_OUTPUT_CHANNELS][2][2], sum_state[2][2];
+} crossover;
+
+static void crossover_set(double hz)
+{
+	double w, alpha, cosine, a0;
+
+	memset(&crossover, 0, sizeof(crossover));
+	if (!(hz > 0.0))
+		return;
+	crossover.hz = hz < CROSSOVER_LOWEST ? CROSSOVER_LOWEST : hz > CROSSOVER_HIGHEST ? CROSSOVER_HIGHEST : hz;
+	w = 2.0 * 3.14159265358979 * crossover.hz / OUTPUT_RATE;
+	alpha = sin(w) * 0.70710678118654752;
+	cosine = cos(w);
+	a0 = 1.0 + alpha;
+	crossover.low[0] = crossover.low[2] = 0.5 * (1.0 - cosine) / a0;
+	crossover.low[1] = (1.0 - cosine) / a0;
+	crossover.high[0] = crossover.high[2] = 0.5 * (1.0 + cosine) / a0;
+	crossover.high[1] = -(1.0 + cosine) / a0;
+	crossover.low[3] = crossover.high[3] = -2.0 * cosine / a0;
+	crossover.low[4] = crossover.high[4] = (1.0 - alpha) / a0;
+}
+
+static double crossover_biquad(const double *k, double *state, double x)
+{
+	double y = k[0] * x + state[0];
+
+	state[0] = k[1] * x - k[3] * y + state[1];
+	state[1] = k[2] * x - k[4] * y;
+	return y;
+}
+
+/* frames of output (frames of output_channels) bass managed */
+static void bass_manage(float *output, unsigned long frames)
+{
+	unsigned long frame, channel;
+	int section;
+
+	if (!crossover.hz || !speaker_panned || output_channels < 6)
+		return;
+	for (frame = 0; frame < frames; frame++)
+	{
+		float *speakers = output + frame * output_channels;
+		double sum = 0.0;
+
+		for (channel = 0; channel < output_channels; channel++)
+		{
+			double x;
+
+			if (channel == SPEAKER_LFE)
+				continue;
+			x = speakers[channel];
+			sum += x;
+			for (section = 0; section < 2; section++)
+				x = crossover_biquad(crossover.high, crossover.main_state[channel][section], x);
+			speakers[channel] = flush_denormal((float)x);
+		}
+		for (section = 0; section < 2; section++)
+			sum = crossover_biquad(crossover.low, crossover.sum_state[section], sum);
+		speakers[SPEAKER_LFE] = flush_denormal((float)(speakers[SPEAKER_LFE] + LFE_IN_BAND * sum));
+	}
+	/* (silence decays the states toward the denormals) */
+	for (channel = 0; channel <= MAXIMUM_OUTPUT_CHANNELS; channel++)
+	{
+		for (section = 0; section < 2; section++)
+		{
+			double *state = channel < MAXIMUM_OUTPUT_CHANNELS ? crossover.main_state[channel][section] :
+				crossover.sum_state[section];
+
+			if (fabs(state[0]) < 1e-30)
+				state[0] = 0.0;
+			if (fabs(state[1]) < 1e-30)
+				state[1] = 0.0;
+		}
+	}
+}
+
 /* ---------- subsonic filter
 
 The output loses what is below hearing before the limiter: a fourth-order
@@ -7213,6 +7311,8 @@ static void mix(float *output, unsigned long frames, BOOL wait)
 	}
 	/* inhouse (survey #21): rain on the listener */
 	rain_mix(output, frames);
+	/* (audio.crossover_hz: the bass to the LFE) */
+	bass_manage(output, frames);
 	/* the players' voices (voice_audio.c), dry, under the limiter; on 5.1
 	from the front pair (7.1 too) */
 	if (output_channels >= 6)
@@ -7975,6 +8075,7 @@ static void audio_start(void)
 		output_channels = choose_output_channels(platform_audio_device(FALSE, audio_device_name));
 		speaker_panned = output_channels > 2 && speaker_render_panned();
 		speaker_layout_set(speaker_panned ? output_channels : 0);
+		crossover_set(speaker_panned ? config_real("audio.crossover_hz") : 0.0);
 		platform_log("sound: %s%s", output_channels == 8 ? "7.1 surround" : output_channels == 6 ? "5.1 surround" :
 			"stereo", speaker_panned ? ", the world's sounds panned over the speakers (audio.speaker_render)" : "");
 		buffer_frames_choose();
@@ -7986,6 +8087,7 @@ static void audio_start(void)
 		output_channels = 2;
 		speaker_panned = FALSE;
 		speaker_layout_set(0);
+		crossover_set(0.0);
 	}
 	silent_clock_start();
 }

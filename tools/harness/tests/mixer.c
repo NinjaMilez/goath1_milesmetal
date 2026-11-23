@@ -2913,6 +2913,82 @@ holds what is heard under full scale. The stereo16 file is the old one:
 		free(samples);
 		return 0;
 	}
+	/* audio.crossover_hz (bass management, panned 7.1 at 80 Hz): a sine
+	to a main speaker, after a second, heard flat with the LFE's share 10
+	dB up (to 0.05 dB from 30 Hz to 1 kHz), each half 6 dB down at the
+	crossover, the LFE 40 dB down at 1 kHz, the other mains silent; off, or
+	not panned, nothing changed; the setting held to 40 to 200 Hz */
+	CASE("crossover")
+	{
+		static const double hertz[] = { 30.0, 40.0, 60.0, 80.0, 100.0, 150.0, 200.0, 400.0, 1000.0 };
+		static const unsigned long mains[] = { 0, 2, 6, 5 };
+		unsigned long frames = 48000, settle = 24000, frame, channel, m;
+		float *output = malloc(frames * 8 * sizeof(float)), *copy = malloc(frames * 8 * sizeof(float));
+
+		output_channels = 8;
+		speaker_panned = TRUE;
+		speaker_layout_set(8);
+		crossover_set(10.0);
+		CHECK(crossover.hz == CROSSOVER_LOWEST, "a crossover of 10 Hz: %g", crossover.hz);
+		crossover_set(500.0);
+		CHECK(crossover.hz == CROSSOVER_HIGHEST, "a crossover of 500 Hz: %g", crossover.hz);
+		for (m = 0; m < sizeof(mains) / sizeof(mains[0]); m++)
+		{
+			for (index = 0; index < sizeof(hertz) / sizeof(hertz[0]); index++)
+			{
+				double in = 0.0, heard = 0.0, main = 0.0, low = 0.0, others = 0.0;
+
+				memset(output, 0, frames * 8 * sizeof(float));
+				for (frame = 0; frame < frames; frame++)
+					output[frame * 8 + mains[m]] = (float)(0.5 * sin(2.0 * PI * hertz[index] * frame / OUTPUT_RATE));
+				memcpy(copy, output, frames * 8 * sizeof(float));
+				crossover_set(80.0);
+				for (frame = 0; frame < frames; frame += 480)
+					bass_manage(output + frame * 8, 480);
+				for (frame = settle; frame < frames; frame++)
+				{
+					double x = copy[frame * 8 + mains[m]], y = output[frame * 8 + mains[m]];
+					double lfe = output[frame * 8 + SPEAKER_LFE] / 0.31622776601683794; /* (-10 dB, ITU-R BS.775) */
+
+					in += x * x;
+					heard += (y + lfe) * (y + lfe);
+					main += y * y;
+					low += lfe * lfe;
+					for (channel = 0; channel < 8; channel++)
+					{
+						if (channel != mains[m] && channel != SPEAKER_LFE)
+							others += (double)output[frame * 8 + channel] * output[frame * 8 + channel];
+					}
+				}
+				CHECK(fabs(10.0 * log10(heard / in)) < 0.05 && others == 0.0,
+					"bass managed at 80 Hz, %g Hz to speaker %lu: heard %.3f dB, the others %g", hertz[index], mains[m],
+					10.0 * log10(heard / in), others);
+				CHECK(hertz[index] != 80.0 || (fabs(10.0 * log10(main / in) + 6.02) < 0.1 &&
+					fabs(10.0 * log10(low / in) + 6.02) < 0.1), "at the crossover: the main %.2f dB, the LFE %.2f dB",
+					10.0 * log10(main / in), 10.0 * log10(low / in));
+				CHECK(hertz[index] != 1000.0 || 10.0 * log10(low / in) < -40.0, "at 1 kHz the LFE %.2f dB",
+					10.0 * log10(low / in));
+			}
+		}
+		/* (off, and not panned: nothing changed) */
+		for (m = 0; m < 2; m++)
+		{
+			for (frame = 0; frame < frames * 8; frame++)
+				output[frame] = (float)sin(0.001 * frame);
+			memcpy(copy, output, frames * 8 * sizeof(float));
+			crossover_set(m ? 80.0 : 0.0);
+			speaker_panned = !m ? TRUE : FALSE;
+			bass_manage(output, frames);
+			CHECK(!memcmp(output, copy, frames * 8 * sizeof(float)), "bass managed %s", m ? "not panned" : "off");
+		}
+		crossover_set(0.0);
+		speaker_panned = FALSE;
+		speaker_layout_set(0);
+		output_channels = 2;
+		free(output);
+		free(copy);
+		return 0;
+	}
 	/* a 3D voice on 5.1 as the Xbox's AC-3, recorded: from the
 	front pair and the back pair, never the center or the LFE, its power
 	split between them by its direction as measured, through the HRTF and

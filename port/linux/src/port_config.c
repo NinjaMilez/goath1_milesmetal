@@ -771,6 +771,11 @@ static const struct config_setting config_settings[] =
 		"back pairs of speakers, as the Xbox's Dolby Digital did (5.1 only);\n"
 		"\"panned\" from each sound's direction over every speaker round you,\n"
 		"the center and the sides too (7.1 as well). Read when the game starts." },
+	{ "audio.crossover_hz", _config_real, "0", "HALO_AUDIO_CROSSOVER_HZ", _environment_value, _platform_desktop,
+		"With audio.speaker_render \"panned\" on 5.1 and 7.1: the bass of every\n"
+		"speaker below this many Hz (40 to 200; 80 suits most small speakers)\n"
+		"played by the subwoofer instead, for speakers too small for it where\n"
+		"the receiver does not do so itself. 0: off. Read when the game starts." },
 	{ "audio.reverb", _config_boolean, "true", "HALO_REVERB", _environment_value, _platform_all,
 		"Reverberate the world's sounds as the place the player is in does (the\n"
 		"maps' sound environments, as the Xbox's I3DL2 reverb did); false keeps\n"
