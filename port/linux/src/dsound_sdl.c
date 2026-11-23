@@ -356,7 +356,7 @@ struct sdl_stream
 	velocity and minimum distance below, its volume holding the game's fade
 	with distance (dsound_sdl_stream_set_stereo_position, voice_in_world) */
 	BOOL stereo_positioned;
-	/* the sound's bus: NIGHT_BUS_EFFECTS, _DIALOGUE or _MUSIC (night_mix) */
+	/* the sound's bus: NIGHT_BUS_EFFECTS, _DIALOGUE, _MUSIC or _CHATTER (night_mix) */
 	int bus;
 	float headroom;
 	/* on 5.1 (output_channels 6): the gains from each source channel to
@@ -2299,7 +2299,18 @@ to 59 for plain speakers; 5 degrees of turn makes it about 20, 10 cm to one
 side about 56 (plain stereo's). For a listener seated at the centre;
 plain stereo stays the default. 128 taps hold the 2048-tap figures there
 (through the HRTF's own paths, the other ear's signal is about 15 dB down
-from 300 Hz to 6 kHz at 128 taps, 19 at 192: the heads differ more). */
+from 300 Hz to 6 kHz at 128 taps, 19 at 192: the heads differ more).
+
+Its make-up (transaural.makeup_db): plain speakers add the two speakers'
+sound at each ear, the canceller takes that sum away (the ears get the
+headphones' signal), so the cancelled bus came out about 4 dB quieter at the
+ears than everything played plain (the menus, music, 2D dialogue, reverb and
+early reflections): the 3D world quieter under Cortana and drier against its
+own reverb. The taps are raised by the ears' loudness through the plain
+speakers over through the canceller, from the design's own paths: a diffuse
+field's ear signals (equal, their coherence sin(x)/x with x = 2 pi f d / c
+for ears TRANSAURAL_EARS_M apart), pink, K-weighted (BS.1770's), summed over
+the bands. Worked out from whatever HRTF is in use, as the taps are. */
 #define TRANSAURAL_TAPS 128
 #define TRANSAURAL_DELAY 32
 #define TRANSAURAL_FFT 512
@@ -2308,21 +2319,23 @@ from 300 Hz to 6 kHz at 128 taps, 19 at 192: the heads differ more). */
 #define TRANSAURAL_BETA_LOW_HZ 200.0
 #define TRANSAURAL_BETA_HIGH_HZ 7000.0
 #define TRANSAURAL_FADE 16
+#define TRANSAURAL_EARS_M 0.18
 
 /* the canceller: each speaker's taps from each ear's signal, reversed
 (filter[speaker][ear][TRANSAURAL_TAPS - 1 - n] is tap n), each bus's ears'
 last inputs (TRANSAURAL_BUSES), and its largest gain in any band (dB, for
 the log) */
-/* (two buses: the mix's, and the dialogue's that audio.listening_mode and
-the presentations' dialogue stage mix apart, night_dialogue_out, cancelled
-before that stage, so that the dialogue's HRTF is not heard uncancelled) */
-#define TRANSAURAL_BUSES 2
+/* (three buses: the mix's, and the dialogue's and the units' chatter's
+that audio.listening_mode and the presentations' dialogue stage mix apart,
+night_dialogue_out and night_chatter_out, cancelled before that stage, so
+that their HRTF is not heard uncancelled) */
+#define TRANSAURAL_BUSES 3
 static struct
 {
 	BOOL ready;
 	float filter[2][2][TRANSAURAL_TAPS];
 	float history[TRANSAURAL_BUSES][2][TRANSAURAL_TAPS - 1 + MIX_CHUNK_FRAMES];
-	double peak_db;
+	double peak_db, makeup_db;
 } transaural;
 /* (wanted: set each frame, audio.spatial "transaural" with the HRTF on, in
 stereo, not in the VR mode; mixing: the mixer's own copy for this chunk;
@@ -2353,6 +2366,7 @@ static void transaural_design(void)
 	static float impulse[TRANSAURAL_FFT / 2], heard[TRANSAURAL_FFT];
 	unsigned long k, n;
 	int speaker, ear, t;
+	double plain = 0.0, cancelled = 0.0, makeup;
 
 	memset(&transaural, 0, sizeof(transaural));
 	memset(re, 0, sizeof(re));
@@ -2443,7 +2457,53 @@ static void transaural_design(void)
 				out_re[s][e][k] = cr * wr - ci * wi;
 				out_im[s][e][k] = cr * wi + ci * wr;
 			}
+		/* (the make-up's sums: each ear's power through the plain speakers, H, and through the canceller, H C,
+		for a diffuse field's ears, pink and K-weighted, 40 Hz to 16 kHz) */
+		if (hz >= 40.0 && hz <= 16000.0)
+		{
+			static double const k_b[2][3] = { { 1.53512485958697, -2.69169618940638, 1.19839281085285 },
+				{ 1.0, -2.0, 1.0 } };
+			static double const k_a[2][3] = { { 1.0, -1.69065929318241, 0.73248077421585 },
+				{ 1.0, -1.99004745483398, 0.99007225036621 } };
+			double w = 2.0 * HRTF_FIT_PI * hz / OUTPUT_RATE, x = 2.0 * HRTF_FIT_PI * hz * TRANSAURAL_EARS_M / 343.0;
+			double coherence = sin(x) / x, weight = 1.0 / hz, gr[2][2], gi[2][2];
+			int q;
+
+			for (q = 0; q < 2; q++)
+			{
+				double nr = k_b[q][0] + k_b[q][1] * cos(w) + k_b[q][2] * cos(2.0 * w);
+				double ni = -k_b[q][1] * sin(w) - k_b[q][2] * sin(2.0 * w);
+				double dr = k_a[q][0] + k_a[q][1] * cos(w) + k_a[q][2] * cos(2.0 * w);
+				double di = -k_a[q][1] * sin(w) - k_a[q][2] * sin(2.0 * w);
+
+				weight *= (nr * nr + ni * ni) / (dr * dr + di * di);
+			}
+			/* (H C, before the delay, which changes no power: out_re/out_im with it taken back off) */
+			for (e = 0; e < 2; e++)
+				for (u = 0; u < 2; u++)
+				{
+					gr[e][u] = gi[e][u] = 0.0;
+					for (s = 0; s < 2; s++)
+					{
+						double cr = out_re[s][u][k] * wr + out_im[s][u][k] * wi;
+						double ci = out_im[s][u][k] * wr - out_re[s][u][k] * wi;
+
+						gr[e][u] += hr[e][s] * cr - hi[e][s] * ci;
+						gi[e][u] += hr[e][s] * ci + hi[e][s] * cr;
+					}
+				}
+			for (e = 0; e < 2; e++)
+			{
+				plain += weight * (hr[e][0] * hr[e][0] + hi[e][0] * hi[e][0] + hr[e][1] * hr[e][1] +
+					hi[e][1] * hi[e][1] + 2.0 * coherence * (hr[e][0] * hr[e][1] + hi[e][0] * hi[e][1]));
+				cancelled += weight * (gr[e][0] * gr[e][0] + gi[e][0] * gi[e][0] + gr[e][1] * gr[e][1] +
+					gi[e][1] * gi[e][1] + 2.0 * coherence * (gr[e][0] * gr[e][1] + gi[e][0] * gi[e][1]));
+			}
+		}
 	}
+	transaural.makeup_db = cancelled > 0.0 && plain > 0.0 ? 10.0 * log10(plain / cancelled) : 0.0;
+	transaural.peak_db += transaural.makeup_db;
+	makeup = pow(10.0, transaural.makeup_db / 20.0);
 	/* back to taps (the inverse transform as the forward one of the
 	conjugate), the last TRANSAURAL_FADE faded out */
 	for (speaker = 0; speaker < 2; speaker++)
@@ -2462,7 +2522,7 @@ static void transaural_design(void)
 			hrtf_fit_fft(xr, xi, TRANSAURAL_FFT);
 			for (t = 0; t < TRANSAURAL_TAPS; t++)
 			{
-				double tap = xr[t] / TRANSAURAL_FFT;
+				double tap = xr[t] / TRANSAURAL_FFT * makeup;
 
 				if (t >= TRANSAURAL_TAPS - TRANSAURAL_FADE)
 					tap *= 0.5 + 0.5 * cos(HRTF_FIT_PI * (double)(t - (TRANSAURAL_TAPS - TRANSAURAL_FADE) + 1) /
@@ -6517,7 +6577,13 @@ the limiter:
   NIGHT_DIALOGUE_MOST_DB either way, held while it is under
   NIGHT_DIALOGUE_GATE_DB), and given NIGHT_PRESENCE_DB at NIGHT_PRESENCE_HZ;
 - while the dialogue plays, the effects ducked to NIGHT_DUCK_DER dB under it
-  (at most NIGHT_DUCK_MOST_DB);
+  (at most NIGHT_DUCK_MOST_DB): the scripts', the radio's and the cutscenes'
+  dialogue only, not the units' chatter (NIGHT_BUS_CHATTER, which a fight is
+  full of), its level read before the speakers' crosstalk canceller
+  (audio.spatial "transaural", which takes some of it away at the ears and
+  would duck the rest deeper), and only while it is within NIGHT_DUCK_WITHIN_DB
+  of the effects (fading out over NIGHT_DUCK_WITHIN_FADE_DB under that: a line
+  far under a fight is the fight's, not a line to clear the way for);
 - under full volume (audio.volume), the dialogue lifted NIGHT_LIFT_PER_DB per
   dB (at most NIGHT_LIFT_MOST_DB), and the whole sum given low and high
   shelves as the ear loses the bass and the treble first;
@@ -6544,6 +6610,9 @@ plays, its gains go back to 0 dB over their releases first, then it stops. */
 #define NIGHT_BUS_EFFECTS 0
 #define NIGHT_BUS_DIALOGUE 1
 #define NIGHT_BUS_MUSIC 2
+/* (the units' own speech, their chatter in a fight (_sound_class_unit_dialog): dialogue as the rest is, levelled
+and brightened with it, but it ducks nothing; only the scripts', the radio's and the cutscenes' do) */
+#define NIGHT_BUS_CHATTER 3
 
 #define NIGHT_NULL_TOP_DB (-20.0f)
 #define NIGHT_NULL_BOTTOM_DB (-32.0f)
@@ -6573,6 +6642,8 @@ plays, its gains go back to 0 dB over their releases first, then it stops. */
 #define NIGHT_DUCK_ATTACK_SECONDS 0.04f
 #define NIGHT_DUCK_RELEASE_SECONDS 0.5f
 #define NIGHT_DUCK_ACTIVE_DB (-50.0f)
+#define NIGHT_DUCK_WITHIN_DB 10.0f
+#define NIGHT_DUCK_WITHIN_FADE_DB 4.0f
 /* the game's dialogue and effects under the players' voices (voice chat) */
 #define NIGHT_CHAT_DER 4.0f
 #define NIGHT_CHAT_DUCK_MOST_DB 6.0f
@@ -6612,6 +6683,8 @@ static struct
 	float chat_duck_db;
 	struct night_detector effects, dialogue, duck_dialogue, duck_effects, chat, chat_game;
 	struct night_biquad presence, low, high;
+	/* (the duck's dialogue, as heard before the canceller, brightened as the dialogue is) */
+	struct night_biquad key_presence;
 	/* the dB under full volume the shelves are set for, and the presence's
 	gain (0 once turned off) */
 	float shelved_below, presence_db;
@@ -6620,6 +6693,11 @@ static struct
 /* this chunk's dialogue, mixed apart at night (night_routing) */
 static BOOL night_routing = FALSE;
 static float night_dialogue_out[MIX_CHUNK_FRAMES * MAXIMUM_OUTPUT_CHANNELS];
+/* (the units' chatter, NIGHT_BUS_CHATTER, mixed apart and joined to the dialogue once both are cancelled; and the
+dialogue that ducks, night_dialogue_out before the canceller (night_key_apart: else night_dialogue_out itself)) */
+static float night_chatter_out[MIX_CHUNK_FRAMES * MAXIMUM_OUTPUT_CHANNELS];
+static float night_key_out[MIX_CHUNK_FRAMES * MAXIMUM_OUTPUT_CHANNELS];
+static BOOL night_key_apart = FALSE;
 /* (and the players' voices, voice chat) */
 static float night_chat_out[MIX_CHUNK_FRAMES * MAXIMUM_OUTPUT_CHANNELS];
 
@@ -6748,6 +6826,7 @@ static void night_mix(float *output, const float *dialogue, const float *chat, u
 		night_detector_start(&night.chat, NIGHT_DUCK_DETECT_SECONDS);
 		night_detector_start(&night.chat_game, NIGHT_DUCK_DETECT_SECONDS);
 		night_peaking(&night.presence, NIGHT_PRESENCE_HZ, NIGHT_PRESENCE_Q, 0.0);
+		night_peaking(&night.key_presence, NIGHT_PRESENCE_HZ, NIGHT_PRESENCE_Q, 0.0);
 		night_shelf(&night.low, NIGHT_LOW_SHELF_HZ, 0.0, FALSE);
 		night_shelf(&night.high, NIGHT_HIGH_SHELF_HZ, 0.0, TRUE);
 		night.running = TRUE;
@@ -6764,6 +6843,7 @@ static void night_mix(float *output, const float *dialogue, const float *chat, u
 	if (presence_db != night.presence_db)
 	{
 		night_peaking(&night.presence, NIGHT_PRESENCE_HZ, NIGHT_PRESENCE_Q, presence_db);
+		night_peaking(&night.key_presence, NIGHT_PRESENCE_HZ, NIGHT_PRESENCE_Q, presence_db);
 		night.presence_db = presence_db;
 	}
 	if (below != night.shelved_below)
@@ -6780,11 +6860,14 @@ static void night_mix(float *output, const float *dialogue, const float *chat, u
 		for (frame = 0; frame < frames; frame++)
 		{
 			float *effects = output + frame * output_channels;
-			float voice[MAXIMUM_OUTPUT_CHANNELS];
+			float voice[MAXIMUM_OUTPUT_CHANNELS], key[MAXIMUM_OUTPUT_CHANNELS];
+			const float *keyed = night_key_apart ? night_key_out + frame * output_channels : dialogue + frame *
+				output_channels;
 			float level, wanted, effects_gain, dialogue_gain, duck_gain;
 
 			for (channel = 0; channel < output_channels; channel++)
-				voice[channel] = dialogue[frame * output_channels + channel];
+				voice[channel] = dialogue[frame * output_channels + channel] + night_chatter_out[frame *
+					output_channels + channel];
 			/* the dialogue levelled (held through its pauses), lifted, brightened */
 			level = night_detector_run(&night.dialogue, voice) + offset;
 			if (!night_enabled)
@@ -6798,7 +6881,10 @@ static void night_mix(float *output, const float *dialogue, const float *chat, u
 			}
 			dialogue_gain = powf(10.0f, night.dialogue_db / 20.0f);
 			for (channel = 0; channel < output_channels; channel++)
+			{
 				voice[channel] = (float)night_biquad_run(&night.presence, channel, voice[channel] * dialogue_gain);
+				key[channel] = (float)night_biquad_run(&night.key_presence, channel, keyed[channel] * dialogue_gain);
+			}
 			/* the rest compressed */
 			wanted = night_enabled ? night_curve(night_detector_run(&night.effects, effects) + offset) : 0.0f;
 			night.effects_db = night_enabled ? night_smooth(night.effects_db, wanted, attack, release) :
@@ -6808,14 +6894,17 @@ static void night_mix(float *output, const float *dialogue, const float *chat, u
 				effects[channel] *= effects_gain;
 			/* and ducked under the dialogue */
 			{
-				float heard = night_detector_run(&night.duck_dialogue, voice) + offset;
+				float heard = night_detector_run(&night.duck_dialogue, key) + offset;
 				float rest = night_detector_run(&night.duck_effects, effects) + offset;
+				float under = rest - heard - NIGHT_DUCK_WITHIN_DB;
 
 				wanted = 0.0f;
-				if (clear && heard > NIGHT_DUCK_ACTIVE_DB)
+				if (clear && heard > NIGHT_DUCK_ACTIVE_DB && under < NIGHT_DUCK_WITHIN_FADE_DB)
 				{
 					wanted = rest - (heard - NIGHT_DUCK_DER);
 					wanted = wanted < 0.0f ? 0.0f : wanted > NIGHT_DUCK_MOST_DB ? NIGHT_DUCK_MOST_DB : wanted;
+					if (under > 0.0f)
+						wanted *= 1.0f - under / NIGHT_DUCK_WITHIN_FADE_DB;
 				}
 				night.duck_db = clear ? night_smooth(night.duck_db, -wanted, duck_attack, duck_release) :
 					night_smooth(night.duck_db, 0.0f, off, off);
@@ -7996,6 +8085,7 @@ static void mix(float *output, unsigned long frames, BOOL wait)
 	if (night_routing)
 	{
 		memset(night_dialogue_out, 0, frames * output_channels * sizeof(float));
+		memset(night_chatter_out, 0, frames * output_channels * sizeof(float));
 		memset(night_chat_out, 0, frames * output_channels * sizeof(float));
 	}
 	echo_send = reverb.send;
@@ -8010,13 +8100,17 @@ static void mix(float *output, unsigned long frames, BOOL wait)
 		/* (the dialogue's bus, while the dialogue stage mixes it apart; its
 		history cleared as it starts) */
 		if (night_routing && !transaural_output[1])
+		{
 			memset(transaural.history[1], 0, sizeof(transaural.history[1]));
+			memset(transaural.history[2], 0, sizeof(transaural.history[2]));
+		}
 		memset(transaural_bus, 0, sizeof(transaural_bus));
 		transaural_output[0] = output;
 		transaural_output[1] = night_routing ? night_dialogue_out : NULL;
+		transaural_output[2] = night_routing ? night_chatter_out : NULL;
 	}
 	else
-		transaural_output[1] = NULL;
+		transaural_output[1] = transaural_output[2] = NULL;
 	transaural_was_mixing = transaural_mixing;
 	voices_hand_off(wait);
 	if (mix_profile_on)
@@ -8026,7 +8120,8 @@ static void mix(float *output, unsigned long frames, BOOL wait)
 	}
 	for (stream = mixing_streams; stream; stream = stream->mixing_link)
 	{
-		float *into = night_routing && stream->bus == NIGHT_BUS_DIALOGUE ? night_dialogue_out : output;
+		float *into = !night_routing ? output : stream->bus == NIGHT_BUS_DIALOGUE ? night_dialogue_out :
+			stream->bus == NIGHT_BUS_CHATTER ? night_chatter_out : output;
 
 		mix_voice(stream, into, reverb.send, frames);
 		mix_cut(stream, into, reverb.send, frames);
@@ -8041,9 +8136,22 @@ static void mix(float *output, unsigned long frames, BOOL wait)
 	if (transaural_mixing)
 	{
 		transaural_cancel(0, transaural_bus[0], output, frames);
+		/* (the duck's dialogue as it was before the canceller: its plain voices and its HRTF's ears) */
+		night_key_apart = transaural_output[1] != NULL;
+		if (night_key_apart)
+		{
+			unsigned long sample;
+
+			for (sample = 0; sample < frames * 2; sample++)
+				night_key_out[sample] = night_dialogue_out[sample] + transaural_bus[1][sample];
+		}
 		if (transaural_output[1])
 			transaural_cancel(1, transaural_bus[1], night_dialogue_out, frames);
+		if (transaural_output[2])
+			transaural_cancel(2, transaural_bus[2], night_chatter_out, frames);
 	}
+	else
+		night_key_apart = FALSE;
 	voices_publish(wait);
 	if (mix_profile_on)
 		mix_part_end(_mix_part_publish, &part_at);
@@ -8080,7 +8188,11 @@ static void mix(float *output, unsigned long frames, BOOL wait)
 			output[sample] *= OUTPUT_GAIN;
 		if (night_routing)
 			for (sample = 0; sample < samples; sample++)
+			{
 				night_dialogue_out[sample] *= OUTPUT_GAIN;
+				night_chatter_out[sample] *= OUTPUT_GAIN;
+				night_key_out[sample] *= OUTPUT_GAIN;
+			}
 	}
 	/* inhouse (survey #21): rain on the listener */
 	rain_mix(output, frames);
@@ -8890,8 +9002,9 @@ static void audio_start(void)
 		output_channels = channels;
 	}
 	if (!strcmp(config_string("audio.spatial"), "transaural"))
-		platform_log("audio: the crosstalk canceller for two speakers %g degrees either side, %d taps, at most %+.1f dB",
-			TRANSAURAL_SPAN, TRANSAURAL_TAPS, transaural.peak_db);
+		platform_log("audio: the crosstalk canceller for two speakers %g degrees either side, %d taps, at most %+.1f dB "
+			"(its make-up %+.2f dB: the speakers' sum at the ears it takes away)", TRANSAURAL_SPAN, TRANSAURAL_TAPS,
+			transaural.peak_db, transaural.makeup_db);
 	record_open();
 	paced = frames_clock(NULL);
 	if (paced)
@@ -9240,7 +9353,8 @@ void dsound_sdl_stream_set_stereo_position(IDirectSoundStream *object, BOOL posi
 }
 
 /* the bus of the stream's sound for audio.listening_mode "night" (night_mix):
-0 effects, 1 dialogue (a sound class marked speech), 2 music (sound_manager.c:
+0 effects, 1 dialogue (a sound class marked speech: the scripts'), 2 music, 3 the
+units' chatter (_sound_class_unit_dialog, speech that ducks nothing) (sound_manager.c:
 sound_dsound_xbox.c calls this). Every other mode mixes them alike. */
 void dsound_sdl_stream_set_bus(IDirectSoundStream *object, int bus)
 {

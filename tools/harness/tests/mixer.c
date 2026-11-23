@@ -3706,8 +3706,13 @@ limiter left nothing to do on the LFE */
 
 		hrtf_initialize();
 		transaural_design();
-		CHECK(transaural.ready && transaural.peak_db <= 6.0, "the canceller's largest gain %+.2f dB (at most +6)",
-			transaural.peak_db);
+		/* (the inverse's own boost at most +6; its make-up, the speakers' sum
+		at the ears it takes away, 2 to 6 dB) */
+		CHECK(transaural.ready && transaural.peak_db - transaural.makeup_db <= 6.0,
+			"the canceller's largest gain %+.2f dB before its make-up (at most +6)",
+			transaural.peak_db - transaural.makeup_db);
+		CHECK(transaural.makeup_db >= 2.0 && transaural.makeup_db <= 6.0, "the canceller's make-up %+.2f dB (2 to 6)",
+			transaural.makeup_db);
 		/* (each speaker's paths to the ears again, as the design has them) */
 		for (speaker = 0; speaker < 2; speaker++)
 		{
@@ -3751,7 +3756,9 @@ limiter left nothing to do on the LFE */
 					cr[speaker][source] = ci[speaker][source] = 0.0;
 					for (n = 0; n < TRANSAURAL_TAPS; n++)
 					{
-						double tap = transaural.filter[speaker][source][TRANSAURAL_TAPS - 1 - n];
+						/* (the make-up taken out: the ears' own against the plain path) */
+						double tap = transaural.filter[speaker][source][TRANSAURAL_TAPS - 1 - n] *
+							pow(10.0, -transaural.makeup_db / 20.0);
 
 						cr[speaker][source] += tap * cos(w * n);
 						ci[speaker][source] -= tap * sin(w * n);

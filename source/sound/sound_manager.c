@@ -2389,6 +2389,11 @@ static short sound_manager_port_bus(
 	{
 		return 2;
 	}
+	/* (the units' chatter: dialogue that ducks nothing, NIGHT_BUS_CHATTER) */
+	if (class_index == _sound_class_unit_dialog)
+	{
+		return 3;
+	}
 	return sound_class_get(class_index)->speech ? 1 : 0;
 }
 
