@@ -9020,9 +9020,10 @@
    "label": "LEFT STICK",
    "key": "input.left_stick_dead_zone",
    "type": "integer",
-   "default": "-1",
+   "default": "-2",
    "values": [
-    "DEFAULT (27%) (-1)",
+    "STICK TEST (-2)",
+    "RETAIL (27%) (-1)",
     "0% (0)",
     "5% (5)",
     "10% (10)",
@@ -9038,7 +9039,7 @@
    "control": "cycler",
    "range": null,
    "feedback": "Live dead-zone ring redraws; drift test shows the dot",
-   "layperson": "How far the left stick must move before you start moving. Raise it if the stick drifts on its own; lower it to start walking sooner. Default is the game's own.",
+   "layperson": "How far the left stick must move before you start moving. Raise it if the stick drifts on its own; lower it to start walking sooner. STICK TEST, the default, uses the lowest 5% step above this controller's resting drift as the stick test measures it, and XInput's suggested 24% until the stick has been tested. RETAIL is the game's own 27%.",
    "vis_kind": "live",
    "vis_idea": "Live left-stick dot inside a dead-zone circle that resizes with the value.",
    "keywords": "deadzone drift drift deadzone stick drift walking move threshold",
@@ -9056,7 +9057,10 @@
     "inner deadzone",
     "dead zone"
    ],
-   "value_tags": [],
+   "value_tags": [
+    "stick test",
+    "retail"
+   ],
    "typed_entry": "",
    "restart_required": false,
    "greyed_by": [],
@@ -9075,9 +9079,10 @@
    "label": "RIGHT STICK",
    "key": "input.right_stick_dead_zone",
    "type": "integer",
-   "default": "-1",
+   "default": "-2",
    "values": [
-    "DEFAULT (27%) (-1)",
+    "STICK TEST (-2)",
+    "RETAIL (27%) (-1)",
     "0% (0)",
     "5% (5)",
     "10% (10)",
@@ -9093,7 +9098,7 @@
    "control": "cycler",
    "range": null,
    "feedback": "Live dead-zone ring redraws; drift test shows the dot",
-   "layperson": "How far the right stick must move before the view turns. Raise it if the stick drifts; lower it for finer aim. Default is the game's own.",
+   "layperson": "How far the right stick must move before the view turns. Raise it if the stick drifts; lower it for finer aim. STICK TEST, the default, uses the lowest 5% step above this controller's resting drift as the stick test measures it, and XInput's suggested 27% until the stick has been tested. RETAIL is the game's own 27%.",
    "vis_kind": "live",
    "vis_idea": "Live right-stick dot inside a dead-zone circle that resizes with the value.",
    "keywords": "deadzone drift drift deadzone camera look threshold",
@@ -9111,7 +9116,10 @@
     "inner deadzone",
     "dead zone"
    ],
-   "value_tags": [],
+   "value_tags": [
+    "stick test",
+    "retail"
+   ],
    "typed_entry": "",
    "restart_required": false,
    "greyed_by": [],
