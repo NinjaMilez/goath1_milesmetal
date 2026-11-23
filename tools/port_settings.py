@@ -2163,6 +2163,56 @@ PAGES = {
         ],
     },
 }
+
+# ---------- AUDIO (TEST): placeholder, not for the final build. The
+# audio-combined test build's switches for the improved mixer and the speaker
+# 3D (audio.propagation's presentations, audio.listening_mode, the voice bus's
+# volume, audio.spatial "transaural", audio.channels, audio.speaker_render,
+# audio.crossover_hz), on a page that Audio's AUDIO (TEST) row opens. Every one
+# is config.toml's setting as it is. To remove it: delete this block and run
+# python3 tools/port_settings.py (and drop the page's files from menus.json).
+AUDIO_TEST = ("audio_settings/audio_test", "audio_test_screen")
+PAGES[AUDIO_TEST[0]] = {
+    "screen": AUDIO_TEST[1], "title": "AUDIO (TEST)",
+    "rows": [
+        (SECTION, "MIX AND MASTERING (TEST)"),
+        ("AUDIO MODE", "audio.propagation",
+         [("XBOX", "xbox"), ("ENHANCED", "enhanced"), ("IN-HOUSE", "inhouse"), ("STEAM", "steam")],
+         "Xbox plays as the Xbox did. Enhanced, In-house and Steam add the improved mix: a true-peak limiter, "
+         "the dialogue's presence and the effects ducked under it.|Placeholder, not for the final build. The "
+         "3D of each mode follows from the next level's load.", None),
+        ("LISTENING MODE", "audio.listening_mode", [("DEFAULT", "default"), ("NIGHT", "night")],
+         "Night keeps the dialogue clear at a low volume: the dialogue levelled, the effects compressed and "
+         "ducked under it.|Placeholder, not for the final build.", None),
+        ("VOICE CHAT VOLUME", "audio.voice_volume", VOLUMES,
+         "The other players' voices, on their own bus: the game ducks under them, your own microphone never "
+         "ducks it.|Placeholder, not for the final build.", None),
+        (SECTION, "SPEAKERS AND 3D (TEST)"),
+        ("3D AUDIO", "audio.spatial",
+         [("AUTO", "auto"), ("HEADPHONES", "headphones"), ("SPEAKERS", "speakers"), ("TRANSAURAL", "transaural")],
+         "Transaural: the headphones' 3D over two speakers 30 degrees either side, seated centred between "
+         "them; stereo only.|Placeholder, not for the final build.", None),
+        (f"SPEAKERS {RESTART}", "audio.channels",
+         [("AUTO", "auto"), ("STEREO", "stereo"), ("2.1", "2.1"), ("5.1", "5.1"), ("7.1", "7.1")],
+         "The speakers the sound is mixed for. 7.1 needs Render Panned. From the next start.|"
+         "Placeholder, not for the final build.", "desktop"),
+        (f"RENDER {RESTART}", "audio.speaker_render", [("XBOX", "xbox"), ("PANNED", "panned")],
+         "On 5.1 and 7.1: Xbox plays the world from the front and back pairs, as the Xbox did; Panned from each "
+         "sound's direction over every speaker. From the next start.|Placeholder, not for the final build.",
+         "desktop"),
+        (f"CROSSOVER {RESTART}", "audio.crossover_hz",
+         [("OFF", "0"), *((f"{hz} HZ", str(hz)) for hz in (60, 80, 100, 120, 150))],
+         "Panned 5.1 and 7.1: every speaker's bass below this to the subwoofer. Off on 2.1 is 80 Hz. From the "
+         "next start.|Placeholder, not for the final build.", "desktop"),
+    ],
+}
+# (on Subtitles & More: Audio's own page has no room)
+PAGES[ADVANCED_AUDIO[0]]["rows"] += [
+    (SECTION, "AUDIO (TEST)"),
+    ("AUDIO (TEST) ›", None, _page_screen(*AUDIO_TEST),
+     "Placeholder, not for the final build: the test build's mixer and speaker 3D switches.", None)]
+# ---------- (end of AUDIO (TEST))
+
 SETTINGS_TAB_PAGES = [folder for folder, page in PAGES.items() if "tab" in page]
 
 

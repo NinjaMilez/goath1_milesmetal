@@ -189,6 +189,10 @@
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
+		<section key="section_7" title="AUDIO (TEST)"/>
+		<row key="audio_test" kind="link" label="AUDIO (TEST) ›" crumb="AUDIO › SUBTITLES &amp; MORE" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_test/audio_test_screen">
+			<help>Placeholder, not for the final build: the test build's mixer and speaker 3D switches.</help>
+		</row>
 		<button key="button_defaults" kind="defaults" run="port settings defaults" help="Puts this page's settings back to their defaults."/>
 		<button key="button_ok" kind="ok" run="port settings keep" help="Saves your changes, on this page and every tab, and applies them."/>
 		<button key="button_cancel" kind="cancel" run="port settings page cancel" help="Goes back without these changes."/>
@@ -1854,6 +1858,64 @@
 			<choice shown="WHEN ASKED" value="when_needed"/>
 			<choice shown="ALWAYS" value="always"/>
 			<choice shown="NEVER" value="never"/>
+		</row>
+		<button key="button_defaults" kind="defaults" run="port settings defaults" help="Puts this page's settings back to their defaults."/>
+		<button key="button_ok" kind="ok" run="port settings keep" help="Saves your changes, on this page and every tab, and applies them."/>
+		<button key="button_cancel" kind="cancel" run="port settings page cancel" help="Goes back without these changes."/>
+	</screen>
+	<screen name="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_test/audio_test_screen" kind="settings" layout="page" geometry="tall" title="AUDIO (TEST)">
+		<section key="section_0" title="MIX AND MASTERING (TEST)"/>
+		<row key="propagation" kind="choice" setting="audio.propagation" label="AUDIO MODE" crumb="AUDIO › SUBTITLES &amp; MORE › AUDIO (TEST)" search_choices="xbox in house steam">
+			<help>Xbox plays as the Xbox did. Enhanced, In-house and Steam add the improved mix: a true-peak limiter, the dialogue's presence and the effects ducked under it.</help>
+			<note>Placeholder, not for the final build. The 3D of each mode follows from the next level's load.</note>
+			<choice shown="XBOX" value="xbox"/>
+			<choice shown="ENHANCED" value="enhanced"/>
+			<choice shown="IN-HOUSE" value="inhouse"/>
+			<choice shown="STEAM" value="steam"/>
+		</row>
+		<row key="listening_mode" kind="choice" setting="audio.listening_mode" label="LISTENING MODE" crumb="AUDIO › SUBTITLES &amp; MORE › AUDIO (TEST)" search_choices="night">
+			<help>Night keeps the dialogue clear at a low volume: the dialogue levelled, the effects compressed and ducked under it.</help>
+			<note>Placeholder, not for the final build.</note>
+			<choice shown="DEFAULT" value="default"/>
+			<choice shown="NIGHT" value="night"/>
+		</row>
+		<row key="voice_volume" kind="slider" setting="audio.voice_volume" label="VOICE CHAT VOLUME" crumb="AUDIO › SUBTITLES &amp; MORE › AUDIO (TEST)" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
+			<help>The other players' voices, on their own bus: the game ducks under them, your own microphone never ducks it.</help>
+			<note>Placeholder, not for the final build.</note>
+		</row>
+		<section key="section_4" title="SPEAKERS AND 3D (TEST)"/>
+		<row key="spatial" kind="choice" setting="audio.spatial" label="3D AUDIO" crumb="AUDIO › SUBTITLES &amp; MORE › AUDIO (TEST)" search_choices="headphones speakers transaural">
+			<help>Transaural: the headphones' 3D over two speakers 30 degrees either side, seated centred between them; stereo only.</help>
+			<note>Placeholder, not for the final build.</note>
+			<choice shown="AUTO" value="auto"/>
+			<choice shown="HEADPHONES" value="headphones"/>
+			<choice shown="SPEAKERS" value="speakers"/>
+			<choice shown="TRANSAURAL" value="transaural"/>
+		</row>
+		<row key="channels" kind="choice" setting="audio.channels" label="SPEAKERS (RESTART)" crumb="AUDIO › SUBTITLES &amp; MORE › AUDIO (TEST)" search_choices="stereo" when="desktop">
+			<help>The speakers the sound is mixed for. 7.1 needs Render Panned. From the next start.</help>
+			<note>Placeholder, not for the final build.</note>
+			<choice shown="AUTO" value="auto"/>
+			<choice shown="STEREO" value="stereo"/>
+			<choice shown="2.1" value="2.1"/>
+			<choice shown="5.1" value="5.1"/>
+			<choice shown="7.1" value="7.1"/>
+		</row>
+		<row key="speaker_render" kind="choice" setting="audio.speaker_render" label="RENDER (RESTART)" crumb="AUDIO › SUBTITLES &amp; MORE › AUDIO (TEST)" search_choices="xbox panned" when="desktop">
+			<help>On 5.1 and 7.1: Xbox plays the world from the front and back pairs, as the Xbox did; Panned from each sound's direction over every speaker. From the next start.</help>
+			<note>Placeholder, not for the final build.</note>
+			<choice shown="XBOX" value="xbox"/>
+			<choice shown="PANNED" value="panned"/>
+		</row>
+		<row key="crossover_hz" kind="choice" setting="audio.crossover_hz" label="CROSSOVER (RESTART)" crumb="AUDIO › SUBTITLES &amp; MORE › AUDIO (TEST)" search_choices="hz" when="desktop">
+			<help>Panned 5.1 and 7.1: every speaker's bass below this to the subwoofer. Off on 2.1 is 80 Hz. From the next start.</help>
+			<note>Placeholder, not for the final build.</note>
+			<choice shown="OFF" value="0"/>
+			<choice shown="60 HZ" value="60"/>
+			<choice shown="80 HZ" value="80"/>
+			<choice shown="100 HZ" value="100"/>
+			<choice shown="120 HZ" value="120"/>
+			<choice shown="150 HZ" value="150"/>
 		</row>
 		<button key="button_defaults" kind="defaults" run="port settings defaults" help="Puts this page's settings back to their defaults."/>
 		<button key="button_ok" kind="ok" run="port settings keep" help="Saves your changes, on this page and every tab, and applies them."/>
