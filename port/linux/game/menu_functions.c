@@ -3098,6 +3098,10 @@ static boolean settings_condition_term(struct widget_instance *list, char const 
 			!strncmp(setting->values[index], equals + 1, length - key - 1);
 	}
 	snprintf(name, sizeof(name), "%.*s", (int)length, term);
+	/* (GOAT H1's menus on, display.goat_menus: the rows only they have,
+	display.safe_area's) */
+	if (!strcmp(name, "goat"))
+		return config_boolean("display.goat_menus") != 0;
 	if (!strcmp(name, "in_game"))
 		return !main_menu_is_active();
 	if (!strcmp(name, "profile"))

@@ -17,7 +17,8 @@ the model's:
   rows its prefix names, which opens the page that has them all.
 
 Rows the design adds that no page has yet (origin "config" or "proposed") are
-left out. What is left out and why, and each choice among several, is in the
+left out until the model has a row of their setting (display.safe_area's, a
+row of GOAT H1's alone: when="goat"). What is left out and why, and each choice among several, is in the
 report this prints; --check fails on an error (a row the model does not have)
 or on a settings_spec.inc that is not the one this would write.
 """
@@ -215,7 +216,8 @@ def build(spec_path: Path = SPEC, model_path: Path = MODEL, config_path: Path = 
     report = Report()
     rows = []
     for item in spec["rows"]:
-        if item["origin"] in ("config", "proposed"):
+        if item["origin"] in ("config", "proposed") and not (item.get("key") and
+                any(row["setting"] == item["key"] for row in model)):
             report.drop("INFO", item["id"], item["origin"], "left out: origin %s" % item["origin"])
             continue
         if item["control"] not in CONTROLS:

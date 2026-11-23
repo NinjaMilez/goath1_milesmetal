@@ -702,6 +702,9 @@ FIELDS_OF_VIEW = Slider(80, 160, 5, 20, 160,
                         stops=(("DEFAULT", "0"),) + tuple((str(n), str(n)) for n in range(80, 161, 5)))
 # display.viewmodel_fov's: to 150, the widest rectilinear view (menu_functions.c's
 # settings_viewmodel_fov_stops)
+# display.safe_area's: 85% to 100% of the screen, a monitor's whole screen and a TV's usual 90% named
+# (CE-STYLE C30)
+SAFE_AREAS = [(f"{n}%" + {90: " TV", 100: " MONITOR"}.get(n, ""), str(n)) for n in range(85, 101)]
 WEAPON_FIELDS_OF_VIEW = Slider(80, 150, 5, 20, 150, stops=FIELDS_OF_VIEW.stops[:-2])
 # display.viewmodel_offset_x's, _y's and _z's: centimeters, 0 the game's own
 # place; the track goes the whole range (the depth's closer end is about
@@ -963,6 +966,11 @@ PAGES = {
             ("FIRST PERSON ›", None, _page_screen(*FIRST_PERSON),
              "The vehicles' and scopes' fields of view, the Panini projection, how far you see, the reticle, a "
              "passenger's view, and your weapon, body and shields.", None),
+            # (display.safe_area: GOAT H1's menus' alone, SETTINGS_ROW_WHEN; the menus fitted and the HUD's
+            # corners moved into it, port/linux/game/safe_area.inc)
+            ("SAFE AREA", "display.safe_area", SAFE_AREAS,
+             "How much of the screen the menus and the HUD keep inside. Lower it if they are cut off at your "
+             "TV's edges. 100% suits a monitor, about 90% a TV.", None),
             # (port/linux/src/bink_movie.c; the help says where the movies go:
             # MOVIES_HELP)
             ("STARTUP MOVIES", "display.movies", ON_OFF, MOVIES_HELP, None),
@@ -2793,6 +2801,8 @@ SETTINGS_ROW_WHEN = {
     # (Render Resolution's AUTO where Metal has MetalFX: settings_condition_term's temporal_metalfx)
     "render_resolution": "!temporal_metalfx", "render_resolution_metalfx": "temporal_metalfx",
     "refresh_rate": "mode=fullscreen+refresh_rates",
+    # (GOAT H1's menus' own rows: settings_condition_term's goat)
+    "safe_area": "goat",
     "hud_button_style": "high_res_hud=true",
     # (with vsync on the display paces the frames)
     "max_fps": "vsync=false",

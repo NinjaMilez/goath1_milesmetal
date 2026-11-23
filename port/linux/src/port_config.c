@@ -519,6 +519,12 @@ static const struct config_setting config_settings[] =
 		"GOAT H1's Settings screen (screens/goat_settings.xml, with\n"
 		"display.menu_engine = \"new\"): one screen of tabs in a new order,\n"
 		"its rows the settings pages' own; false keeps the stock pages." },
+	{ "display.safe_area", _config_integer, "100", "HALO_SAFE_AREA", _environment_value, _platform_all,
+		"With GOAT H1's menus (display.goat_menus): the part of the screen,\n"
+		"in percent of its width and height (85 to 100), that the menus and\n"
+		"the HUD keep inside, for a TV that cuts off its picture's edges\n"
+		"(overscan). 100 is the whole screen; 90 a TV's usual safe area.\n"
+		"Without GOAT H1's menus the whole screen is used." },
 	{ "display.menu_language", _config_string, "\"maps\"", "HALO_MENU_LANGUAGE", _environment_value, _platform_all,
 		"The PC menus' language: \"maps\" for the language of the Custom Edition\n"
 		"whose loc.map is in custom_maps (as that edition shows them; English\n"

@@ -38,6 +38,11 @@ struct settings_spec_row const settings_spec_rows[] =
 		"movies", SETTINGS_SPEC_SWITCH, 0,
 		"", "", "", "",
 		"intro skip logo splash cutscene startup movies videos screens logos" },
+	{ "P103", 1, "DISPLAY", "SAFE AREA",
+		"main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen",
+		"safe_area", SETTINGS_SPEC_CYCLER, 0,
+		"", "", "", "",
+		"safe area zone overscan cut off edges border tv hud margin black screen" },
 	{ "S008", 1, "GRAPHICS", "QUALITY",
 		"main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen",
 		"graphics", SETTINGS_SPEC_SEGMENTED, 0,
@@ -1375,15 +1380,15 @@ short const settings_spec_quick[] =
 	0,
 	1,
 	4,
-	25,
-	88,
-	186,
-	94,
-	105,
-	107,
-	36,
+	26,
+	89,
+	187,
+	95,
+	106,
+	108,
+	37,
 };
 
 short const settings_spec_tab_count = 10;
-short const settings_spec_row_count = 270;
+short const settings_spec_row_count = 271;
 short const settings_spec_quick_count = 10;
