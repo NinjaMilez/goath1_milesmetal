@@ -121,6 +121,10 @@ fill (the brighter while the tabs have the focus); a marked tab's dot */
 #define TALL_FOLDER_RADIUS 4.0f
 #define TALL_FOLDER_LINE 2.0f
 #define TALL_FOLDER_REACH 8.0f
+/* (a folder: ce10's, the taller than its words' tab, about them; the rows
+under its line by a gap of their own) */
+#define TALL_FOLDER_HEIGHT 29
+#define TALL_FOLDER_GAP 9
 #define TALL_FOLDER_FILL 0xFF000814UL
 #define TALL_FOLDER_FOCUSED 0xFF002244UL
 #define TALL_FOLDER_DOT 2.0f
@@ -1255,6 +1259,9 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 	{
 		tall->rows_y = TALL_TITLES_Y;
 		tall->row_step = TALL_PLATE_STEP;
+		/* (under a folder: its gap under the folder's line) */
+		if (tall->folders)
+			tall->rows_y = (short)(TALL_TABS_Y + (TALL_TAB_HEIGHT + TALL_FOLDER_HEIGHT + 1) / 2 + TALL_FOLDER_GAP);
 	}
 	tall->row_count = (short)MIN(TALL_MAXIMUM_ROWS, (tall_rows_bottom(tall) - tall->rows_y +
 		tall->row_step - tall->row_height) / tall->row_step);
@@ -3939,7 +3946,9 @@ static void tall_control_draw(struct screen_tall *tall, struct widget_instance c
 				if (value > 0)
 					menu_shape_rounded_box(x0, y0, MAX(filled, x0 + 2.0f * TALL_CONTROL_RADIUS), y1,
 						TALL_CONTROL_RADIUS, 0.0f, fill, 0);
-				menu_shape_rounded_box(x0, y0, x1, y1, TALL_CONTROL_RADIUS, 2.0f, 0, ring);
+				/* (its track ringed; a plate's its fill alone, as ce10's D1c) */
+				if (!row->control_spin[column_index])
+					menu_shape_rounded_box(x0, y0, x1, y1, TALL_CONTROL_RADIUS, 2.0f, 0, ring);
 				if (mark != NONE)
 				{
 					real at = x0 + (x1 - x0) * (real)PIN(mark, 0, 1000) / 1000.0f;
@@ -4086,7 +4095,7 @@ static void tall_tabs_draw(struct screen_tall *tall, struct widget_instance cons
 				continue;
 			left = any ? MIN(left, x0) : x0;
 			right = any ? MAX(right, x1) : x1;
-			foot = sy + (real)(tab->vertical_offset + TALL_TAB_HEIGHT);
+			foot = sy + (real)tab->vertical_offset + (real)(TALL_TAB_HEIGHT + TALL_FOLDER_HEIGHT) * 0.5f;
 			any = TRUE;
 			if (index == tall->tab_shown)
 			{
@@ -4103,7 +4112,7 @@ static void tall_tabs_draw(struct screen_tall *tall, struct widget_instance cons
 		{
 			pixel32 fill = (pixel32)(tall->body->focused_child == tall->strip ? TALL_FOLDER_FOCUSED : TALL_FOLDER_FILL);
 
-			menu_shape_rounded_box(from, foot - (real)TALL_TAB_HEIGHT, to, foot, TALL_FOLDER_RADIUS, TALL_FOLDER_LINE,
+			menu_shape_rounded_box(from, foot - (real)TALL_FOLDER_HEIGHT, to, foot, TALL_FOLDER_RADIUS, TALL_FOLDER_LINE,
 				fill, line);
 			/* (open at its foot: its foot's line and corners filled over) */
 			menu_shape_rounded_box(from + TALL_FOLDER_LINE, foot - TALL_FOLDER_RADIUS - TALL_FOLDER_LINE,
