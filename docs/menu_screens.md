@@ -796,6 +796,25 @@ are in use while the game runs, so their COPY AGAIN asks for the maps screen at 
 (`map_sources_request`); MCC's LOOK AGAIN finds the packages put in mcc_maps since. Its words and states are
 port/linux/src/game_data_page.c's.
 
+## GOAT H1's Settings
+
+With `display.goat_menus` (`HALO_GOAT_MENUS`, off by default) `screens/goat_settings.xml` takes the place of
+Settings' first page (`video_settings_screen`, a `screen_places` entry whose `takes` is `pc_menu_goat_takes`); off,
+Settings is the stock one. It is one tall screen: tabs (`goat tab <id>`, `goat.tab` the current), the table
+`settings.rows` and a panel of the chosen row (`goat.title`, `goat.crumb` its tab and section, `goat.help`, and
+`goat.pending`, the changes not yet kept). The rows are `settings_spec.inc`, which `tools/settings_spec.py` writes
+from `tools/settings_spec.json` (GOAT H1's settings sheet): each sheet row points at a page's row of the model
+(`port/assets/menus/settings.xml`), its screen and key (a platform's variants each a key, the first shown taken),
+so the value, choices, slider stops and conditions are the page's own (`when=` hides a row, `enabled=` dims it).
+`python tools/settings_spec.py --check` fails if the table is not the sheet's or a row is no longer a page's.
+
+Left and right (`goat left`, `goat right`) step a choice or a slider; A (`goat row`) steps a choice and opens the
+page of any other row (a binding, a status row, a link). Changes wait in `settings_pending`, as the stock pages'
+do: OK (`goat ok`) writes them, BACK (`goat back`) forgets them. Still to come: the Quality preset does not change
+the rows it sets until OK (nor does a row of a preset's make it CUSTOM), sliders take no typed number, BACK with
+changes asks nothing, and a tab's page opened from a row and left with its own BACK or OK lets go of the changes
+and the profile being edited.
+
 ## The pause menu
 
 `screens/pause.xml` (a multiplayer game's) and `screens/pause_campaign.xml`

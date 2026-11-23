@@ -515,6 +515,10 @@ static const struct config_setting config_settings[] =
 		"What runs the PC menus' generated screens: \"classic\" the game's\n"
 		"widgets, built from the menus' files; \"new\" the port's menu engine,\n"
 		"from the menus' model (docs/menu_engine.md), drawn the same way." },
+	{ "display.goat_menus", _config_boolean, "false", "HALO_GOAT_MENUS", _environment_value, _platform_all,
+		"GOAT H1's Settings screen (screens/goat_settings.xml, with\n"
+		"display.menu_engine = \"new\"): one screen of tabs in a new order,\n"
+		"its rows the settings pages' own; false keeps the stock pages." },
 	{ "display.menu_language", _config_string, "\"maps\"", "HALO_MENU_LANGUAGE", _environment_value, _platform_all,
 		"The PC menus' language: \"maps\" for the language of the Custom Edition\n"
 		"whose loc.map is in custom_maps (as that edition shows them; English\n"

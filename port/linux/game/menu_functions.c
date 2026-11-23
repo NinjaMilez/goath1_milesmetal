@@ -3082,8 +3082,9 @@ static boolean settings_condition_term(struct widget_instance *list, char const 
 		snprintf(name, sizeof(name), "%.*s_spinner", (int)key, term);
 		spinner = named(list, name, 0);
 		/* (a row found by the search, its page's other row not found with
-		it: that row's setting's value) */
-		if (!spinner && menu_engine_search_screen(list))
+		it, or a row of no page's widgets, GOAT H1's Settings': that row's
+		setting's value) */
+		if (!spinner && (!list || menu_engine_search_screen(list)))
 			return settings_search_term(term, key, equals + 1, length - key - 1);
 		setting = settings_setting_of(spinner);
 		index = spinner ? spinner->parameters.list.selected_index : NONE;
@@ -16366,6 +16367,10 @@ boolean pc_menu_campaign_saved(char *level, char *difficulty, long size)
 /* ---------- Settings' search, the menu engine's */
 
 #include "settings_search_menu.inc"
+
+/* ---------- GOAT H1's Settings */
+
+#include "goat_settings.inc"
 
 /* ---------- public code */
 

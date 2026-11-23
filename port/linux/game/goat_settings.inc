@@ -1,0 +1,553 @@
+/* goat_settings.inc: GOAT H1's Settings screen (display.goat_menus;
+docs/menu_screens.md, "GOAT H1's Settings"), screens/goat_settings.xml, in
+the place of Settings' first page as SETTINGS opens it (menu_screen.c's
+screen_places). Included in menu_functions.c, after Settings' search, whose
+statics it uses.
+
+Its rows are settings_spec.inc's (tools/settings_spec.py): the tab's, each a
+row of the settings pages' model (port/assets/menus/model/settings.xml) shown
+where its condition holds (when=) and dimmed where its other does not
+(enabled=), a heading over each section. A row's value is its setting's as
+Settings shows it (settings_value: the change kept, else config.toml's or the
+profile's), and a change is kept as the pages keep theirs (settings_pending),
+for OK to write and apply as Settings' OK does, or for BACK to let go of, as
+Settings' Cancel does. A row of a page's own (its buttons, its bindings) and
+a link open that page. */
+
+#include "settings_spec.h"
+#include "settings_spec.inc"
+
+/* (menu_tags.c's: a screen opened from a widget as a handler's open opens
+one, and back to the screen before) */
+boolean menu_tags_open(struct widget_instance *widget, struct event_record *event, char const *screen,
+	boolean *deleted);
+void menu_tags_back(struct widget_instance *widget, struct event_record *event, boolean *deleted);
+
+/* the most rows a tab lists, its headings with them */
+#define GOAT_ROWS 192
+/* the page GOAT H1's Settings takes the place of (menu_screen.c's), which
+none of its rows opens */
+#define GOAT_SETTINGS_PAGE "main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen"
+/* a dimmed row's words, 0xRRGGBBAA */
+#define GOAT_DIMMED_COLOR 0x808080FFUL
+/* a row that opens a page's value: an arrow (U+203A, as a link's label ends) */
+#define GOAT_OPENS "\342\200\272"
+
+/* a row listed: its spec's (settings_spec_rows), and the model's row and
+screen it shows; or a section's heading (spec NONE) */
+struct goat_row
+{
+	short spec;
+	char const *heading;
+	struct halo_menu_model_screen const *screen;
+	struct halo_menu_model_row const *row;
+};
+
+static struct
+{
+	/* the tab shown (of settings_spec_tabs), and its rows this frame */
+	short tab;
+	struct goat_row rows[GOAT_ROWS];
+	short count;
+	/* the first row on the table, the row chosen; whether the focus goes on
+	the first row (a tab opened) */
+	short first, chosen;
+	boolean refocus;
+} goat;
+
+static struct halo_menu_model_screen const *goat_model_screen(char const *name)
+{
+	struct halo_menu_model const *model = menu_engine_model();
+	long index;
+
+	for (index = 0; model && index < model->screen_count; index++)
+	{
+		if (model->screens[index].name && !strcmp(model->screens[index].name, name))
+			return &model->screens[index];
+	}
+	return NULL;
+}
+
+/* whether a model's row's condition holds (when=, enabled=): its terms of
+another row's value read from its page's model, as Settings' search reads
+them (settings_search_term) */
+static boolean goat_model_condition(struct halo_menu_model_screen const *screen, char const *condition)
+{
+	boolean holds;
+
+	if (!condition || !*condition)
+		return TRUE;
+	settings_search.condition_screen = screen;
+	holds = settings_condition(NULL, condition);
+	settings_search.condition_screen = NULL;
+	return holds;
+}
+
+/* a spec row's model's row: the first of its keys (a platform's or an
+add-on's each its own row) whose row is shown, NULL if none is (or its
+page's profile is not there) */
+static struct halo_menu_model_row const *goat_model_row(struct halo_menu_model_screen const *screen,
+	char const *keys)
+{
+	struct halo_menu_model const *model = menu_engine_model();
+
+	if (!model || !screen || (screen->profile && !player_ui_get_edit_player_profile()))
+		return NULL;
+	while (*keys)
+	{
+		unsigned long length = (unsigned long)strcspn(keys, " ");
+		long index;
+
+		for (index = 0; index < screen->row_count; index++)
+		{
+			struct halo_menu_model_row const *row = &model->rows[screen->first_row + index];
+
+			if (row->key && strlen(row->key) == length && !strncmp(row->key, keys, length) &&
+				goat_model_condition(screen, row->when))
+			{
+				return row;
+			}
+		}
+		keys += length;
+		while (*keys == ' ')
+			keys++;
+	}
+	return NULL;
+}
+
+/* a spec row listed, after its section's heading where it is the first of
+its section (QUICK's under none) */
+static void goat_list_add(short spec, char const **section)
+{
+	struct settings_spec_row const *spec_row = &settings_spec_rows[spec];
+	struct halo_menu_model_screen const *screen = goat_model_screen(spec_row->screen);
+	struct halo_menu_model_row const *row = goat_model_row(screen, spec_row->row);
+	struct goat_row *listed;
+
+	if (!row || goat.count >= GOAT_ROWS - 1)
+		return;
+	if (section && spec_row->section[0] && (!*section || strcmp(*section, spec_row->section)))
+	{
+		listed = &goat.rows[goat.count++];
+		listed->spec = NONE;
+		listed->heading = spec_row->section;
+		listed->screen = NULL;
+		listed->row = NULL;
+		*section = spec_row->section;
+	}
+	listed = &goat.rows[goat.count++];
+	listed->spec = spec;
+	listed->heading = NULL;
+	listed->screen = screen;
+	listed->row = row;
+}
+
+/* the tab's rows, as they are this frame */
+static void goat_list(void)
+{
+	char const *section = NULL;
+	short index;
+
+	goat.count = 0;
+	if (goat.tab == 0)
+	{
+		for (index = 0; index < settings_spec_quick_count; index++)
+			goat_list_add(settings_spec_quick[index], NULL);
+		return;
+	}
+	for (index = 0; index < settings_spec_row_count; index++)
+	{
+		if (settings_spec_rows[index].tab == goat.tab)
+			goat_list_add(index, &section);
+	}
+}
+
+static struct goat_row const *goat_row_at(short index)
+{
+	return index >= 0 && index < goat.count && goat.rows[index].spec != NONE ? &goat.rows[index] : NULL;
+}
+
+/* whether a row listed is dimmed: its row not enabled (enabled=) */
+static boolean goat_row_dimmed(struct goat_row const *listed)
+{
+	return listed->row->enabled && !goat_model_condition(listed->screen, listed->row->enabled);
+}
+
+/* a choice row's value's index of its setting's values (NONE: none of
+them), and its setting */
+static short goat_choice_index(struct goat_row const *listed, struct pc_menu_setting **setting)
+{
+	char value[96];
+	short index;
+
+	*setting = settings_row_setting(listed->row);
+	if (!*setting || !settings_value(listed->row->setting, value, sizeof(value)))
+		return NONE;
+	for (index = 0; index < (*setting)->value_count; index++)
+	{
+		if (settings_values_same((*setting)->values[index], value))
+			return index;
+	}
+	return NONE;
+}
+
+/* a row's value as the table shows it (UTF-8): a choice's shown word (the
+model's, else its value's own), a slider's, an arrow for a row that opens a
+page */
+static void goat_value_text(struct goat_row const *listed, char *text, unsigned int size)
+{
+	struct halo_menu_model const *model = menu_engine_model();
+	struct halo_menu_model_row const *row = listed->row;
+	struct pc_menu_setting *setting;
+	struct settings_slider const *slider;
+	short index;
+	long choice;
+
+	text[0] = 0;
+	if (!strcmp(row->kind, "choice"))
+	{
+		index = goat_choice_index(listed, &setting);
+		if (index == NONE)
+		{
+			if (!settings_value(row->setting, text, size))
+				text[0] = 0;
+			return;
+		}
+		snprintf(text, size, "%s", setting->values[index]);
+		for (choice = 0; model && choice < row->choice_count; choice++)
+		{
+			struct halo_menu_model_choice const *shown = &model->choices[row->first_choice + choice];
+
+			if (shown->value && shown->shown && settings_values_same(shown->value, setting->values[index]))
+			{
+				snprintf(text, size, "%s", shown->shown);
+				break;
+			}
+		}
+		return;
+	}
+	if (!strcmp(row->kind, "slider") && (slider = settings_slider_made(row)) != NULL)
+	{
+		settings_slider_text(slider, settings_slider_value(slider), text, size);
+		return;
+	}
+	snprintf(text, size, "%s", GOAT_OPENS);
+}
+
+/* a choice row's value a step along (wrap: past the last to the first, as
+A steps it), kept as a change unless it is the setting's own */
+static boolean goat_choice_step(struct goat_row const *listed, short step, boolean wrap)
+{
+	struct pc_menu_setting *setting;
+	short index = goat_choice_index(listed, &setting);
+	short next;
+	char stored[96];
+	boolean custom;
+
+	if (!setting || setting->value_count < 1)
+		return FALSE;
+	next = (short)(index == NONE ? 0 : index + step);
+	if (wrap)
+		next = (short)((next + setting->value_count) % setting->value_count);
+	next = (short)PIN(next, 0, setting->value_count - 1);
+	/* (Quality's CUSTOM is not a value of its own, setting_stash's: passed
+	over, and at an end not taken) */
+	custom = !strcmp(setting->setting, "display.graphics");
+	if (custom && !strcmp(setting->values[next], "custom"))
+		next = (short)PIN(next + step, 0, setting->value_count - 1);
+	if (next == index || (custom && !strcmp(setting->values[next], "custom")))
+		return FALSE;
+	if (setting_text(setting->setting, stored, sizeof(stored), FALSE) &&
+		settings_values_same(stored, setting->values[next]))
+	{
+		settings_pending_remove(setting->setting);
+	}
+	else
+		settings_pending_set(setting->setting, setting->values[next]);
+	return TRUE;
+}
+
+/* a slider row's value a step along: to its next stop, else by its step
+(settings_slider_function's left and right) */
+static boolean goat_slider_step(struct goat_row const *listed, short step)
+{
+	struct settings_slider const *slider = settings_slider_made(listed->row);
+	double value;
+
+	if (!slider)
+		return FALSE;
+	value = settings_slider_value(slider);
+	if (slider->stop_count > 1)
+	{
+		double place = settings_slider_stop_place(slider, value);
+		short at = (short)place;
+		short stop = step < 0 ? (short)(place > at ? at : at - 1) : (short)(at + 1);
+
+		settings_slider_set(slider, slider->stops[PIN(stop, 0, slider->stop_count - 1)].value);
+		return TRUE;
+	}
+	value = settings_slider_round(value, slider->step) + step * slider->step;
+	settings_slider_set(slider, PIN(value, slider->least, slider->most));
+	return TRUE;
+}
+
+/* the page a row opens: a link's, else the page that has the row (none for
+the page this screen takes the place of) */
+static char const *goat_row_page(struct goat_row const *listed)
+{
+	char const *page = !strcmp(listed->row->kind, "link") ? listed->row->open : listed->screen->name;
+
+	return page && strcmp(page, GOAT_SETTINGS_PAGE) ? page : NULL;
+}
+
+/* the focus off a section's heading, as the controller or keyboard moved it
+there: on the row after it, or the row before it if the focus came up from
+below (over a heading at the top, the column titles); the row then focused
+(lobby_browser_off_heading's) */
+static short goat_off_heading(struct menu_table_view *view, short focused, short shown)
+{
+	short index = (short)(goat.first + focused);
+
+	if (focused == NONE || view->hover || index >= goat.count || goat.rows[index].spec != NONE)
+		return focused;
+	if (goat.chosen > index && index == 0)
+	{
+		if (view->titles)
+		{
+			view->focus_titles = TRUE;
+			view->focus = NONE;
+			return NONE;
+		}
+		index = 1;
+	}
+	else
+		index = (short)(goat.chosen > index ? index - 1 : index + 1);
+	index = (short)PIN(index, 0, goat.count - 1);
+	goat.first = (short)PIN(goat.first, index - shown + 1, index);
+	focused = (short)(index - goat.first);
+	view->focus = focused;
+	view->focus_titles = FALSE;
+	return focused;
+}
+
+/* each frame: the tab's rows, the first on the table and the row chosen
+(scrolled on at the ends, the headings passed over) */
+static void goat_update(struct menu_table_view *view)
+{
+	short shown = view->shown;
+	short focused = view->focused;
+
+	goat_list();
+	if (goat.refocus && shown > 0 && goat.count > 0)
+	{
+		goat.refocus = FALSE;
+		goat.first = 0;
+		goat.chosen = (short)(goat.rows[0].spec == NONE && goat.count > 1 ? 1 : 0);
+		focused = goat.chosen;
+		view->focus = focused;
+	}
+	if (focused != NONE && focused == shown - 1 && goat.first + shown < goat.count && list_scrolls_at_end())
+	{
+		goat.first++;
+		view->focus = --focused;
+	}
+	else if (focused == 0 && goat.first > 0 && list_scrolls_at_end())
+	{
+		goat.first--;
+		view->focus = ++focused;
+	}
+	goat.first = (short)PIN(goat.first, 0, MAX(0, goat.count - shown));
+	focused = goat_off_heading(view, focused, shown);
+	if (focused != NONE && focused >= 0 && focused < shown)
+		goat.chosen = (short)(goat.first + focused);
+	goat.chosen = (short)PIN(goat.chosen, 0, MAX(0, goat.count - 1));
+	view->count = goat.count;
+	view->first = goat.first;
+	view->chosen = goat.count ? goat.chosen : NONE;
+}
+
+static int goat_heading(short index, unsigned short *words, short size)
+{
+	if (index < 0 || index >= goat.count || goat.rows[index].spec != NONE)
+		return FALSE;
+	halo_menus_utf16(goat.rows[index].heading, words, size);
+	return TRUE;
+}
+
+/* a row's cells: its label (the spec's), its value; both dimmed while the
+row is not enabled */
+static void goat_cell(short index, char const *column, int focused, struct menu_table_cell *cell)
+{
+	struct goat_row const *listed = goat_row_at(index);
+	char text[96];
+
+	(void)focused;
+	cell->frame = NONE;
+	if (!listed)
+		return;
+	if (!strcmp(column, "label"))
+		snprintf(text, sizeof(text), "%s", settings_spec_rows[listed->spec].label);
+	else if (!strcmp(column, "value"))
+		goat_value_text(listed, text, sizeof(text));
+	else
+		return;
+	halo_menus_utf16(text, cell->text, MENU_TABLE_TEXT_LENGTH);
+	if (goat_row_dimmed(listed))
+		cell->color = GOAT_DIMMED_COLOR;
+}
+
+static void goat_opened(void)
+{
+	goat.refocus = TRUE;
+}
+
+struct menu_table_source const pc_menu_goat_source =
+{
+	goat_update, goat_heading, goat_cell, goat_opened,
+};
+
+/* whether GOAT H1's Settings takes the place of Settings' first page */
+int pc_menu_goat_takes(void)
+{
+	return config_boolean("display.goat_menus");
+}
+
+/* a goat.* binding's value (UTF-8; nonzero if it has one): the tab shown
+(its id: its name in lower case), the chosen row's label, the way to it
+(its crumb) and its help, and the changes kept */
+int pc_menu_goat_value(char const *name, char *value, unsigned long size)
+{
+	struct goat_row const *listed = goat_row_at(goat.chosen);
+
+	value[0] = 0;
+	if (!strcmp(name, "goat.tab"))
+	{
+		char const *tab = settings_spec_tabs[PIN(goat.tab, 0, settings_spec_tab_count - 1)];
+		unsigned long index;
+
+		for (index = 0; tab[index] && index + 1 < size; index++)
+			value[index] = (char)tolower((unsigned char)tab[index]);
+		value[index] = 0;
+	}
+	else if (!strcmp(name, "goat.title"))
+	{
+		if (listed)
+			snprintf(value, size, "%s", settings_spec_rows[listed->spec].label);
+	}
+	else if (!strcmp(name, "goat.crumb"))
+	{
+		if (listed && listed->row->crumb)
+			snprintf(value, size, "%s", listed->row->crumb);
+	}
+	else if (!strcmp(name, "goat.help"))
+	{
+		if (listed && listed->row->help)
+			snprintf(value, size, "%s", listed->row->help);
+		if (listed && goat_row_dimmed(listed) && settings_spec_rows[listed->spec].greyed_state[0])
+		{
+			snprintf(value + strlen(value), size - strlen(value), "%sOnly with %s.", value[0] ? " " : "",
+				settings_spec_rows[listed->spec].greyed_state);
+		}
+	}
+	else if (!strcmp(name, "goat.pending"))
+	{
+		if (settings_pending.count == 1)
+			snprintf(value, size, "1 CHANGE");
+		else if (settings_pending.count > 1)
+			snprintf(value, size, "%d CHANGES", (int)settings_pending.count);
+	}
+	else
+		return FALSE;
+	return value[0] != 0;
+}
+
+/* an action of GOAT H1's Settings ("goat <what>"; row: the table's row it
+is for, of those shown, NONE for the chosen one's): a tab shown, a row's value stepped
+(left, right; A a choice's on, wrapping) or its page opened, OK (the changes
+written and applied, as Settings' OK) and BACK (let go of, as Settings'
+Cancel), then back to the screen before. FALSE if it did nothing */
+int pc_menu_goat_action(struct widget_instance *widget, struct event_record *event, char const *name, short row,
+	int *deleted)
+{
+	struct goat_row const *listed;
+	boolean changed = FALSE;
+	boolean widget_deleted = FALSE;
+
+	*deleted = FALSE;
+	if (!strncmp(name, "goat tab ", 9))
+	{
+		short tab;
+
+		for (tab = 0; tab < settings_spec_tab_count; tab++)
+		{
+			if (!_stricmp(settings_spec_tabs[tab], name + 9))
+			{
+				if (goat.tab != tab)
+				{
+					goat.tab = tab;
+					goat.refocus = TRUE;
+				}
+				return TRUE;
+			}
+		}
+		return FALSE;
+	}
+	if (!strcmp(name, "goat ok") || !strcmp(name, "goat back"))
+	{
+		if (!strcmp(name, "goat ok"))
+		{
+			platform_log("menus: GOAT settings OK, %d changes", (int)settings_pending.count);
+			settings_pending_write(TRUE);
+		}
+		else
+		{
+			settings_pending_clear();
+			player_ui_end_editing_profile();
+		}
+		menu_tags_back(widget, event, &widget_deleted);
+		*deleted = widget_deleted;
+		return TRUE;
+	}
+	/* (the action's row is the table's shown one: after goat.first) */
+	listed = goat_row_at(row == NONE ? goat.chosen : (short)(goat.first + row));
+	if (!listed)
+		return FALSE;
+	if (goat_row_dimmed(listed))
+	{
+		ui_play_audio_feedback_sound(SOUND_ERROR);
+		return TRUE;
+	}
+	if (!strcmp(name, "goat left") || !strcmp(name, "goat right"))
+	{
+		short step = (short)(!strcmp(name, "goat left") ? -1 : 1);
+
+		if (!strcmp(listed->row->kind, "choice"))
+			changed = goat_choice_step(listed, step, FALSE);
+		else if (!strcmp(listed->row->kind, "slider"))
+			changed = goat_slider_step(listed, step);
+		if (changed)
+			ui_play_audio_feedback_sound(SOUND_CURSOR);
+		return TRUE;
+	}
+	if (!strcmp(name, "goat row"))
+	{
+		char const *page;
+
+		if (!strcmp(listed->row->kind, "choice"))
+		{
+			if (goat_choice_step(listed, 1, TRUE))
+				ui_play_audio_feedback_sound(SOUND_CURSOR);
+			return TRUE;
+		}
+		if (!strcmp(listed->row->kind, "slider"))
+			return TRUE;
+		page = goat_row_page(listed);
+		if (!page)
+			return FALSE;
+		if (!menu_tags_open(widget, event, page, &widget_deleted))
+			platform_log("menus: GOAT settings: there is no screen %s", page);
+		*deleted = widget_deleted;
+		return TRUE;
+	}
+	return FALSE;
+}
