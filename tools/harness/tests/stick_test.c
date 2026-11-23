@@ -49,7 +49,23 @@ static void halo_controller_stick(short gamepad, short stick, short *x, short *y
 
 typedef unsigned long pixel32;
 
+/* STICK TEST (-2; xinput_sdl.c's halo_stick_dead_zone_percent, stick_dead_zone.inc's): GOAT's menus, each stick's
+tested dead zone, whether the player set the setting, a change waiting */
+static int world_goat;
+static long world_tested[2] = { -1, -1 };
+static boolean world_set = TRUE;
+static short settings_local_player;
+static char const *settings_pending_value(char const *name) { (void)name; return NULL; }
+static int halo_stick_dead_zone_set(int local_player, char const *name) { (void)local_player; (void)name; return world_set; }
+static long halo_stick_dead_zone_percent(int local_player, short stick, long setting, int set);
+
 #include "under_test.inc"
+
+static long halo_stick_dead_zone_percent(int local_player, short stick, long setting, int set)
+{
+	(void)local_player;
+	return stick_dead_zone_resolve(setting, set, world_tested[stick], stick, world_goat);
+}
 
 static char const *reading(short stick)
 {
@@ -82,6 +98,31 @@ int main(int argc, char **argv)
 		return 0;
 	}
 	/* the page's spinners moved, not yet saved: the reading follows them at once */
+	/* STICK TEST: without GOAT's menus the game's own; with them the stick's tested dead zone, untested XInput's
+	(24% left, 27% right), and the default where the player set none */
+	CASE("tested")
+	{
+		world_raw[_gamepad_stick_left].x = 16384;
+		world_raw[_gamepad_stick_right].x = 16384;
+		page_inner[0] = page_inner[1] = "-2";
+		CHECK(!strcmp(reading(_gamepad_stick_left), "50,0 | 31,0"), "-2 without the gate: %s",
+			reading(_gamepad_stick_left));
+		world_goat = 1;
+		world_tested[0] = 25;
+		CHECK(!strcmp(reading(_gamepad_stick_left), "50,0 | 33,0"), "tested 25%%: %s", reading(_gamepad_stick_left));
+		CHECK(!strcmp(reading(_gamepad_stick_right), "50,0 | 31,0"), "untested right 27%%: %s",
+			reading(_gamepad_stick_right));
+		world_tested[0] = -1;
+		CHECK(!strcmp(reading(_gamepad_stick_left), "50,0 | 34,0"), "untested left 24%%: %s",
+			reading(_gamepad_stick_left));
+		page_inner[0] = "-1";
+		world_tested[0] = 10;
+		CHECK(!strcmp(reading(_gamepad_stick_left), "50,0 | 31,0"), "RETAIL: %s", reading(_gamepad_stick_left));
+		world_set = FALSE;
+		CHECK(!strcmp(reading(_gamepad_stick_left), "50,0 | 44,0"), "unset not STICK TEST: %s",
+			reading(_gamepad_stick_left));
+		return 0;
+	}
 	CASE("live")
 	{
 		world_raw[_gamepad_stick_left].x = 16384;

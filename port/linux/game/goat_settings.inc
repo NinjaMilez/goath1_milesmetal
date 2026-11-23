@@ -375,15 +375,53 @@ static short goat_dimmed_by(struct goat_row const *listed)
 	return NONE;
 }
 
+/* (CE-STYLE C38) the sticks' dead zones' STICK TEST, -2, their default here
+(port/linux/src/stick_dead_zone.inc): a choice before the stock ones, the
+value of one the player has not set; -1 the game's own, RETAIL */
+#define GOAT_STICK_TEST "-2"
+#define GOAT_STICK_RETAIL "-1"
+
+static boolean goat_stick_dead_zone(char const *name)
+{
+	return !strcmp(name, "input.left_stick_dead_zone") || !strcmp(name, "input.right_stick_dead_zone");
+}
+
+/* a setting's value kept, not a change waiting (setting_text's): a stick's
+dead zone the player has not set, STICK TEST */
+static boolean goat_stored_text(char const *name, char *text, unsigned int size)
+{
+	if (goat_stick_dead_zone(name) && !halo_stick_dead_zone_set(settings_local_player, name))
+	{
+		snprintf(text, size, "%s", GOAT_STICK_TEST);
+		return TRUE;
+	}
+	return setting_text(name, text, size, FALSE);
+}
+
 /* a choice row's value's index of its setting's values (NONE: none of
-them), and its setting */
+them), and its setting (a stick's dead zone's with STICK TEST first) */
 static short goat_choice_index(struct goat_row const *listed, struct pc_menu_setting **setting)
 {
+	static struct pc_menu_setting sticks[2];
 	char value[96];
 	short index;
 
 	*setting = settings_row_setting(listed->row);
-	if (!*setting || !settings_value(listed->row->setting, value, sizeof(value)))
+	if (*setting && goat_stick_dead_zone((*setting)->setting) && (*setting)->value_count < MAXIMUM_STRINGS)
+	{
+		struct pc_menu_setting *own = &sticks[strstr((*setting)->setting, "right") ? 1 : 0];
+
+		*own = **setting;
+		own->values[0] = GOAT_STICK_TEST;
+		memcpy(&own->values[1], (*setting)->values, (size_t)(*setting)->value_count * sizeof(own->values[0]));
+		own->value_count++;
+		*setting = own;
+		if (!settings_pending_value(own->setting) && !goat_stored_text(own->setting, value, sizeof(value)))
+			return NONE;
+		if (settings_pending_value(own->setting) && !settings_value(own->setting, value, sizeof(value)))
+			return NONE;
+	}
+	else if (!*setting || !settings_value(listed->row->setting, value, sizeof(value)))
 		return NONE;
 	for (index = 0; index < (*setting)->value_count; index++)
 	{
@@ -403,6 +441,12 @@ static void goat_choice_word(struct goat_row const *listed, struct pc_menu_setti
 	long choice;
 
 	snprintf(text, size, "%s", setting->values[index]);
+	if (goat_stick_dead_zone(setting->setting) && (!strcmp(setting->values[index], GOAT_STICK_TEST) ||
+		!strcmp(setting->values[index], GOAT_STICK_RETAIL)))
+	{
+		snprintf(text, size, "%s", !strcmp(setting->values[index], GOAT_STICK_TEST) ? "STICK TEST" : "RETAIL (27%)");
+		return;
+	}
 	for (choice = 0; model && choice < row->choice_count; choice++)
 	{
 		struct halo_menu_model_choice const *shown = &model->choices[row->first_choice + choice];
@@ -451,7 +495,7 @@ static void goat_choice_set(struct pc_menu_setting const *setting, short next)
 {
 	char stored[96];
 
-	if (setting_text(setting->setting, stored, sizeof(stored), FALSE) &&
+	if (goat_stored_text(setting->setting, stored, sizeof(stored)) &&
 		settings_values_same(stored, setting->values[next]))
 	{
 		settings_pending_remove(setting->setting);

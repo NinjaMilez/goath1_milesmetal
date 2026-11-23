@@ -22,11 +22,13 @@ import port_settings  # noqa: E402
 PAGE = "port/linux/game/stick_test_menu.inc"
 SCREEN = ROOT / "port/assets/menus/screens/stick_test.xml"
 
-CASES = ["drift", "live", "shape", "view", "rest"]
+CASES = ["drift", "live", "shape", "view", "rest", "tested"]
 
 CONTROLS = [
     # the page's dead zone not read: the reading by the game's own, whatever the spinner shows
     ("\tif (settings_value(inner[stick], value, sizeof(value)))\n\t\tinner_percent = atol(value);\n", "", "live"),
+    # the player's own value not seen: RETAIL taken as STICK TEST
+    ("settings_pending_value(inner[stick]) != NULL ||", "FALSE &&", "tested"),
     # the dots drawn down for a push up
     ("PIN(-reading->raw.y * scale", "PIN(reading->raw.y * scale", "view"),
     # any push near the middle the drift, still or not
@@ -45,7 +47,7 @@ def generated(fault=None):
                         for name in ("STICK_DEAD_RANGE", "STICK_DEAD_ZONE_MAXIMUM", "STICK_OUTER_DEAD_ZONE_MAXIMUM"))
     start = page.index("/* still: moved less")
     state = page[start:page.index("static int stick_test_percent", start)]
-    code = "\n".join([defines, function(sdl, "halo_stick_ranges"), function(xbox, "fix_dead_zone"),
+    code = "\n".join([defines, read("port/linux/src/stick_dead_zone.inc"), function(sdl, "halo_stick_ranges"), function(xbox, "fix_dead_zone"),
                       function(xbox, "fix_dead_zones"), function(xbox, "fix_round_dead_zone"),
                       function(xbox, "input_port_fix_stick"), state] +
                      [function(page, name) for name in ("stick_test_percent", "stick_test_read", "stick_test_text",

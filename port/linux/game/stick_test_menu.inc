@@ -57,6 +57,10 @@ static struct
 	point2d anchors[2];
 	unsigned long still_since[2];
 	short drift[2];
+	/* whether each stick has been at rest since the screen opened, and the
+	dead zone kept from its drift since (stick_test_keep; -1 none yet) */
+	boolean rested[2];
+	short kept[2];
 	unsigned long seen[2];
 	/* (when the screen last read the dead zones, with or without a
 	controller) */
@@ -79,6 +83,10 @@ static void stick_test_read(short gamepad, short stick, struct stick_test_readin
 	reading->round = FALSE;
 	if (settings_value(inner[stick], value, sizeof(value)))
 		inner_percent = atol(value);
+	/* (STICK TEST, with GOAT's menus: the stick's tested dead zone;
+	stick_dead_zone.inc) */
+	inner_percent = halo_stick_dead_zone_percent(settings_local_player, stick, inner_percent,
+		settings_pending_value(inner[stick]) != NULL || halo_stick_dead_zone_set(settings_local_player, inner[stick]));
 	if (settings_value(outer[stick], value, sizeof(value)))
 		outer_percent = atol(value);
 	halo_stick_ranges(inner_percent, outer_percent, &reading->dead_range, &reading->live_range);
@@ -112,6 +120,8 @@ static void stick_test_rest(short stick, point2d raw, unsigned long now)
 	if (now - stick_test.seen[stick] > STICK_TEST_REOPEN_MILLISECONDS || !stick_test.seen[stick])
 	{
 		stick_test.drift[stick] = 0;
+		stick_test.rested[stick] = FALSE;
+		stick_test.kept[stick] = -1;
 		stick_test.anchors[stick] = raw;
 		stick_test.still_since[stick] = now;
 	}
@@ -126,9 +136,33 @@ static void stick_test_rest(short stick, point2d raw, unsigned long now)
 	{
 		real length = (real)sqrt((real)raw.x * (real)raw.x + (real)raw.y * (real)raw.y);
 
+		if (length <= (real)STICK_TEST_REST_MOST)
+			stick_test.rested[stick] = TRUE;
 		if (length <= (real)STICK_TEST_REST_MOST && length > (real)stick_test.drift[stick])
 			stick_test.drift[stick] = (short)length;
 	}
+}
+
+/* with GOAT H1's menus (CE-STYLE C38), a stick at rest: the dead zone its
+drift suggests kept as its tested dead zone (input.left_stick_tested_dead_zone
+or the right's, which STICK TEST, -2, takes), in the player's profile as their
+other settings, when it changes; without them, nothing kept */
+static void stick_test_keep(short stick)
+{
+	static char const *const tested[2] =
+		{ "input.left_stick_tested_dead_zone", "input.right_stick_tested_dead_zone" };
+	long suggestion;
+	char value[16];
+
+	if (!stick_test.rested[stick] || !config_boolean("display.goat_menus"))
+		return;
+	suggestion = halo_stick_dead_zone_suggestion(stick_test.drift[stick]);
+	if (suggestion == stick_test.kept[stick])
+		return;
+	/* (kept or not, tried once a change: not each frame) */
+	stick_test.kept[stick] = (short)suggestion;
+	snprintf(value, sizeof(value), "%ld", suggestion);
+	setting_write(tested[stick], value);
 }
 
 static void stick_test_view_of(struct stick_test_reading const *reading, real radius, struct stick_test_view *view)
@@ -162,7 +196,10 @@ void pc_menu_stick_test_frame(struct widget_instance *screen)
 	{
 		stick_test_read(gamepad, stick, &stick_test.readings[stick]);
 		if (stick_test.connected)
+		{
 			stick_test_rest(stick, stick_test.readings[stick].raw, now);
+			stick_test_keep(stick);
+		}
 	}
 }
 

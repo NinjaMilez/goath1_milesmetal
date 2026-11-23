@@ -118,6 +118,9 @@ int config_profile_write(const char *folder, const char *name, const char *value
 setting (not one its environment variable sets); and whether a setting's
 environment variable sets it for this run */
 int config_player_has(int local_player, const char *name);
+/* whether the player set a setting in config.toml: in the file (not commented
+out), by its environment variable or by config_write */
+int config_is_set(const char *name);
 int config_pinned_by_environment(const char *name);
 /* whether a setting is each player's of the keyboard and mouse, which only
 player 1 plays with: player 1's profile's */

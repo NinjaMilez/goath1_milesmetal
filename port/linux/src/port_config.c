@@ -1335,6 +1335,13 @@ static const struct config_setting config_settings[] =
 	{ "input.right_stick_dead_zone", _config_integer, "-1", "HALO_RIGHT_STICK_DEAD_ZONE", _environment_value, _platform_all,
 		"How far the controller's right stick moves before it turns the view, in\n"
 		"percent of its travel (0 to 50); -1 for the game's own (27%).", _scope_player },
+	{ "input.left_stick_tested_dead_zone", _config_integer, "-1", NULL, _environment_value, _platform_all,
+		"The left stick's own dead zone, in percent (0 to 50), which the Stick\n"
+		"Test keeps from its drift at rest with GOAT H1's menus\n"
+		"(display.goat_menus): input.left_stick_dead_zone's -2, STICK TEST; -1\n"
+		"not tested yet.", _scope_player },
+	{ "input.right_stick_tested_dead_zone", _config_integer, "-1", NULL, _environment_value, _platform_all,
+		"The same for the right stick (input.right_stick_dead_zone's -2).", _scope_player },
 	{ "input.left_stick_outer_dead_zone", _config_integer, "0", "HALO_LEFT_STICK_OUTER_DEAD_ZONE", _environment_value,
 		_platform_all,
 		"How much of the controller's left stick's travel at its rim reads as a\n"
@@ -6901,6 +6908,14 @@ int config_player_has(int local_player, const char *name)
 	config_ensure_loaded();
 	slot = config_player_profiles[local_player];
 	return slot >= 0 && config_profile_find(&config_profiles[slot], index) != NULL;
+}
+
+int config_is_set(const char *name)
+{
+	long index = config_setting_index(name);
+
+	config_ensure_loaded();
+	return index >= 0 && config_set[index];
 }
 
 int config_pinned_by_environment(const char *name)
