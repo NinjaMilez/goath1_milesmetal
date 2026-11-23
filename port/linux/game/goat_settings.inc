@@ -386,6 +386,26 @@ static boolean goat_stick_dead_zone(char const *name)
 	return !strcmp(name, "input.left_stick_dead_zone") || !strcmp(name, "input.right_stick_dead_zone");
 }
 
+/* a stick's dead zone's help here: its own (the stock screen's), its
+default's sentence (the game's own) the one STICK TEST has in its place
+(stick_dead_zone.inc's: the Stick Test's step, else XInput's 24% left, 27%
+right) */
+#define GOAT_STICK_STOCK_DEFAULT "Default is the game's own, 27%."
+
+static void goat_stick_help(char const *name, char const *help, char *value, unsigned long size)
+{
+	char const *stock = strstr(help, GOAT_STICK_STOCK_DEFAULT);
+
+	if (!stock)
+	{
+		snprintf(value, size, "%s", help);
+		return;
+	}
+	snprintf(value, size, "%.*sDefault is STICK TEST: the next 5%% step above the drift the Stick Test "
+		"measured, or %s before it has run. RETAIL is the game's own, 27%%.%s", (int)(stock - help), help,
+		strstr(name, "right") ? "27%" : "24%", stock + strlen(GOAT_STICK_STOCK_DEFAULT));
+}
+
 /* a setting's value kept, not a change waiting (setting_text's): a stick's
 dead zone the player has not set, STICK TEST */
 static boolean goat_stored_text(char const *name, char *text, unsigned int size)
@@ -940,7 +960,9 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 	}
 	else if (!strcmp(name, "goat.help"))
 	{
-		if (listed && listed->row->help)
+		if (listed && listed->row->help && listed->row->setting && goat_stick_dead_zone(listed->row->setting))
+			goat_stick_help(listed->row->setting, listed->row->help, value, size);
+		else if (listed && listed->row->help)
 			snprintf(value, size, "%s", listed->row->help);
 		if (listed && goat_row_dimmed(listed) && settings_spec_rows[listed->spec].greyed_state[0])
 		{
