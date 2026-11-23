@@ -2629,9 +2629,28 @@ static int probe_checks(void)
 			printf("FAILED: the probes built as they come\n");
 			failures++;
 		}
+		/* (the open sky's markers: there, the room open, none traced) */
+		if (built.open_count > 0)
+		{
+			int used = acoustic_probes_at(&overhang, &built, built.open[built.open_count - 1].point, &c);
+
+			printf("probes: %d open-sky markers; at one: %d used, open %.2f, T30 %.2f s\n", built.open_count, used,
+				c.open, c.decay[1]);
+			if (!used || c.open <= open.open * 0.99f)
+			{
+				printf("FAILED: open sky from the markers\n");
+				failures++;
+			}
+		}
+		else
+		{
+			printf("FAILED: no open-sky markers\n");
+			failures++;
+		}
 		free(built.probes);
+		free(built.open);
 		if (acoustic_probes_build(&overhang, ACOUSTIC_PROBE_SPACING, ACOUSTIC_PROBE_MOST, &stop, &built) != -1 ||
-			built.probes || built.count)
+			built.probes || built.count || built.open)
 		{
 			printf("FAILED: the probes built though stopped\n");
 			failures++;

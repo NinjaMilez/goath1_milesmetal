@@ -491,18 +491,28 @@ wave solver, no impulse responses kept */
 #define ACOUSTIC_PROBE_RAYS 512
 #define ACOUSTIC_PROBE_BOUNCES 6
 #define ACOUSTIC_PROBE_QUICK_RAYS 128 /* (open sky, no room traced, told from these first) */
-#define ACOUSTIC_PROBE_VERSION 2
+#define ACOUSTIC_PROBE_VERSION 3
 struct acoustic_probe
 {
 	float point[3];
 	long long cell;
 	struct acoustic_room room;
 };
+/* inhouse: an open-sky marker, a place a probe went that traced no room
+(a bare plane, the quick trace or the full one finding none): its point
+alone, so a listener there hears open sky from the probes too (b30: about a
+million, 12 bytes each), not the last room it heard */
+struct acoustic_probe_open
+{
+	float point[3];
+};
 struct acoustic_probes
 {
 	struct acoustic_probe *probes;
 	int count;
 	float spacing; /* world units */
+	struct acoustic_probe_open *open; /* in order of their cubes */
+	int open_count;
 };
 /* the probes placed (at most most; their rooms empty) with spacing metres;
 returns how many */
@@ -526,6 +536,10 @@ free it; *places all visited, bare ones too); returns how many, -1 out of
 memory */
 int acoustic_probes_spots(const struct acoustic_scene *scene, float spacing, struct acoustic_probe_spot **spots,
 	int *places);
+/* the same, the bare ones' points as open-sky markers in *open (their own
+memory: free it), *open_count of them */
+int acoustic_probes_spots_open(const struct acoustic_scene *scene, float spacing, struct acoustic_probe_spot **spots,
+	int *places, struct acoustic_probe_open **open, int *open_count);
 /* TRUE: nothing within two trace legs of point but one plane below it
 (no room there: acoustic_probe_trace_spot then traces nothing) */
 int acoustic_probe_spot_bare(const struct acoustic_scene *scene, const float point[3]);
@@ -554,12 +568,21 @@ struct acoustic_probes_kept
 {
 	struct acoustic_probe_kept_one *probes;
 	int count, capacity, traced, solid, failed;
+	/* the open-sky markers it found (the quick trace's, and those the full
+	trace found no room at) */
+	struct acoustic_probe_open *open;
+	int open_count, open_capacity;
 };
+/* a marker added to a worker's list; FALSE out of memory */
+int acoustic_probes_kept_open(struct acoustic_probes_kept *kept, const float point[3]);
 /* a worker: spots taken in turn until none are left, *stop or full */
 void acoustic_probes_work(struct acoustic_probes_work *work, struct acoustic_probes_kept *kept);
 /* the workers' lists made one set: the first most in the spots' order,
-then in order of their cubes (the lists' memory freed); returns how many,
--1 out of memory */
+then in order of their cubes, and all their open-sky markers, in order of
+their cubes (the lists' memory freed); returns how many probes, -1 out of
+memory */
+/* the markers put in order of their cubes (a set read back) */
+void acoustic_probes_open_order(struct acoustic_probes *set);
 int acoustic_probes_keep(struct acoustic_probes *set, struct acoustic_probes_kept *lists, int list_count, int most,
 	float spacing);
 /* spots, one worker and keep: every floor, keeping (at most most, in
@@ -571,8 +594,10 @@ int acoustic_probes_build(const struct acoustic_scene *scene, float spacing, int
 	struct acoustic_probes *set);
 /* the room at point from the probes within 1.5 spacings that it sees, by
 the inverse square of the distance (decays in logs; the decays, clarity
-and absorption from those that traced a room, else 0); returns how many
-were used, 0: none (room left empty) */
+and absorption from those that traced a room, else 0); an open-sky marker
+it sees there counts as a probe fully open (open 1, no way it opens, no
+room: the room's size, walls and wet level from the probes alone); returns
+how many were used, markers too, 0: none (room left empty) */
 int acoustic_probes_at(const struct acoustic_scene *scene, const struct acoustic_probes *set, const float point[3],
 	struct acoustic_room *room);
 /* inhouse: the room round point as heard at it: rays (at most 1024) of

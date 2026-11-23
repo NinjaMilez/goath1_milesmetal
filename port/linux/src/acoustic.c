@@ -1976,6 +1976,7 @@ struct probes_gathering
 	const struct acoustic_scene *scene;
 	struct acoustic_probe_spot *spots;
 	int count, capacity, places, failed;
+	struct acoustic_probes_kept *open; /* (the bare ones' markers, if wanted) */
 };
 
 static int probe_gather(void *context, const float point[3], long long cell)
@@ -1986,6 +1987,11 @@ static int probe_gather(void *context, const float point[3], long long cell)
 	if (acoustic_probe_spot_bare(gathering->scene, point))
 	{
 		gathering->places++;
+		if (gathering->open && !acoustic_probes_kept_open(gathering->open, point))
+		{
+			gathering->failed = 1;
+			return 0;
+		}
 		return 1;
 	}
 	if (gathering->count >= gathering->capacity)
@@ -2007,25 +2013,59 @@ static int probe_gather(void *context, const float point[3], long long cell)
 	return 1;
 }
 
-int acoustic_probes_spots(const struct acoustic_scene *scene, float spacing, struct acoustic_probe_spot **spots,
-	int *places)
+int acoustic_probes_spots_open(const struct acoustic_scene *scene, float spacing, struct acoustic_probe_spot **spots,
+	int *places, struct acoustic_probe_open **open, int *open_count)
 {
 	struct probes_gathering gathering;
+	struct acoustic_probes_kept markers;
 
 	memset(&gathering, 0, sizeof(gathering));
+	memset(&markers, 0, sizeof(markers));
 	gathering.scene = scene;
+	gathering.open = open ? &markers : NULL;
 	*spots = NULL;
 	if (places)
 		*places = 0;
+	if (open)
+		*open = NULL;
+	if (open_count)
+		*open_count = 0;
 	if (probes_visit(scene, spacing, probe_gather, &gathering) < 0 || gathering.failed)
 	{
 		free(gathering.spots);
+		free(markers.open);
 		return -1;
 	}
 	*spots = gathering.spots;
 	if (places)
 		*places = gathering.places;
+	if (open)
+		*open = markers.open;
+	if (open_count)
+		*open_count = markers.open_count;
 	return gathering.count;
+}
+
+int acoustic_probes_spots(const struct acoustic_scene *scene, float spacing, struct acoustic_probe_spot **spots,
+	int *places)
+{
+	return acoustic_probes_spots_open(scene, spacing, spots, places, NULL, NULL);
+}
+
+int acoustic_probes_kept_open(struct acoustic_probes_kept *kept, const float point[3])
+{
+	if (kept->open_count >= kept->open_capacity)
+	{
+		int capacity = kept->open_capacity ? kept->open_capacity * 2 : 4096;
+		struct acoustic_probe_open *grown = realloc(kept->open, (size_t)capacity * sizeof(*grown));
+
+		if (!grown)
+			return 0;
+		kept->open = grown;
+		kept->open_capacity = capacity;
+	}
+	memcpy(kept->open[kept->open_count++].point, point, sizeof(kept->open[0].point));
+	return 1;
 }
 
 /* inhouse (survey #20): TRUE when every wall that is not an opening
@@ -2142,6 +2182,13 @@ void acoustic_probes_work(struct acoustic_probes_work *work, struct acoustic_pro
 		traced = acoustic_probe_trace_spot(work->scene, &work->spots[index], &probe);
 		kept->traced += traced > 0;
 		kept->solid += traced == 2;
+		/* (open sky, or no room traced: a marker) */
+		if (traced < 2 && !acoustic_probes_kept_open(kept, work->spots[index].point))
+		{
+			kept->failed = 1;
+			__atomic_store_n(&work->full, 1, __ATOMIC_RELEASE);
+			return;
+		}
 		if (traced < 3)
 			continue;
 		if (kept->count >= kept->capacity)
@@ -2174,10 +2221,13 @@ static int kept_order(const void *a, const void *b)
 	return x < y ? -1 : x > y;
 }
 
+static int open_order(const void *a, const void *b);
+static float open_spacing;
+
 int acoustic_probes_keep(struct acoustic_probes *set, struct acoustic_probes_kept *lists, int list_count, int most,
 	float spacing)
 {
-	int total = 0, n, k;
+	int total = 0, markers = 0, n, k;
 	struct acoustic_probe_kept_one *all;
 	struct acoustic_probe *probes;
 
@@ -2188,12 +2238,34 @@ int acoustic_probes_keep(struct acoustic_probes *set, struct acoustic_probes_kep
 		if (lists[n].failed)
 			return -1;
 		total += lists[n].count;
+		markers += lists[n].open_count;
+	}
+	/* (the markers first: one set of them, in order of their cubes) */
+	if (markers > 0)
+	{
+		set->open = malloc((size_t)markers * sizeof(*set->open));
+		if (!set->open)
+			return -1;
+		for (n = 0; n < list_count; n++)
+		{
+			memcpy(set->open + set->open_count, lists[n].open, (size_t)lists[n].open_count * sizeof(*set->open));
+			set->open_count += lists[n].open_count;
+			free(lists[n].open);
+			lists[n].open = NULL;
+			lists[n].open_count = lists[n].open_capacity = 0;
+		}
+		acoustic_probes_open_order(set);
 	}
 	if (total <= 0)
 		return 0;
 	all = malloc((size_t)total * sizeof(*all));
 	if (!all)
+	{
+		free(set->open);
+		set->open = NULL;
+		set->open_count = 0;
 		return -1;
+	}
 	/* (each list let go as it is taken: a big level's tens of thousands) */
 	for (n = 0, total = 0; n < list_count; n++)
 	{
@@ -2223,13 +2295,15 @@ int acoustic_probes_build(const struct acoustic_scene *scene, float spacing, int
 	struct acoustic_probes_work work;
 	struct acoustic_probes_kept kept;
 	struct acoustic_probe_spot *spots;
-	int places, taken, count = acoustic_probes_spots(scene, spacing, &spots, &places);
+	int places, taken, count;
 
 	memset(set, 0, sizeof(*set));
+	memset(&kept, 0, sizeof(kept));
+	count = acoustic_probes_spots_open(scene, spacing, &spots, &places, &kept.open, &kept.open_count);
 	if (count < 0)
 		return -1;
+	kept.open_capacity = kept.open_count;
 	memset(&work, 0, sizeof(work));
-	memset(&kept, 0, sizeof(kept));
 	work.scene = scene;
 	work.spots = spots;
 	work.count = count;
@@ -2242,7 +2316,9 @@ int acoustic_probes_build(const struct acoustic_scene *scene, float spacing, int
 	if ((stop && __atomic_load_n(stop, __ATOMIC_ACQUIRE)) || acoustic_probes_keep(set, &kept, 1, most, spacing) < 0)
 	{
 		free(kept.probes);
+		free(kept.open);
 		free(set->probes);
+		free(set->open);
 		memset(set, 0, sizeof(*set));
 		return -1;
 	}
@@ -2259,6 +2335,30 @@ static int probe_order(const void *a, const void *b)
 	long long x = ((const struct acoustic_probe *)a)->cell, y = ((const struct acoustic_probe *)b)->cell;
 
 	return x < y ? -1 : x > y;
+}
+
+/* (markers by their cubes, then their points: the same order whichever
+worker found them) */
+static int open_order(const void *a, const void *b)
+{
+	const float *p = ((const struct acoustic_probe_open *)a)->point, *q = ((const struct acoustic_probe_open *)b)->point;
+	long long x = probe_cell(p, open_spacing), y = probe_cell(q, open_spacing);
+	int k;
+
+	if (x != y)
+		return x < y ? -1 : 1;
+	for (k = 0; k < 3; k++)
+		if (p[k] != q[k])
+			return p[k] < q[k] ? -1 : 1;
+	return 0;
+}
+
+void acoustic_probes_open_order(struct acoustic_probes *set)
+{
+	if (!set->open || set->open_count <= 0 || set->spacing <= 0.0f)
+		return;
+	open_spacing = set->spacing;
+	qsort(set->open, (size_t)set->open_count, sizeof(*set->open), open_order);
 }
 
 int acoustic_probes_index(struct acoustic_probes *set)
@@ -2283,12 +2383,12 @@ int acoustic_probes_index(struct acoustic_probes *set)
 int acoustic_probes_at(const struct acoustic_scene *scene, const struct acoustic_probes *set, const float point[3],
 	struct acoustic_room *room)
 {
-	double weights = 0.0, decayed = 0.0, logs[2][ACOUSTIC_BANDS], sums[ACOUSTIC_BANDS * 2 + 9];
+	double weights = 0.0, roomed = 0.0, decayed = 0.0, logs[2][ACOUSTIC_BANDS], sums[ACOUSTIC_BANDS * 2 + 9];
 	float reach, soft;
 	int used = 0, dx, dy, dz, band, k;
 
 	memset(room, 0, sizeof(*room));
-	if (!set || !set->probes || set->count <= 0 || set->spacing <= 0.0f)
+	if (!set || (set->count <= 0 && set->open_count <= 0) || set->spacing <= 0.0f)
 		return 0;
 	reach = 1.5f * set->spacing;
 	soft = 0.0625f * set->spacing * set->spacing;
@@ -2300,8 +2400,35 @@ int acoustic_probes_at(const struct acoustic_scene *scene, const struct acoustic
 			{
 				float near[3] = { point[0] + dx * set->spacing, point[1] + dy * set->spacing, point[2] + dz * set->spacing };
 				long long cell = probe_cell(near, set->spacing);
-				int low = 0, high = set->count;
+				int low, high;
 
+				/* (the open-sky markers in the cube: open 1, nothing else) */
+				low = 0;
+				high = set->open_count;
+				while (low < high)
+				{
+					int middle = (low + high) / 2;
+
+					if (probe_cell(set->open[middle].point, set->spacing) < cell)
+						low = middle + 1;
+					else
+						high = middle;
+				}
+				for (k = low; k < set->open_count && probe_cell(set->open[k].point, set->spacing) == cell; k++)
+				{
+					const float *at = set->open[k].point;
+					float d = distance_between(point, at);
+					double w;
+
+					if (d > reach || acoustic_segment(scene, point, at, 1, NULL))
+						continue;
+					w = 1.0 / (d * d + soft);
+					weights += w;
+					sums[2 * ACOUSTIC_BANDS] += w;
+					used++;
+				}
+				low = 0;
+				high = set->count;
 				while (low < high)
 				{
 					int middle = (low + high) / 2;
@@ -2322,6 +2449,7 @@ int acoustic_probes_at(const struct acoustic_scene *scene, const struct acoustic
 						continue;
 					w = 1.0 / (d * d + soft);
 					weights += w;
+					roomed += w;
 					/* (the decays, clarity and absorption from those that
 					traced a room) */
 					if (one->decay[1] > 0.0f)
@@ -2359,10 +2487,14 @@ int acoustic_probes_at(const struct acoustic_scene *scene, const struct acoustic
 	room->open = (float)(sums[2 * ACOUSTIC_BANDS] / weights);
 	for (k = 0; k < 3; k++)
 		room->opening[k] = (float)(sums[2 * ACOUSTIC_BANDS + 1 + k] / weights);
-	room->volume = (float)(sums[2 * ACOUSTIC_BANDS + 4] / weights);
-	room->mean_free_path = (float)(sums[2 * ACOUSTIC_BANDS + 5] / weights);
-	room->absorption_area = (float)(sums[2 * ACOUSTIC_BANDS + 6] / weights);
-	room->heard_area = (float)(sums[2 * ACOUSTIC_BANDS + 7] / weights);
+	/* (the room's size and walls from the probes alone) */
+	if (roomed > 0.0)
+	{
+		room->volume = (float)(sums[2 * ACOUSTIC_BANDS + 4] / roomed);
+		room->mean_free_path = (float)(sums[2 * ACOUSTIC_BANDS + 5] / roomed);
+		room->absorption_area = (float)(sums[2 * ACOUSTIC_BANDS + 6] / roomed);
+		room->heard_area = (float)(sums[2 * ACOUSTIC_BANDS + 7] / roomed);
+	}
 	return used;
 }
 

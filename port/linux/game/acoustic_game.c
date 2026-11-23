@@ -419,8 +419,10 @@ static struct
 	unsigned long long traced_at, trace_ns;
 	unsigned long trace_seed, traces;
 	float trace_decay[ACOUSTIC_BANDS], trace_sent[ACOUSTIC_BANDS];
-	/* (survey #8: its escaped share and opening, smoothed as its decays) */
+	/* (survey #8: its escaped share and opening, smoothed as its decays;
+	opened: they hold one, open sky's alone too) */
 	float trace_open, trace_opening[3];
+	boolean opened;
 	struct acoustic_game_channel channels[ACOUSTIC_GAME_CHANNELS];
 	/* each channel's sound and its class, as it started
 	(acoustic_game_voice_started) */
@@ -734,6 +736,7 @@ static void acoustic_game_rooms_free(void)
 	acoustic_game_trace_end(FALSE);
 	acoustic_game.trace_started = FALSE;
 	acoustic_game.traced = FALSE;
+	acoustic_game.opened = FALSE;
 	free(acoustic_game.rooms);
 	free(acoustic_game.room_known);
 	acoustic_game.rooms = NULL;
@@ -1420,12 +1423,15 @@ static int acoustic_game_probes_build(float metres, struct acoustic_probes *set,
 	unsigned long long started = SDL_GetTicksNS(), logged = started;
 
 	memset(set, 0, sizeof(*set));
-	count = acoustic_probes_spots(&acoustic_game.scene, metres, &spots, &places);
+	memset(kept, 0, sizeof(kept));
+	/* (the bare planes' open-sky markers with the first worker's) */
+	count = acoustic_probes_spots_open(&acoustic_game.scene, metres, &spots, &places, &kept[0].open,
+		&kept[0].open_count);
 	if (count < 0)
 		return -1;
+	kept[0].open_capacity = kept[0].open_count;
 	memset(&work, 0, sizeof(work));
 	memset(workers, 0, sizeof(workers));
-	memset(kept, 0, sizeof(kept));
 	work.scene = &acoustic_game.scene;
 	work.spots = spots;
 	work.count = count;
@@ -1486,8 +1492,12 @@ static int acoustic_game_probes_build(float metres, struct acoustic_probes *set,
 		acoustic_probes_keep(set, kept, many, ACOUSTIC_PROBE_MOST, metres) < 0)
 	{
 		for (n = 0; n < many; n++)
+		{
 			free(kept[n].probes);
+			free(kept[n].open);
+		}
 		free(set->probes);
+		free(set->open);
 		memset(set, 0, sizeof(*set));
 		return -1;
 	}
@@ -1502,7 +1512,7 @@ static boolean acoustic_game_probes_bake(unsigned long long key)
 {
 	struct acoustic_probes *set = &acoustic_game.probes;
 	unsigned long long started = SDL_GetTicksNS();
-	char path[1024];
+	char path[1024], open_path[1024];
 	boolean cached = FALSE, can = acoustic_game_bake_path(path, sizeof(path), key);
 	FILE *file;
 	float metres = ACOUSTIC_PROBE_SPACING;
@@ -1515,6 +1525,11 @@ static boolean acoustic_game_probes_bake(unsigned long long key)
 
 		if (name)
 			memcpy(name, "acoustic-prob", 13);
+		/* (the open-sky markers beside them, acoustic-open-) */
+		memcpy(open_path, path, sizeof(open_path));
+		name = strstr(open_path, "acoustic-prob");
+		if (name)
+			memcpy(name, "acoustic-open", 13);
 	}
 	if (can && (file = fopen(path, "rb")) != NULL)
 	{
@@ -1539,6 +1554,27 @@ static boolean acoustic_game_probes_bake(unsigned long long key)
 			}
 		}
 		fclose(file);
+		/* (no markers read: open sky then from the live trace) */
+		if (cached && (file = fopen(open_path, "rb")) != NULL)
+		{
+			if (fread(head, sizeof(head), 1, file) == 1 && head[0] == ACOUSTIC_GAME_PROBE_MAGIC &&
+				head[1] == (unsigned int)sizeof(struct acoustic_probe_open) && head[2] > 0 &&
+				head[3] == ACOUSTIC_PROBE_VERSION && fread(&spacing, sizeof(spacing), 1, file) == 1 &&
+				spacing == set->spacing && (set->open = malloc(head[2] * sizeof(*set->open))) != NULL)
+			{
+				if (fread(set->open, sizeof(*set->open), head[2], file) == head[2])
+				{
+					set->open_count = (int)head[2];
+					acoustic_probes_open_order(set);
+				}
+				else
+				{
+					free(set->open);
+					set->open = NULL;
+				}
+			}
+			fclose(file);
+		}
 	}
 	if (!cached)
 	{
@@ -1548,6 +1584,7 @@ static boolean acoustic_game_probes_bake(unsigned long long key)
 		if (baked >= 0 && set->count >= ACOUSTIC_PROBE_MOST)
 		{
 			free(set->probes);
+			free(set->open);
 			metres = ACOUSTIC_PROBE_WIDE;
 			baked = acoustic_game_probes_build(metres, set, &spots, &traced, &solid, &workers);
 		}
@@ -1563,15 +1600,27 @@ static boolean acoustic_game_probes_bake(unsigned long long key)
 			{
 				platform_log("audio.propagation: the probes' cache %s could not be written (errno %d)", path, errno);
 			}
+			else if (set->open_count > 0)
+			{
+				head[1] = (unsigned int)sizeof(struct acoustic_probe_open);
+				head[2] = (unsigned int)set->open_count;
+				if (!acoustic_game_bake_write(open_path, head, sizeof(head), &set->spacing, sizeof(set->spacing), set->open,
+					sizeof(*set->open) * (size_t)set->open_count))
+				{
+					platform_log("audio.propagation: the open-sky markers' cache %s could not be written (errno %d)",
+						open_path, errno);
+				}
+			}
 		}
 	}
 	__atomic_store_n(&acoustic_game.probes_ready, 1, __ATOMIC_RELEASE);
 	if (cached)
-		platform_log("audio.propagation: listener probes: %d, %.1f m apart, from the local cache, %.0f ms", set->count,
-			set->spacing * 343.0f / acoustic_speed_of_sound, (double)(SDL_GetTicksNS() - started) / 1e6);
+		platform_log("audio.propagation: listener probes: %d and %d open-sky markers, %.1f m apart, from the local cache, "
+			"%.0f ms", set->count, set->open_count, set->spacing * 343.0f / acoustic_speed_of_sound,
+			(double)(SDL_GetTicksNS() - started) / 1e6);
 	else
-		platform_log("audio.propagation: listener probes: %d kept, %.1f m apart%s; of %d spots %d taken, %d open sky "
-			"(quick trace), %d no room, %d solid; %d workers, %.0f ms", set->count,
+		platform_log("audio.propagation: listener probes: %d kept and %d open-sky markers, %.1f m apart%s; of %d spots %d "
+			"taken, %d open sky (quick trace), %d no room, %d solid; %d workers, %.0f ms", set->count, set->open_count,
 			set->spacing * 343.0f / acoustic_speed_of_sound,
 			set->count >= ACOUSTIC_PROBE_MOST ? " (full: the rest unprobed)" : "", spots, baked, baked - traced,
 			traced - solid - set->count, solid, workers, (double)(SDL_GetTicksNS() - started) / 1e6);
@@ -1823,6 +1872,7 @@ static void acoustic_game_bake_end(void)
 	acoustic_game.bake_point_count = NULL;
 	acoustic_game.baked_done = 0;
 	free(acoustic_game.probes.probes);
+	free(acoustic_game.probes.open);
 	memset(&acoustic_game.probes, 0, sizeof(acoustic_game.probes));
 	acoustic_game.probes_ready = 0;
 }
@@ -2084,6 +2134,7 @@ static void acoustic_game_trace_end(boolean keep)
 				acoustic_game.trace_opening[k] = keep * acoustic_game.trace_opening[k] + (1.0f - keep) * job->room.opening[k];
 		}
 		acoustic_game.traced = TRUE;
+		acoustic_game.opened = TRUE;
 		acoustic_game.trace_ns += job->took_ns;
 		if (++acoustic_game.traces % 40 == 0)
 		{
@@ -2108,6 +2159,23 @@ static void acoustic_game_trace_end(boolean keep)
 				s5 ? s5->decay[2] : 0.0f, steam[0] > 0.0f ? 1 : 0, steam[8], steam[9], steam[10],
 				(double)job->took_ns / 1e6);
 		}
+	}
+	/* inhouse: open sky, no room traced (a beach, the markers): its
+	openness taken in all the same, so the cluster's room's tail is let
+	through as the place is open, not as open as the last room heard */
+	else if (keep && job->room.rays + job->room.open > 0.0f && !acoustic_game_left_out('O'))
+	{
+		float hold = acoustic_game.opened ? 1.0f - ACOUSTIC_GAME_TRACE_WEIGHT : 0.0f;
+		int k;
+
+		acoustic_game.trace_open = hold * acoustic_game.trace_open + (1.0f - hold) * job->room.open;
+		for (k = 0; k < 3; k++)
+			acoustic_game.trace_opening[k] = hold * acoustic_game.trace_opening[k] + (1.0f - hold) * job->room.opening[k];
+		acoustic_game.opened = TRUE;
+		if (getenv("HALO_ACOUSTIC_TRACE"))
+			platform_log("audio.propagation: open sky: cl %d at %.1f %.1f %.1f open %.2f smoothed %.2f | %.2f ms",
+				acoustic_game.listener_cluster, job->point[0], job->point[1], job->point[2], job->room.open,
+				acoustic_game.trace_open, (double)job->took_ns / 1e6);
 	}
 	free(job);
 	acoustic_game.trace_job = NULL;
@@ -2143,8 +2211,9 @@ static void acoustic_game_trace_room(float const *listener_point, unsigned long 
 	{
 		unsigned long long started = SDL_GetTicksNS();
 
+		/* (open-sky markers alone: open sky, heard as such, no trace) */
 		if (acoustic_probes_at(&acoustic_game.scene, &acoustic_game.probes, listener_point, &job->room) &&
-			job->room.decay[1] > 0.0f)
+			(job->room.decay[1] > 0.0f || job->room.open >= 1.0f))
 		{
 			job->took_ns = SDL_GetTicksNS() - started;
 			job->done = 1;
@@ -2996,7 +3065,7 @@ void acoustic_game_channel(
 			{
 				struct acoustic_room heard = *own;
 
-				if (acoustic_game.traced)
+				if (acoustic_game.traced || acoustic_game.opened)
 				{
 					heard.open = acoustic_game.trace_open;
 					memcpy(heard.opening, acoustic_game.trace_opening, sizeof(heard.opening));
