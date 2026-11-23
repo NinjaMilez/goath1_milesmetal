@@ -111,10 +111,18 @@ not enabled's words a third of the way from it, C16); a value's arrows,
 the room each takes and their alpha */
 #define TALL_PLATE_STEP 30
 #define TALL_PLATE_CELLS_X 14
-#define TALL_PLATE_RADIUS 6.0f
-#define TALL_PLATE_FILL 0x99000022UL
-#define TALL_PLATE_FOCUSED 0xFF002244UL
-#define TALL_PLATE_RING 0xFF2299FFUL
+/* (a plate as the CE's option rows (option-row, Box-Styles: radius 10 at
+24 tall, #000021 at 0.6); the focused one as its selection tab
+(list-selection-tab: 2 tall again, a 2 ring of #2896FF round #000C21, its
+outer corners 9.75), running into the panel (list-detail-panel: corners
+8.75, the same ring and fill, open where the tab meets it) */
+#define TALL_PLATE_RADIUS 10.0f
+#define TALL_PLATE_FILL 0x99000021UL
+#define TALL_PLATE_FOCUSED 0xFF000C21UL
+#define TALL_PLATE_RING 0xFF2896FFUL
+#define TALL_PLATE_EDGE 2.0f
+#define TALL_PLATE_TAB_RADIUS 10.0f
+#define TALL_PLATE_PANEL_RADIUS 9.0f
 /* port: a table scrolling by the pixel (M5): its rows' cut past its window
 (the focused plate's ring), and its thumb: its gap from the rows, width,
 least height and colour (ARGB) */
@@ -138,6 +146,9 @@ room about its rows and the box (opaque, ringed as a focused plate) */
 #define TALL_PLATE_ARROW_HEIGHT 11.0f
 #define TALL_PLATE_ARROW_ROOM 10
 #define TALL_PLATE_ARROW_ALPHA 0x44UL
+/* (the arrows' pictures: the CE's arrow_sm, dim (0) and lit (1), and its
+arrow_sm_up (2), turned down for a list: the element library's SVGs) */
+#define TALL_PLATE_ARROWS "pc\\goat\\arrow_sm"
 /* tabs drawn as folders (style="folder"): the current one's outline, its
 top corners rounded, open at its foot into a line across the strip; its
 fill (the brighter while the tabs have the focus); a marked tab's dot */
@@ -177,6 +188,41 @@ under its line by a gap of their own) */
 #define TALL_PANEL_GROW 68
 #define TALL_PANEL_INSET 12
 #define TALL_PANEL_BUTTON_FOOT 10
+/* a table of plates' panel text one size down (its font's size times this)
+where its words, through all the room over the panel's foot, still run past
+it: never cut with "..." while they fit at it */
+#define TALL_PANEL_TEXT_STEP 0.875f
+/* a table of plates' title's glow (CE's navy behind SETTINGS): its colour,
+and its alpha at each distance out from the title's letters' box (in from
+it below 0), as measured on CE's; its letters' box from the title's text
+box (screens/header_text's left 24), its top and foot under the box's top. CE's glow is cut off at its
+band's line (y 70): an error of CE's, kept only for the comparison sheet
+(TALL_TITLE_GLOW_CUT 1) */
+#define TALL_TITLE_GLOW 0x00192EUL
+/* a table of plates' footer prompts with the keyboard's or the pointer's
+(halo_keyboard_prompts): each in CE's PC button frame (the element
+library's button-frame, 126 by 20): its glow (radius 8), and inset 1.5 its
+navy fill edged a unit wide (radius 6.5); as wide as its key and words, as
+much room after them as before; with a controller's, its gems and words
+alone, as they were */
+#define TALL_PILL_HEIGHT 20.0f
+#define TALL_PILL_RADIUS 8.0f
+#define TALL_PILL_INSET 1.5f
+#define TALL_PILL_GLOW 0x552299FFUL
+#define TALL_PILL_FILL 0xFF002244UL
+#define TALL_PILL_RING 0xFF2288FFUL
+#define TALL_PILL_TEXT_X 5
+/* (the room before a key's cap, tall_prompt_end's 4: as much after the words) */
+#define TALL_PILL_KEY_LEAD 4
+#define TALL_TITLE_GLOW_LEFT 24.0f
+#define TALL_TITLE_GLOW_TOP 14.0f
+#define TALL_TITLE_GLOW_FOOT 33.0f
+#define TALL_TITLE_GLOW_CUT 0
+#define TALL_TITLE_GLOW_STEPS 12
+static real const tall_title_glow_outset[TALL_TITLE_GLOW_STEPS] =
+	{ -8.0f, 0.0f, 10.0f, 15.0f, 19.0f, 21.0f, 24.0f, 27.6f, 31.0f, 37.0f, 43.0f, 50.0f };
+static real const tall_title_glow_alpha[TALL_TITLE_GLOW_STEPS] =
+	{ 0.81f, 0.454f, 0.25f, 0.164f, 0.126f, 0.10f, 0.076f, 0.05f, 0.038f, 0.025f, 0.013f, 0.0f };
 #define TALL_PILL_HEIGHT 16
 #define TALL_PILL_GAP 4
 /* the bar: its top (the tall layout's footer: TALL_FOOTER from the foot),
@@ -573,6 +619,18 @@ struct screen_tall
 	short drag_index;
 	boolean drag_held;
 	struct menu_slider_drag slider_clicks;
+	/* (the focused plate's tab as drawn, its right and its top and foot,
+	for its panel's to meet it: tall_plate_panel_draw) */
+	boolean plate_tab_drawn;
+	/* (a table of plates' panel text's scale: 1, or TALL_PANEL_TEXT_STEP where
+	its words still run past the panel's foot: tall_panel_frame,
+	menu_screen_text_scale) */
+	real panel_scale;
+	long panel_text_tag;
+	/* (the title a table of plates' glow is drawn behind: tall_title_glow) */
+	struct widget_instance *title;
+	char title_text[MENU_SCREEN_MAXIMUM_TEXT];
+	real plate_tab[3];
 	struct widget_instance *table_bar;
 	struct screen_prompt table_button;
 	struct menu_table_view view;
@@ -635,6 +693,26 @@ static struct screen_tall tall_storage[2];
 static struct screen_tall *tall_of(struct screen_open const *open)
 {
 	return tall_screens[open - screens.open];
+}
+
+/* a table of plates' panel text's scale, where it is drawn one size down
+(tall_panel_frame): menu_screen_text_scale */
+static boolean tall_text_scale(long definition_index, real *scale)
+{
+	long open_index;
+
+	for (open_index = 0; definition_index != NONE && open_index < SCREEN_MAXIMUM_OPEN; open_index++)
+	{
+		struct screen_tall const *tall = screens.open[open_index].widget ? tall_screens[open_index] : NULL;
+
+		if (tall && tall->plates && tall->panel_scale > 0.0f && tall->panel_scale < 1.0f &&
+			definition_index == tall->panel_text_tag)
+		{
+			*scale = tall->panel_scale;
+			return TRUE;
+		}
+	}
+	return FALSE;
 }
 
 /* a move or growth of dx at 16:9 now (and past 16:9 as much again for each
@@ -1620,9 +1698,12 @@ static void tall_build_panel(struct screen_tall *tall, struct screen_open *open,
 			menu_screen_when(file->blocks[index].when);
 	buttons = (short)MIN(buttons, TALL_MAXIMUM_PANEL_BUTTONS);
 	made_panel->block = &file->blocks[panel_index];
-	panel = tall_add(tall, tall->owner, tall_tag("panel"), left, top, TALL_PANEL_MOVE, TALL_PANEL_GROW, width,
-		height);
-	tall_box_picture(tall, panel, "main_menu/parts/panel_%dx%d", width, height);
+	/* (beside a table of plates, no picture: its shape drawn,
+	tall_plate_panel_draw) */
+	panel = tall_add(tall, tall->owner, tall_tag(tall->plates ? "plate_panel" : "panel"), left, top, TALL_PANEL_MOVE,
+		TALL_PANEL_GROW, width, height);
+	if (!tall->plates)
+		tall_box_picture(tall, panel, "main_menu/parts/panel_%dx%d", width, height);
 	made_panel->widget = panel;
 	visible_set_safe(panel, FALSE);
 	if (!tall->panel_widget)
@@ -2257,6 +2338,8 @@ static boolean tall_build(struct screen_open *open, struct menu_screen const *sc
 			open->header_picture = NONE;
 			tall_text(tall, block->label, label, sizeof(label));
 			tall_text_set(open->header, label);
+			tall->title = open->header;
+			snprintf(tall->title_text, sizeof(tall->title_text), "%s", label);
 			tall_build_header(tall, widget, screen, index);
 			break;
 		}
@@ -3683,6 +3766,30 @@ room; a picture as tall as the room the panel's lines and buttons leave
 it, at most its height (gone below PANEL_PICTURE_LEAST). As another panel
 than the first is shown, the focus goes to its first choice or button, and
 back where it was as the first comes again */
+/* the lines a table of plates' panel's text takes past its own (none but
+the panel's last shown line): as many as the room under the panel's lines,
+over its foot, holds; its box made as tall again (as made, none) */
+static short tall_panel_more(struct screen_tall *tall, struct screen_line *line, short shown_panel, short room)
+{
+	short lines = line->block->lines, line_height = lines > 2 ? PANEL_LONG_LINE : PANEL_TEXT_LINE, more = 0;
+	struct screen_box *box = tall_box_of(tall, line->widget);
+	long index;
+
+	for (index = (long)(line - tall->lines) + 1; index < tall->line_count; index++)
+	{
+		if (tall->lines[index].panel == shown_panel && tall->lines[index].widget &&
+			tall_line_shown(tall, &tall->lines[index]))
+		{
+			room = 0;
+		}
+	}
+	if (room > 0)
+		more = (short)(room / line_height);
+	if (box)
+		box->height = (short)(line->room + more * line_height);
+	return more;
+}
+
 static void tall_panel_frame(struct screen_tall *tall, struct screen_open *open)
 {
 	boolean touch = ui_widget_port_touch_menus() != 0;
@@ -3696,6 +3803,7 @@ static void tall_panel_frame(struct screen_tall *tall, struct screen_open *open)
 	}
 	for (index = 0; index < tall->panel_count; index++)
 		visible_set_safe(tall->panels[index].widget, index == shown_panel);
+	tall->panel_scale = 1.0f;
 	if (shown_panel != NONE)
 		tall->panel_widget = tall->panels[shown_panel].widget;
 	/* (the room the shown panel's lines leave over its buttons shown: its
@@ -3822,10 +3930,35 @@ static void tall_panel_frame(struct screen_tall *tall, struct screen_open *open)
 		{
 		case MENU_SCREEN_PANEL_HEADING:
 		case MENU_SCREEN_PANEL_TEXT:
-			pc_menu_text_wrap(line->widget, wide_text, tall_width(tall, line->widget),
-				touch ? block->touch_lines : block->lines);
+		{
+			short lines = touch ? block->touch_lines : block->lines;
+
+			/* (a table of plates' panel's last text: its lines on down
+			through the room left over its foot, as many as fit, never
+			cut: tall_panel_more) */
+			if (tall->plates && !touch && block->kind == MENU_SCREEN_PANEL_TEXT)
+			{
+				short width = tall_width(tall, line->widget), line_height = block->lines > 2 ? PANEL_LONG_LINE :
+					PANEL_TEXT_LINE;
+				struct screen_box const *box = tall_box_of(tall, line->widget);
+
+				lines = (short)(lines + tall_panel_more(tall, line, shown_panel, room));
+				/* (still more than its room holds: one size down, its lines
+				as many as the box holds at it, laid as much the wider) */
+				if (box && pc_menu_text_lines(line->widget, wide_text, width, SHORT_MAX) > lines)
+				{
+					tall->panel_scale = TALL_PANEL_TEXT_STEP;
+					tall->panel_text_tag = line->widget->definition_tag_index;
+					lines = (short)((real)box->height / ((real)line_height * TALL_PANEL_TEXT_STEP));
+					width = (short)((real)width / TALL_PANEL_TEXT_STEP);
+				}
+				pc_menu_text_wrap(line->widget, wide_text, width, lines);
+			}
+			else
+				pc_menu_text_wrap(line->widget, wide_text, tall_width(tall, line->widget), lines);
 			lift = (short)(lift + line->spare);
 			break;
+		}
 		case MENU_SCREEN_PAIR:
 			pc_menu_text_fit(line->widget, wide_text, (short)(tall_width(tall, line->widget) - PANEL_PAIR_LABEL_WIDTH));
 			break;
@@ -4188,6 +4321,18 @@ long halo_screen_width(void);
 void menu_shape_rounded_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill,
 	pixel32 color);
 void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, pixel32 color);
+void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bottom);
+void menu_shape_open_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill, pixel32 color,
+	unsigned short round, unsigned short sides);
+void menu_shape_plasma_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill, pixel32 color,
+	unsigned short round, unsigned short sides);
+void menu_shape_glow(real x0, real y0, real x1, real y1, pixel32 color, real const *outset, real const *alpha,
+	short count);
+void menu_shape_open_picture(struct bitmap_data *bitmap, real x0, real y0, real x1, real y1, real u0, real v0,
+	real u1, real v1, real radius, pixel32 color, unsigned short round);
+void menu_shape_rounded_picture(struct bitmap_data *bitmap, real x0, real y0, real x1, real y1, real u0, real v0,
+	real u1, real v1, real radius, pixel32 color);
+struct bitmap_data *menu_shape_bitmap(char const *name, short frame);
 
 /* a symbol cell's cap (Controller Layout's), drawn as its words' widget is,
 under them: about its legend, as wide as it is tall or wider, round or
@@ -4372,7 +4517,26 @@ static void tall_plate_arrows(struct screen_row_widgets const *row, short column
 	short opens = row->control_opens[column_index], limit = row->control_limit[column_index];
 	real half = TALL_PLATE_ARROW_HEIGHT * 0.5f, wide = TALL_PLATE_ARROW_WIDTH;
 	unsigned long alpha = TALL_PLATE_ARROW_ALPHA / (disabled ? 3 : 1);
+	boolean lit = row->row && row->row->animation.current_frame_index > 0;
+	struct bitmap_data *side = menu_shape_bitmap(TALL_PLATE_ARROWS, (short)(lit ? 1 : 0));
+	struct bitmap_data *down = menu_shape_bitmap(TALL_PLATE_ARROWS, 2);
 
+	/* (the CE's arrows, their own strength, a third at a limit and again
+	not enabled: drawn as pictures, the right one the left's turned over) */
+	if (opens != MENU_TABLE_OPENS_PAGE && side && down)
+	{
+		unsigned long shown = disabled ? 0x55UL : 0xFFUL;
+
+		menu_shape_rounded_picture(side, x0, middle - half, x0 + wide, middle + half, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f,
+			(pixel32)((limit == -1 ? shown / 3 : shown) << 24 | 0xFFFFFFUL));
+		if (opens == MENU_TABLE_OPENS_LIST)
+			menu_shape_rounded_picture(down, x1 - 2.0f * half, middle - wide * 0.5f, x1, middle + wide * 0.5f, 0.0f,
+				1.0f, 1.0f, 0.0f, 0.0f, (pixel32)(shown << 24 | 0xFFFFFFUL));
+		else
+			menu_shape_rounded_picture(side, x1 - wide, middle - half, x1, middle + half, 1.0f, 0.0f, 0.0f, 1.0f,
+				0.0f, (pixel32)((limit == 1 ? shown / 3 : shown) << 24 | 0xFFFFFFUL));
+		return;
+	}
 	if (opens == MENU_TABLE_OPENS_PAGE)
 	{
 		menu_shape_triangle(x1, middle, x1 - wide, middle - half, x1 - wide, middle + half,
@@ -4394,10 +4558,104 @@ cells: rounded and filled, the focused or chosen one filled brighter and
 ringed, a unit past it; a row with a change waiting barred at its left
 (C15), a third as strong not enabled (C16); a heading's none. A table not
 of plates (a touchscreen's), not of lanes, has its rows' bars alone */
+/* a table of plates' panel, drawn as its widget is (under its lines): its
+fill and ring, rounded; where the focused plate's tab meets it, open, the
+tab's ring and fill run on across its edge (CE-E6702BA8's list-detail-panel
+and list-selection-tab) */
+static void tall_plate_panel_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
+{
+	real x0 = (real)(offset.x + widget->horizontal_offset), y0 = (real)(offset.y + widget->vertical_offset);
+	real x1 = x0 + (real)tall_width(tall, tall->panel_widget);
+	real y1 = y0 + (real)tall_box_of(tall, tall->panel_widget)->height;
+	boolean joined = tall->plate_tab_drawn && tall->plate_tab[0] < x0 + TALL_PLATE_EDGE && tall->plate_tab[1] >= y0 &&
+		tall->plate_tab[2] <= y1;
+	unsigned short round = 15;
+
+	/* (a tab that meets the panel within a corner's sweep squares that
+	corner, as CE's joined row and panel do: the tab's band runs into a
+	straight edge, never a notch in the curve) */
+	if (joined && tall->plate_tab[1] < y0 + TALL_PLATE_PANEL_RADIUS + TALL_PLATE_EDGE)
+		round &= (unsigned short)~1;
+	if (joined && tall->plate_tab[2] > y1 - TALL_PLATE_PANEL_RADIUS - TALL_PLATE_EDGE)
+		round &= (unsigned short)~8;
+	menu_shape_plasma_box(x0, y0, x1, y1, TALL_PLATE_PANEL_RADIUS, TALL_PLATE_EDGE, (pixel32)TALL_PLATE_FOCUSED,
+		(pixel32)TALL_PLATE_RING, round, 15);
+	if (joined)
+	{
+		real tab_x0 = tall->plate_tab[0], tab_y0 = tall->plate_tab[1], tab_y1 = tall->plate_tab[2];
+
+		menu_shape_plasma_box(tab_x0, tab_y0 + TALL_PLATE_EDGE, x0 + TALL_PLATE_EDGE, tab_y1 - TALL_PLATE_EDGE, 0.0f,
+			0.0f, (pixel32)TALL_PLATE_FOCUSED, 0, 0, 0);
+		menu_shape_band(tab_x0, tab_y0, x0, tab_y0 + TALL_PLATE_EDGE, (pixel32)TALL_PLATE_RING,
+			(pixel32)TALL_PLATE_RING);
+		menu_shape_band(tab_x0, tab_y1 - TALL_PLATE_EDGE, x0, tab_y1, (pixel32)TALL_PLATE_RING,
+			(pixel32)TALL_PLATE_RING);
+	}
+	tall->plate_tab_drawn = FALSE;
+}
+
+/* a table of plates' footer prompt's button frame, with the keyboard's
+prompts (TALL_PILL_HEIGHT): about its key and words, in its box's middle */
+static void tall_pill_draw(struct screen_tall *tall, struct screen_prompt const *prompt, point2d offset)
+{
+	char label[MENU_SCREEN_MAXIMUM_TEXT];
+	struct widget_instance const *widget = prompt->widget;
+	real x0 = (real)(offset.x + widget->horizontal_offset), y0 = (real)(offset.y + widget->vertical_offset);
+	real width, top;
+
+	tall_text(tall, prompt->block->label, label, sizeof(label));
+	width = (real)(2 * TALL_PILL_TEXT_X + TALL_PILL_KEY_LEAD + tall_prompt_end(prompt->key, label, FALSE));
+	top = y0 + ((real)TALL_PROMPT_HEIGHT - TALL_PILL_HEIGHT) * 0.5f;
+	menu_shape_rounded_box(x0, top, x0 + width, top + TALL_PILL_HEIGHT, TALL_PILL_RADIUS, 0.0f,
+		(pixel32)TALL_PILL_GLOW, 0);
+	menu_shape_rounded_box(x0 + TALL_PILL_INSET, top + TALL_PILL_INSET, x0 + width - TALL_PILL_INSET,
+		top + TALL_PILL_HEIGHT - TALL_PILL_INSET, TALL_PILL_RADIUS - TALL_PILL_INSET, 1.0f, (pixel32)TALL_PILL_FILL,
+		(pixel32)TALL_PILL_RING);
+}
+
+/* a table of plates' title's glow, behind its letters (TALL_TITLE_GLOW):
+their box from the title's text box's left, as wide as its words at the
+title's scale */
+static void tall_title_glow(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
+{
+	unsigned short wide[MENU_SCREEN_MAXIMUM_TEXT];
+	real x0 = (real)(offset.x + widget->horizontal_offset), y0 = (real)(offset.y + widget->vertical_offset);
+	short width;
+
+	tall_utf16(tall->title_text, wide, NUMBEROF(wide));
+	width = pc_menu_text_width(tall->title, wide);
+	if (width <= 0)
+		return;
+	x0 += TALL_TITLE_GLOW_LEFT;
+	menu_shape_glow(x0, y0 + TALL_TITLE_GLOW_TOP, x0 + (real)width * HEADER_TITLE_SCALE, y0 + TALL_TITLE_GLOW_FOOT,
+		(pixel32)TALL_TITLE_GLOW, tall_title_glow_outset, tall_title_glow_alpha, TALL_TITLE_GLOW_STEPS);
+}
+
 static void tall_plate_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
 {
 	short row_index;
 
+	if (tall->plates && tall->title && widget == tall->title && widget->visible)
+	{
+		tall_title_glow(tall, widget, offset);
+		return;
+	}
+	if (tall->plates && widget->visible && halo_keyboard_prompts() && !ui_widget_port_touch_menus())
+	{
+		for (row_index = 0; row_index < tall->prompt_count; row_index++)
+		{
+			if (tall->prompts[row_index].widget == widget)
+			{
+				tall_pill_draw(tall, &tall->prompts[row_index], offset);
+				return;
+			}
+		}
+	}
+	if (tall->plates && widget == tall->panel_widget && widget->visible)
+	{
+		tall_plate_panel_draw(tall, widget, offset);
+		return;
+	}
 	for (row_index = 0; tall->lanes < 2 && row_index < tall->row_count; row_index++)
 	{
 		struct screen_row_widgets const *row = &tall->rows[row_index];
@@ -4411,9 +4669,21 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 		y1 = y0 + (real)tall->row_height;
 		if (!tall->plates)
 			;
+		else if (widget->animation.current_frame_index > 0 && tall->panel_widget && tall->panel_widget->visible)
+		{
+			/* (its tab open at its right, the panel's joint meeting it) */
+			menu_shape_plasma_box(x0 - TALL_PLATE_EDGE, y0 - TALL_PLATE_EDGE, x1, y1 + TALL_PLATE_EDGE,
+				TALL_PLATE_TAB_RADIUS, TALL_PLATE_EDGE, (pixel32)TALL_PLATE_FOCUSED, (pixel32)TALL_PLATE_RING, 1 | 8,
+				1 | 4 | 8);
+			tall->plate_tab_drawn = TRUE;
+			tall->plate_tab[0] = x1;
+			tall->plate_tab[1] = y0 - TALL_PLATE_EDGE;
+			tall->plate_tab[2] = y1 + TALL_PLATE_EDGE;
+		}
 		else if (widget->animation.current_frame_index > 0)
-			menu_shape_rounded_box(x0 - 1.0f, y0 - 1.0f, x1 + 1.0f, y1 + 1.0f, TALL_PLATE_RADIUS + 1.0f, 2.0f,
-				(pixel32)TALL_PLATE_FOCUSED, (pixel32)TALL_PLATE_RING);
+			menu_shape_plasma_box(x0 - TALL_PLATE_EDGE, y0 - TALL_PLATE_EDGE, x1 + TALL_PLATE_EDGE,
+				y1 + TALL_PLATE_EDGE, TALL_PLATE_TAB_RADIUS, TALL_PLATE_EDGE, (pixel32)TALL_PLATE_FOCUSED,
+				(pixel32)TALL_PLATE_RING, 15, 15);
 		else
 			menu_shape_rounded_box(x0, y0, x1, y1, TALL_PLATE_RADIUS, 0.0f, (pixel32)TALL_PLATE_FILL, 0);
 		if (row->plate_edited)
