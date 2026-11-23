@@ -81,7 +81,8 @@ placed stereo voice's channels are heard (0 to 1)
 (port_config.c). For automated tests, debug.audio_record records the mix to a
 WAV file (every channel in float, before the limiter; or with
 debug.audio_record_format "stereo16" 16-bit stereo as heard) and debug.audio_log logs the 3D voices' places
-and gains (record, voices_log).
+and gains, and the mix's own gains (the limiter's, the night mix's and the
+ducks') since its last line (record, voices_log, mix_watch).
 */
 
 #include "platform.h"
@@ -6792,6 +6793,21 @@ static float night_curve(float level_db)
 	return gain_db < -NIGHT_CUT_MOST_DB ? -NIGHT_CUT_MOST_DB : gain_db;
 }
 
+/* debug.audio_log: what the mix's own gains did since the last line (the
+limiter's lowest, the night mix's and the ducks' lowest, the dialogue's
+range, the peak before the limiter), so that a measurement in the game can
+show they stayed idle (or how they moved). The mixer keeps watch_mixer,
+and hands a copy over (watch_report) when the game's thread wants one, as
+the voices' report is handed over, without a lock */
+struct mix_watch
+{
+	float limiter_least, peak, effects_least, dialogue_least, dialogue_most, duck_least, chat_least;
+	unsigned long frames;
+};
+
+static struct mix_watch watch_mixer = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0 }, watch_report;
+static int watch_wanted, watch_ready;
+
 static float night_smooth(float now, float wanted, float attack, float release)
 {
 	return now + (wanted - now) * (wanted < now ? attack : release);
@@ -6910,6 +6926,11 @@ static void night_mix(float *output, const float *dialogue, const float *chat, u
 					night_smooth(night.duck_db, 0.0f, off, off);
 			}
 			duck_gain = powf(10.0f, night.duck_db / 20.0f);
+			/* (debug.audio_log) */
+			watch_mixer.effects_least = fminf(watch_mixer.effects_least, night.effects_db);
+			watch_mixer.dialogue_least = fminf(watch_mixer.dialogue_least, night.dialogue_db);
+			watch_mixer.dialogue_most = fmaxf(watch_mixer.dialogue_most, night.dialogue_db);
+			watch_mixer.duck_least = fminf(watch_mixer.duck_least, night.duck_db);
 			/* the two summed, through the shelves for the volume (on 5.1 and 7.1 not the LFE's, 3: its band is
 			its own, the speakers' bass management after it) */
 			for (channel = 0; channel < output_channels; channel++)
@@ -6935,6 +6956,7 @@ static void night_mix(float *output, const float *dialogue, const float *chat, u
 				night.chat_duck_db = clear ? night_smooth(night.chat_duck_db, -wanted, duck_attack,
 					duck_release) : night_smooth(night.chat_duck_db, 0.0f, off, off);
 				chat_gain = powf(10.0f, night.chat_duck_db / 20.0f);
+				watch_mixer.chat_least = fminf(watch_mixer.chat_least, night.chat_duck_db);
 				for (channel = 0; channel < output_channels; channel++)
 					effects[channel] = effects[channel] * chat_gain + voices[channel];
 			}
@@ -7069,6 +7091,8 @@ static void limit(float *output, unsigned long frames)
 		for (channel = 0; channel < output_channels; channel++)
 			sample[channel] = limiter.delay[oldest][channel] * gain;
 		limiter.position = oldest;
+		if (gain < watch_mixer.limiter_least)
+			watch_mixer.limiter_least = gain;
 	}
 }
 
@@ -7959,10 +7983,28 @@ static void mix_end(float *output, unsigned long frames)
 	night_mix(output, night_dialogue_out, night_chat_out, frames);
 	subsonic(output, frames);
 	record(output, frames, FALSE);
+	/* (debug.audio_log: the peak the limiter is given) */
+	{
+		unsigned long index;
+
+		for (index = 0; index < frames * output_channels; index++)
+			watch_mixer.peak = fmaxf(watch_mixer.peak, fabsf(output[index]));
+		watch_mixer.frames += frames;
+	}
 	limit(output, frames);
 	sound_gain = sound_fade(output, frames, output_channels, sound_gain,
 		sound_target(sound_on, in_background, background_volume));
 	record(output, frames, TRUE);
+	/* (debug.audio_log: handed over when wanted, and begun again) */
+	if (__atomic_load_n(&watch_wanted, __ATOMIC_ACQUIRE) && !__atomic_load_n(&watch_ready, __ATOMIC_ACQUIRE))
+	{
+		static const struct mix_watch idle = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
+
+		watch_report = watch_mixer;
+		watch_mixer = idle;
+		__atomic_store_n(&watch_wanted, 0, __ATOMIC_RELAXED);
+		__atomic_store_n(&watch_ready, 1, __ATOMIC_RELEASE);
+	}
 }
 
 /* a mix of frames into output: the game's side taken over first, waiting
@@ -9442,6 +9484,20 @@ static void voices_log(void)
 		mix_nanoseconds = 0;
 		mix_frames = 0;
 	}
+	/* (the mix's own gains since the last line: mix_watch) */
+	if (__atomic_load_n(&watch_ready, __ATOMIC_ACQUIRE))
+	{
+		struct mix_watch seen = watch_report;
+
+		__atomic_store_n(&watch_ready, 0, __ATOMIC_RELEASE);
+		if (seen.frames)
+			platform_log("audio: the mix over %.2f s: peak before the limiter %.1f dBFS, the limiter's lowest gain %.2f dB; "
+				"night mix: the rest's lowest %+.1f dB, the dialogue %+.1f to %+.1f dB, the duck's lowest %+.1f dB, the "
+				"chat duck's lowest %+.1f dB", (double)seen.frames / OUTPUT_RATE,
+				seen.peak > 0.0f ? 20.0f * log10f(seen.peak) : -999.0f, 20.0f * log10f(seen.limiter_least),
+				seen.effects_least, seen.dialogue_least, seen.dialogue_most, seen.duck_least, seen.chat_least);
+	}
+	__atomic_store_n(&watch_wanted, 1, __ATOMIC_RELEASE);
 	pthread_mutex_lock(&voices_lock);
 	if (voices_report.ready)
 	{

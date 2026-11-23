@@ -199,6 +199,7 @@ struct game_options;
 #include "speedrun_state.h" /* port: port/linux/game/speedrun_state.c */
 #include "subtitles.h" /* port: port/linux/game/subtitles.c */
 #include "practice.h" /* port: port/linux/game/practice.c */
+#include "camera_pose.h" /* port: port/linux/game/camera_pose.c */
 #include "network_latency_trace.h" /* port: port/linux/game/network_latency_trace.c */
 
 /* network_game_globals.c's */
@@ -446,6 +447,8 @@ static void game_tick_macro_step(
 	decisions that belong to the host. */
 	if (!(network_game_distributed_client() && network_coop_active()))
 		profile_scope(game_tick_hs_section, hs_update();)
+	/* port: a test's commands due (HALO_TEST_MAP_COMMANDS, camera_pose.c) */
+	camera_pose_map_commands_update();
 	profile_scope(game_tick_recorded_animations_section, recorded_animations_update();)
 	/* port: the vehicle hijacks under way (port/linux/game/vehicle_hijack.c):
 	the vault's place, the blow, the throw and the seat taken, before the
@@ -860,6 +863,8 @@ void game_initialize_for_new_map(
 	from now on go elsewhere, port/linux/game/network_objects.c) */
 	network_objects_placed();
 	ui_widgets_safe_to_load(TRUE);
+	/* port: a test's commands, now the map is up (HALO_TEST_MAP_COMMANDS) */
+	camera_pose_map_commands();
 
 	halo_load_trace("initialize.end", NULL); /* port: loading measurement */
 	return;

@@ -3018,8 +3018,10 @@ static const struct config_setting config_settings[] =
 	{ "debug.audio_log", _config_boolean, "false", "HALO_AUDIO_LOG", _environment_value, _platform_desktop,
 		"Log the sounds placed in the world playing, five times a second: where\n"
 		"each is from the listener (meters ahead, right and up), its gain in\n"
-		"each ear (and in the VR mode the HRTF's delays and filters), and the\n"
-		"time the mixing takes." },
+		"each ear (and in the VR mode the HRTF's delays and filters), the time\n"
+		"the mixing takes, and the mix's own gains since the last line (the\n"
+		"peak before the limiter, the limiter's lowest gain, the night mix's\n"
+		"and the ducks')." },
 	{ "debug.audio_record", _config_string, "\"\"", "HALO_AUDIO_RECORD", _environment_value, _platform_desktop,
 		"Record the game's sound, as it plays (with or without a device), to\n"
 		"this WAV file (48 kHz), for automated tests; empty none. Written by a\n"

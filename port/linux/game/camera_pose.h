@@ -26,4 +26,16 @@ last), and the scenery, vehicles, bipeds and machines placed ("object", its
 tag's name last), for seeds of a view where no one stands */
 void camera_pose_write_places(char const *path);
 
+/* a loaded sound tag played once at "<tag> <x> <y> <z> [<scale>]", facing
+the camera, or unplaced ("<tag> 2d [<scale>]"): debug_sound_at, for a test
+measuring the mixer in the game */
+void camera_pose_play_sound(char const *line);
+
+/* once a map's objects are placed (game_initialize_for_new_map): the lines
+of HALO_TEST_MAP_COMMANDS' file evaluated as the console's, a test's */
+void camera_pose_map_commands(void);
+
+/* each game tick, after the scripts' (game.c): the test's commands due */
+void camera_pose_map_commands_update(void);
+
 #endif

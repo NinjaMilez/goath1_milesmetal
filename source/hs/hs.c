@@ -3394,7 +3394,7 @@ typedef void (*hs_token_enumerator)(
 
 struct hs_function_table_storage
 {
-	struct hs_function_definition const *functions[418 + 13]; /* port: and the map's riding call, last */
+	struct hs_function_definition const *functions[418 + 14]; /* port: and the map's riding call, then debug_sound_at */
 	struct profile_section profile;
 	hs_token_enumerator token_enumerators[18];
 };
@@ -11911,7 +11911,27 @@ static struct hs_function_definition_with_1_parameter const vehicle_riding_defin
 	},
 };
 
-long const hs_function_table_count= 418 + 13; /* port: and the map's riding call, last */
+/* port: a sound tag played at an exact place, or unplaced, for measuring the
+mixer in the game (port/linux/game/camera_pose.c); after the map's riding
+call so that every existing index stays */
+HS_EVALUATE_VOID_STRING(hs_debug_sound_at_evaluate, camera_pose_play_sound)
+
+static struct hs_function_definition_with_1_parameter const debug_sound_at_definition=
+{
+	{
+		_hs_type_void,
+		0,
+		"debug_sound_at",
+		hs_macro_function_parse,
+		hs_debug_sound_at_evaluate,
+		"plays a loaded sound tag once at \"<tag> <x> <y> <z> [<scale>]\" (facing the camera), or unplaced in the head (\"<tag> 2d [<scale>]\").",
+		NULL,
+		1,
+		{ _hs_type_string },
+	},
+};
+
+long const hs_function_table_count= 418 + 14; /* port: and the map's riding call, then debug_sound_at */
 
 struct hs_enum_definition const hs_enum_table[]=
 {
@@ -12357,6 +12377,7 @@ struct hs_function_table_storage hs_function_table=
 		&debug_scenario_places_definition.definition, /* port: the scenario's places */
 		/* port: the map's riding call follows all existing indices */
 		&vehicle_riding_definition.definition,
+		&debug_sound_at_definition.definition, /* port: a sound at an exact place */
 	},
 	{
 		"hs_update",
@@ -12878,6 +12899,7 @@ static boolean const hs_function_allowed_in_maps[]=
 	FALSE, /* debug_scenario_places */
 	/* port: the map's vehicle riding */
 	TRUE, /* vehicle_riding */
+	FALSE, /* debug_sound_at: a test's */
 };
 typedef char verify_hs_function_allowed_in_maps_size[
 	NUMBEROF(hs_function_allowed_in_maps) == NUMBEROF(hs_function_table.functions) ? 1 : -1];
