@@ -760,7 +760,9 @@ static const struct config_setting config_settings[] =
 		"(512 on Windows), doubled up to 2048 each time the device runs dry,\n"
 		"which the log says." },
 	{ "audio.channels", _config_string, "\"auto\"", "HALO_AUDIO_CHANNELS", _environment_value, _platform_desktop,
-		"\"stereo\", \"5.1\" (surround, as the Xbox's Dolby Digital), \"7.1\"\n"
+		"\"stereo\", \"2.1\" (stereo with a subwoofer: the bass below\n"
+		"audio.crossover_hz, else 80 Hz, on it; never \"auto\"'s choice), \"5.1\"\n"
+		"(surround, as the Xbox's Dolby Digital), \"7.1\"\n"
 		"(with audio.speaker_render \"panned\"; 5.1 with \"xbox\"), or \"auto\"\n"
 		"for 5.1 when the sound device has six or more channels (a 5.1 or 7.1\n"
 		"receiver or headset), 7.1 on eight when panned, and stereo otherwise.\n"
@@ -775,7 +777,9 @@ static const struct config_setting config_settings[] =
 		"With audio.speaker_render \"panned\" on 5.1 and 7.1: the bass of every\n"
 		"speaker below this many Hz (40 to 200; 80 suits most small speakers)\n"
 		"played by the subwoofer instead, for speakers too small for it where\n"
-		"the receiver does not do so itself. 0: off. Read when the game starts." },
+		"the receiver does not do so itself; the subwoofer's own limiter keeps\n"
+		"their summed bass under -3 dBFS. 0: off (on audio.channels \"2.1\": 80).\n"
+		"Read when the game starts." },
 	{ "audio.reverb", _config_boolean, "true", "HALO_REVERB", _environment_value, _platform_all,
 		"Reverberate the world's sounds as the place the player is in does (the\n"
 		"maps' sound environments, as the Xbox's I3DL2 reverb did); false keeps\n"

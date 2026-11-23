@@ -2751,7 +2751,7 @@ holds what is heard under full scale. The stereo16 file is the old one:
 		}
 		for (layout = 6; layout <= 8; layout += 2)
 		{
-			const float *azimuths = layout == 8 ? speaker_azimuths_8 : speaker_azimuths_6;
+			const float *azimuths = speaker_layout_mixed(layout)->azimuth;
 			float most[MAXIMUM_OUTPUT_CHANNELS] = { 0 }, gains[MAXIMUM_OUTPUT_CHANNELS];
 			unsigned long speaker;
 			int azimuth, elevation;
@@ -2981,6 +2981,129 @@ holds what is heard under full scale. The stereo16 file is the old one:
 			bass_manage(output, frames);
 			CHECK(!memcmp(output, copy, frames * 8 * sizeof(float)), "bass managed %s", m ? "not panned" : "off");
 		}
+		crossover_set(0.0);
+		speaker_panned = FALSE;
+		speaker_layout_set(0);
+		output_channels = 2;
+		free(output);
+		free(copy);
+		return 0;
+	}
+	/* audio.channels "2.1": the layouts as data (2.1 three channels, the
+LFE the third, stereo mixed; "auto" never 2.1); the stereo mix split at 80
+Hz, a sine on one speaker heard flat with the subwoofer's share 10 dB up
+(to 0.05 dB), the other speaker silent, the subwoofer 6 dB down at 80 Hz,
+all but whole at 30 and 40 dB down at 1 kHz;
+both speakers at full scale with the same 40 Hz bass, the subwoofer under
+-3 dBFS (LFE_IN_BAND * 2 and the crossover's overshoot) */
+	CASE("subwoofer")
+	{
+		static const double hertz[] = { 30.0, 80.0, 200.0, 1000.0 };
+		unsigned long frames = 48000, settle = 24000, frame, side;
+		float *stereo = malloc(frames * 2 * sizeof(float)), *wide = malloc(frames * 3 * sizeof(float));
+		const struct speaker_layout_data *layout = speaker_layout_named("2.1");
+		double most = 0.0;
+
+		CHECK(layout && layout->channels == 3 && layout->mixed == 2 && layout->lfe == 2, "the 2.1 layout");
+		CHECK(speaker_layout_named("5.1")->channels == 6 && speaker_layout_named("7.1")->lfe == SPEAKER_LFE &&
+			!speaker_layout_named("auto") && !speaker_layout_named("9.1.6"), "the layouts' table");
+		CHECK(subwoofer_chosen("2.1") && !subwoofer_chosen("auto") && !subwoofer_chosen("stereo") && !subwoofer_chosen(NULL),
+			"2.1 only when asked for");
+		CHECK(output_channels_choose("2.1", 3) == 2, "2.1 mixes stereo: %lu", output_channels_choose("2.1", 3));
+		subwoofer = TRUE;
+		CHECK(stream_channels() == 3 && !strcmp(output_described(), "stereo with a subwoofer (2.1)"),
+			"the device's channels on 2.1: %lu (%s)", stream_channels(), output_described());
+		subwoofer = FALSE;
+		CHECK(stream_channels() == 2 && !strcmp(output_described(), "stereo"), "stereo: %lu", stream_channels());
+		for (side = 0; side < 2; side++)
+		{
+			for (index = 0; index < sizeof(hertz) / sizeof(hertz[0]); index++)
+			{
+				double in = 0.0, heard = 0.0, low = 0.0, other = 0.0;
+
+				memset(stereo, 0, frames * 2 * sizeof(float));
+				for (frame = 0; frame < frames; frame++)
+					stereo[frame * 2 + side] = (float)(0.5 * sin(2.0 * PI * hertz[index] * frame / OUTPUT_RATE));
+				crossover_set(80.0);
+				for (frame = 0; frame < frames; frame += 480)
+					subwoofer_split(stereo + frame * 2, wide + frame * 3, 480);
+				for (frame = settle; frame < frames; frame++)
+				{
+					double x = stereo[frame * 2 + side], y = wide[frame * 3 + side];
+					double lfe = wide[frame * 3 + 2] / 0.31622776601683794; /* (-10 dB, ITU-R BS.775) */
+
+					in += x * x;
+					heard += (y + lfe) * (y + lfe);
+					low += lfe * lfe;
+					other += (double)wide[frame * 3 + 1 - side] * wide[frame * 3 + 1 - side];
+				}
+				CHECK(fabs(10.0 * log10(heard / in)) < 0.05 && other == 0.0, "2.1 at 80 Hz, %g Hz on speaker %lu: heard "
+					"%.3f dB, the other %g", hertz[index], side, 10.0 * log10(heard / in), other);
+				CHECK(hertz[index] != 1000.0 || 10.0 * log10(low / in) < -40.0, "2.1 at 1 kHz: the subwoofer %.2f dB",
+					10.0 * log10(low / in));
+				CHECK(hertz[index] != 80.0 || fabs(10.0 * log10(low / in) + 6.02) < 0.1, "2.1 at the crossover: the "
+					"subwoofer %.2f dB", 10.0 * log10(low / in));
+				CHECK(hertz[index] != 30.0 || 10.0 * log10(low / in) > -0.5, "2.1 at 30 Hz: the subwoofer %.2f dB",
+					10.0 * log10(low / in));
+			}
+		}
+		for (frame = 0; frame < frames; frame++)
+			stereo[frame * 2] = stereo[frame * 2 + 1] = (float)sin(2.0 * PI * 40.0 * frame / OUTPUT_RATE);
+		crossover_set(80.0);
+		for (frame = 0; frame < frames; frame += 480)
+			subwoofer_split(stereo + frame * 2, wide + frame * 3, 480);
+		for (frame = 0; frame < frames; frame++)
+			most = fabs(wide[frame * 3 + 2]) > most ? fabs(wide[frame * 3 + 2]) : most;
+		CHECK(most < LFE_CEILING, "2.1, both speakers' full-scale bass: the subwoofer at %.2f dBFS", 20.0 * log10(most));
+		/* (with no crossover the subwoofer is silent: stereo as it was) */
+		crossover_set(0.0);
+		subwoofer_split(stereo, wide, frames);
+		for (frame = 0, most = 0.0; frame < frames; frame++)
+			most += fabs(wide[frame * 3 + 2]) + fabs(wide[frame * 3] - stereo[frame * 2]);
+		CHECK(most == 0.0, "2.1 with no crossover: %g", most);
+		free(stereo);
+		free(wide);
+		return 0;
+	}
+	/* audio.crossover_hz on panned 7.1: every main at -1 dBFS with the same
+40 Hz bass, the LFE (+5 dBFS unlimited) held to LFE_CEILING within 5% once
+the attack is over, the mains as without the limiter, and the master
+limiter left nothing to do on the LFE */
+	CASE("lfe-limit")
+	{
+		unsigned long frames = 48000, frame, channel;
+		float *output = malloc(frames * 8 * sizeof(float)), *copy = malloc(frames * 8 * sizeof(float));
+		double most = 0.0, unlimited = 0.0, mains = 0.0;
+
+		output_channels = 8;
+		speaker_panned = TRUE;
+		speaker_layout_set(8);
+		for (frame = 0; frame < frames; frame++)
+		{
+			for (channel = 0; channel < 8; channel++)
+				output[frame * 8 + channel] = channel == SPEAKER_LFE ? 0.0f :
+					(float)(0.891 * sin(2.0 * PI * 40.0 * frame / OUTPUT_RATE));
+		}
+		memcpy(copy, output, frames * 8 * sizeof(float));
+		crossover_set(80.0);
+		bass_redirect(copy, frames, 8, SPEAKER_LFE);
+		crossover_set(80.0);
+		for (frame = 0; frame < frames; frame += 480)
+			bass_manage(output + frame * 8, 480);
+		for (frame = 0; frame < frames; frame++)
+		{
+			if (frame >= 4800)
+				most = fabs(output[frame * 8 + SPEAKER_LFE]) > most ? fabs(output[frame * 8 + SPEAKER_LFE]) : most;
+			unlimited = fabs(copy[frame * 8 + SPEAKER_LFE]) > unlimited ? fabs(copy[frame * 8 + SPEAKER_LFE]) : unlimited;
+			for (channel = 0; channel < 8; channel++)
+			{
+				if (channel != SPEAKER_LFE)
+					mains += fabs(output[frame * 8 + channel] - copy[frame * 8 + channel]);
+			}
+		}
+		CHECK(unlimited > 1.7 && most <= LFE_CEILING * 1.05 && most > LFE_CEILING * 0.9 && mains == 0.0,
+			"the LFE limited: %.2f dBFS (unlimited %.2f), the mains changed by %g", 20.0 * log10(most),
+			20.0 * log10(unlimited), mains);
 		crossover_set(0.0);
 		speaker_panned = FALSE;
 		speaker_layout_set(0);
