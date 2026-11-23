@@ -31,9 +31,10 @@ struct hud_absolute_placement_definition const *mcc_hud_child_placement(
     struct hud_absolute_placement_definition const *parent, void const *element,
     struct hud_absolute_placement_definition *storage);
 
-/* how far in from the game's own window each side the HUD's is drawn
-(display.safe_area: hud_draw.c's hud_safe_area_begin), all 0 for none */
-void mcc_hud_safe_area(rectangle2d const *inset);
+/* display.safe_area (hud_draw.c's hud_safe_area_begin): the game's own
+window, which the MCC frame is measured from, and the view's safe
+rectangle, which the frame is kept inside; NULL for none */
+void mcc_hud_safe_area(rectangle2d const *window, rectangle2d const *safe);
 boolean mcc_hud_anchor_point(short anchor, struct hud_placement_definition const *placement,
     struct bitmap_data const *bitmap, real scale, rectangle2d const *window,
     rectangle2d const *viewport, point2d *point);

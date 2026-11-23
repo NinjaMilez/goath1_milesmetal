@@ -1463,36 +1463,38 @@ void hud_zoomed_layout_end(
 
 /* port: display.safe_area (with GOAT H1's menus, port/linux/game/
 safe_area.inc): while the HUD draws, its window (which its elements are
-anchored to, its corners and middle) is the view's safe rectangle, the
-menus' (menu_view_safe_area), the same each side of the view's middle, so
-the crosshair stays where the view aims; the elements keep their size. The
-MCC HUD's frame (mcc_hud_anchor_point) still measures the game's own window.
-Without GOAT H1's menus, or at 100%, nothing changes */
+anchored to, its corners and middle) is kept inside the view's safe
+rectangle, the menus' (menu_view_safe_area: the view, the player's
+viewport, cut down to the screen's safe area the same each side of its
+middle, so the crosshair stays where the view aims); the elements keep
+their size. The MCC HUD's frame (mcc_hud_anchor_point: wider than the
+game's window, MCC's title-safe) is measured from the game's own window and
+kept inside it too. Without GOAT H1's menus, or at 100%, nothing changes */
 void hud_safe_area_begin(
 	rectangle2d *saved_window_bounds)
 {
 	rectangle2d safe;
-	rectangle2d inset = { 0, 0, 0, 0 };
 
 	*saved_window_bounds = render.camera.window_bounds;
-	if (menu_view_safe_area(saved_window_bounds, &safe))
+	if (menu_view_safe_area(&render.camera.viewport_bounds, &safe))
 	{
-		render.camera.window_bounds = safe;
-		inset.x0 = (short)(safe.x0 - saved_window_bounds->x0);
-		inset.y0 = (short)(safe.y0 - saved_window_bounds->y0);
-		inset.x1 = (short)(saved_window_bounds->x1 - safe.x1);
-		inset.y1 = (short)(saved_window_bounds->y1 - safe.y1);
+		render.camera.window_bounds.x0 = MAX(saved_window_bounds->x0, safe.x0);
+		render.camera.window_bounds.y0 = MAX(saved_window_bounds->y0, safe.y0);
+		render.camera.window_bounds.x1 = MIN(saved_window_bounds->x1, safe.x1);
+		render.camera.window_bounds.y1 = MIN(saved_window_bounds->y1, safe.y1);
+		mcc_hud_safe_area(saved_window_bounds, &safe);
 	}
-	mcc_hud_safe_area(&inset);
+	else
+	{
+		mcc_hud_safe_area(NULL, NULL);
+	}
 }
 
 void hud_safe_area_end(
 	rectangle2d const *saved_window_bounds)
 {
-	rectangle2d none = { 0, 0, 0, 0 };
-
 	render.camera.window_bounds = *saved_window_bounds;
-	mcc_hud_safe_area(&none);
+	mcc_hud_safe_area(NULL, NULL);
 }
 
 void hud_draw_static_element(
