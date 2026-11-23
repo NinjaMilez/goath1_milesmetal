@@ -524,14 +524,13 @@ static struct screen_action const screen_actions[] =
 	goat_settings.inc): a tab shown, the row's value stepped or its page
 	opened, OK and BACK) */
 	{ "goat tab quick", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
-	{ "goat tab video", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat tab display", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat tab graphics", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat tab audio", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat tab controls", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
-	{ "goat tab interface", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat tab gameplay", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat tab accessibility", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
-	{ "goat tab profiles", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
-	{ "goat tab mods", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
-	{ "goat tab online", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat tab system", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat tab vr", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat left", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat right", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
@@ -560,9 +559,9 @@ static char const *const screen_action_names[] =
 	"pause friendly fire", "pause revert", "pause restart", "pause quit",
 	"layout name", "layout legend", "layout clear", "layout shape left", "layout shape right", "layout color left",
 	"layout color right", "layout bindings use", "dlss accept", "dlss remove", "dlss restart", "dlss page up",
-	"dlss page down", "data add", "data open folder", "goat tab quick", "goat tab video", "goat tab audio",
-	"goat tab controls", "goat tab interface", "goat tab accessibility", "goat tab profiles", "goat tab mods",
-	"goat tab online", "goat tab vr", "goat left", "goat right", "goat row", "goat ok", "goat reset", "goat back",
+	"dlss page down", "data add", "data open folder", "goat tab quick", "goat tab display", "goat tab graphics",
+	"goat tab audio", "goat tab controls", "goat tab gameplay", "goat tab accessibility", "goat tab system",
+	"goat tab vr", "goat left", "goat right", "goat row", "goat ok", "goat reset", "goat back",
 };
 
 /* a binding's value: the saved game's mission and difficulty (player 1's

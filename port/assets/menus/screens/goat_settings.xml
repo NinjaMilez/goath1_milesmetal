@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- GOAT H1's Settings (display.goat_menus; docs/menu_screens.md, "GOAT H1's Settings"), in the place of Settings'
-first tab (video_settings_screen) as SETTINGS opens it. The tall layout: the tabs (QUICK first, then VIDEO to VR), the
+first tab (video_settings_screen) as SETTINGS opens it. The tall layout: the tabs (QUICK first, then DISPLAY to VR), the
 tab's rows in the table at the left (the row source settings.rows, port/linux/game/goat_settings.inc: each row a row of
 the settings pages' own, as tools/settings_spec.py lists them in port/linux/game/settings_spec.inc), and in the panel the
 chosen row's help. Left and right step a row's value, A steps it on or opens its page; the values wait until OK (Y),
@@ -12,14 +12,13 @@ pill, and the band counts them. A on a dimmed row chooses the row that dims it. 
 	<header title="SETTINGS" detail="{goat.pending}"/>
 	<tabs current="goat.tab" style="folder" marked="goat.tab_edited">
 		<tab id="quick" label="QUICK" do="goat tab quick"/>
-		<tab id="video" label="VIDEO" do="goat tab video"/>
+		<tab id="display" label="DISPLAY" do="goat tab display"/>
+		<tab id="graphics" label="GRAPHICS" do="goat tab graphics"/>
 		<tab id="audio" label="AUDIO" do="goat tab audio"/>
 		<tab id="controls" label="CONTROLS" do="goat tab controls"/>
-		<tab id="interface" label="INTERFACE" do="goat tab interface"/>
+		<tab id="gameplay" label="GAMEPLAY" do="goat tab gameplay"/>
 		<tab id="accessibility" label="ACCESSIBILITY" do="goat tab accessibility"/>
-		<tab id="profiles" label="PROFILES" do="goat tab profiles"/>
-		<tab id="mods" label="MODS" do="goat tab mods"/>
-		<tab id="online" label="ONLINE" do="goat tab online"/>
+		<tab id="system" label="SYSTEM" do="goat tab system"/>
 		<tab id="vr" label="VR" do="goat tab vr"/>
 	</tabs>
 	<table source="settings.rows" do="goat row" left="goat left" right="goat right" style="plate" empty="No settings here on this computer.">

@@ -1071,10 +1071,10 @@ int main(int argc, char **argv)
 	{
 		struct menu_screen_block const *value;
 
-		/* (GOAT H1's Settings: its ten tabs, its value column a control's;
+		/* (GOAT H1's Settings: its nine tabs (B0's regroup), its value column a control's;
 		a control column read, a kind past it refused) */
 		CHECK(read_text(goat_settings_xml, &screen, problem), "GOAT H1's Settings' file is refused: %s", problem);
-		CHECK(kind_total(&screen, MENU_SCREEN_TAB, -2) == 10, "its ten tabs");
+		CHECK(kind_total(&screen, MENU_SCREEN_TAB, -2) == 9, "its nine tabs");
 		/* (CE's band, ce10's: menu_screen_tall.inc's TALL_CE_BAND_DROP) */
 		CHECK(screen.tall_background == MENU_SCREEN_BACKGROUND_CE, "its background not ce");
 		value = block_of(&screen, "value");
