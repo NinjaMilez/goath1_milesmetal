@@ -146,6 +146,14 @@ void menu_screen_frame(struct widget_instance *screen);
 parent's place), shown or not: what the screen draws in its place in the
 widgets' order (its <spartan>'s Spartans' view, in the picture's) */
 void menu_screen_widget_drawing(struct widget_instance const *widget, point2d offset);
+/* port: a hand-written screen's table that scrolls itself by the pixel
+(GOAT H1's Settings): a widget of it cut to its band (its rows' window, on
+the screen), TRUE if it is; the d-pad's up or down (vertical -1 or 1) on its
+rows taken by its source, TRUE if it was; whether a held direction repeats
+as a keyboard's (400 ms, then every 70) on the screen the widget is of */
+boolean menu_screen_widget_cut(struct widget_instance const *widget, point2d offset, rectangle2d *cut);
+boolean menu_screen_widget_steps(struct widget_instance *widget, short vertical);
+boolean menu_screen_fine_repeat(struct widget_instance *widget);
 /* B or Back on the screen: its back action run (TRUE), else FALSE for the
 engine to take the event */
 boolean menu_screen_back(struct widget_instance *screen, struct event_record *event, boolean *deleted);

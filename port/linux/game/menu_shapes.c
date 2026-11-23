@@ -46,6 +46,7 @@ void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bo
 void menu_shape_caret(real x, real y0, real y1, real width, pixel32 color);
 void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, pixel32 color);
 real menu_shape_pixels(void);
+void menu_shape_cut_set(real const *cut);
 
 /* ---------- constants */
 
@@ -103,8 +104,24 @@ static pixel32 menu_shape_shaded(struct menu_shape_texture const *texture, real 
 
 /* a quadrilateral, its corners in the display's pixels and their colours,
 the colours blended between them, of the white texture or a picture's */
-static void menu_shape_quad(struct bitmap_data *white, struct menu_shape_texture const *texture, real pixels,
-	real const x[4], real const y[4], pixel32 const color[4])
+/* port: the band of the screen (top and bottom, in its units) the shapes
+are cut to, a scrolled table's rows window (GOAT H1's Settings:
+port/linux/game/menu_screen_tall.inc); not cut while none */
+static boolean menu_shape_cut_known = FALSE;
+static real menu_shape_cut[2];
+
+void menu_shape_cut_set(real const *cut)
+{
+	menu_shape_cut_known = cut != NULL;
+	if (cut)
+	{
+		menu_shape_cut[0] = cut[0];
+		menu_shape_cut[1] = cut[1];
+	}
+}
+
+static void menu_shape_quad_drawn(struct bitmap_data *white, struct menu_shape_texture const *texture,
+	real pixels, real const x[4], real const y[4], pixel32 const color[4])
 {
 	struct rasterizer_dynamic_screen_geometry_parameters parameters;
 	struct dynamic_screen_vertex vertices[4];
@@ -127,6 +144,83 @@ static void menu_shape_quad(struct bitmap_data *white, struct menu_shape_texture
 	rasterizer_globals.current_lock_operation = _rasterizer_lock_cinematics;
 	rasterizer_psuedo_dynamic_screen_quad_draw(&parameters, vertices);
 	rasterizer_globals.current_lock_operation = _rasterizer_lock_none;
+}
+
+/* a colour along from one to another (0 to 1) */
+static pixel32 menu_shape_color_along(pixel32 from, pixel32 to, real along)
+{
+	pixel32 result = 0;
+	short shift;
+
+	for (shift = 0; shift < 32; shift += 8)
+	{
+		real a = (real)((from >> shift) & 0xFF), b = (real)((to >> shift) & 0xFF);
+
+		result |= (pixel32)((unsigned long)(a + (b - a) * along + 0.5f) << shift);
+	}
+	return result;
+}
+
+/* a convex polygon's corners (count) kept on one side of the line y = edge
+(below it for keep_below, else above), the corners where its sides cross
+the line added, their colours between; how many there are now */
+static short menu_shape_cut_side(real const *x, real const *y, pixel32 const *color, short count, real edge,
+	boolean keep_below, real *out_x, real *out_y, pixel32 *out_color)
+{
+	short index, made = 0;
+
+	for (index = 0; index < count; index++)
+	{
+		short next = (short)((index + 1) % count);
+		boolean in = keep_below ? y[index] >= edge : y[index] <= edge;
+		boolean next_in = keep_below ? y[next] >= edge : y[next] <= edge;
+
+		if (in)
+		{
+			out_x[made] = x[index];
+			out_y[made] = y[index];
+			out_color[made++] = color[index];
+		}
+		if (in != next_in)
+		{
+			real along = (edge - y[index]) / (y[next] - y[index]);
+
+			out_x[made] = x[index] + (x[next] - x[index]) * along;
+			out_y[made] = edge;
+			out_color[made++] = menu_shape_color_along(color[index], color[next], along);
+		}
+	}
+	return made;
+}
+
+/* a quadrilateral, cut to the shapes' band while there is one (what is
+left of it drawn as quadrilaterals, from its first corner) */
+static void menu_shape_quad(struct bitmap_data *white, struct menu_shape_texture const *texture, real pixels,
+	real const x[4], real const y[4], pixel32 const color[4])
+{
+	real ax[8], ay[8], bx[8], by[8];
+	pixel32 acolor[8], bcolor[8];
+	short count, index;
+
+	if (!menu_shape_cut_known)
+	{
+		menu_shape_quad_drawn(white, texture, pixels, x, y, color);
+		return;
+	}
+	count = menu_shape_cut_side(x, y, color, 4, menu_shape_cut[0] * pixels, TRUE, ax, ay, acolor);
+	count = menu_shape_cut_side(ax, ay, acolor, count, menu_shape_cut[1] * pixels, FALSE, bx, by, bcolor);
+	for (index = 1; index + 1 < count; index += 2)
+	{
+		short last = (short)MIN(index + 2, count - 1);
+		real qx[4], qy[4];
+		pixel32 qcolor[4];
+
+		qx[0] = bx[0]; qy[0] = by[0]; qcolor[0] = bcolor[0];
+		qx[1] = bx[index]; qy[1] = by[index]; qcolor[1] = bcolor[index];
+		qx[2] = bx[index + 1]; qy[2] = by[index + 1]; qcolor[2] = bcolor[index + 1];
+		qx[3] = bx[last]; qy[3] = by[last]; qcolor[3] = bcolor[last];
+		menu_shape_quad_drawn(white, texture, pixels, qx, qy, qcolor);
+	}
 }
 
 static void menu_shape_rectangle(struct bitmap_data *white, struct menu_shape_texture const *texture, real pixels,

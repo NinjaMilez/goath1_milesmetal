@@ -599,11 +599,14 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 				action_check(reader, table->left_action);
 			if (!reader->failed && table->right_action)
 				action_check(reader, table->right_action);
-			if (!reader->failed && values[8] && strcmp(values[8], "stock") && strcmp(values[8], "plate"))
-				reader_problem(reader, "a <table>'s style is stock or plate", NULL);
+			if (!reader->failed && values[8] && strcmp(values[8], "stock") && strcmp(values[8], "plate") &&
+				strcmp(values[8], "list"))
+				reader_problem(reader, "a <table>'s style is stock, plate or list", NULL);
 			if (values[8] && !strcmp(values[8], "plate"))
 				table->style = MENU_SCREEN_STYLE_PLATE;
-			if (!reader->failed && table->style == MENU_SCREEN_STYLE_PLATE && table->lanes > 1)
+			if (values[8] && !strcmp(values[8], "list"))
+				table->style = MENU_SCREEN_STYLE_LIST;
+			if (!reader->failed && table->style != MENU_SCREEN_STYLE_STOCK && table->lanes > 1)
 				reader_problem(reader, "a <table> of plates has no lanes", NULL);
 		}
 	}

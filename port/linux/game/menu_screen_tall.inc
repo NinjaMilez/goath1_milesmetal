@@ -115,6 +115,22 @@ the room each takes and their alpha */
 #define TALL_PLATE_FILL 0x99000022UL
 #define TALL_PLATE_FOCUSED 0xFF002244UL
 #define TALL_PLATE_RING 0xFF2299FFUL
+/* port: a table scrolling by the pixel (M5): its rows' cut past its window
+(the focused plate's ring), and its thumb: its gap from the rows, width,
+least height and colour (ARGB) */
+#define TALL_ROWS_CUT_OVER 2
+#define TALL_THUMB_GAP 3.0f
+#define TALL_THUMB_WIDTH 2.0f
+#define TALL_THUMB_LEAST 16.0f
+#define TALL_THUMB_COLOR 0xAA2299FFUL
+/* port: a list pop-up's (style="list", M5): its gap from the value that
+opened it, its least width, its most rows in view (more scroll), its box's
+room about its rows and the box (opaque, ringed as a focused plate) */
+#define TALL_LIST_GAP 4
+#define TALL_LIST_LEAST 120
+#define TALL_LIST_MOST 10
+#define TALL_LIST_PAD 6.0f
+#define TALL_LIST_FILL 0xFF020A29UL
 #define TALL_PLATE_BAR_X 5.0f
 #define TALL_PLATE_BAR_INSET 5.0f
 #define TALL_PLATE_SEEN 0x020A29UL
@@ -534,6 +550,29 @@ struct screen_tall
 	short row_height, row_step, rows_y;
 	/* (its rows plates, style="plate", not on a touchscreen) */
 	boolean plates;
+	/* port: (its rows scrolling by the pixel, M5: plates of a source that
+	steps its own rows (menu_table_source's step), one lane, not on a
+	touchscreen; the rows whole in its window (a slot more is made, cut at
+	the window's edges), how far up the slots are drawn this frame, and the
+	time of the last frame) */
+	boolean scrolls;
+	short rows_fit;
+	short shift;
+	unsigned long frame_at;
+	/* port: (its tabs then: the tab shown, and the one the keyboard or a
+	controller focused, as the strip was last moved to keep them; the wheel
+	moves it, the pointer passing over a tab never does) */
+	short tab_kept, tab_focus_kept;
+	/* port: (a list pop-up's table, style="list": its rows' place and
+	width, and its rows' foot) */
+	boolean listing;
+	short list_x, list_width, list_bottom;
+	/* port: (and its sliders: the row whose bar the pointer holds, NONE
+	none; whether the pointer was held last frame; the bars' last clicks,
+	for a double click) */
+	short drag_index;
+	boolean drag_held;
+	struct menu_slider_drag slider_clicks;
 	struct widget_instance *table_bar;
 	struct screen_prompt table_button;
 	struct menu_table_view view;
@@ -1082,6 +1121,8 @@ static short tall_rows_bottom(struct screen_tall const *tall)
 {
 	short bottom = ui_widget_port_touch_menus() ? TOUCH_ROWS_BOTTOM : (short)(TALL_ROWS_BOTTOM - tall->lift);
 
+	if (tall->listing)
+		return tall->list_bottom;
 	return (short)(tall->chat ? bottom - tall->chat_height - TALL_CHAT_GAP : bottom);
 }
 
@@ -1155,7 +1196,9 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 	tall->table = &file->blocks[table_index];
 	/* (a table of plates': its columns from in its plates' left, with no
 	titles) */
-	tall->plates = !touch && tall->table->style == MENU_SCREEN_STYLE_PLATE && tall->table->lanes < 2;
+	tall->plates = !touch && (tall->table->style == MENU_SCREEN_STYLE_PLATE ||
+		tall->table->style == MENU_SCREEN_STYLE_LIST) && tall->table->lanes < 2;
+	tall->listing = tall->plates && tall->table->style == MENU_SCREEN_STYLE_LIST;
 	if (tall->plates)
 		x = TALL_PLATE_CELLS_X;
 	/* (a table of lanes': its columns from its rows' left (in from its
@@ -1281,6 +1324,31 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 			tall->rows_y = (short)(TALL_TABS_Y + tall->drop + (TALL_TAB_HEIGHT + TALL_FOLDER_HEIGHT + 1) / 2 +
 				TALL_FOLDER_GAP);
 	}
+	/* port: (a list pop-up's: under the value that opened it, as wide, as
+	many rows as it lists up to its most; over it where there is more room
+	there and too little under it) */
+	if (tall->listing)
+	{
+		struct menu_table_anchor const *anchor = &menu_table_popup_anchor;
+		short rows = (short)MAX(1, anchor->rows), fit;
+		short below = (short)((TALL_ROWS_BOTTOM - (anchor->y + anchor->height + TALL_LIST_GAP)) / tall->row_step);
+		short above = (short)((anchor->y - TALL_LIST_GAP - TALL_TITLES_Y) / tall->row_step);
+
+		tall->list_x = anchor->x;
+		tall->list_width = (short)MAX(anchor->width, TALL_LIST_LEAST);
+		if (below >= MIN(rows, TALL_LIST_MOST) || below >= above)
+		{
+			fit = (short)PIN(MIN(rows, below), 1, TALL_LIST_MOST);
+			tall->rows_y = (short)(anchor->y + anchor->height + TALL_LIST_GAP);
+		}
+		else
+		{
+			fit = (short)PIN(MIN(rows, above), 1, TALL_LIST_MOST);
+			tall->rows_y = (short)(anchor->y - TALL_LIST_GAP - fit * tall->row_step +
+				(tall->row_step - tall->row_height));
+		}
+		tall->list_bottom = (short)(tall->rows_y + fit * tall->row_step - (tall->row_step - tall->row_height));
+	}
 	tall->row_count = (short)MIN(TALL_MAXIMUM_ROWS, (tall_rows_bottom(tall) - tall->rows_y +
 		tall->row_step - tall->row_height) / tall->row_step);
 	if (tall->lanes > 1)
@@ -1292,6 +1360,12 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 			tall->rows_y + tall->row_step - tall->row_height) / tall->row_step);
 		tall->row_count = (short)(tall->lane_rows * tall->lanes);
 	}
+	/* port: (a table scrolling by the pixel: a slot more than fit, the
+	slot partly in view at its foot as it scrolls) */
+	tall->scrolls = tall->plates && !touch && tall->source && tall->source->step && tall->lanes < 2;
+	tall->rows_fit = tall->row_count;
+	if (tall->scrolls)
+		tall->row_count = (short)MIN(TALL_MAXIMUM_ROWS, tall->row_count + 1);
 	for (index = 0; index < tall->row_count; index++)
 	{
 		struct screen_row_widgets *row = &tall->rows[index];
@@ -1310,6 +1384,13 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 			row_width = (short)(lane_width - 2 * TALL_LANE_ROW_INSET);
 			row_grow = (short)(TALL_TABLE_GROW / tall->lanes);
 			row_move = (short)(-106 + lane * row_grow);
+		}
+		else if (tall->listing)
+		{
+			row_x = tall->list_x;
+			row_width = tall->list_width;
+			row_move = 0;
+			row_grow = 0;
 		}
 		row->row = tall_add(tall, tall->body, tall_tag(laned ? "lane_row" : touch ? "touch_row" : tall->plates ?
 			(tall_table_steps(tall) ? "plate_step_row" : "plate_row") : tall_table_steps(tall) ? "step_row" : "row"),
@@ -1347,6 +1428,14 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 					cmove = (short)(row_move + block->touch_move);
 					cgrow = block->touch_grow;
 				}
+			}
+			else if (tall->listing)
+			{
+				/* port: (a list pop-up's: across its row, in from its ends) */
+				cx = (short)(row_x + column->x);
+				cw = (short)MAX(8, row_width - 2 * column->x);
+				cmove = 0;
+				cgrow = 0;
 			}
 			else if (touch)
 			{
@@ -2347,6 +2436,37 @@ static boolean tall_word_in(char const *words, char const *word)
 	return FALSE;
 }
 
+/* port: the wheel's notches (+ down) at a place: over the tabs of a table
+scrolling by the pixel, the strip moved along by a tab a notch, the tab
+shown as it was (TRUE: taken) */
+static boolean tall_tabs_wheel(struct screen_tall *tall, long notches, short x, short y)
+{
+	short left = 0, right = 0, top = 0;
+	boolean any = FALSE;
+	long index;
+
+	if (!tall->scrolls || !tall->strip || !tall->strip->visible)
+		return FALSE;
+	for (index = 0; index < tall->tab_count; index++)
+	{
+		struct screen_box *box = tall_box_of(tall, tall->tab_widgets[index]);
+
+		if (!box || !tall->tab_widgets[index]->visible)
+			continue;
+		if (!any || box->at_x < left)
+			left = box->at_x;
+		if (!any || box->at_x + tall_width(tall, tall->tab_widgets[index]) > right)
+			right = (short)(box->at_x + tall_width(tall, tall->tab_widgets[index]));
+		top = box->at_y;
+		any = TRUE;
+	}
+	if (!any || x < left || x >= right || y < top || y >= top + TALL_TAB_HEIGHT)
+		return FALSE;
+	if (tall->tab_count > tall->tab_fit && tall->tab_fit > 0)
+		tall->tab_first = (short)PIN(tall->tab_first + notches, 0, tall->tab_count - tall->tab_fit);
+	return TRUE;
+}
+
 static void tall_tabs_frame(struct screen_tall *tall)
 {
 	char current[MENU_SCREEN_MAXIMUM_TEXT];
@@ -2397,6 +2517,26 @@ static void tall_tabs_frame(struct screen_tall *tall)
 		{
 			if (tall->tab_widgets[index] == tall->strip->focused_child)
 				keep = (short)index;
+		}
+		/* port: (a table scrolling by the pixel: kept only as the tab shown
+		changes or the keyboard or a controller moves the focus along) */
+		if (tall->scrolls)
+		{
+			short focus_index = NONE;
+
+			for (index = 0; strip_focused && index < tall->tab_count; index++)
+			{
+				if (tall->tab_widgets[index] == tall->strip->focused_child)
+					focus_index = (short)index;
+			}
+			if (shown != tall->tab_kept)
+				keep = shown;
+			else if (focus_index != NONE && focus_index != tall->tab_focus_kept && !ui_widget_port_pointer_focused())
+				keep = focus_index;
+			else
+				keep = NONE;
+			tall->tab_kept = shown;
+			tall->tab_focus_kept = focus_index;
 		}
 		if (keep != NONE)
 			tall->tab_first = (short)PIN(tall->tab_first, keep - tall->tab_fit + 1 + beside, keep - beside);
@@ -2831,6 +2971,94 @@ static short tall_control_at(struct screen_row_widgets const *row, short x)
 	return NONE;
 }
 
+static boolean tall_rows_over(struct screen_tall *tall, short x, short y);
+
+/* port: a row's value's place as its action runs, where a list pop-up it
+opens goes (menu_table_popup_anchor, M5): its last cell of words, with its
+plate's room at its ends */
+static void tall_anchor(struct screen_tall *tall, short slot)
+{
+	struct screen_row_widgets const *row;
+	struct screen_box *box, *row_box;
+	short column_index;
+
+	if (slot < 0 || slot >= tall->row_count)
+		return;
+	row = &tall->rows[slot];
+	row_box = tall_box_of(tall, row->row);
+	for (column_index = (short)(tall->column_count - 1); row_box && column_index >= 0; column_index--)
+	{
+		if (!row->text[column_index] || (box = tall_box_of(tall, row->text[column_index])) == NULL)
+			continue;
+		menu_table_popup_anchor.x = (short)(box->at_x - TALL_PLATE_CELLS_X);
+		menu_table_popup_anchor.width = (short)(tall_width(tall, row->text[column_index]) + 2 * TALL_PLATE_CELLS_X);
+		menu_table_popup_anchor.y = (short)(row_box->at_y - tall->shift);
+		menu_table_popup_anchor.height = tall->row_height;
+		return;
+	}
+}
+
+/* port: where along a row's slider bar x is, in thousandths (clamped to its
+ends, or NONE off it); NONE, the row has none */
+static short tall_control_bar(struct screen_row_widgets const *row, short x, boolean clamp)
+{
+	short column_index;
+
+	for (column_index = 0; column_index < TALL_MAXIMUM_COLUMNS; column_index++)
+	{
+		short left, width, arrow = (short)(row->control_spin[column_index] ? TALL_PLATE_ARROW_ROOM : TALL_CONTROL_ARROW);
+
+		if (!row->text[column_index] || row->control[column_index] != MENU_TABLE_CONTROL_BAR)
+			continue;
+		tall_control_span(row, column_index, &left, &width);
+		left = (short)(left + arrow);
+		width = (short)(width - 2 * arrow);
+		if (width <= 0 || (!clamp && (x < left || x >= left + width)))
+			return NONE;
+		return (short)PIN((long)(x - left) * 1000 / width, 0, 999);
+	}
+	return NONE;
+}
+
+/* port: a slider's bar of a table scrolling by the pixel pressed and held
+(M5): its value follows the pointer along the bar, past its ends too, until
+the button is let go (menu_table_source's drag); a press anywhere else drags
+nothing */
+static void tall_slider_drag(struct screen_tall *tall, struct menu_table_view const *view)
+{
+	short x, y, slot, pick;
+
+	if (!ui_widget_port_pointer(&x) || !ui_widget_port_pointer_at(&x, &y))
+	{
+		tall->drag_index = NONE;
+		tall->drag_held = FALSE;
+		return;
+	}
+	if (!tall->drag_held)
+	{
+		tall->drag_held = TRUE;
+		tall->drag_index = NONE;
+		for (slot = 0; tall_rows_over(tall, x, y) && slot < tall->row_count; slot++)
+		{
+			struct screen_row_widgets const *row = &tall->rows[slot];
+			struct screen_box *box = tall_box_of(tall, row->row);
+
+			if (!row->row || !row->row->visible || !box || y < box->at_y - tall->shift ||
+				y >= box->at_y - tall->shift + tall->row_height)
+				continue;
+			if (tall_control_bar(row, x, FALSE) != NONE)
+				tall->drag_index = (short)(view->first + slot);
+			break;
+		}
+	}
+	slot = (short)(tall->drag_index - view->first);
+	if (tall->drag_index == NONE || slot < 0 || slot >= tall->row_count)
+		return;
+	pick = tall_control_bar(&tall->rows[slot], x, TRUE);
+	if (pick != NONE)
+		tall->source->drag(tall->drag_index, pick);
+}
+
 static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *screen)
 {
 	struct menu_table_view *view = &tall->view;
@@ -2852,8 +3080,29 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 	view->lanes = tall->lanes;
 	view->chosen = NONE;
 	view->focus = NONE;
+	view->pointer = -1.0f;
+	/* port: (a table scrolling by the pixel: its pitch, its window, the
+	time since the last frame, and the pointer's place in the window while
+	the pointer is the device last used) */
+	if (tall->scrolls)
+	{
+		unsigned long now = ui_widget_port_milliseconds();
+		short pointer_x, pointer_y;
+
+		view->step = (float)tall->row_step;
+		view->window = (float)(tall_rows_bottom(tall) - tall->rows_y);
+		view->elapsed = tall->frame_at ? (long)MIN(now - tall->frame_at, 1000UL) : 0;
+		tall->frame_at = now;
+		if (ui_widget_port_pointer_focused() && ui_widget_port_pointer_at(&pointer_x, &pointer_y) &&
+			tall_rows_over(tall, pointer_x, pointer_y))
+		{
+			view->pointer = (float)(pointer_y - tall->rows_y);
+		}
+	}
 	if (tall->source)
 		tall->source->update(view);
+	if (tall->scrolls && tall->source->drag)
+		tall_slider_drag(tall, view);
 	if (view->focus != NONE && view->focus >= 0 && view->focus < tall->row_count && tall->rows[view->focus].row)
 	{
 		tall->rows[view->focus].row->visible = TRUE;
@@ -2895,7 +3144,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		it is on another block, which alone looks focused then) */
 		row->row->animation.current_frame_index = (short)(heading ? 0 : row_index == view->chosen &&
 			(focused != NONE || view->hover || halo_keyboard_prompts() || ui_widget_port_pointer_focused()) ? 2 :
-			row_focused ? 1 : 0);
+			row_focused && !tall->scrolls ? 1 : 0);
 		if (tall->lanes > 1)
 			row->row->animation.current_frame_index = (short)((state == MENU_TABLE_ROW_MARKED ? 2 : 0) + row_focused);
 		if (heading)
@@ -3069,6 +3318,90 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		if (bar->child)
 			bar->child->animation.current_frame_index = (short)(tall->body->focused_child == bar);
 	}
+	/* port: (a table scrolling by the pixel: its slots drawn up by the
+	part of a row scrolled past, from where tall_place put them this frame) */
+	tall->shift = 0;
+	if (tall->scrolls)
+	{
+		tall->shift = (short)(view->shift + 0.5f);
+		for (index = 0; index < tall->row_count; index++)
+		{
+			if (tall->rows[index].row)
+				tall->rows[index].row->vertical_offset = (short)(tall->rows[index].row->vertical_offset - tall->shift);
+		}
+	}
+}
+
+/* port: whether a place (the screen's units) is over a table's rows
+window, scrolling by the pixel */
+static boolean tall_rows_over(struct screen_tall *tall, short x, short y)
+{
+	struct screen_box *box = tall->row_count ? tall_box_of(tall, tall->rows[0].row) : NULL;
+
+	return box && x >= box->at_x && x < box->at_x + tall_width(tall, tall->rows[0].row) &&
+		y >= tall->rows_y && y < tall_rows_bottom(tall);
+}
+
+/* port: a widget's cut, where its table scrolls by the pixel: a row's, to
+the rows window (a little over, for the focused plate's ring) */
+static boolean tall_rows_cut(struct screen_tall *tall, struct widget_instance const *widget, point2d offset,
+	rectangle2d *cut)
+{
+	struct screen_box *box, *parent;
+	short index, top;
+
+	if (!tall->scrolls || !widget)
+		return FALSE;
+	for (index = 0; index < tall->row_count && tall->rows[index].row != widget; index++)
+		;
+	if (index >= tall->row_count || !(box = tall_box_of(tall, widget)))
+		return FALSE;
+	parent = box->parent != NONE ? &tall->boxes[box->parent] : NULL;
+	top = (short)(offset.y + tall->rows_y - (parent ? parent->at_y : 0));
+	cut->x0 = -16000;
+	cut->x1 = 16000;
+	cut->y0 = (short)(top - TALL_ROWS_CUT_OVER);
+	cut->y1 = (short)(top + tall_rows_bottom(tall) - tall->rows_y + TALL_ROWS_CUT_OVER);
+	return TRUE;
+}
+
+void menu_shape_caret(real x, real y0, real y1, real width, pixel32 color);
+void menu_shape_rounded_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill,
+	pixel32 color);
+
+/* port: a table scrolling by the pixel: its thumb at its rows' right, while
+its rows are more than its window (drawn with the body, under the rows) */
+static void tall_scroll_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
+{
+	struct screen_box *row_box, *body_box, *parent;
+	real most, track, top, height, x, y;
+
+	/* port: (a list pop-up's box, under its rows: opaque, ringed, room for
+	the thumb at its right) */
+	if (tall->listing && widget == tall->body && tall->row_count &&
+		(row_box = tall_box_of(tall, tall->rows[0].row)) != NULL && (body_box = tall_box_of(tall, tall->body)) != NULL)
+	{
+		parent = body_box->parent != NONE ? &tall->boxes[body_box->parent] : NULL;
+		x = (real)(offset.x + row_box->at_x - (parent ? parent->at_x : 0));
+		y = (real)(offset.y + tall->rows_y - (parent ? parent->at_y : 0));
+		menu_shape_rounded_box(x - TALL_LIST_PAD, y - TALL_LIST_PAD, x + (real)tall_width(tall, tall->rows[0].row) +
+			TALL_LIST_PAD + (tall->scrolls ? TALL_THUMB_GAP + TALL_THUMB_WIDTH : 0.0f),
+			y + (real)(tall->list_bottom - tall->rows_y) + TALL_LIST_PAD, TALL_PLATE_RADIUS + 2.0f, 1.5f,
+			(pixel32)TALL_LIST_FILL, (pixel32)TALL_PLATE_RING);
+	}
+	if (!tall->scrolls || widget != tall->body || tall->view.step <= 0.0f ||
+		tall->view.content <= tall->view.window || !tall->row_count ||
+		!(row_box = tall_box_of(tall, tall->rows[0].row)) || !(body_box = tall_box_of(tall, tall->body)))
+		return;
+	parent = body_box->parent != NONE ? &tall->boxes[body_box->parent] : NULL;
+	track = tall->view.window;
+	most = tall->view.content - tall->view.window;
+	height = MAX(TALL_THUMB_LEAST, track * tall->view.window / tall->view.content);
+	top = (track - height) * PIN(tall->view.offset / most, 0.0f, 1.0f);
+	x = (real)(offset.x + row_box->at_x + tall_width(tall, tall->rows[0].row) - (parent ? parent->at_x : 0) +
+		TALL_THUMB_GAP);
+	y = (real)(offset.y + tall->rows_y - (parent ? parent->at_y : 0)) + top;
+	menu_shape_caret(x, y, y + height, TALL_THUMB_WIDTH, (pixel32)TALL_THUMB_COLOR);
 }
 
 /* a table's lanes: each its title (its label's words, in its tone's
@@ -4322,10 +4655,22 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 					{
 						if (ui_widget_port_take_click(&x, &y))
 							menu_table_control_pick = tall_control_at(row, x);
+						/* port: (a second click on a slider's bar of a table
+						scrolling by the pixel, soon and close by: its number
+						typed, M5) */
+						if (tall->scrolls && menu_table_control_pick != NONE &&
+							row->control[column_index] == MENU_TABLE_CONTROL_BAR &&
+							menu_slider_press(&tall->slider_clicks, (float)x, (float)y, 0.0f, 1.0f,
+								(long)ui_widget_port_milliseconds()) == MENU_SLIDER_DOUBLE)
+						{
+							menu_table_control_pick = MENU_TABLE_CONTROL_TYPED;
+						}
 						break;
 					}
 				}
 			}
+			if (tall->scrolls)
+				tall_anchor(tall, target->index);
 			screen_action_row = target->index;
 			result = screen_action_run(widget, event, target->action, deleted);
 			screen_action_row = NONE;

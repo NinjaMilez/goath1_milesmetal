@@ -519,6 +519,10 @@ static const struct config_setting config_settings[] =
 		"GOAT H1's Settings screen (screens/goat_settings.xml, with\n"
 		"display.menu_engine = \"new\"): one screen of tabs in a new order,\n"
 		"its rows the settings pages' own; false keeps the stock pages." },
+	{ "display.menu_smooth_scroll", _config_boolean, "true", "HALO_MENU_SMOOTH_SCROLL", _environment_value, _platform_all,
+		"With GOAT H1's menus (display.goat_menus): their lists glide as the\n"
+		"wheel or the d-pad scrolls them; false moves them at once (less\n"
+		"motion)." },
 	{ "display.safe_area", _config_integer, "100", "HALO_SAFE_AREA", _environment_value, _platform_all,
 		"With GOAT H1's menus (display.goat_menus): the part of the screen,\n"
 		"in percent of its width and height (85 to 100), that the menus and\n"

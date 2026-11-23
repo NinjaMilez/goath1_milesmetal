@@ -16,6 +16,7 @@ a link open that page. */
 
 #include "settings_spec.h"
 #include "settings_spec.inc"
+#include "menu_scroll.h" /* port: port/linux/game/menu_scroll.c */
 
 /* (menu_tags.c's: a screen opened from a widget as a handler's open opens
 one, and back to the screen before) */
@@ -34,6 +35,9 @@ none of its rows opens */
 words between arrows, as ce10's on and off rows): MENU_TABLE_CHOICES + 1
 for none */
 #define GOAT_SEGMENTS_LEAST 3
+/* port: a choice of at least this many values (not shown as segments)
+opens its values in a list pop-up (goat_choice_listed, M5) */
+#define GOAT_LIST_LEAST 5
 /* a row that opens a page's value: an arrow (U+203A, as a link's label ends) */
 #define GOAT_OPENS "\342\200\272"
 
@@ -74,6 +78,12 @@ static struct
 	short typing;
 	boolean keyboard_up;
 	wchar_t keyboard_text[16];
+	/* port: the table scrolling by the pixel (M5, menu_scroll.c): its
+	offset, the row chosen in it, and the pointer over it; the row the
+	engine's focus was put on last frame (a change: a click's or the
+	pointer's) */
+	struct menu_scroll scroll;
+	short scroll_told;
 } goat;
 
 static struct halo_menu_model_screen const *goat_model_screen(char const *name)
@@ -510,6 +520,29 @@ static void goat_value_text(struct goat_row const *listed, char *text, unsigned 
 	snprintf(text, size, "%s", GOAT_OPENS);
 }
 
+/* port: whether a choice row's A (or a click on it) opens its values in a
+list pop-up (screens/goat_choices.xml, M5): a list's (DROPDOWN), or a
+choice of GOAT_LIST_LEAST values or more not shown as segments; its arrows
+still step it */
+static boolean goat_choice_listed(struct goat_row const *listed)
+{
+	struct settings_spec_row const *spec_row;
+	struct pc_menu_setting *setting;
+
+	if (!listed || listed->spec == NONE || strcmp(listed->row->kind, "choice"))
+		return FALSE;
+	spec_row = &settings_spec_rows[listed->spec];
+	goat_choice_index(listed, &setting);
+	if (!setting || setting->value_count < 2)
+		return FALSE;
+	if (spec_row->control == SETTINGS_SPEC_SEGMENTED && setting->value_count >= GOAT_SEGMENTS_LEAST &&
+		setting->value_count <= MENU_TABLE_CHOICES)
+	{
+		return FALSE;
+	}
+	return spec_row->control == SETTINGS_SPEC_DROPDOWN || setting->value_count >= GOAT_LIST_LEAST;
+}
+
 /* a choice's value kept as a change, unless it is the setting's own */
 static void goat_choice_set(struct pc_menu_setting const *setting, short next)
 {
@@ -622,7 +655,7 @@ static void goat_control(struct goat_row const *listed, struct menu_table_cell *
 				halo_menus_utf16(word, cell->choices[choice], MENU_TABLE_CHOICE_LENGTH);
 			}
 		}
-		else if (spec_row->control == SETTINGS_SPEC_DROPDOWN)
+		else if (goat_choice_listed(listed))
 			cell->opens = MENU_TABLE_OPENS_LIST;
 		return;
 	}
@@ -791,6 +824,98 @@ static short goat_off_heading(struct menu_table_view *view, short focused, short
 	return focused;
 }
 
+/* port: whether a row can take the focus: any row but a heading (a dimmed
+row can, its panel saying why) */
+static int goat_takes(void *data, short row)
+{
+	(void)data;
+	return goat_row_at(row) != NULL;
+}
+
+/* port: each frame of a table scrolling by the pixel (M5): the view eased
+toward where the wheel or a step put it, never moved by the focus but to
+reveal it; the row chosen the one under the pointer while the pointer is the
+device last used, else the d-pad's (goat_step) */
+static void goat_scroll_update(struct menu_table_view *view)
+{
+	struct menu_scroll *scroll = &goat.scroll;
+	short shown = view->shown;
+	short fit = (short)MAX(1, (short)(view->window / view->step));
+	short index, focused;
+
+	if (scroll->step != view->step)
+		menu_scroll_init(scroll, goat.count, view->step, view->window);
+	else
+		menu_scroll_resize(scroll, goat.count, view->window);
+	scroll->takes = goat_takes;
+	scroll->takes_data = NULL;
+	if (goat.refocus && goat.count > 0)
+	{
+		goat.refocus = FALSE;
+		scroll->chosen = (short)(goat.rows[0].spec == NONE && goat.count > 1 ? 1 : 0);
+		for (index = 0; goat.jump && index < goat.count; index++)
+		{
+			if (goat.rows[index].spec == goat.jump - 1)
+				scroll->chosen = index;
+		}
+		menu_scroll_to(scroll, goat.jump ? (float)(scroll->chosen - fit / 2) * scroll->step : 0.0f);
+		scroll->offset = scroll->target;
+		goat.jump = 0;
+	}
+	/* (the engine's focus moved by a click or the pointer passing over a
+	row: that row) */
+	else if (view->focused != NONE && goat.first + view->focused != goat.scroll_told &&
+		goat_takes(NULL, (short)(goat.first + view->focused)))
+	{
+		scroll->chosen = (short)(goat.first + view->focused);
+	}
+	menu_scroll_tick(scroll, view->elapsed, !config_boolean("display.menu_smooth_scroll"));
+	scroll->pointer_active = view->pointer >= 0.0f;
+	if (scroll->pointer_active)
+	{
+		scroll->pointer_y = view->pointer;
+		menu_scroll_after_scroll(scroll, goat_takes, NULL);
+	}
+	if (scroll->chosen == MENU_SCROLL_NONE || !goat_takes(NULL, scroll->chosen))
+		menu_scroll_step(scroll, 1, goat_takes, NULL);
+	goat.first = menu_scroll_first(scroll);
+	goat.chosen = (short)PIN(scroll->chosen, 0, MAX(0, goat.count - 1));
+	focused = (short)(goat.chosen - goat.first);
+	view->focus = (short)PIN(focused, 0, MAX(0, shown - 1));
+	goat.scroll_told = (short)(goat.first + view->focus);
+	view->count = goat.count;
+	view->first = goat.first;
+	view->chosen = goat.count ? goat.chosen : NONE;
+	view->shift = menu_scroll_shift(scroll);
+	view->offset = scroll->offset;
+	view->content = scroll->content;
+	goat_type_frame();
+}
+
+/* port: a d-pad step of the focus on a table scrolling by the pixel: the
+next row that takes it, no further than the ends (no wrap), revealed */
+static int goat_step(short vertical)
+{
+	menu_scroll_device(&goat.scroll);
+	menu_scroll_step(&goat.scroll, vertical, goat_takes, NULL);
+	return TRUE;
+}
+
+/* port: a slider's bar held (M5): its value where the pointer is along it */
+static void goat_drag(short index, short pick)
+{
+	struct goat_row const *listed = goat_row_at(index);
+
+	if (listed && !goat.typing && !goat_row_dimmed(listed) && !strcmp(listed->row->kind, "slider"))
+		goat_pick(listed, pick);
+}
+
+/* port: the wheel over the table: the view only, 3 rows a notch (Windows') */
+static void goat_wheel(float notches)
+{
+	menu_scroll_wheel(&goat.scroll, notches, 3.0f);
+}
+
 /* each frame: the tab's rows, the first on the table and the row chosen
 (scrolled on at the ends, the headings passed over) */
 static void goat_update(struct menu_table_view *view)
@@ -800,6 +925,11 @@ static void goat_update(struct menu_table_view *view)
 	short index;
 
 	goat_list();
+	if (view->step > 0.0f)
+	{
+		goat_scroll_update(view);
+		return;
+	}
 	if (goat.refocus && shown > 0 && goat.count > 0)
 	{
 		goat.refocus = FALSE;
@@ -920,9 +1050,143 @@ static void goat_opened(void)
 	goat.refocus = TRUE;
 }
 
+/* port: a choice's values in a list pop-up (screens/goat_choices.xml,
+M5): the row it is for, the first value on its table and the one chosen,
+scrolling by the pixel as the rows do; fresh as it opens (its value chosen,
+in the middle of its view) */
+static struct
+{
+	struct goat_row listed;
+	struct menu_scroll scroll;
+	short first, chosen, told;
+	boolean fresh;
+} goat_choices;
+
+/* (a value the pop-up's focus takes: any but Quality's CUSTOM, as
+goat_choice_step passes it, and a dead zone's STICK TEST, its own row's) */
+static int goat_choices_takes(void *data, short row)
+{
+	struct pc_menu_setting *setting;
+
+	(void)data;
+	goat_choice_index(&goat_choices.listed, &setting);
+	return setting && row >= 0 && row < setting->value_count &&
+		!(!strcmp(setting->setting, "display.graphics") && !strcmp(setting->values[row], "custom")) &&
+		!(goat_stick_dead_zone(setting->setting) && row == 0);
+}
+
+static void goat_choices_update(struct menu_table_view *view)
+{
+	struct menu_scroll *scroll = &goat_choices.scroll;
+	struct pc_menu_setting *setting;
+	short current = goat_choice_index(&goat_choices.listed, &setting);
+	short count = (short)(setting ? setting->value_count : 0);
+	short fit, focused;
+
+	if (view->step <= 0.0f)
+	{
+		/* (a table by rows: a touchscreen's; the value chosen first) */
+		if (goat_choices.fresh)
+			goat_choices.chosen = (short)MAX(0, current);
+		goat_choices.fresh = FALSE;
+		if (view->focused != NONE)
+			goat_choices.chosen = (short)(goat_choices.first + view->focused);
+		goat_choices.first = (short)PIN(goat_choices.chosen - view->shown + 1, 0, MAX(0, count - view->shown));
+		view->count = count;
+		view->first = goat_choices.first;
+		view->chosen = count ? goat_choices.chosen : NONE;
+		return;
+	}
+	fit = (short)MAX(1, (short)(view->window / view->step));
+	if (scroll->step != view->step || goat_choices.fresh)
+		menu_scroll_init(scroll, count, view->step, view->window);
+	else
+		menu_scroll_resize(scroll, count, view->window);
+	scroll->takes = goat_choices_takes;
+	scroll->takes_data = NULL;
+	if (goat_choices.fresh)
+	{
+		goat_choices.fresh = FALSE;
+		scroll->chosen = (short)MAX(0, current);
+		menu_scroll_to(scroll, (float)(scroll->chosen - fit / 2) * scroll->step);
+		scroll->offset = scroll->target;
+		goat_choices.told = NONE;
+	}
+	else if (view->focused != NONE && goat_choices.first + view->focused != goat_choices.told &&
+		goat_choices_takes(NULL, (short)(goat_choices.first + view->focused)))
+	{
+		scroll->chosen = (short)(goat_choices.first + view->focused);
+	}
+	menu_scroll_tick(scroll, view->elapsed, !config_boolean("display.menu_smooth_scroll"));
+	scroll->pointer_active = view->pointer >= 0.0f;
+	if (scroll->pointer_active)
+	{
+		scroll->pointer_y = view->pointer;
+		menu_scroll_after_scroll(scroll, goat_choices_takes, NULL);
+	}
+	if (scroll->chosen == MENU_SCROLL_NONE || !goat_choices_takes(NULL, scroll->chosen))
+		menu_scroll_step(scroll, 1, goat_choices_takes, NULL);
+	goat_choices.first = menu_scroll_first(scroll);
+	goat_choices.chosen = (short)PIN(scroll->chosen, 0, MAX(0, count - 1));
+	focused = (short)(goat_choices.chosen - goat_choices.first);
+	view->focus = (short)PIN(focused, 0, MAX(0, view->shown - 1));
+	goat_choices.told = (short)(goat_choices.first + view->focus);
+	view->count = count;
+	view->first = goat_choices.first;
+	view->chosen = count ? goat_choices.chosen : NONE;
+	view->shift = menu_scroll_shift(scroll);
+	view->offset = scroll->offset;
+	view->content = scroll->content;
+}
+
+static int goat_choices_heading(short index, unsigned short *words, short size)
+{
+	(void)index;
+	(void)words;
+	(void)size;
+	return FALSE;
+}
+
+/* (a value's words: the one the row has now white, one not to choose
+dimmed) */
+static void goat_choices_cell(short index, char const *column, int focused, struct menu_table_cell *cell)
+{
+	struct pc_menu_setting *setting;
+	short current = goat_choice_index(&goat_choices.listed, &setting);
+	char word[96];
+
+	(void)column;
+	(void)focused;
+	if (!setting || index < 0 || index >= setting->value_count)
+		return;
+	goat_choice_word(&goat_choices.listed, setting, index, word, sizeof(word));
+	halo_menus_utf16(word, cell->text, MENU_TABLE_TEXT_LENGTH);
+	if (index == current)
+		cell->color = 0xFFFFFFFFUL;
+	cell->disabled = (short)!goat_choices_takes(NULL, index);
+}
+
+static int goat_choices_step(short vertical)
+{
+	menu_scroll_device(&goat_choices.scroll);
+	menu_scroll_step(&goat_choices.scroll, vertical, goat_choices_takes, NULL);
+	return TRUE;
+}
+
+static void goat_choices_wheel(float notches)
+{
+	menu_scroll_wheel(&goat_choices.scroll, notches, 3.0f);
+}
+
+struct menu_table_source const pc_menu_goat_choices_source =
+{
+	goat_choices_update, goat_choices_heading, goat_choices_cell, NULL, NULL, goat_choices_step, goat_choices_wheel,
+	NULL,
+};
+
 struct menu_table_source const pc_menu_goat_source =
 {
-	goat_update, goat_heading, goat_cell, goat_opened,
+	goat_update, goat_heading, goat_cell, goat_opened, NULL, goat_step, goat_wheel, goat_drag,
 };
 
 /* whether GOAT H1's Settings takes the place of Settings' first page */
@@ -1026,6 +1290,26 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	boolean widget_deleted = FALSE;
 
 	*deleted = FALSE;
+	/* port: (a value of the list pop-up chosen: the row's, kept as a change;
+	then the pop-up closed, M5) */
+	if (!strcmp(name, "goat choose"))
+	{
+		struct pc_menu_setting *setting;
+		short current = goat_choice_index(&goat_choices.listed, &setting);
+		short index = (short)(row == NONE ? goat_choices.chosen : goat_choices.first + row);
+
+		if (!goat_choices_takes(NULL, index))
+		{
+			ui_play_audio_feedback_sound(SOUND_ERROR);
+			return TRUE;
+		}
+		if (index != current)
+			goat_choice_set(setting, index);
+		ui_play_audio_feedback_sound(SOUND_CURSOR);
+		menu_tags_back(widget, event, &widget_deleted);
+		*deleted = widget_deleted;
+		return TRUE;
+	}
 	if (!strncmp(name, "goat tab ", 9))
 	{
 		short tab;
@@ -1133,6 +1417,14 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 
 		/* (a click or a tap on its segments or bar: the choice, the value
 		there) */
+		/* port: (a double click on a slider's bar: its number typed, any
+		slider's, M5) */
+		if (menu_table_control_pick == MENU_TABLE_CONTROL_TYPED)
+		{
+			if (!goat.typing && !strcmp(listed->row->kind, "slider"))
+				goat_type_begin(widget, listed);
+			return TRUE;
+		}
 		if (menu_table_control_pick != NONE && !goat.typing)
 		{
 			if (goat_pick(listed, menu_table_control_pick))
@@ -1141,6 +1433,21 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		}
 		if (!strcmp(listed->row->kind, "choice"))
 		{
+			/* port: (a choice of many, or a list's: its values in a pop-up
+			under it, M5) */
+			if (!goat.typing && goat_choice_listed(listed))
+			{
+				struct pc_menu_setting *setting;
+
+				goat_choice_index(listed, &setting);
+				goat_choices.listed = *listed;
+				goat_choices.fresh = TRUE;
+				menu_table_popup_anchor.rows = (short)(setting ? setting->value_count : 0);
+				if (!menu_tags_open(widget, event, "screens/goat_choices", &widget_deleted))
+					platform_log("menus: GOAT settings: there is no screen screens/goat_choices");
+				*deleted = widget_deleted;
+				return TRUE;
+			}
 			if (goat_choice_step(listed, 1, TRUE))
 				ui_play_audio_feedback_sound(SOUND_CURSOR);
 			return TRUE;
