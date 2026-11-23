@@ -554,6 +554,10 @@ TALL_BAND, TALL_FOOTER = 40, 37
 # TALL_FOOT_LIFT, menu_layout.c's MENU_LAYOUT_PHONE_FOOT)
 TALL_FOOT_LIFT = 16
 TALL_BACKGROUND = "main_menu/parts/background_tall"
+# (CE's band over the tall layout's body, its line at 70 as bitmaps/gradient's: a hand-written screen of
+# background="ce", GOAT H1's Settings as ce10 draws it; menu_screen_tall.inc's TALL_CE_BAND_DROP)
+TALL_CE_BAND = 70
+TALL_CE_BACKGROUND = "main_menu/parts/background_tall_ce"
 TALL_TITLE_SCALE = 1.4
 # (the words of the titles that are the PC version's pictures, not TITLES')
 TALL_TITLE_WORDS = {"main_menu/multiplayer_type_select/join_game/filters/header_filters": "FILTERS"}
@@ -3601,22 +3605,23 @@ def _svg(width: int, height: int, body: list) -> str:
                       f'viewBox="0 0 {width} {height}">', *body, "</svg>", ""])
 
 
-def tall_background_svg(footer_height: int = TALL_FOOTER) -> str:
+def tall_background_svg(footer_height: int = TALL_FOOTER, band: int = TALL_BAND) -> str:
     """the tall layout's background (TALL_BACKGROUND), as bitmaps/gradient is drawn (4 wide, repeated across;
     its 512 rows the screen's 480 and room under them): the slim header's band, dark, its line under it, the
     gradient's body to the footer's line, and the footer's band, as bitmaps/gradient's are (footer_height: the
-    footer's, its touch picture's raised by TALL_FOOT_LIFT)"""
+    footer's, its touch picture's raised by TALL_FOOT_LIFT; band: the band's height, its line under it,
+    TALL_CE_BACKGROUND's CE's)"""
     footer = 480 - footer_height
     return "\n".join([
         '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="512" viewBox="0 0 4 512">', "<defs>",
-        f'<linearGradient id="g0" gradientUnits="userSpaceOnUse" x1="0" y1="{TALL_BAND + 1}" x2="0" y2="{footer}">',
+        f'<linearGradient id="g0" gradientUnits="userSpaceOnUse" x1="0" y1="{band + 1}" x2="0" y2="{footer}">',
         '  <stop offset="0.00000" stop-color="#072852" stop-opacity="0.69"/>',
         '  <stop offset="0.20562" stop-color="#062247" stop-opacity="0.69"/>',
         '  <stop offset="0.70562" stop-color="#030e1b" stop-opacity="0.69"/>',
         '  <stop offset="1.00000" stop-color="#02060c" stop-opacity="0.689"/>', "</linearGradient>", "</defs>",
-        f'<rect x="0" y="0" width="4" height="{TALL_BAND}" fill="#020a16" fill-opacity="0.82"/>',
-        f'<rect x="0" y="{TALL_BAND}" width="4" height="1" fill="#36afff"/>',
-        f'<rect x="0" y="{TALL_BAND + 1}" width="4" height="{footer - TALL_BAND - 1}" fill="url(#g0)"/>',
+        f'<rect x="0" y="0" width="4" height="{band}" fill="#020a16" fill-opacity="0.82"/>',
+        f'<rect x="0" y="{band}" width="4" height="1" fill="#36afff"/>',
+        f'<rect x="0" y="{band + 1}" width="4" height="{footer - band - 1}" fill="url(#g0)"/>',
         f'<rect x="0" y="{footer}" width="4" height="1" fill="#2896ff"/>',
         f'<rect x="0" y="{footer + 1}" width="4" height="{480 - footer - 1}" fill="#000000" fill-opacity="0.696"/>',
         "</svg>", ""])
@@ -6329,6 +6334,7 @@ def parts_pictures() -> list:
         # (the tall layout's background: BROWSER_TALL's; and on a touchscreen its footer raised: tall_foot)
         (TALL_BACKGROUND, [(tall_background_svg(), 4, 512)]),
         (touch_picture(TALL_BACKGROUND), [(tall_background_svg(TALL_FOOTER + TALL_FOOT_LIFT), 4, 512)]),
+        (TALL_CE_BACKGROUND, [(tall_background_svg(band=TALL_CE_BAND), 4, 512)]),
         (part_panel(*HUB_PANEL[2:]), [(framed(*HUB_PANEL[2:], "#000e23", 0.88, "#2995ff", 9.5), *HUB_PANEL[2:])]),
         *((part_pill(width), pill(width)) for width in (BROWSER_TICK_BADGE, BROWSER_PILL, BROWSER_WIDE_PILL)),
         (part_button(join_w, join_h), [(framed(join_w, join_h, "#1e5fd1", 0.9, "#5aa9ff"), join_w, join_h),

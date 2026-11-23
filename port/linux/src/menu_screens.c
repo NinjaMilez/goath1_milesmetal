@@ -959,9 +959,11 @@ static void XMLCALL element_start(void *data, XML_Char const *name, XML_Char con
 			action_check(reader, screen->back);
 		if (!reader->failed && screen->start)
 			action_check(reader, screen->start);
-		if (!reader->failed && values[3] && strcmp(values[3], "own") && strcmp(values[3], "tall"))
-			reader_problem(reader, "a <screen>'s background is own or tall: \"%s\"", values[3]);
-		screen->tall_background = values[3] && !strcmp(values[3], "tall");
+		if (!reader->failed && values[3] && strcmp(values[3], "own") && strcmp(values[3], "tall") &&
+			strcmp(values[3], "ce"))
+			reader_problem(reader, "a <screen>'s background is own, tall or ce: \"%s\"", values[3]);
+		screen->tall_background = !values[3] || !strcmp(values[3], "own") ? MENU_SCREEN_BACKGROUND_OWN :
+			!strcmp(values[3], "tall") ? MENU_SCREEN_BACKGROUND_TALL : MENU_SCREEN_BACKGROUND_CE;
 	}
 	else if (parent_element == _element_screen && (!strcmp(name, "title-art") || !strcmp(name, "space")))
 	{

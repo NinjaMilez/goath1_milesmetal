@@ -123,6 +123,15 @@ enum menu_screen_style
 	MENU_SCREEN_STYLE_FOLDER
 };
 
+/* a tall screen's background (<screen background="own|tall|ce">):
+menu_screen_tall.inc's */
+enum menu_screen_background
+{
+	MENU_SCREEN_BACKGROUND_OWN,
+	MENU_SCREEN_BACKGROUND_TALL,
+	MENU_SCREEN_BACKGROUND_CE
+};
+
 /* a <spartan>'s color: the focused <colors> item's, the profile's, or a
 binding's (its value, the block's value: a color's number, random, or none
 for no Spartan) */
@@ -247,9 +256,10 @@ struct menu_screen
 	the screen: an action, NULL for its widgets') */
 	char const *back;
 	char const *start;
-	/* (a tall screen's background: the tall layout's over the generated
-	screen's own, background="tall"; else the generated screen's, the tall
-	layout's where it has none) */
+	/* (a tall screen's background, a MENU_SCREEN_BACKGROUND: the tall
+	layout's over the generated screen's own, background="tall"; CE's band,
+	its line at 70, and the tall layout under it, background="ce"; else
+	the generated screen's, the tall layout's where it has none) */
 	int tall_background;
 	char const *file;
 	struct menu_screen_block blocks[MENU_SCREEN_MAXIMUM_BLOCKS];

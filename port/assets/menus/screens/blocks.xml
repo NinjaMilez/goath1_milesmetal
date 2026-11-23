@@ -111,6 +111,8 @@ picture, the line, the words for no rows) -->
 	<!-- the tall layout's background (its band's line, its footer's), for a screen that takes the place of one
 	without its own (on a touchscreen, background_tall_touch: menu_tags.c's widget_build) -->
 	<widget name="screens/background" width="640" height="480" bitmap="main_menu/parts/background_tall"/>
+	<!-- CE's band over it, its line at 70 (background="ce": GOAT H1's Settings as ce10 draws it) -->
+	<widget name="screens/background_ce" width="640" height="480" bitmap="main_menu/parts/background_tall_ce"/>
 	<widget name="screens/body" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children"/>
 	<!-- a bar of one or more buttons in the body (the panel's, a table's) -->
 	<widget name="screens/bar" type="column_list" width="640" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items"/>

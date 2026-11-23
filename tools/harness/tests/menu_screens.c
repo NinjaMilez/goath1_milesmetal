@@ -477,7 +477,8 @@ int main(int argc, char **argv)
 		colors, each its swatch and name; its panel with the focused color's
 		Spartan; BACK at the bar's left, SELECT at its right) */
 		CHECK(read_text(profile_color_xml, &screen, problem), "Profile Color's file is refused: %s", problem);
-		CHECK(!strcmp(screen.name, "profile_color") && !screen.back && screen.tall_background,
+		CHECK(!strcmp(screen.name, "profile_color") && !screen.back &&
+			screen.tall_background == MENU_SCREEN_BACKGROUND_TALL,
 			"its name, back or background");
 		CHECK(kind_total(&screen, MENU_SCREEN_COLORS, -2) == 0, "it still has <colors>");
 		table_index = kind_first(&screen, MENU_SCREEN_TABLE);
@@ -498,9 +499,9 @@ int main(int argc, char **argv)
 		/* (a column of a kind there is none of refused, naming the kinds) */
 		refused("<screen name=\"main\"><table source=\"test.rows\"><column id=\"a\" kind=\"chip\" width=\"9\"/>"
 			"</table></screen>", "text, strong, ping, star, dot, swatch, symbol or control");
-		/* (a background neither own nor tall refused) */
+		/* (a background neither own, tall nor ce refused) */
 		refused("<screen name=\"main\" background=\"blue\"><list><item label=\"A\" do=\"quit\"/></list></screen>",
-			"background is own or tall");
+			"background is own, tall or ce");
 	}
 	else if (!strcmp(name, "browser"))
 	{
@@ -1074,6 +1075,8 @@ int main(int argc, char **argv)
 		a control column read, a kind past it refused) */
 		CHECK(read_text(goat_settings_xml, &screen, problem), "GOAT H1's Settings' file is refused: %s", problem);
 		CHECK(kind_total(&screen, MENU_SCREEN_TAB, -2) == 10, "its ten tabs");
+		/* (CE's band, ce10's: menu_screen_tall.inc's TALL_CE_BAND_DROP) */
+		CHECK(screen.tall_background == MENU_SCREEN_BACKGROUND_CE, "its background not ce");
 		value = block_of(&screen, "value");
 		CHECK(value && value->kind == MENU_SCREEN_COLUMN && value->cell == MENU_SCREEN_CELL_CONTROL,
 			"its value column a control's");

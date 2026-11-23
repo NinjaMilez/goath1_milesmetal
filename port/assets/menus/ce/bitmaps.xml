@@ -788,6 +788,9 @@
 	<bitmap name="main_menu/parts/background_tall_touch">
 		<frame png="ce/port/main_menu/parts/background_tall_touch__0.png" width="4" height="512"/>
 	</bitmap>
+	<bitmap name="main_menu/parts/background_tall_ce">
+		<frame png="ce/port/main_menu/parts/background_tall_ce__0.png" width="4" height="512"/>
+	</bitmap>
 	<bitmap name="main_menu/parts/panel_296x320">
 		<frame png="ce/port/main_menu/parts/panel_296x320__0.png" width="296" height="320"/>
 	</bitmap>

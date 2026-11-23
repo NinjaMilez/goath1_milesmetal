@@ -26,6 +26,11 @@ BROWSER_TALL, _browser and _touch_browser) */
 
 /* the band, its title's detail at its right, a button in it */
 #define TALL_BAND 40
+/* a screen of background="ce" (GOAT H1's Settings, as ce10 draws it): CE's own band, its line at 70 as
+the PC version's gradient's, so that the title is under the title band's top (CE-STYLE C30's edge margin, 17);
+the band and all under it (its title, detail and button, the tabs, the table and the panel) this much lower,
+the rows' and the panel's foot where they were (on a touchscreen, the tall layout's own) */
+#define TALL_CE_BAND_DROP 30
 #define TALL_DETAIL_X 300
 #define TALL_DETAIL_Y 11
 #define TALL_DETAIL_WIDTH 312
@@ -490,6 +495,8 @@ struct screen_tall
 	body's first: the d-pad's and the stick's, up from the tabs, as well as
 	the pointer's and its key's) */
 	struct menu_screen_block const *header;
+	/* how much lower the band and all under it are (TALL_CE_BAND_DROP, or 0) */
+	short drop;
 	struct widget_instance *detail;
 	struct widget_instance *header_bar;
 	struct screen_prompt header_button;
@@ -885,7 +892,8 @@ static void tall_build_header(struct screen_tall *tall, struct widget_instance *
 	{
 		tall->detail = touch ?
 			tall_add(tall, screen, tall_tag("header_detail_left"), TOUCH_DETAIL_X, TOUCH_DETAIL_Y, -106, 0, 0, 0) :
-			tall_add(tall, screen, tall_tag("header_detail"), TALL_DETAIL_X, TALL_DETAIL_Y, 106, 0, TALL_DETAIL_WIDTH, 0);
+			tall_add(tall, screen, tall_tag("header_detail"), TALL_DETAIL_X, (short)(TALL_DETAIL_Y + tall->drop),
+				106, 0, TALL_DETAIL_WIDTH, 0);
 	}
 	for (index = 0; index < file->block_count; index++)
 	{
@@ -899,8 +907,10 @@ static void tall_build_header(struct screen_tall *tall, struct widget_instance *
 		body's first, so that the d-pad and the stick reach it as they reach
 		every other focusable block, up from the tabs (or the first row), and
 		A presses it) */
-		tall->header_bar = tall_add(tall, tall->body, tall_tag("bar"), 0, TALL_BUTTON_Y, 0, 0, 0, 0);
-		made = tall_add(tall, tall->header_bar, screens.button_tag, TALL_BUTTON_X, TALL_BUTTON_Y, 0, 0, 0, 0);
+		tall->header_bar = tall_add(tall, tall->body, tall_tag("bar"), 0, (short)(TALL_BUTTON_Y + tall->drop), 0, 0,
+			0, 0);
+		made = tall_add(tall, tall->header_bar, screens.button_tag, TALL_BUTTON_X, (short)(TALL_BUTTON_Y + tall->drop),
+			0, 0, 0, 0);
 		tall_centred(tall, made);
 		if (made)
 			tall->header_bar->focused_child = made;
@@ -920,7 +930,7 @@ static void tall_build_tabs(struct screen_tall *tall, struct widget_instance *sc
 {
 	boolean touch = ui_widget_port_touch_menus() != 0;
 	long index, count = 0, made_index = 0;
-	short y = touch ? TOUCH_CHIPS_Y : TALL_TABS_Y;
+	short y = touch ? TOUCH_CHIPS_Y : (short)(TALL_TABS_Y + tall->drop);
 
 	tall->tabs = &file->blocks[tabs_index];
 	tall->folders = !touch && tall->tabs->style == MENU_SCREEN_STYLE_FOLDER;
@@ -1010,7 +1020,7 @@ static void tall_build_search(struct screen_tall *tall, struct menu_screen_block
 	search->block = block;
 	if (column)
 	{
-		short y = TALL_TITLES_Y;
+		short y = (short)(TALL_TITLES_Y + tall->drop);
 		short field_width = (short)(column->width - 16 - TALL_SEARCH_GAP);
 
 		search->list = tall->titles;
@@ -1074,8 +1084,7 @@ static short tall_rows_bottom(struct screen_tall const *tall)
 each one's width */
 static short tall_lanes_base(struct screen_tall const *tall)
 {
-	(void)tall;
-	return ui_widget_port_touch_menus() ? TOUCH_CHIPS_Y : TALL_TITLES_Y;
+	return ui_widget_port_touch_menus() ? TOUCH_CHIPS_Y : (short)(TALL_TITLES_Y + tall->drop);
 }
 
 static short tall_lanes_top(struct screen_tall const *tall)
@@ -1191,7 +1200,8 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 	/* (the titles, a searched column's with room for its glass) */
 	if (!touch && tall->table->lanes < 2 && !tall->plates)
 	{
-		tall->titles = tall_add(tall, tall->body, tall_tag("titles"), 0, TALL_TITLES_Y, 0, 0, 0, 0);
+		tall->titles = tall_add(tall, tall->body, tall_tag("titles"), 0, (short)(TALL_TITLES_Y + tall->drop), 0, 0, 0,
+			0);
 		for (column_index = 0; column_index < tall->column_count; column_index++)
 		{
 			struct screen_column *column = &tall->columns[column_index];
@@ -1214,16 +1224,17 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 			if (!block->label || !block->label[0])
 				continue;
 			column->title = tall_add(tall, tall->titles, tall_tag(block->right ? "title_right" : "title"),
-				(short)(TALL_TABLE_X + column->title_x), TALL_TITLES_Y, (short)(-106 + column->move),
-				searched || block->right ? 0 : column->grow, column->title_width, 0);
+				(short)(TALL_TABLE_X + column->title_x), (short)(TALL_TITLES_Y + tall->drop),
+				(short)(-106 + column->move), searched || block->right ? 0 : column->grow, column->title_width, 0);
 			tall_text(tall, block->label, label, sizeof(label));
 			tall_text_set(column->title, label);
 			if (block->sort)
 				tall_target(tall, column->title, _target_title, (short)column_index, block->sort);
 			column->arrow_up = tall_add(tall, column->title, tall_tag("sort_up"), (short)(TALL_TABLE_X + column->title_x),
-				TALL_TITLES_Y, (short)(-106 + column->move), 0, 0, 0);
+				(short)(TALL_TITLES_Y + tall->drop), (short)(-106 + column->move), 0, 0, 0);
 			column->arrow_down = tall_add(tall, column->title, tall_tag("sort_down"),
-				(short)(TALL_TABLE_X + column->title_x), TALL_TITLES_Y, (short)(-106 + column->move), 0, 0, 0);
+				(short)(TALL_TABLE_X + column->title_x), (short)(TALL_TITLES_Y + tall->drop),
+				(short)(-106 + column->move), 0, 0, 0);
 			for (child = 0; child < file->block_count; child++)
 			{
 				if (file->blocks[child].kind == MENU_SCREEN_SEARCH && file->blocks[child].parent ==
@@ -1243,7 +1254,8 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 				takes |= tall->columns[column_index].title && tall->columns[column_index].block->sort;
 			tall->titles->disabled = !takes;
 		}
-		tall->line = tall_add(tall, tall->owner, tall_tag("table_line"), TALL_TABLE_X, TALL_LINE_Y, -106,
+		tall->line = tall_add(tall, tall->owner, tall_tag("table_line"), TALL_TABLE_X,
+			(short)(TALL_LINE_Y + tall->drop), -106,
 			TALL_TABLE_GROW, TALL_TABLE_WIDTH, 0);
 		tall_box_picture(tall, tall->line, "main_menu/parts/line_%d", TALL_TABLE_WIDTH, 0);
 	}
@@ -1252,16 +1264,17 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 	tall->lanes = (short)MAX(1, MIN(tall->table->lanes, TALL_MAXIMUM_LANES));
 	if (tall->lanes > 1)
 		tall_build_lanes(tall, file, table_index);
-	tall->rows_y = touch ? TOUCH_ROWS_Y : TALL_ROWS_Y;
+	tall->rows_y = touch ? TOUCH_ROWS_Y : (short)(TALL_ROWS_Y + tall->drop);
 	tall->row_height = touch ? TOUCH_TAP : TALL_ROW_HEIGHT;
 	tall->row_step = touch ? TOUCH_ROW_STEP : TALL_ROW_HEIGHT;
 	if (tall->plates)
 	{
-		tall->rows_y = TALL_TITLES_Y;
+		tall->rows_y = (short)(TALL_TITLES_Y + tall->drop);
 		tall->row_step = TALL_PLATE_STEP;
 		/* (under a folder: its gap under the folder's line) */
 		if (tall->folders)
-			tall->rows_y = (short)(TALL_TABS_Y + (TALL_TAB_HEIGHT + TALL_FOLDER_HEIGHT + 1) / 2 + TALL_FOLDER_GAP);
+			tall->rows_y = (short)(TALL_TABS_Y + tall->drop + (TALL_TAB_HEIGHT + TALL_FOLDER_HEIGHT + 1) / 2 +
+				TALL_FOLDER_GAP);
 	}
 	tall->row_count = (short)MIN(TALL_MAXIMUM_ROWS, (tall_rows_bottom(tall) - tall->rows_y +
 		tall->row_step - tall->row_height) / tall->row_step);
@@ -1485,9 +1498,9 @@ static void tall_build_panel(struct screen_tall *tall, struct screen_open *open,
 {
 	boolean touch = ui_widget_port_touch_menus() != 0;
 	short left = touch ? TOUCH_PANEL_X : TALL_PANEL_X;
-	short top = touch ? TOUCH_ROWS_Y : TALL_PANEL_Y;
+	short top = touch ? TOUCH_ROWS_Y : (short)(TALL_PANEL_Y + tall->drop);
 	short width = touch ? TOUCH_PANEL_WIDTH : TALL_PANEL_WIDTH;
-	short height = touch ? TOUCH_PANEL_HEIGHT : TALL_PANEL_HEIGHT;
+	short height = touch ? TOUCH_PANEL_HEIGHT : (short)(TALL_PANEL_HEIGHT - tall->drop);
 	short inner_x, inner_width = (short)(width - 2 * TALL_PANEL_INSET);
 	short y, previous = NONE;
 	short button_height = touch ? TOUCH_TAP : TALL_PROMPT_HEIGHT, buttons = 0;
@@ -2086,11 +2099,15 @@ static boolean tall_build(struct screen_open *open, struct menu_screen const *sc
 	whose generated screen's was its inner screen's); or in place of that
 	screen's own where the file asks for it (Profile Color's, whose
 	generated screen's is the PC version's gradient, its band's line lower:
-	drawn over it, both lines would show) */
+	drawn over it, both lines would show); or CE's band, background="ce"
+	(GOAT H1's Settings: TALL_CE_BAND_DROP; on a touchscreen the tall
+	layout's) */
+	tall->drop = screen->tall_background == MENU_SCREEN_BACKGROUND_CE && !ui_widget_port_touch_menus() ?
+		TALL_CE_BAND_DROP : 0;
 	if (screen->tall_background)
-		menu_tags_background_set(widget->definition_tag_index, tall_tag("background"));
+		menu_tags_background_set(widget->definition_tag_index, tall_tag(tall->drop ? "background_ce" : "background"));
 	if (menu_tags_background(widget->definition_tag_index) == NONE)
-		tall_add(tall, widget, tall_tag("background"), 0, 0, 0, 0, 0, 0);
+		tall_add(tall, widget, tall_tag(tall->drop ? "background_ce" : "background"), 0, 0, 0, 0, 0, 0);
 	/* (the parts that take no focus are the screen's, the rest the body's,
 	in the order the focus steps through them) */
 	tall->owner = tall_add(tall, widget, tall_tag("layer"), 0, 0, 0, 0, 0, 0);
@@ -2141,7 +2158,7 @@ static boolean tall_build(struct screen_open *open, struct menu_screen const *sc
 		{
 			char label[MENU_SCREEN_MAXIMUM_TEXT];
 
-			open->header = screen_widget_add(widget, screens.header_text_tag, 0, 0);
+			open->header = screen_widget_add(widget, screens.header_text_tag, 0, tall->drop);
 			open->header_picture = NONE;
 			tall_text(tall, block->label, label, sizeof(label));
 			tall_text_set(open->header, label);
