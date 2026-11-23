@@ -1835,7 +1835,9 @@ static __inline real compute_offset_coordinate(
 
 /* port: draw_bitmap_in_rect, its texture's columns from u0 to u1 (its parts'
 of the bitmap's width) rather than from its left (u1 negative: from its
-left, as the bitmap rectangle has it) */
+left, as the bitmap rectangle has it), and its rows from v0 to v1 (its
+parts of the bitmap's height; v1 negative: from its top, as the bitmap
+rectangle has it) */
 /* port: the menu engine's cut (port/linux/game/menu_engine.c: a settings
 list's rows scrolled), in the screen's units, while it is set: the pictures
 drawn cut to it, their texture with them, not squeezed into it as a clip
@@ -1856,7 +1858,9 @@ static void draw_bitmap_columns_in_rect(
 	struct rasterizer_dynamic_screen_geometry_parameters *multitexture_params,
 	boolean no_plasma,
 	real u0,
-	real u1)
+	real u1,
+	real v0,
+	real v1)
 {
 	if (bitmap && rect)
 	{
@@ -1943,6 +1947,7 @@ static void draw_bitmap_columns_in_rect(
 				u1 >= 0.0f ? ((vertex_index % 3) ? u1 : u0) :
 				(vertex_index % 3) ? texture_width : 0.0f;
 			vertices[vertex_index].texture_coordinates.y =
+				v1 >= 0.0f ? ((vertex_index > 1) ? v1 : v0) :
 				(vertex_index > 1) ? texture_height : 0.0f;
 			vertices[vertex_index].position = points[vertex_index];
 		}
@@ -1955,7 +1960,7 @@ static void draw_bitmap_columns_in_rect(
 			real x0 = MAX(left, (real)ui_widget_port_cut->x0), x1 = MIN(right, (real)ui_widget_port_cut->x1);
 			real y0 = MAX(top, (real)ui_widget_port_cut->y0), y1 = MIN(bottom, (real)ui_widget_port_cut->y1);
 			real ua = vertices[0].texture_coordinates.x, ub = vertices[1].texture_coordinates.x;
-			real va = 0.0f, vb = texture_height;
+			real va = v1 >= 0.0f ? v0 : 0.0f, vb = v1 >= 0.0f ? v1 : texture_height;
 
 			if (x1 <= x0 || y1 <= y0)
 				return;
@@ -2061,9 +2066,56 @@ void draw_bitmap_in_rect(
 	boolean no_plasma)
 {
 	draw_bitmap_columns_in_rect(bitmap, rect, bitmap_rect, clip_rect, argb, multitexture_params, no_plasma,
-		0.0f, -1.0f);
+		0.0f, -1.0f, 0.0f, -1.0f);
 
 	return;
+}
+
+/* port: a flat fill widened to the canvas (menu_view_canvas) past the top
+and foot of the room its screen was made for, in a view the menus are fitted
+into (port/linux/game/menu_view.c: a split screen's, or display.safe_area's):
+its rows kept on the room's (rows: where its top and foot are drawn), so the
+lines a gradient has (the tall layout's band and footer) stay with what is
+laid out on them; its first row drawn on up to the canvas's top, its last on
+down to its foot */
+static void draw_bitmap_rows_kept_in_rect(
+	struct bitmap_data *bitmap,
+	rectangle2d *rect,
+	rectangle2d const *rows,
+	rectangle2d *bitmap_rect,
+	rectangle2d *clip_rect,
+	pixel32 argb,
+	struct rasterizer_dynamic_screen_geometry_parameters *multitexture_params,
+	boolean no_plasma)
+{
+	rectangle2d part = *rect;
+	rectangle2d texels = *bitmap_rect;
+	real height = MAX(1.0f, (real)bitmap->height);
+	real row;
+
+	/* (the room's rows as draw_bitmap_in_rect has them in it) */
+	part.y0 = rows->y0;
+	part.y1 = rows->y1;
+	texels.y0 = 0;
+	texels.y1 = (short)(rows->y1 - rows->y0);
+	draw_bitmap_columns_in_rect(bitmap, &part, &texels, clip_rect, argb, multitexture_params, no_plasma,
+		0.0f, -1.0f, 0.0f, -1.0f);
+	if (rect->y0 < rows->y0)
+	{
+		row = 0.5f / height;
+		part.y0 = rect->y0;
+		part.y1 = rows->y0;
+		draw_bitmap_columns_in_rect(bitmap, &part, &texels, clip_rect, argb, multitexture_params, no_plasma,
+			0.0f, -1.0f, row, row);
+	}
+	if (rect->y1 > rows->y1)
+	{
+		row = (MIN((real)(rows->y1 - rows->y0), height) - 0.5f) / height;
+		part.y0 = rows->y1;
+		part.y1 = rect->y1;
+		draw_bitmap_columns_in_rect(bitmap, &part, &texels, clip_rect, argb, multitexture_params, no_plasma,
+			0.0f, -1.0f, row, row);
+	}
 }
 
 /* port: a picture drawn wider than it is (the wide layout of the port's
@@ -2115,11 +2167,11 @@ void draw_bitmap_widened_in_rect(
 
 		part.x1 = (short)(rect->x0 + half);
 		draw_bitmap_columns_in_rect(bitmap, &part, &texels, clip_rect, argb, multitexture_params, no_plasma,
-			0.0f, used * half / picture_width);
+			0.0f, used * half / picture_width, 0.0f, -1.0f);
 		part.x0 = part.x1;
 		part.x1 = rect->x1;
 		draw_bitmap_columns_in_rect(bitmap, &part, &texels, clip_rect, argb, multitexture_params, no_plasma,
-			used * (picture_width - (rect->x1 - part.x0)) / picture_width, used);
+			used * (picture_width - (rect->x1 - part.x0)) / picture_width, used, 0.0f, -1.0f);
 		return;
 	}
 	end = used * edge / picture_width;
@@ -2142,7 +2194,7 @@ void draw_bitmap_widened_in_rect(
 		if (part.x1 > part.x0)
 		{
 			draw_bitmap_columns_in_rect(bitmap, &part, &texels, clip_rect, argb, multitexture_params, no_plasma,
-				columns[part_index][0], columns[part_index][1]);
+				columns[part_index][0], columns[part_index][1], 0.0f, -1.0f);
 		}
 		part.x0 = part.x1;
 	}
@@ -9501,6 +9553,8 @@ static void widget_instance_render_recursive(
 		 * drawn texel for texel, so wider bounds would shift it (the
 		 * loading screen). */
 		rectangle2d canvas;
+		/* (where the room's top and foot are drawn) */
+		rectangle2d rows = bounds;
 		boolean widen_to_screen =
 			bitmap->width <= 16 &&
 			menu_view_canvas(&bounds, &canvas);
@@ -9521,6 +9575,8 @@ static void widget_instance_render_recursive(
 		bounds.x1 += offset.x;
 		bounds.y0 += offset.y;
 		bounds.y1 += offset.y;
+		rows.y0 += offset.y;
+		rows.y1 += offset.y;
 		/* port: (the menu engine's cut in place of the clip, which the
 		pictures are cut to: ui_widget_port_cut_set) */
 		if (ui_widget_port_cut)
@@ -9646,6 +9702,11 @@ static void widget_instance_render_recursive(
 					stretched ? 1.0f : MIN((real)(texels.y1 - texels.y0) / MAX((real)bitmap->height, 1.0f), 1.0f),
 					(real)radius,
 					color);
+			}
+			else if (shown && widen_to_screen && !stretched && !placed && (bounds.y0 < rows.y0 || bounds.y1 > rows.y1))
+			{
+				draw_bitmap_rows_kept_in_rect(bitmap, &bounds, &rows, &texels, clip, color, &multitexture_params,
+					FALSE);
 			}
 			else if (shown)
 			{
