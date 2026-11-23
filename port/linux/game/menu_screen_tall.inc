@@ -3118,7 +3118,22 @@ nothing */
 static void tall_slider_drag(struct screen_tall *tall, struct menu_table_view const *view)
 {
 	short x, y, slot, pick;
+	boolean under = FALSE;
+	long index;
 
+	/* (a list pop-up open over it: its press is the pop-up's, held on
+	past the pop-up's close too, dragging nothing) */
+	for (index = 0; index < SCREEN_MAXIMUM_OPEN; index++)
+	{
+		if (tall_screens[index] && tall_screens[index] != tall && tall_screens[index]->listing)
+			under = TRUE;
+	}
+	if (under)
+	{
+		tall->drag_index = NONE;
+		tall->drag_held = TRUE;
+		return;
+	}
 	if (!ui_widget_port_pointer(&x) || !ui_widget_port_pointer_at(&x, &y))
 	{
 		tall->drag_index = NONE;
@@ -3319,8 +3334,8 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 			/* (its shorter words where its own would be cut short) */
 			if (cell.fallback[0] && pc_menu_text_width(row->text[column_index], cell.text) > width - room)
 				csmemcpy(cell.text, cell.fallback, sizeof(cell.text));
-			/* (a plate's label ending in a colon) */
-			if (tall->plates && column->block->cell == MENU_SCREEN_CELL_STRONG)
+			/* (a plate's label ending in a colon; a list's choices take none) */
+			if (tall->plates && !tall->listing && column->block->cell == MENU_SCREEN_CELL_STRONG)
 			{
 				short end;
 
@@ -4989,7 +5004,7 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 					}
 				}
 			}
-			if (tall->scrolls)
+			if (tall->plates)
 				tall_anchor(tall, target->index);
 			screen_action_row = target->index;
 			result = screen_action_run(widget, event, target->action, deleted);

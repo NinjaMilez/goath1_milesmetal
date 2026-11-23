@@ -2498,6 +2498,8 @@ boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x,
 		return FALSE;
 	if (tall_tabs_wheel(tall, notches, x, y))
 		return TRUE;
+	if (!tall->source->wheel)
+		return FALSE;
 	tall->source->wheel((float)notches);
 	return TRUE;
 }
