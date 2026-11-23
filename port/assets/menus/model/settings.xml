@@ -103,11 +103,12 @@
 			<help>Where the game's sound and the other players' voices play.</help>
 			<choice shown="SYSTEM DEFAULT" value="default"/>
 		</row>
-		<row key="spatial" kind="choice" setting="audio.spatial" label="3D AUDIO" crumb="AUDIO › SOUND" search_choices="headphones speakers">
-			<help>Where the sounds around you come from. Auto and Headphones place each ahead, behind, above or below you, as the Xbox's 3D audio did on speakers and headphones alike; Speakers pans them left and right.</help>
+		<row key="spatial" kind="choice" setting="audio.spatial" label="3D AUDIO" crumb="AUDIO › SOUND" search_choices="headphones speakers transaural">
+			<help>Where the sounds around you come from. Auto and Headphones place each ahead, behind, above or below you, as the Xbox did; Speakers pans them; Transaural places them from two speakers, you centred (stereo and 2.1 only).</help>
 			<choice shown="AUTO" value="auto"/>
 			<choice shown="HEADPHONES" value="headphones"/>
 			<choice shown="SPEAKERS" value="speakers"/>
+			<choice shown="TRANSAURAL" value="transaural"/>
 		</row>
 		<row key="reverb" kind="choice" setting="audio.reverb" label="REVERB" crumb="AUDIO › SOUND">
 			<help>Echoes sounds as the place you are in would, and muffles those behind walls, as the Xbox did. It costs a little of the processor.</help>

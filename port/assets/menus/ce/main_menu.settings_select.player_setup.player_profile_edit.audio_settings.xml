@@ -159,21 +159,11 @@
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/op_spatial" width="344" height="20" flags="pass_unhandled_to_focused_child" bitmap="main_menu/settings/row" color="#FF2896FF" wide="-106 244" source="tools/port_settings.py settings_files/_settings_page">
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/spatial_label"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/spatial_spinner" x="188"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/spatial_seg0" x="188" y="1"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/spatial_seg1" x="302" y="1"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/spatial_seg2" x="416" y="1"/>
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/spatial_label" type="text" controller="1" width="184" height="20" string_list="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/labels" string_index="2" color="#FF2896FF" text_x="10" text_y="1" wide="0 20" font="ui\small_ui" source="tools/port_settings.py settings_files/_settings_page/_settings_text">
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/spatial_seg0" type="text" controller="1" width="110" height="18" flags="keep_ends" bitmap="main_menu/settings/segment" text="AUTO" color="#FF2896FF" align="center" text_y="0" text_flags="no_focus_test" wide="20 0" font="ui\small_ui" source="tools/port_settings.py settings_files/_settings_page/_settings_text">
-	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/spatial_seg1" type="text" controller="1" width="110" height="18" flags="keep_ends" bitmap="main_menu/settings/segment" text="HEADPHONES" color="#FF2896FF" align="center" text_y="0" text_flags="no_focus_test" wide="20 0" font="ui\small_ui" source="tools/port_settings.py settings_files/_settings_page/_settings_text">
-	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/spatial_seg2" type="text" controller="1" width="110" height="18" flags="keep_ends" bitmap="main_menu/settings/segment" text="SPEAKERS" color="#FF2896FF" align="center" text_y="0" text_flags="no_focus_test" wide="20 0" font="ui\small_ui" source="tools/port_settings.py settings_files/_settings_page/_settings_text">
-	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/spatial_spinner" type="spinner" top="1" width="140" height="18" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="AUTO|HEADPHONES|SPEAKERS" setting="audio.spatial" values="auto|headphones|speakers" font="ui\small_ui" color="#FF2896FF" align="center" text_y="0" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="4 -6 16 0" footer_bounds="4 140 16 146" wide="20 120" source="tools/port_settings.py settings_files/_settings_page">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/spatial_spinner" type="spinner" top="1" width="140" height="18" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="AUTO|HEADPHONES|SPEAKERS|TRANSAURAL" setting="audio.spatial" values="auto|headphones|speakers|transaural" font="ui\small_ui" color="#FF2896FF" align="center" text_y="0" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="4 -6 16 0" footer_bounds="4 140 16 146" wide="20 120" source="tools/port_settings.py settings_files/_settings_page">
 		<on event="created" run="port setting load"/>
-		<on event="a" run="port setting segment"/>
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/op_reverb" width="344" height="20" flags="pass_unhandled_to_focused_child" bitmap="main_menu/settings/row" color="#FF2896FF" wide="-106 244" source="tools/port_settings.py settings_files/_settings_page">
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/reverb_label"/>
@@ -369,7 +359,7 @@
 		<string text="The sound and its devices, 3D audio, the volumes and voice chat."/>
 		<string text=""/>
 		<string text="Where the game's sound and the other players' voices play."/>
-		<string text="Where the sounds around you come from. Auto and Headphones place each ahead, behind, above or below you, as the Xbox's 3D audio did on speakers and headphones alike; Speakers pans them left and right."/>
+		<string text="Where the sounds around you come from. Auto and Headphones place each ahead, behind, above or below you, as the Xbox did; Speakers pans them; Transaural places them from two speakers, you centred (stereo and 2.1 only)."/>
 		<string text="Echoes sounds as the place you are in would, and muffles those behind walls, as the Xbox did. It costs a little of the processor."/>
 		<string text="Subtitles for the campaign's dialogue, the resampler, and how wide stereo sounds from mods and custom maps are heard."/>
 		<string text="Turns all sound off or on, at once."/>

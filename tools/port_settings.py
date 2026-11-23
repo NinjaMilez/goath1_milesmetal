@@ -997,9 +997,11 @@ PAGES = {
             (SECTION, "SOUND"),
             ("OUTPUT DEVICE", "audio.output_device", [("SYSTEM DEFAULT", "default")],
              "Where the game's sound and the other players' voices play.", "desktop"),
-            ("3D AUDIO", "audio.spatial", [("AUTO", "auto"), ("HEADPHONES", "headphones"), ("SPEAKERS", "speakers")],
+            ("3D AUDIO", "audio.spatial",
+             [("AUTO", "auto"), ("HEADPHONES", "headphones"), ("SPEAKERS", "speakers"), ("TRANSAURAL", "transaural")],
              "Where the sounds around you come from. Auto and Headphones place each ahead, behind, above or below "
-             "you, as the Xbox's 3D audio did on speakers and headphones alike; Speakers pans them left and right.",
+             "you, as the Xbox did; Speakers pans them; Transaural places them from two speakers, you centred "
+             "(stereo and 2.1 only).",
              None),
             ("REVERB", "audio.reverb", ON_OFF,
              "Echoes sounds as the place you are in would, and muffles those behind walls, as the Xbox did. It "
