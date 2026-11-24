@@ -1057,7 +1057,7 @@ PAGES = {
             ("MENU SOUNDS", "audio.menu_sounds", ON_OFF, "The menus' clicks and beeps as you move, choose and go back. Off keeps them quiet; the game's own sounds play as set.", None),
             # (audio.propagation: the audio modes, read by the audio
             # branch's acoustic_game.c; stored only until it merges)
-            ("AUDIO MODE", "audio.propagation", AUDIO_MODES, "Xbox plays as the Xbox did. Enhanced follows the level's shape; In-house adds the air and graded blocking. Steam needs phonon.dll, else Enhanced.|Needs the audio merge: until then all play as Xbox.", None),
+            ("AUDIO MODE", "audio.propagation", AUDIO_MODES, "Xbox plays as the Xbox did. Enhanced follows the level's shape; In-house adds the air and graded blocking. Steam needs phonon.dll, else Enhanced.", None),
             # (port/linux/src/dsound_sdl.c's night_compress)
             ("LISTENING MODE", "audio.listening_mode", [("DEFAULT", "default"), ("NIGHT", "night")],
              "Default plays the sound as it is. Night evens it out for playing quietly: speech and quiet sounds "
