@@ -339,6 +339,7 @@ def hud_asset_inputs() -> List[Path]:
             *([LOADING_PICTURE] if (ROOT / LOADING_PICTURE).is_file() else []),
             *([LOADING_SOURCE] if (ROOT / LOADING_SOURCE).is_file() else []),
             *([MENU_CURSOR] if (ROOT / MENU_CURSOR).is_file() else []),
+            *([GALAXY_PARTICLES] if (ROOT / GALAXY_PARTICLES).is_file() else []),
             *([PICTURE_MAPS] if (ROOT / PICTURE_MAPS).is_file() else []), *picture_poses(),
             *(path for path in [VECTOR_BAKE_TOOL, *VECTOR_BAKE_SOURCES, *VECTOR_BAKE_HEADERS] if (ROOT / path).is_file())]
 

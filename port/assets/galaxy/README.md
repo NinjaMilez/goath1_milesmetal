@@ -16,4 +16,9 @@ haze, stars and knots, with a dust term), plus 1,500 star clusters traced from i
 positions, sizes and colours. No pixels of the original bitmap are stored. The look
 is tuned for a soft shoulder tone map (knee 0.75): bar energy x0.7 and a warm tint on
 the bulge and bar. Made with the GOAT H1 Galaxy-3D investigation's `mkasset.py` and
-`tools/galaxy_particles.py`: 358,834 rows.
+`tools/galaxy_particles.py`.
+
+Then each row's colour and size were fitted, at the menu's view, to the look of the
+strip's core, gas and dust lanes (traced work, like the clusters; positions unchanged,
+so it still turns in 3D). 169 small stars traced from the strip were added at the
+nearest row's depth. Made with `fit_core.py` and `add_stars.py`: 359,003 rows.
