@@ -318,6 +318,11 @@ struct settings_spec_row const settings_spec_rows[] =
 		"background_volume", SETTINGS_SPEC_SLIDER, 0,
 		"", "", "", "the computer version",
 		"alt-tab minimized unfocused mute background volume audio when sound in tabbed out", "" },
+	{ "S270", 3, "VOLUME", "MENU SOUNDS",
+		"main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_settings_screen",
+		"menu_sounds", SETTINGS_SPEC_SWITCH, 0,
+		"", "", "", "",
+		"menu sounds clicks beeps ui feedback quiet click", "" },
 	{ "S020", 3, "VOLUME", "LISTENING MODE",
 		"main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_settings_screen",
 		"listening_mode", SETTINGS_SPEC_SEGMENTED, 0,
@@ -1366,5 +1371,5 @@ short const settings_spec_quick[] =
 };
 
 short const settings_spec_tab_count = 10;
-short const settings_spec_row_count = 268;
+short const settings_spec_row_count = 269;
 short const settings_spec_quick_count = 0;

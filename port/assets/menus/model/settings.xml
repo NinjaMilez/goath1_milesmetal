@@ -160,6 +160,11 @@
 		<row key="background_volume" kind="slider" setting="audio.background_volume" label="BACKGROUND VOLUME" crumb="AUDIO › VOLUME" when="desktop" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
 			<help>The volume while the game's window is in the background or minimized. 0% mutes it; 100% keeps it as it is.</help>
 		</row>
+		<row key="menu_sounds" kind="choice" setting="audio.menu_sounds" label="MENU SOUNDS" crumb="AUDIO › VOLUME">
+			<help>The menus' clicks and beeps as you move, choose and go back. Off keeps them quiet; the game's own sounds play as set.</help>
+			<choice shown="ON" value="true"/>
+			<choice shown="OFF" value="false"/>
+		</row>
 		<row key="listening_mode" kind="choice" setting="audio.listening_mode" label="LISTENING MODE" crumb="AUDIO › VOLUME" search_choices="night">
 			<help>Default plays the sound as it is. Night evens it out for playing quietly: speech and quiet sounds come up, explosions and gunfire come down.</help>
 			<choice shown="DEFAULT" value="default"/>

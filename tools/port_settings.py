@@ -1048,6 +1048,9 @@ PAGES = {
             ("BACKGROUND VOLUME", "audio.background_volume", VOLUMES,
              "The volume while the game's window is in the background or minimized. 0% mutes it; 100% keeps it "
              "as it is.", "desktop"),
+            # (audio.menu_sounds: source/interface/ui_widget.c's
+            # ui_play_audio_feedback_sound, B9 R544)
+            ("MENU SOUNDS", "audio.menu_sounds", ON_OFF, "The menus' clicks and beeps as you move, choose and go back. Off keeps them quiet; the game's own sounds play as set.", None),
             # (port/linux/src/dsound_sdl.c's night_compress)
             ("LISTENING MODE", "audio.listening_mode", [("DEFAULT", "default"), ("NIGHT", "night")],
              "Default plays the sound as it is. Night evens it out for playing quietly: speech and quiet sounds "

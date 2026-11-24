@@ -3439,6 +3439,48 @@
    "submenu": ""
   },
   {
+   "id": "S270",
+   "origin": "menu",
+   "tab": "AUDIO",
+   "section": "VOLUME",
+   "old_screen": "AUDIO",
+   "label": "MENU SOUNDS",
+   "key": "audio.menu_sounds",
+   "type": "boolean",
+   "default": "true",
+   "values": [
+    "ON (true)",
+    "OFF (false)"
+   ],
+   "control": "switch",
+   "range": null,
+   "feedback": "the menus' cursor sound plays, or none",
+   "layperson": "The menus' clicks and beeps as you move, choose and go back. Off keeps them quiet; the game's own sounds play as set.",
+   "vis_kind": "static",
+   "vis_idea": "",
+   "keywords": "menu sounds clicks beeps ui feedback quiet",
+   "dependencies": "",
+   "risky": false,
+   "keep_revert": false,
+   "screen": "AUDIO",
+   "tags": [
+    "menu sounds",
+    "ui sounds",
+    "click sounds",
+    "menu beeps"
+   ],
+   "value_tags": [],
+   "typed_entry": "",
+   "restart_required": false,
+   "greyed_by": [],
+   "greyed_state": "",
+   "hidden_by": [],
+   "hidden_state": "",
+   "preset": {},
+   "preset_note": "",
+   "submenu": ""
+  },
+  {
    "id": "S020",
    "origin": "menu",
    "tab": "AUDIO",
