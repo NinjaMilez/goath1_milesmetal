@@ -782,13 +782,15 @@ static short goat_choice_default(struct pc_menu_setting const *setting)
 }
 
 /* port: whether A wraps a choice row past its last value to its first:
-only where the first is plainly next, a pair (a toggle) or a cycler's
-loop; an ordered list (segments, a list, a quality or a count) stops at
-its end, as its arrows do (R385, B4) */
+only where the first is plainly next, a pair (a toggle), a cycler's loop or
+a segmented row's peers (shown as arrows when their words do not fit as
+segments: DISPLAY MODE's, user 2026-11-24 item 5); an ordered list (a list,
+a quality or a count) stops at its end, as its arrows do (R385, B4) */
 static boolean goat_choice_wraps(struct goat_row const *listed, struct pc_menu_setting const *setting)
 {
 	return setting && (setting->value_count == 2 ||
-		(listed->spec != NONE && settings_spec_rows[listed->spec].control == SETTINGS_SPEC_CYCLER));
+		(listed->spec != NONE && (settings_spec_rows[listed->spec].control == SETTINGS_SPEC_CYCLER ||
+		settings_spec_rows[listed->spec].control == SETTINGS_SPEC_SEGMENTED)));
 }
 
 /* a choice's value kept as a change, unless it is the setting's own */
@@ -909,6 +911,9 @@ static void goat_control(struct goat_row const *listed, struct menu_table_cell *
 			cell->control = MENU_TABLE_CONTROL_SEGMENTS;
 			cell->control_count = (short)setting->value_count;
 			cell->control_value = index;
+			/* (shown as arrows where its words do not fit as segments: an
+			arrow a third as strong at its end, as a slider's) */
+			cell->control_limit = (short)(index == 0 ? -1 : index == setting->value_count - 1 ? 1 : 0);
 			/* (its default marked, R540) */
 			cell->control_mark = goat_choice_default(setting);
 			for (choice = 0; choice < cell->control_count; choice++)
@@ -919,6 +924,8 @@ static void goat_control(struct goat_row const *listed, struct menu_table_cell *
 		}
 		else if (goat_choice_listed(listed))
 			cell->opens = MENU_TABLE_OPENS_LIST;
+		else
+			cell->control_limit = (short)(index == 0 ? -1 : index == setting->value_count - 1 ? 1 : 0);
 		return;
 	}
 	if (!strcmp(row->kind, "slider") && (slider = settings_slider_made(row)) != NULL)
