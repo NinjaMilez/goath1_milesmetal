@@ -3796,6 +3796,7 @@ TALL_PLATE_INDENT */
 static void tall_rows_offsets(struct screen_tall *tall)
 {
 	long index, column_index;
+	boolean under = FALSE;
 
 	for (index = 0; index < tall->row_count; index++)
 	{
@@ -3806,6 +3807,7 @@ static void tall_rows_offsets(struct screen_tall *tall)
 		row->row->vertical_offset = (short)(row->row->vertical_offset - tall->shift);
 		if (!tall->plates || !row->plate_under)
 			continue;
+		under = TRUE;
 		for (column_index = 0; column_index < tall->column_count; column_index++)
 		{
 			if (tall->columns[column_index].block->cell != MENU_SCREEN_CELL_STRONG)
@@ -3818,6 +3820,11 @@ static void tall_rows_offsets(struct screen_tall *tall)
 				row->lock[column_index]->horizontal_offset = (short)(row->lock[column_index]->horizontal_offset + TALL_PLATE_INDENT);
 		}
 	}
+	/* port: (a table of plates' title, placed this frame in line with the
+	plates' words (TALL_PLATE_TITLE_SHIFT), in line with the labels under
+	its headings instead while the page has any; user 2026-11-24 item 21) */
+	if (tall->plates && tall->title && under)
+		tall->title->horizontal_offset = (short)(tall->title->horizontal_offset + TALL_PLATE_INDENT);
 }
 
 /* port: whether a place (the screen's units) is over a table's rows
