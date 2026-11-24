@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- GOAT H1 Settings' changes waiting (M7 item 4): a pop-up (a table of style="list") in the middle of the screen in
+the pause menu's box, as a click on the band's "N CHANGES", or View, opens it. Each change is a row (settings.changes,
+goat_settings.inc): its setting's label, its new value, and at its right the revert arrow; A, or a click, lets go of
+that change (the pop-up closed with the last). REVERT (X) asks, then lets go of them all; SAVE (Y) asks, then saves them
+all as SAVE &amp; BACK does, staying on Settings; B, CANCEL or a click outside the box closes it. -->
+<screen name="goat_changes">
+	<table source="settings.changes" do="goat changes row" style="list">
+		<column id="label" label="SETTING" kind="strong" width="170"/>
+		<column id="value" label="VALUE" kind="control" width="150" gap="16"/>
+	</table>
+	<buttons>
+		<button key="x" label="REVERT" side="right" do="goat changes revert"/>
+		<button key="y" label="SAVE" side="right" do="goat changes save"/>
+		<button key="back" label="CANCEL" side="right"/>
+	</buttons>
+</screen>

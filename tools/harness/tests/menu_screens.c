@@ -1091,7 +1091,8 @@ int main(int argc, char **argv)
 		CHECK(value && value->kind == MENU_SCREEN_COLUMN && value->cell == MENU_SCREEN_CELL_CONTROL,
 			"its value column a control's");
 		/* (M6 items 7 and 8: its footer BACK, or CANCEL and SAVE & BACK
-		after a change; RESET and OK keys alone, drawn as no button) */
+		after a change; RESET, OK and View's CHANGES (M7 item 4) keys alone,
+		drawn as no button) */
 		{
 			int index, drawn = 0, key_only = 0;
 
@@ -1102,7 +1103,7 @@ int main(int argc, char **argv)
 				key_only += screen.blocks[index].key_only != 0;
 				drawn += !screen.blocks[index].key_only;
 			}
-			CHECK(key_only == 2 && drawn == 4, "its buttons: %d drawn, %d keys alone", drawn, key_only);
+			CHECK(key_only == 3 && drawn == 4, "its buttons: %d drawn, %d keys alone", drawn, key_only);
 		}
 		menu_screen_free(&screen);
 		CHECK(read_text(TABLE("<column id=\"a\" width=\"10\" kind=\"control\"/>"), &screen, problem),

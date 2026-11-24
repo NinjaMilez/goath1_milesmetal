@@ -61,6 +61,8 @@ real menu_shape_pixels(void);
 void menu_shape_cut_set(real const *cut);
 boolean menu_shape_cut_get(real *cut);
 
+static real menu_shape_pixel_edge(real units, real pixels);
+
 /* ---------- constants */
 
 /* (where the screen's unit 0 falls, in its units: the Xbox's pixels'
@@ -285,8 +287,12 @@ static void menu_shape_quad(struct bitmap_data *white, struct menu_shape_texture
 		menu_shape_quad_drawn(white, texture, pixels, x, y, color);
 		return;
 	}
-	count = menu_shape_cut_side(x, y, color, 4, menu_shape_cut[0] * pixels, TRUE, ax, ay, acolor);
-	count = menu_shape_cut_side(ax, ay, acolor, count, menu_shape_cut[1] * pixels, FALSE, bx, by, bcolor);
+	/* (the band's edges on the pixel edges a box's own sides at them take,
+	menu_shape_pixel_edge: M7 item 8, a folder's sides cut at the line under
+	the tabs stood half a unit past its foot) */
+	count = menu_shape_cut_side(x, y, color, 4, menu_shape_pixel_edge(menu_shape_cut[0], pixels), TRUE, ax, ay, acolor);
+	count = menu_shape_cut_side(ax, ay, acolor, count, menu_shape_pixel_edge(menu_shape_cut[1], pixels), FALSE, bx, by,
+		bcolor);
 	for (index = 1; index + 1 < count; index += 2)
 	{
 		short last = (short)MIN(index + 2, count - 1);

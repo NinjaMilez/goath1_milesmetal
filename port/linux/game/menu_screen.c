@@ -546,6 +546,12 @@ static struct screen_action const screen_actions[] =
 	{ "goat choose", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat restart", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat cancel", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat changes", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat changes row", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat changes revert", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat changes save", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat changes revert ok", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat changes save ok", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 };
 
 static char const *const screen_action_names[] =
@@ -570,7 +576,8 @@ static char const *const screen_action_names[] =
 	"dlss page down", "data add", "data open folder", "goat tab quick", "goat tab display", "goat tab graphics",
 	"goat tab audio", "goat tab controls", "goat tab gameplay", "goat tab accessibility", "goat tab system",
 	"goat tab vr", "goat left", "goat right", "goat row", "goat ok", "goat reset", "goat back",
-	"goat choose", "goat restart", "goat cancel",
+	"goat choose", "goat restart", "goat cancel", "goat changes", "goat changes row", "goat changes revert",
+	"goat changes save", "goat changes revert ok", "goat changes save ok",
 };
 
 /* a binding's value: the saved game's mission and difficulty (player 1's
@@ -632,6 +639,7 @@ static struct menu_table_source const *const screen_sources[] =
 	&game_data_page_source,
 	&pc_menu_goat_source,
 	&pc_menu_goat_choices_source,
+	&pc_menu_goat_changes_source,
 };
 
 static char const *const screen_source_names[] =
@@ -647,6 +655,7 @@ static char const *const screen_source_names[] =
 	"data.sources",
 	"settings.rows",
 	"settings.choices",
+	"settings.changes",
 };
 
 /* the chats a <chat> may name (menu_table.h), and their names */
@@ -850,6 +859,11 @@ static struct screen_place const screen_places[] =
 	/* port: (a GOAT H1 Settings choice's values, a pop-up under its row:
 	a choice of many, or a list's, A or a click on it opens it, M5) */
 	{ "goat_choices", "screens\\goat_choices", NULL, NULL },
+	/* port: (GOAT H1 Settings' changes waiting, a pop-up in the middle, and
+	its two questions, M7 item 4) */
+	{ "goat_changes", "screens\\goat_changes", NULL, NULL },
+	{ "goat_revert_all", "screens\\goat_revert_all", NULL, NULL },
+	{ "goat_save_all", "screens\\goat_save_all", NULL, NULL },
 	/* (the NVIDIA DLSS add-on, as Frame Rate & Sync's NVIDIA DLSS rows open
 	it: NVIDIA's license, the download, the removal: dlss_addon.c) */
 	{ "dlss_addon", "screens\\dlss_addon", NULL, NULL },
@@ -2456,6 +2470,26 @@ static struct screen_tall *menu_screen_scrolling(struct widget_instance const *w
 	return tall && tall->scrolls ? tall : NULL;
 }
 
+
+/* port: a click on nothing (ui_widget.c's ui_mouse_update) on a list
+pop-up's screen outside its box: the pop-up closed as B closes it (M7 item
+19; TRUE: so) */
+boolean menu_screen_click_outside(struct widget_instance *screen, short x, short y)
+{
+	struct screen_open *open;
+	struct screen_tall *tall;
+	real x0, y0, x1, y1;
+
+	if (!screen)
+		return FALSE;
+	open = screen_open_of(widget_instance_get_topmost_parent(screen));
+	tall = open ? tall_of(open) : NULL;
+	if (!tall || !tall->listing)
+		return FALSE;
+	tall_list_box(tall, &x0, &y0, &x1, &y1);
+	return (real)x < x0 || (real)x >= x1 || (real)y < y0 || (real)y >= y1;
+}
+
 /* port: a widget's cut as it is drawn (menu_engine.c's engine_draw): a row
 of a table scrolling by the pixel, to its window */
 boolean menu_screen_widget_cut(struct widget_instance const *widget, point2d offset, rectangle2d *cut)
@@ -2517,6 +2551,10 @@ boolean menu_screen_pointer_rests(struct widget_instance *screen, short x, short
 {
 	long dx, dy;
 
+	/* (M7: where it is, for the tall layout's pointer's hover) */
+	tall_pointer_known = TRUE;
+	tall_pointer_x = x;
+	tall_pointer_y = y;
 	if (ui_widget_port_pointer_focused() || !menu_screen_scrolling(screen))
 	{
 		menu_screen_rest_known = FALSE;

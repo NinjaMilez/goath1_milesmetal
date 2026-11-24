@@ -118,6 +118,8 @@ picture, the line, the words for no rows) -->
 	<widget name="screens/bar" type="column_list" width="640" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items"/>
 	<!-- the band's detail, at its right (on a touchscreen, under the title's left) -->
 	<widget name="screens/header_detail" type="text" width="312" height="18" font="ui\small_ui" color="#FF6F9CD0" align="right" text_flags="no_focus_test"/>
+	<!-- (the band's detail as View's button, where a screen has a View key: a click on it presses View; M7 item 4) -->
+	<widget name="screens/back_butn_header_detail" type="text" width="312" height="18" font="ui\small_ui" color="#FF6F9CD0" align="right" text_flags="no_focus_test"/>
 	<widget name="screens/header_detail_left" type="text" width="300" height="16" font="ui\small_ui" color="#FF6F9CD0" text_flags="no_focus_test"/>
 	<!-- tabs: a strip, each tab framed (its picture's frames: the current
 	one's, and the one with the focus outlined), A or a click does its do;
@@ -141,6 +143,10 @@ picture, the line, the words for no rows) -->
 		<on event="left_mouse" run="mouse emit accept event"/>
 	</widget>
 	<widget name="screens/tab_key" type="text" width="30" height="22" font="ui\small_ui" color="#FF2896FF" text_x="2" text_y="2" text_flags="no_focus_test"/>
+	<!-- folders' keys (M7 item 7): named as LB's and RB's pictures, so that
+	a click presses the button; their arrows drawn by the screen -->
+	<widget name="screens/white_butn_tab_key" type="text" width="30" height="22" font="ui\small_ui" color="#FF2896FF" text_x="2" text_y="2" text_flags="no_focus_test"/>
+	<widget name="screens/black_butn_tab_key" type="text" width="30" height="22" font="ui\small_ui" color="#FF2896FF" text_x="2" text_y="2" text_flags="no_focus_test"/>
 	<!-- a table's columns' titles: a click, a tap or A sorts by one (its
 	arrow after it); a column's search, its magnifying glass, the field
 	typed into in the title's place, and its X -->
@@ -450,6 +456,11 @@ picture, the line, the words for no rows) -->
 	<!-- port: a GOAT H1 Settings choice's values (screens/goat_choices.xml, as a choice of many's A opens it, M5), a
 	pop-up -->
 	<widget name="screens/goat_choices" width="640" height="480" flags="pass_unhandled_to_focused_child"/>
+	<!-- port: GOAT H1 Settings' changes waiting (screens/goat_changes.xml, as a click on the band's "N CHANGES" or View
+	opens it, M7 item 4), a pop-up; and its two questions (goat_revert_all.xml, goat_save_all.xml), pop-ups -->
+	<widget name="screens/goat_changes" width="640" height="480" flags="pass_unhandled_to_focused_child"/>
+	<widget name="screens/goat_revert_all" width="640" height="480" flags="pass_unhandled_to_focused_child"/>
+	<widget name="screens/goat_save_all" width="640" height="480" flags="pass_unhandled_to_focused_child"/>
 	<!-- a <stick>'s (Stick Test's): its label, its circle's anchor (the engine draws the circle there, as large as
 	its radius: menu_screen.c), its reading, its detail and its hint, each about its middle -->
 	<widget name="screens/stick_label" type="text" width="240" height="24" font="ui\large_ui" color="#FF8DB6E6" align="center" text_flags="no_focus_test"/>

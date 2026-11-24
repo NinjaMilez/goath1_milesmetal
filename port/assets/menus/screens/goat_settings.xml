@@ -41,5 +41,6 @@ of, then back) at its left. RESET (X) and OK (Y) are key-only: their keys work, 
 		<button key="back" label="BACK" side="right" if="goat.unchanged"/>
 		<button key="x" label="RESET" side="right" do="goat reset" if="goat.edited" key-only="true"/>
 		<button key="y" label="OK" side="right" do="goat ok" key-only="true"/>
+		<button key="view" label="CHANGES" side="right" do="goat changes" if="goat.changed" key-only="true"/>
 	</buttons>
 </screen>

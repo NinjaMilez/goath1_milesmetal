@@ -8999,6 +8999,9 @@ port/linux/game/menu_screen.c): the wheel scrolls its view, not its focus,
 and a resting pointer's jitter takes no focus from the d-pad */
 boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x, short y);
 boolean menu_screen_pointer_rests(struct widget_instance *screen, short x, short y, boolean moved);
+/* port: a click on nothing outside a list pop-up's box closes it (M7 item
+19) */
+boolean menu_screen_click_outside(struct widget_instance *screen, short x, short y);
 static short ui_widget_port_click_x, ui_widget_port_click_y;
 static unsigned long ui_widget_port_click_time;
 static boolean ui_widget_port_click_taken = TRUE;
@@ -9401,7 +9404,11 @@ static void ui_widgets_process_mouse(
 					if (ui_mouse_targets[index].kind != _ui_mouse_target_button)
 						break;
 				}
-				if (index == ui_mouse_target_count)
+				/* port: (menu_screen_click_outside: a list pop-up's B) */
+				if (!ui_mouse_pointer_is_touch &&
+					menu_screen_click_outside(ui_mouse_menu(), ui_mouse_click_x, ui_mouse_click_y))
+					ui_mouse_press(_gamepad_analog_button_b);
+				else if (index == ui_mouse_target_count)
 					ui_mouse_press(_gamepad_analog_button_a);
 			}
 		}

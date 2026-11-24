@@ -84,6 +84,8 @@ static struct
 	pointer's) */
 	struct menu_scroll scroll;
 	short scroll_told;
+	/* port: (M7 item 12: the pointer's place in the window last frame) */
+	float pointer_was;
 } goat;
 
 static struct halo_menu_model_screen const *goat_model_screen(char const *name)
@@ -974,6 +976,16 @@ static int goat_takes(void *data, short row)
 	return goat_row_at(row) != NULL;
 }
 
+/* port: (M7 item 14: a row the pointer passes over takes the highlight
+unless it is dimmed; a click, a step or a key still reaches a dimmed one) */
+static int goat_hover_takes(void *data, short row)
+{
+	struct goat_row const *listed = goat_row_at(row);
+
+	(void)data;
+	return listed && !goat_row_dimmed(listed);
+}
+
 /* port: each frame of a table scrolling by the pixel (M5): the view eased
 toward where the wheel or a step put it, never moved by the focus but to
 reveal it; the row chosen the one under the pointer while the pointer is the
@@ -1007,7 +1019,7 @@ static void goat_scroll_update(struct menu_table_view *view)
 	/* (the engine's focus moved by a click or the pointer passing over a
 	row: that row) */
 	else if (view->focused != NONE && goat.first + view->focused != goat.scroll_told &&
-		goat_takes(NULL, (short)(goat.first + view->focused)))
+		(ui_widget_port_hover_focused() ? goat_hover_takes : goat_takes)(NULL, (short)(goat.first + view->focused)))
 	{
 		scroll->chosen = (short)(goat.first + view->focused);
 	}
@@ -1015,9 +1027,16 @@ static void goat_scroll_update(struct menu_table_view *view)
 	scroll->pointer_active = view->pointer >= 0.0f;
 	if (scroll->pointer_active)
 	{
+		short was = scroll->chosen;
+
 		scroll->pointer_y = view->pointer;
-		menu_scroll_after_scroll(scroll, goat_takes, NULL);
+		menu_scroll_after_scroll(scroll, goat_hover_takes, NULL);
+		/* (M7 item 12: a row only part in sight that the pointer moved onto
+		scrolled whole into sight; not one the wheel brought under it) */
+		if (scroll->chosen != was && scroll->chosen == scroll->hover && view->pointer != goat.pointer_was)
+			menu_scroll_reveal(scroll, scroll->chosen);
 	}
+	goat.pointer_was = view->pointer;
 	if (scroll->chosen == MENU_SCROLL_NONE || !goat_takes(NULL, scroll->chosen))
 		menu_scroll_step(scroll, 1, goat_takes, NULL);
 	goat.first = menu_scroll_first(scroll);
@@ -1199,16 +1218,23 @@ static void goat_opened(void)
 	goat.refocus = TRUE;
 }
 
-/* port: a choice's values in a list pop-up (screens/goat_choices.xml,
-M5): the row it is for, the first value on its table and the one chosen,
-scrolling by the pixel as the rows do; fresh as it opens (its value chosen,
-in the middle of its view) */
-static struct
+/* port: a list pop-up's scroll (screens/goat_choices.xml, M5; and
+screens/goat_changes.xml, M7 item 4): the first row on its table and the one
+chosen, scrolling by the pixel as the rows do; fresh as it opens (the row
+given chosen, in the middle of its view) */
+struct goat_popup
 {
-	struct goat_row listed;
 	struct menu_scroll scroll;
 	short first, chosen, told;
 	boolean fresh;
+};
+
+/* port: a choice's values in a list pop-up (screens/goat_choices.xml): the
+row it is for and its scroll */
+static struct
+{
+	struct goat_row listed;
+	struct goat_popup at;
 } goat_choices;
 
 /* (a value the pop-up's focus takes: any but Quality's CUSTOM, as
@@ -1224,68 +1250,77 @@ static int goat_choices_takes(void *data, short row)
 		!(goat_stick_dead_zone(setting->setting) && row == 0);
 }
 
-static void goat_choices_update(struct menu_table_view *view)
+/* (a list pop-up's view each frame: count rows, current the one chosen as
+it opens, takes the rows its focus takes) */
+static void goat_popup_update(struct goat_popup *popup, struct menu_table_view *view, short count, short current,
+	int (*takes)(void *data, short row))
 {
-	struct menu_scroll *scroll = &goat_choices.scroll;
-	struct pc_menu_setting *setting;
-	short current = goat_choice_index(&goat_choices.listed, &setting);
-	short count = (short)(setting ? setting->value_count : 0);
+	struct menu_scroll *scroll = &popup->scroll;
 	short fit, focused;
 
 	if (view->step <= 0.0f)
 	{
-		/* (a table by rows: a touchscreen's; the value chosen first) */
-		if (goat_choices.fresh)
-			goat_choices.chosen = (short)MAX(0, current);
-		goat_choices.fresh = FALSE;
+		/* (a table by rows: a touchscreen's; the row given chosen first) */
+		if (popup->fresh)
+			popup->chosen = (short)MAX(0, current);
+		popup->fresh = FALSE;
 		if (view->focused != NONE)
-			goat_choices.chosen = (short)(goat_choices.first + view->focused);
-		goat_choices.first = (short)PIN(goat_choices.chosen - view->shown + 1, 0, MAX(0, count - view->shown));
+			popup->chosen = (short)(popup->first + view->focused);
+		popup->first = (short)PIN(popup->chosen - view->shown + 1, 0, MAX(0, count - view->shown));
 		view->count = count;
-		view->first = goat_choices.first;
-		view->chosen = count ? goat_choices.chosen : NONE;
+		view->first = popup->first;
+		view->chosen = count ? popup->chosen : NONE;
 		return;
 	}
 	fit = (short)MAX(1, (short)(view->window / view->step));
-	if (scroll->step != view->step || goat_choices.fresh)
+	if (scroll->step != view->step || popup->fresh)
 		menu_scroll_init(scroll, count, view->step, view->window);
 	else
 		menu_scroll_resize(scroll, count, view->window);
-	scroll->takes = goat_choices_takes;
+	scroll->takes = takes;
 	scroll->takes_data = NULL;
-	if (goat_choices.fresh)
+	if (popup->fresh)
 	{
-		goat_choices.fresh = FALSE;
+		popup->fresh = FALSE;
 		scroll->chosen = (short)MAX(0, current);
 		menu_scroll_to(scroll, (float)(scroll->chosen - fit / 2) * scroll->step);
 		scroll->offset = scroll->target;
-		goat_choices.told = NONE;
+		popup->told = NONE;
 	}
-	else if (view->focused != NONE && goat_choices.first + view->focused != goat_choices.told &&
-		goat_choices_takes(NULL, (short)(goat_choices.first + view->focused)))
+	else if (view->focused != NONE && popup->first + view->focused != popup->told &&
+		takes(NULL, (short)(popup->first + view->focused)))
 	{
-		scroll->chosen = (short)(goat_choices.first + view->focused);
+		scroll->chosen = (short)(popup->first + view->focused);
 	}
 	menu_scroll_tick(scroll, view->elapsed, !config_boolean("display.menu_smooth_scroll"));
 	scroll->pointer_active = view->pointer >= 0.0f;
 	if (scroll->pointer_active)
 	{
 		scroll->pointer_y = view->pointer;
-		menu_scroll_after_scroll(scroll, goat_choices_takes, NULL);
+		menu_scroll_after_scroll(scroll, takes, NULL);
 	}
-	if (scroll->chosen == MENU_SCROLL_NONE || !goat_choices_takes(NULL, scroll->chosen))
-		menu_scroll_step(scroll, 1, goat_choices_takes, NULL);
-	goat_choices.first = menu_scroll_first(scroll);
-	goat_choices.chosen = (short)PIN(scroll->chosen, 0, MAX(0, count - 1));
-	focused = (short)(goat_choices.chosen - goat_choices.first);
+	if (scroll->chosen == MENU_SCROLL_NONE || !takes(NULL, scroll->chosen))
+		menu_scroll_step(scroll, 1, takes, NULL);
+	popup->first = menu_scroll_first(scroll);
+	popup->chosen = (short)PIN(scroll->chosen, 0, MAX(0, count - 1));
+	focused = (short)(popup->chosen - popup->first);
 	view->focus = (short)PIN(focused, 0, MAX(0, view->shown - 1));
-	goat_choices.told = (short)(goat_choices.first + view->focus);
+	popup->told = (short)(popup->first + view->focus);
 	view->count = count;
-	view->first = goat_choices.first;
-	view->chosen = count ? goat_choices.chosen : NONE;
+	view->first = popup->first;
+	view->chosen = count ? popup->chosen : NONE;
 	view->shift = menu_scroll_shift(scroll);
 	view->offset = scroll->offset;
 	view->content = scroll->content;
+}
+
+static void goat_choices_update(struct menu_table_view *view)
+{
+	struct pc_menu_setting *setting;
+	short current = goat_choice_index(&goat_choices.listed, &setting);
+
+	goat_popup_update(&goat_choices.at, view, (short)(setting ? setting->value_count : 0), current,
+		goat_choices_takes);
 }
 
 static int goat_choices_heading(short index, unsigned short *words, short size)
@@ -1317,19 +1352,107 @@ static void goat_choices_cell(short index, char const *column, int focused, stru
 
 static int goat_choices_step(short vertical)
 {
-	menu_scroll_device(&goat_choices.scroll);
-	menu_scroll_step(&goat_choices.scroll, vertical, goat_choices_takes, NULL);
+	menu_scroll_device(&goat_choices.at.scroll);
+	menu_scroll_step(&goat_choices.at.scroll, vertical, goat_choices_takes, NULL);
 	return TRUE;
 }
 
 static void goat_choices_wheel(float notches)
 {
-	menu_scroll_wheel(&goat_choices.scroll, notches, 3.0f);
+	menu_scroll_wheel(&goat_choices.at.scroll, notches, 3.0f);
 }
 
 struct menu_table_source const pc_menu_goat_choices_source =
 {
 	goat_choices_update, goat_choices_heading, goat_choices_cell, NULL, NULL, goat_choices_step, goat_choices_wheel,
+	NULL,
+};
+
+/* port: the changes waiting in a list pop-up (screens/goat_changes.xml, M7
+item 4): a row each, in settings_pending's order; A on one lets go of it */
+static struct goat_popup goat_changes;
+
+/* (a change waiting's row: its setting's spec row, the first that shows it;
+FALSE where none does) */
+static boolean goat_pending_row(short pending, struct goat_row *listed)
+{
+	short spec;
+
+	if (pending < 0 || pending >= settings_pending.count)
+		return FALSE;
+	for (spec = 0; spec < settings_spec_row_count; spec++)
+	{
+		struct halo_menu_model_row const *row = goat_spec_row(spec);
+
+		if (row && row->setting && !strcmp(row->setting, settings_pending.entries[pending].name))
+		{
+			listed->spec = spec;
+			listed->heading = NULL;
+			listed->screen = goat_model_screen(settings_spec_rows[spec].screen);
+			listed->row = row;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+static int goat_changes_takes(void *data, short row)
+{
+	(void)data;
+	return row >= 0 && row < settings_pending.count;
+}
+
+static void goat_changes_update(struct menu_table_view *view)
+{
+	goat_popup_update(&goat_changes, view, settings_pending.count, 0, goat_changes_takes);
+}
+
+/* (a change's words: its setting's label, and its new value as its row
+shows it, the revert arrow at its right) */
+static void goat_changes_cell(short index, char const *column, int focused, struct menu_table_cell *cell)
+{
+	struct goat_row listed;
+	boolean found;
+	char text[160];
+
+	(void)focused;
+	if (index < 0 || index >= settings_pending.count)
+		return;
+	found = goat_pending_row(index, &listed);
+	cell->frame = NONE;
+	if (!strcmp(column, "label"))
+		snprintf(text, sizeof(text), "%s", found ? settings_spec_rows[listed.spec].label :
+			settings_pending.entries[index].name);
+	else if (!strcmp(column, "value"))
+	{
+		text[0] = 0;
+		if (found)
+			goat_value_text(&listed, text, sizeof(text));
+		if (!text[0])
+			snprintf(text, sizeof(text), "%s", settings_pending.entries[index].value);
+		cell->control = MENU_TABLE_CONTROL_NONE;
+		cell->opens = MENU_TABLE_OPENS_REVERT;
+	}
+	else
+		return;
+	halo_menus_utf16(text, cell->text, MENU_TABLE_TEXT_LENGTH);
+}
+
+static int goat_changes_step(short vertical)
+{
+	menu_scroll_device(&goat_changes.scroll);
+	menu_scroll_step(&goat_changes.scroll, vertical, goat_changes_takes, NULL);
+	return TRUE;
+}
+
+static void goat_changes_wheel(float notches)
+{
+	menu_scroll_wheel(&goat_changes.scroll, notches, 3.0f);
+}
+
+struct menu_table_source const pc_menu_goat_changes_source =
+{
+	goat_changes_update, goat_choices_heading, goat_changes_cell, NULL, NULL, goat_changes_step, goat_changes_wheel,
 	NULL,
 };
 
@@ -1467,7 +1590,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	{
 		struct pc_menu_setting *setting;
 		short current = goat_choice_index(&goat_choices.listed, &setting);
-		short index = (short)(row == NONE ? goat_choices.chosen : goat_choices.first + row);
+		short index = (short)(row == NONE ? goat_choices.at.chosen : goat_choices.at.first + row);
 
 		if (!goat_choices_takes(NULL, index))
 		{
@@ -1479,6 +1602,81 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		ui_play_audio_feedback_sound(SOUND_CURSOR);
 		menu_tags_back(widget, event, &widget_deleted);
 		*deleted = widget_deleted;
+		return TRUE;
+	}
+	/* port: (the changes waiting: their pop-up, as the band's "N CHANGES"
+	or View opens it; A on a row lets go of its change, the pop-up closed
+	with the last; REVERT and SAVE ask first, then let go of or save them
+	all, staying on Settings; M7 item 4) */
+	if (!strcmp(name, "goat changes"))
+	{
+		if (!settings_pending.count || (goat.typing && !goat.keyboard_up && text_field_editing(NULL)))
+			return TRUE;
+		goat_changes.fresh = TRUE;
+		menu_table_popup_anchor.rows = settings_pending.count;
+		menu_table_popup_anchor.width = 0;
+		if (!menu_tags_open(widget, event, "screens/goat_changes", &widget_deleted))
+			platform_log("menus: GOAT settings: there is no screen screens/goat_changes");
+		*deleted = widget_deleted;
+		return TRUE;
+	}
+	if (!strcmp(name, "goat changes row"))
+	{
+		short index = (short)(row == NONE ? goat_changes.chosen : goat_changes.first + row);
+
+		if (!goat_changes_takes(NULL, index))
+		{
+			ui_play_audio_feedback_sound(SOUND_ERROR);
+			return TRUE;
+		}
+		settings_pending_remove(settings_pending.entries[index].name);
+		ui_play_audio_feedback_sound(SOUND_CURSOR);
+		if (!settings_pending.count)
+		{
+			menu_tags_back(widget, event, &widget_deleted);
+			*deleted = widget_deleted;
+		}
+		return TRUE;
+	}
+	if (!strcmp(name, "goat changes revert") || !strcmp(name, "goat changes save"))
+	{
+		char const *asks = !strcmp(name, "goat changes revert") ? "screens/goat_revert_all" : "screens/goat_save_all";
+
+		if (!menu_tags_open(widget, event, asks, &widget_deleted))
+			platform_log("menus: GOAT settings: there is no screen %s", asks);
+		*deleted = widget_deleted;
+		return TRUE;
+	}
+	if (!strcmp(name, "goat changes revert ok") || !strcmp(name, "goat changes save ok"))
+	{
+		boolean editing = player_ui_get_edit_player_profile() != NULL;
+		long profile_index = player_ui_get_edit_profile_index();
+
+		/* (the question closed: Settings under it, the changes pop-up gone as
+		the question took its place, one pop-up at a time) */
+		menu_tags_back(widget, event, &widget_deleted);
+		*deleted = widget_deleted;
+		if (!strcmp(name, "goat changes revert ok"))
+		{
+			platform_log("menus: GOAT settings: %d changes reverted", (int)settings_pending.count);
+			settings_pending_clear();
+			ui_play_audio_feedback_sound(SOUND_CURSOR);
+		}
+		else
+		{
+			short restart = goat_restart_pending();
+
+			platform_log("menus: GOAT settings: %d changes saved", (int)settings_pending.count);
+			settings_pending_write(TRUE);
+			if (!goat_not_saved_stay(editing, profile_index) && !goat_restart_stay(restart, editing, profile_index))
+			{
+				if (editing && !player_ui_get_edit_player_profile())
+					player_ui_begin_editing_profile(profile_index);
+				ui_play_audio_feedback_sound(SOUND_CURSOR);
+			}
+		}
+		goat.kept_count = 0;
+		goat.refocus = TRUE;
 		return TRUE;
 	}
 	if (!strncmp(name, "goat tab ", 9))
@@ -1642,7 +1840,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 
 				goat_choice_index(listed, &setting);
 				goat_choices.listed = *listed;
-				goat_choices.fresh = TRUE;
+				goat_choices.at.fresh = TRUE;
 				menu_table_popup_anchor.rows = (short)(setting ? setting->value_count : 0);
 				if (!menu_tags_open(widget, event, "screens/goat_choices", &widget_deleted))
 					platform_log("menus: GOAT settings: there is no screen screens/goat_choices");

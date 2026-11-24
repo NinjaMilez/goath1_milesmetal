@@ -116,6 +116,9 @@ enum
 	MENU_TABLE_OPENS_LIST,
 	/* (a page: no words, a right arrow alone) */
 	MENU_TABLE_OPENS_PAGE,
+	/* (a change waiting, A lets go of it: no arrows, an open-loop arrow at
+	its right; M7 item 4) */
+	MENU_TABLE_OPENS_REVERT,
 };
 
 /* a control cell's controls (menu_table_cell's control) */
@@ -245,6 +248,9 @@ display.goat_menus: one screen of tabs in the place of Settings' first page */
 /* its rows ("settings.rows"): the tab's, from settings_spec.inc */
 extern struct menu_table_source const pc_menu_goat_source;
 extern struct menu_table_source const pc_menu_goat_choices_source;
+/* its changes waiting ("settings.changes"), each its label and new value
+(M7 item 4) */
+extern struct menu_table_source const pc_menu_goat_changes_source;
 /* a binding's value, UTF-8 ("goat.<name>": nonzero if it has one) */
 int pc_menu_goat_value(char const *name, char *value, unsigned long size);
 /* whether it takes Settings' first page's place (display.goat_menus) */
