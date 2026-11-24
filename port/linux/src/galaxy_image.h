@@ -14,9 +14,9 @@ display.menu_galaxy "off", nothing is registered and the bitmap is drawn.
 #ifndef GALAXY_IMAGE_H
 #define GALAXY_IMAGE_H
 
-/* the bitmap's texture header (its hardware_format) and the drawn view's
-height in pixels: the image registered in that bitmap's place */
-void galaxy_image_register(void const *texture, long view_height);
+/* the drawn view's height in pixels: the image registered in the galaxy
+bitmap's place (galaxy_sky_data says which texture that is) */
+void galaxy_image_register(long view_height);
 void galaxy_image_forget(void);
 /* the menu camera's heading this frame (radians, atan2 of its forward j, i) */
 void galaxy_image_frame(float yaw);

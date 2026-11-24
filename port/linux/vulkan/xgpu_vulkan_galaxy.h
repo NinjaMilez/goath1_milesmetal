@@ -18,6 +18,8 @@ struct xgpu_vulkan_galaxy_device
 	importing it here (with its core-static vkBeginCommandBuffer wrapper) stalls
 	lld-link's PDB writer under -g */
 	VkCommandBuffer (*early_commands)(void);
+	/* nanoseconds a timestamp tick (debug.pass_times times the galaxy's draws) */
+	float timestamp_period;
 };
 
 /* The core has made the device and its cache.  The module owns every

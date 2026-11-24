@@ -24,6 +24,14 @@ early buffer and has no access to the core's current targets or pass state.
 #define GALAXY_MAXIMUM_HEIGHT 2048u
 #define GALAXY_STORED_CHUNKS 8u
 #define GALAXY_STORED_PERIOD 1.0
+/* The wide particles (a sigma past GALAXY_SPLIT pixels: 6% of them, but 94%
+of the pixels drawn) go to an image GALAXY_COARSE times smaller each way,
+which the resolve adds back filtered: smooth at a sigma of 3 of its pixels. */
+#define GALAXY_COARSE 4u
+#define GALAXY_SPLIT 12.0f
+/* debug.pass_times: draws timed in flight, and draws a logged average spans */
+#define GALAXY_TIMES_SLOTS 8u
+#define GALAXY_TIMES_LOGGED 120u
 
 struct galaxy_buffer { VkBuffer buffer; VkDeviceMemory memory; void *mapped; };
 struct galaxy_entry
@@ -31,7 +39,7 @@ struct galaxy_entry
 	struct galaxy_entry *next;
 	uint32_t number, rows_address, row_count, rows_serial, width, height, levels;
 	struct galaxy_buffer rows;
-	struct xgpu_vulkan_image *accumulation, *output;
+	struct xgpu_vulkan_image *accumulation, *coarse, *output;
 	VkImageView output_level_zero;
 	VkDescriptorPool pool;
 	VkDescriptorSet resolve_set;
@@ -57,7 +65,8 @@ struct galaxy_garbage
 	F(vkDestroyPipeline) F(vkCreateDescriptorPool) F(vkDestroyDescriptorPool) F(vkAllocateDescriptorSets) \
 	F(vkUpdateDescriptorSets) F(vkCmdPipelineBarrier) F(vkCmdBeginRendering) F(vkCmdEndRendering) F(vkCmdBindPipeline) \
 	F(vkCmdBindDescriptorSets) F(vkCmdPushConstants) F(vkCmdBindVertexBuffers) F(vkCmdSetViewport) F(vkCmdSetScissor) \
-	F(vkCmdDraw) F(vkCmdBlitImage)
+	F(vkCmdDraw) F(vkCmdBlitImage) F(vkCreateQueryPool) F(vkDestroyQueryPool) F(vkCmdResetQueryPool) \
+	F(vkCmdWriteTimestamp) F(vkGetQueryPoolResults)
 
 static struct
 {
@@ -79,6 +88,16 @@ static struct
 	struct galaxy_garbage *garbage;
 	uint64_t frame;
 	int bad_said, failed_said;
+	/* debug.pass_times: each draw's GPU time, by kind (0 the whole image, 1 a
+	stored slice), read back a few draws later without waiting */
+	VkQueryPool times;
+	float timestamp_period;
+	uint32_t times_next, times_kind[GALAXY_TIMES_SLOTS], times_rows[GALAXY_TIMES_SLOTS];
+	int times_written[GALAXY_TIMES_SLOTS], times_failed;
+	double times_sum[2];
+	uint32_t times_count[2], times_rows_last[2];
+	int times_said[2];
+	uint64_t times_frame[GALAXY_TIMES_SLOTS];
 } galaxy;
 
 static double galaxy_seconds(void)
@@ -235,9 +254,11 @@ static void galaxy_entry_targets_forget(struct galaxy_entry *entry)
 
 	if (entry->accumulation)
 		xgpu_vulkan_image_destroy(entry->accumulation);
+	if (entry->coarse)
+		xgpu_vulkan_image_destroy(entry->coarse);
 	if (entry->output)
 		xgpu_vulkan_image_destroy(entry->output);
-	entry->accumulation = entry->output = NULL;
+	entry->accumulation = entry->coarse = entry->output = NULL;
 	memset(&none, 0, sizeof(none));
 	galaxy_garbage_add(&none, entry->output_level_zero, entry->pool);
 	entry->output_level_zero = VK_NULL_HANDLE;
@@ -259,8 +280,8 @@ static int galaxy_targets_make(struct galaxy_entry *entry, uint32_t width, uint3
 	VkDescriptorPoolSize size;
 	VkDescriptorPoolCreateInfo pool;
 	VkDescriptorSetAllocateInfo set;
-	VkDescriptorImageInfo image;
-	VkWriteDescriptorSet write;
+	VkDescriptorImageInfo image[2];
+	VkWriteDescriptorSet write[2];
 
 	if (entry->accumulation && entry->width == width && entry->height == height && entry->levels == levels)
 		return 1;
@@ -274,11 +295,16 @@ static int galaxy_targets_make(struct galaxy_entry *entry, uint32_t width, uint3
 	made.format = XGPU_VULKAN_FORMAT_RGBA16F;
 	made.usage = XGPU_VULKAN_USAGE_TARGET | XGPU_VULKAN_USAGE_SAMPLED;
 	entry->accumulation = xgpu_vulkan_image_create(&made);
+	made.width = (width + GALAXY_COARSE - 1) / GALAXY_COARSE;
+	made.height = (height + GALAXY_COARSE - 1) / GALAXY_COARSE;
+	entry->coarse = xgpu_vulkan_image_create(&made);
+	made.width = width;
+	made.height = height;
 	made.format = XGPU_VULKAN_FORMAT_RGBA8;
 	made.levels = levels;
 	made.usage = XGPU_VULKAN_USAGE_TARGET | XGPU_VULKAN_USAGE_SAMPLED | XGPU_VULKAN_USAGE_COPIED;
 	entry->output = xgpu_vulkan_image_create(&made);
-	if (!entry->accumulation || !entry->output)
+	if (!entry->accumulation || !entry->coarse || !entry->output)
 		goto failed;
 	memset(&view, 0, sizeof(view));
 	view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
@@ -292,7 +318,7 @@ static int galaxy_targets_make(struct galaxy_entry *entry, uint32_t width, uint3
 		goto failed;
 	memset(&size, 0, sizeof(size));
 	size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	size.descriptorCount = 1;
+	size.descriptorCount = 2;
 	memset(&pool, 0, sizeof(pool));
 	pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 	pool.maxSets = 1;
@@ -307,18 +333,22 @@ static int galaxy_targets_make(struct galaxy_entry *entry, uint32_t width, uint3
 	set.pSetLayouts = &galaxy.resolve_set_layout;
 	if (galaxy.vkAllocateDescriptorSets(galaxy.device, &set, &entry->resolve_set) != VK_SUCCESS)
 		goto failed;
-	memset(&image, 0, sizeof(image));
-	image.sampler = galaxy.sampler;
-	image.imageView = xgpu_vulkan_image_view(entry->accumulation);
-	image.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-	memset(&write, 0, sizeof(write));
-	write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-	write.dstSet = entry->resolve_set;
-	write.dstBinding = 0;
-	write.descriptorCount = 1;
-	write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	write.pImageInfo = &image;
-	galaxy.vkUpdateDescriptorSets(galaxy.device, 1, &write, 0, NULL);
+	memset(image, 0, sizeof(image));
+	memset(write, 0, sizeof(write));
+	image[0].imageView = xgpu_vulkan_image_view(entry->accumulation);
+	image[1].imageView = xgpu_vulkan_image_view(entry->coarse);
+	for (unsigned int binding = 0; binding < 2; binding++)
+	{
+		image[binding].sampler = galaxy.sampler;
+		image[binding].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+		write[binding].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		write[binding].dstSet = entry->resolve_set;
+		write[binding].dstBinding = binding;
+		write[binding].descriptorCount = 1;
+		write[binding].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		write[binding].pImageInfo = &image[binding];
+	}
+	galaxy.vkUpdateDescriptorSets(galaxy.device, 2, write, 0, NULL);
 	entry->width = width;
 	entry->height = height;
 	entry->levels = levels;
@@ -523,11 +553,12 @@ static void galaxy_viewport(VkCommandBuffer commands, uint32_t width, uint32_t h
 
 /* Draw rows [first, first + count).  The words are copied at the start of a
 stored cycle, so every slice uses the same camera and tone state. */
-static void galaxy_draw(struct galaxy_entry *entry, const uint32_t words[20], uint32_t first, uint32_t count,
+static void galaxy_draw_commands(struct galaxy_entry *entry, const uint32_t words[20], uint32_t first, uint32_t count,
 	int clear, int resolve)
 {
 	VkCommandBuffer commands = galaxy.early_commands();
 	VkDeviceSize offset = (VkDeviceSize)first * 16;
+	unsigned int pass;
 
 	/* (the previous frame's sky may still be sampling these images, and its
 	blits reading them: queue order alone orders nothing) */
@@ -536,17 +567,31 @@ static void galaxy_draw(struct galaxy_entry *entry, const uint32_t words[20], ui
 		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
 		VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT |
 		VK_ACCESS_TRANSFER_WRITE_BIT);
-	galaxy_render_begin(commands, xgpu_vulkan_image_view(entry->accumulation), entry->width, entry->height, clear);
-	if (count)
+	/* the narrow particles at full size, then the wide ones coarse (the
+	block's tone words two and three say which: the shaders' uTone.zw) */
+	for (pass = 0; pass < 2; pass++)
 	{
-		galaxy.vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, galaxy.particle_pipeline);
-		galaxy_viewport(commands, entry->width, entry->height);
-		galaxy.vkCmdPushConstants(commands, galaxy.particle_layout,
-			VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 80, words);
-		galaxy.vkCmdBindVertexBuffers(commands, 0, 1, &entry->rows.buffer, &offset);
-		galaxy.vkCmdDraw(commands, 4, count, 0, 0);
+		struct xgpu_vulkan_image *target = pass ? entry->coarse : entry->accumulation;
+		uint32_t width = pass ? (entry->width + GALAXY_COARSE - 1) / GALAXY_COARSE : entry->width;
+		uint32_t height = pass ? (entry->height + GALAXY_COARSE - 1) / GALAXY_COARSE : entry->height;
+		uint32_t pushed[20];
+		float split = GALAXY_SPLIT, which = pass ? -1.0f : 1.0f;
+
+		memcpy(pushed, words, sizeof(pushed));
+		memcpy(&pushed[18], &split, sizeof(split));
+		memcpy(&pushed[19], &which, sizeof(which));
+		galaxy_render_begin(commands, xgpu_vulkan_image_view(target), width, height, clear);
+		if (count)
+		{
+			galaxy.vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, galaxy.particle_pipeline);
+			galaxy_viewport(commands, width, height);
+			galaxy.vkCmdPushConstants(commands, galaxy.particle_layout,
+				VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, 80, pushed);
+			galaxy.vkCmdBindVertexBuffers(commands, 0, 1, &entry->rows.buffer, &offset);
+			galaxy.vkCmdDraw(commands, 4, count, 0, 0);
+		}
+		galaxy.vkCmdEndRendering(commands);
 	}
-	galaxy.vkCmdEndRendering(commands);
 	/* A later slice loads this attachment; a resolve samples it. */
 	galaxy_barrier(commands, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
 		resolve ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
@@ -600,6 +645,82 @@ static void galaxy_draw(struct galaxy_entry *entry, const uint32_t words[20], ui
 		VK_ACCESS_SHADER_READ_BIT);
 }
 
+/* debug.pass_times: a slot's two timestamps, read once they are ready */
+static void galaxy_times_read(uint32_t slot)
+{
+	uint64_t stamps[2];
+	uint32_t kind = galaxy.times_kind[slot];
+	static char const *const names[2] = { "the whole image", "a stored slice" };
+
+	/* (a slot recorded within the last frames may hold its previous use's
+	stamps until its reset has run) */
+	if (!galaxy.times_written[slot] || galaxy.frame - galaxy.times_frame[slot] < 3)
+		return;
+	if (galaxy.vkGetQueryPoolResults(galaxy.device, galaxy.times, slot * 2, 2, sizeof(stamps), stamps,
+		sizeof(stamps[0]), VK_QUERY_RESULT_64_BIT) != VK_SUCCESS)
+		return;
+	galaxy.times_written[slot] = 0;
+	galaxy.times_sum[kind] += (double)(stamps[1] - stamps[0]) * (double)galaxy.timestamp_period * 1.0e-6;
+	galaxy.times_rows_last[kind] = galaxy.times_rows[slot];
+	if (!galaxy.times_said[kind])
+		host_logf(HOST_LOG_INFO, "vulkan: menu galaxy, %s: %.3f ms on the GPU, the first timed draw (%u rows; "
+			"debug.pass_times)", names[kind], (double)(stamps[1] - stamps[0]) * (double)galaxy.timestamp_period * 1.0e-6,
+			galaxy.times_rows[slot]);
+	galaxy.times_said[kind] = 1;
+	if (++galaxy.times_count[kind] < GALAXY_TIMES_LOGGED)
+		return;
+	host_logf(HOST_LOG_INFO, "vulkan: menu galaxy, %s: %.3f ms on the GPU a draw (%u rows; the last %u draws, "
+		"debug.pass_times)", names[kind], galaxy.times_sum[kind] / galaxy.times_count[kind],
+		galaxy.times_rows_last[kind], galaxy.times_count[kind]);
+	galaxy.times_sum[kind] = 0.0;
+	galaxy.times_count[kind] = 0;
+}
+
+static void galaxy_draw(struct galaxy_entry *entry, const uint32_t words[20], uint32_t first, uint32_t count,
+	int clear, int resolve)
+{
+	VkCommandBuffer commands;
+	uint32_t slot;
+
+	if (host_pass_times > 0 && !galaxy.times && !galaxy.times_failed && galaxy.timestamp_period > 0.0f)
+	{
+		/* (made when first wanted: the setting is read after the device is made) */
+		VkQueryPoolCreateInfo times;
+
+		memset(&times, 0, sizeof(times));
+		times.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+		times.queryType = VK_QUERY_TYPE_TIMESTAMP;
+		times.queryCount = GALAXY_TIMES_SLOTS * 2;
+		if (galaxy.vkCreateQueryPool(galaxy.device, &times, NULL, &galaxy.times) != VK_SUCCESS)
+		{
+			galaxy.times = VK_NULL_HANDLE;
+			galaxy.times_failed = 1;
+		}
+	}
+	if (host_pass_times <= 0 || !galaxy.times)
+	{
+		galaxy_draw_commands(entry, words, first, count, clear, resolve);
+		return;
+	}
+	commands = galaxy.early_commands();
+	slot = galaxy.times_next++ % GALAXY_TIMES_SLOTS;
+	galaxy_times_read(slot);
+	if (galaxy.times_written[slot])
+	{
+		/* (still in flight: this draw goes untimed) */
+		galaxy_draw_commands(entry, words, first, count, clear, resolve);
+		return;
+	}
+	galaxy.vkCmdResetQueryPool(commands, galaxy.times, slot * 2, 2);
+	galaxy.vkCmdWriteTimestamp(commands, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, galaxy.times, slot * 2);
+	galaxy_draw_commands(entry, words, first, count, clear, resolve);
+	galaxy.vkCmdWriteTimestamp(commands, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, galaxy.times, slot * 2 + 1);
+	galaxy.times_kind[slot] = count == entry->row_count && clear && resolve ? 0 : 1;
+	galaxy.times_rows[slot] = count;
+	galaxy.times_written[slot] = 1;
+	galaxy.times_frame[slot] = galaxy.frame;
+}
+
 static int galaxy_rows_set(struct galaxy_entry *entry, const struct xgpu_galaxy_block *block)
 {
 	uint64_t bytes = (uint64_t)block->instance_count * 16;
@@ -625,7 +746,7 @@ struct xgpu_vulkan_image *xgpu_vulkan_galaxy_image(const struct xgpu_stream_text
 	const struct xgpu_galaxy_block *block;
 	struct galaxy_entry *entry;
 	uint32_t words[20], first, count, each, mode;
-	int stored, changed, pending_changed;
+	int stored, changed;
 
 	if (!galaxy.ready || !stage || stage->resource_format != XGPU_GALAXY_IMAGE_FORMAT || !stage->data || !stage->width ||
 		!stage->height || stage->width > GALAXY_MAXIMUM_WIDTH || stage->height > GALAXY_MAXIMUM_HEIGHT)
@@ -657,8 +778,6 @@ struct xgpu_vulkan_image *xgpu_vulkan_galaxy_image(const struct xgpu_stream_text
 	mode = block->mode;
 	stored = mode == XGPU_GALAXY_STORED || (mode == XGPU_GALAXY_AUTO && galaxy.type == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU);
 	changed = memcmp(entry->words, words, sizeof(words)) != 0 || entry->rows_serial != entry->pending_rows_serial;
-	pending_changed = memcmp(entry->pending_words, words, sizeof(words)) != 0 ||
-		entry->pending_rows_serial != entry->rows_serial;
 	if (!stored)
 	{
 		if (changed || !entry->output_valid)
@@ -682,7 +801,9 @@ struct xgpu_vulkan_image *xgpu_vulkan_galaxy_image(const struct xgpu_stream_text
 	}
 	else
 	{
-		if (entry->chunk && pending_changed)
+		/* (a cycle finishes with the words it began with, though the camera
+		has drifted since: only new rows start it over, or it would never end) */
+		if (entry->chunk && entry->pending_rows_serial != entry->rows_serial)
 			entry->chunk = 0;
 		if (entry->chunk || (changed && galaxy_seconds() >= entry->next_stored))
 		{
@@ -718,6 +839,13 @@ void xgpu_vulkan_galaxy_frame_end(void)
 		return;
 	galaxy.frame++;
 	galaxy_garbage_collect();
+	if (galaxy.times)
+	{
+		uint32_t slot;
+
+		for (slot = 0; slot < GALAXY_TIMES_SLOTS; slot++)
+			galaxy_times_read(slot);
+	}
 	while (*link)
 	{
 		struct galaxy_entry *entry = *link;
@@ -735,7 +863,7 @@ void xgpu_vulkan_galaxy_frame_end(void)
 
 int xgpu_vulkan_galaxy_create(const struct xgpu_vulkan_galaxy_device *device)
 {
-	VkDescriptorSetLayoutBinding binding;
+	VkDescriptorSetLayoutBinding binding[2];
 	VkDescriptorSetLayoutCreateInfo set;
 	VkPushConstantRange push;
 	VkPipelineLayoutCreateInfo layout;
@@ -747,20 +875,22 @@ int xgpu_vulkan_galaxy_create(const struct xgpu_vulkan_galaxy_device *device)
 	galaxy.cache = device->cache;
 	galaxy.type = device->type;
 	galaxy.early_commands = device->early_commands;
+	galaxy.timestamp_period = device->timestamp_period;
 	if (!galaxy.early_commands)
 		goto failed;
 #define LOAD(name) galaxy.name = (PFN_##name)device->get_device_proc_addr(device->device, #name); if (!galaxy.name) goto failed;
 	GALAXY_FUNCTIONS(LOAD)
 #undef LOAD
-	memset(&binding, 0, sizeof(binding));
-	binding.binding = 0;
-	binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	binding.descriptorCount = 1;
-	binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+	memset(binding, 0, sizeof(binding));
+	binding[0].binding = 0;
+	binding[1].binding = 1;
+	binding[0].descriptorType = binding[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	binding[0].descriptorCount = binding[1].descriptorCount = 1;
+	binding[0].stageFlags = binding[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 	memset(&set, 0, sizeof(set));
 	set.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-	set.bindingCount = 1;
-	set.pBindings = &binding;
+	set.bindingCount = 2;
+	set.pBindings = binding;
 	if (galaxy.vkCreateDescriptorSetLayout(galaxy.device, &set, NULL, &galaxy.resolve_set_layout) != VK_SUCCESS)
 		goto failed;
 	memset(&push, 0, sizeof(push));
@@ -789,6 +919,7 @@ int xgpu_vulkan_galaxy_create(const struct xgpu_vulkan_galaxy_device *device)
 	galaxy.ready = 1;
 	return 1;
 failed:
+	host_logf(HOST_LOG_WARN, "vulkan: menu galaxy cannot be set up: the original bitmap is drawn");
 	xgpu_vulkan_galaxy_destroy();
 	return 0;
 }
@@ -807,6 +938,7 @@ void xgpu_vulkan_galaxy_destroy(void)
 	{
 		galaxy.entries = entry->next;
 		if (entry->accumulation) xgpu_vulkan_image_destroy(entry->accumulation);
+		if (entry->coarse) xgpu_vulkan_image_destroy(entry->coarse);
 		if (entry->output) xgpu_vulkan_image_destroy(entry->output);
 		galaxy_buffer_free(&entry->rows);
 		if (entry->output_level_zero) galaxy.vkDestroyImageView(galaxy.device, entry->output_level_zero, NULL);
@@ -821,6 +953,7 @@ void xgpu_vulkan_galaxy_destroy(void)
 		if (garbage->pool) galaxy.vkDestroyDescriptorPool(galaxy.device, garbage->pool, NULL);
 		free(garbage);
 	}
+	if (galaxy.times) galaxy.vkDestroyQueryPool(galaxy.device, galaxy.times, NULL);
 	if (galaxy.particle_pipeline) galaxy.vkDestroyPipeline(galaxy.device, galaxy.particle_pipeline, NULL);
 	if (galaxy.resolve_pipeline) galaxy.vkDestroyPipeline(galaxy.device, galaxy.resolve_pipeline, NULL);
 	if (galaxy.particle_vertex) galaxy.vkDestroyShaderModule(galaxy.device, galaxy.particle_vertex, NULL);

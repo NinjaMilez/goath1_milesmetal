@@ -38,12 +38,15 @@ void main() {
     float u = cr * Xi + sr * Yi, v = -sr * Xi + cr * Yi;
     vec2 centre = vec2(uCam0.x + u * uCam0.z, uCam0.y - v * uCam0.z * uCam0.w);
     float sp = clamp(iA.w * uCam0.z, uSig.x, uSig.y);
+    // uTone.z, uTone.w: this pass's particles, those with sp at most uTone.z
+    // (uTone.w 1: the full image) or past it (uTone.w -1: the coarse image)
+    bool other = uTone.w > 0.5 ? sp > uTone.z : (uTone.w < -0.5 ? sp <= uTone.z : false);
     float trans = exp(-iB.w * (1.0 - tanh(iA.z / uFit.z)) / max(si, uSig.z));
     vec3 colour = uSig.w * iB.rgb * trans / (6.28318530718 * sp * sp);
     float extent = uFit.w * sp;
     bool outside = centre.x + extent < 0.0 || centre.x - extent > uFit.x ||
                    centre.y + extent < 0.0 || centre.y - extent > uFit.y;
-    if (max(max(colour.r, colour.g), colour.b) < 1e-5 || outside) {
+    if (max(max(colour.r, colour.g), colour.b) < 1e-5 || outside || other) {
         gl_Position = vec4(2.0, 2.0, 0.0, 1.0); vQ = vec2(0.0); vC = vec3(0.0); return;
     }
     vec2 pos = centre + corner * extent;
@@ -73,11 +76,13 @@ void main() {
 
 RESOLVE_FRAGMENT = r'''#version 450
 layout(set=0, binding=0) uniform sampler2D accumulation;
+// the wide particles, drawn at a quarter of the size each way
+layout(set=0, binding=1) uniform sampler2D coarse;
 layout(push_constant) uniform U { vec4 uTone; };
 layout(location=0) in vec2 vUV;
 layout(location=0) out vec4 outColor;
 void main() {
-    vec3 c = uTone.x * texture(accumulation, vUV).rgb;
+    vec3 c = uTone.x * (texture(accumulation, vUV).rgb + texture(coarse, vUV).rgb);
     float m = max(c.r, max(c.g, c.b));
     if (uTone.y < 1.0 && m > uTone.y) {
         float mapped = uTone.y + (1.0 - uTone.y) * (1.0 - exp(-(m - uTone.y) / (1.0 - uTone.y)));

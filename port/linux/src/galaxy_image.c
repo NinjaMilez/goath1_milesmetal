@@ -8,7 +8,9 @@ leave the map bitmap alone.
 */
 
 #include "galaxy_image.h"
+#include "../game/galaxy_sky.h" /* port: port/linux/game/galaxy_sky.c */
 #include "embedded_assets.h"
+#include "platform.h"
 #include "port_config.h"
 #include "xgpu_galaxy.h"
 #include "xgpu_images.h"
@@ -38,10 +40,9 @@ static struct
 	struct xgpu_galaxy_block block;
 	void *rows;
 	unsigned int image;
-	unsigned long source_data;
 	unsigned long levels;
 	float yaw_last, turned;
-	int yaw_set;
+	int yaw_set, chosen_said;
 } galaxy;
 
 #ifdef HALO_VULKAN
@@ -108,15 +109,20 @@ void galaxy_image_forget(void)
 	memset(&galaxy, 0, sizeof(galaxy));
 }
 
-void galaxy_image_register(void const *texture, long view_height)
+void galaxy_image_register(long view_height)
 {
 #ifdef HALO_VULKAN
 	float scale;
 	long largest;
 
 	galaxy_image_forget();
-	if (!texture || !strcmp(config_string("display.menu_galaxy"), "off") || !galaxy_rows_read())
+	if (!strcmp(config_string("display.menu_galaxy"), "off"))
 		return;
+	if (!galaxy_rows_read())
+	{
+		platform_log("galaxy: the particle rows cannot be read: the original bitmap is drawn");
+		return;
+	}
 	/* (the strip at 2x, or 4x past a 1600-pixel view, so its stars stay
 	finer than the view's pixels) */
 	scale = view_height > 1600 ? 4.0f : 2.0f;
@@ -133,6 +139,9 @@ void galaxy_image_register(void const *texture, long view_height)
 	galaxy.block.cam0[2] *= scale;
 	galaxy.block.sig[0] *= scale;
 	galaxy.block.sig[1] *= scale;
+	/* (each particle's light is spread over scale squared as many pixels:
+	its per-pixel intensity is raised to match, keeping the 1x brightness) */
+	galaxy.block.sig[3] *= scale * scale;
 	galaxy.block.fit[0] *= scale;
 	galaxy.block.fit[1] *= scale;
 	galaxy.levels = 1;
@@ -143,16 +152,16 @@ void galaxy_image_register(void const *texture, long view_height)
 		(unsigned long)galaxy.block.fit[1], galaxy.levels, XGPU_IMAGE_GALAXY, FALSE);
 	if (!galaxy.image)
 	{
+		platform_log("galaxy: no image for the particle sky: the original bitmap is drawn");
 		free(galaxy.rows);
 		memset(&galaxy, 0, sizeof(galaxy));
 		return;
 	}
-	/* (the key menu art and replacement_choose use: the texture header's
-	data word, halo_menus_art_register_frame) */
-	galaxy.source_data = ((unsigned long const *)texture)[1];
 	xgpu_texture_replacements_changed();
+	platform_log("galaxy: %lu particles at %lux%lu in place of the sky's galaxy bitmap (%s)",
+		(unsigned long)galaxy.block.instance_count, (unsigned long)galaxy.block.fit[0], (unsigned long)galaxy.block.fit[1],
+		config_string("display.menu_galaxy"));
 #else
-	(void)texture;
 	(void)view_height;
 #endif
 }
@@ -187,10 +196,23 @@ void galaxy_image_frame(float yaw)
 #endif
 }
 
+/* (the galaxy bitmap's pixels' virtual address, which a texture header's
+data word, their physical address, is compared with as replacement_get
+makes it: PLATFORM_PHYSICAL_TO_VIRTUAL) */
+static unsigned long galaxy_source_data(void)
+{
+	return galaxy.image ? galaxy_sky_data() : 0;
+}
+
 unsigned int galaxy_sky_texture(unsigned long data, unsigned long *levels)
 {
-	if (galaxy.image && data == galaxy.source_data)
+	unsigned long source = galaxy_source_data();
+
+	if (source && (unsigned long)PLATFORM_PHYSICAL_TO_VIRTUAL(data) == source)
 	{
+		if (!galaxy.chosen_said)
+			platform_log("galaxy: the particle sky is drawn in the bitmap's place");
+		galaxy.chosen_said = 1;
 		*levels = galaxy.levels;
 		return galaxy.image;
 	}
@@ -202,12 +224,13 @@ draw's HDR tag); its header's second word is its data, as
 replacement_choose reads it */
 int galaxy_sky_bound(void *const *textures, unsigned long count)
 {
-	unsigned long stage;
+	unsigned long stage, source = galaxy_source_data();
 
-	if (!galaxy.image)
+	if (!source)
 		return 0;
 	for (stage = 0; stage < count; stage++)
-		if (textures[stage] && ((unsigned long const *)textures[stage])[1] == galaxy.source_data)
+		if (textures[stage] &&
+			(unsigned long)PLATFORM_PHYSICAL_TO_VIRTUAL(((unsigned long const *)textures[stage])[1]) == source)
 			return 1;
 	return 0;
 }

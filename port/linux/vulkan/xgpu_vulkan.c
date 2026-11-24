@@ -12074,6 +12074,7 @@ int xgpu_vulkan_initialize(const struct xgpu_vulkan_options *options)
 		device.cache = vk.pipeline_cache;
 		device.type = vk.properties.deviceType;
 		device.early_commands = xgpu_vulkan_early_commands;
+		device.timestamp_period = vk.properties.limits.timestampPeriod;
 		xgpu_vulkan_galaxy_create(&device);
 	}
 	/* (display.temporal_aa "dlss": NVIDIA DLSS through NGX, where its module
