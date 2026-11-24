@@ -198,10 +198,12 @@ under its line by a gap of their own) */
 #define TALL_PANEL_GROW 68
 #define TALL_PANEL_INSET 12
 #define TALL_PANEL_BUTTON_FOOT 10
-/* a table of plates' panel text one size down (its font's size times this)
-where its words, through all the room over the panel's foot, still run past
-it: never cut with "..." while they fit at it */
+/* a table of plates' panel text a size down (its font's size times this, a
+step at a time down to the least) where its words, through all the room over
+the panel's foot, still run past it: never cut with "..." while they fit at
+the least (a long help with B1's lines before it needs two steps) */
 #define TALL_PANEL_TEXT_STEP 0.875f
+#define TALL_PANEL_TEXT_LEAST 0.625f
 /* a table of plates' title's glow (CE's navy behind SETTINGS): its colour,
 and its alpha at each distance out from the title's letters' box (in from
 it below 0), as measured on CE's; its letters' box from the title's text
@@ -4097,14 +4099,24 @@ static void tall_panel_frame(struct screen_tall *tall, struct screen_open *open)
 				struct screen_box const *box = tall_box_of(tall, line->widget);
 
 				lines = (short)(lines + tall_panel_more(tall, line, shown_panel, room));
-				/* (still more than its room holds: one size down, its lines
-				as many as the box holds at it, laid as much the wider) */
+				/* (still more than its room holds: a size down at a time,
+				its lines as many as the box holds at it, laid as much the
+				wider, until they fit or the least size) */
 				if (box && pc_menu_text_lines(line->widget, wide_text, width, SHORT_MAX) > lines)
 				{
-					tall->panel_scale = TALL_PANEL_TEXT_STEP;
+					short whole = width;
+					real scale = 1.0f;
+
+					do
+					{
+						scale = scale <= TALL_PANEL_TEXT_STEP ? MAX(scale - 0.125f, TALL_PANEL_TEXT_LEAST) :
+							TALL_PANEL_TEXT_STEP;
+						lines = (short)((real)box->height / ((real)line_height * scale));
+						width = (short)((real)whole / scale);
+					} while (scale > TALL_PANEL_TEXT_LEAST && pc_menu_text_lines(line->widget, wide_text, width, SHORT_MAX) >
+						lines);
+					tall->panel_scale = scale;
 					tall->panel_text_tag = line->widget->definition_tag_index;
-					lines = (short)((real)box->height / ((real)line_height * TALL_PANEL_TEXT_STEP));
-					width = (short)((real)width / TALL_PANEL_TEXT_STEP);
 				}
 				pc_menu_text_wrap(line->widget, wide_text, width, lines);
 			}
