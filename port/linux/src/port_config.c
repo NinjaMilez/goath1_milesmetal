@@ -515,6 +515,19 @@ static const struct config_setting config_settings[] =
 		"What runs the PC menus' generated screens: \"classic\" the game's\n"
 		"widgets, built from the menus' files; \"new\" the port's menu engine,\n"
 		"from the menus' model (docs/menu_engine.md), drawn the same way." },
+	{ "display.menu_galaxy", _config_string, "\"auto\"", "HALO_MENU_GALAXY", _environment_value, _platform_all,
+		"The Vulkan main menu's galaxy: \"auto\" draws it live on a discrete GPU\n"
+		"and amortises it on an integrated GPU; \"live\" or \"stored\" chooses\n"
+		"one; \"off\" keeps ui.map's original bitmap. Other renderers keep it.\n"
+		"With it, the sky's nebula, stars and star mask are our own baked tiles." },
+	{ "display.menu_stars_brightness", _config_real, "1.0", "HALO_MENU_STARS_BRIGHTNESS", _environment_value,
+		_platform_all,
+		"With display.menu_galaxy: the menu sky's stars and the galaxy's point\n"
+		"stars this many times as bright, 1.0 (as the original) to 4.0." },
+	{ "display.menu_planet_bump", _config_real, "0.0", "HALO_MENU_PLANET_BUMP", _environment_value,
+		_platform_all,
+		"With display.menu_galaxy: the menu planet's surface relief, from its\n"
+		"own texture's fine detail, 0.0 (none, as the original) to 2.0." },
 	{ "display.goat_menus", _config_boolean, "false", "HALO_GOAT_MENUS", _environment_value, _platform_all,
 		"GOAT H1's Settings screen (screens/goat_settings.xml, with\n"
 		"display.menu_engine = \"new\"): one screen of tabs in a new order,\n"
