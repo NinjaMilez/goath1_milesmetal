@@ -338,6 +338,13 @@ picture, the line, the words for no rows) -->
 		<on event="start" run="port screen key"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
 	</widget>
+	<!-- a table of plates' footer prompts (GOAT H1's Settings): CE's
+	buttons, 128 wide, their words in the middle -->
+	<widget name="screens/prompt_plate" type="text" width="128" height="24" flags="keep_ends" bitmap="main_menu/parts/item_128x24" font="ui\small_ui" color="#FFCFE3FF" align="center" text_y="3">
+		<on event="a" run="port screen key"/>
+		<on event="start" run="port screen key"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
 	<!-- a touchscreen's buttons: the footer's, a table's and its panel's
 	(their words without the key's picture) -->
 	<widget name="screens/touch_button" type="text" width="136" height="52" flags="keep_ends" bitmap="main_menu/parts/touch_button_136x52" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="19">

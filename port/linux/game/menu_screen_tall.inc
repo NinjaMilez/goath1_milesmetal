@@ -207,18 +207,29 @@ band's line (y 70): an error of CE's, kept only for the comparison sheet
 /* a table of plates' footer prompts with the keyboard's or the pointer's
 (halo_keyboard_prompts): each in CE's PC button frame (the element
 library's button-frame, 126 by 20): its glow (radius 8), and inset 1.5 its
-navy fill edged a unit wide (radius 6.5); as wide as its key and words, as
-much room after them as before; with a controller's, its gems and words
-alone, as they were */
-#define TALL_PILL_HEIGHT 20.0f
-#define TALL_PILL_RADIUS 8.0f
-#define TALL_PILL_INSET 1.5f
-#define TALL_PILL_GLOW 0x552299FFUL
-#define TALL_PILL_FILL 0xFF002244UL
-#define TALL_PILL_RING 0xFF2288FFUL
-#define TALL_PILL_TEXT_X 5
-/* (the pill's room either side of its words, as the button frame's) */
-#define TALL_PILL_PAD 7.0f
+navy fill edged a unit wide (radius 6.5); each in CE's 128 wide slot
+(CE-7FD8E939's buttons: 128 by 24, the frame inset 1 and in its middle, 2
+apart, 2 from the screen's edges), wider only for words it cannot hold,
+the words in its middle (screens/prompt_plate); with a controller's, its
+gems and words in it */
+#define TALL_FRAME_HEIGHT 20.0f
+#define TALL_FRAME_RADIUS 8.0f
+#define TALL_FRAME_INSET 1.5f
+#define TALL_FRAME_GLOW 0x552299FFUL
+#define TALL_FRAME_FILL 0xFF002244UL
+#define TALL_FRAME_RING 0xFF2288FFUL
+#define TALL_FRAME_SLOT 128
+#define TALL_FRAME_SIDE 1.0f
+#define TALL_FRAME_MARGIN 2
+/* (the room either side of words too wide for the slot, as the frame's) */
+#define TALL_FRAME_PAD 7
+/* and the one the pointer is on (its focus): the element library's
+focus-outline, 128 by 22 about the 126 by 20 frame, its edge three units
+from out to in: light blue a unit out, white on the frame's edge, blue a
+unit in (from its reference over a button), 0xAARRGGBB */
+#define TALL_FRAME_FOCUS_OUT 0xFFBBDDFFUL
+#define TALL_FRAME_FOCUS_EDGE 0xFFEEFFFFUL
+#define TALL_FRAME_FOCUS_IN 0xFA3192F3UL
 #define TALL_TITLE_GLOW_LEFT 24.0f
 #define TALL_TITLE_GLOW_TOP 14.0f
 #define TALL_TITLE_GLOW_FOOT 33.0f
@@ -1962,6 +1973,8 @@ static short tall_prompt_width(struct screen_tall *tall, struct menu_screen_bloc
 	char label[MENU_SCREEN_MAXIMUM_TEXT];
 
 	tall_text(tall, button->label, label, sizeof(label));
+	if (tall->plates)
+		return (short)MAX(TALL_FRAME_SLOT, tall_small_width(label) + 2 * TALL_FRAME_PAD + 2);
 	return (short)MAX(button->width,
 		TALL_PROMPT_TEXT_X + tall_prompt_end(button->key, label, FALSE) + TALL_PROMPT_RIGHT_ROOM);
 }
@@ -1983,7 +1996,8 @@ from the edges, each as wide as the controller's pictures need */
 static void tall_bar_lay_out(struct screen_tall *tall, unsigned long shown)
 {
 	boolean touch = ui_widget_port_touch_menus() != 0;
-	short x = touch ? TOUCH_MARGIN : TALL_PROMPT_MARGIN, place;
+	short margin = tall->plates ? TALL_FRAME_MARGIN : TALL_PROMPT_MARGIN;
+	short x = touch ? TOUCH_MARGIN : margin, place;
 	short slot_x[TALL_MAXIMUM_PROMPTS], widths[TALL_MAXIMUM_PROMPTS], grown[TALL_MAXIMUM_PROMPTS];
 	struct screen_prompt *prompts[TALL_MAXIMUM_PROMPTS];
 	boolean on_left[TALL_MAXIMUM_PROMPTS];
@@ -2020,7 +2034,7 @@ static void tall_bar_lay_out(struct screen_tall *tall, unsigned long shown)
 		if (tall_prompt_right(prompt->block) && !right_begun)
 		{
 			right_begun = TRUE;
-			x = (short)MAX(x, 640 - TALL_PROMPT_MARGIN - right_width);
+			x = (short)MAX(x, 640 - margin - right_width);
 			shared = FALSE;
 		}
 		place = shared && count ? slot_x[count - 1] : x;
@@ -2187,7 +2201,8 @@ static void tall_build_bar(struct screen_tall *tall, struct menu_screen const *f
 		}
 		prompt->block = button;
 		snprintf(prompt->key, sizeof(prompt->key), "%s", button->key);
-		prompt->widget = tall_add(tall, tall->bar, tall_tag(touch ? "touch_button" : "prompt_spread"), 0,
+		prompt->widget = tall_add(tall, tall->bar, tall_tag(touch ? "touch_button" : tall->plates ? "prompt_plate" :
+			"prompt_spread"), 0,
 			(short)(y + (touch ? 0 : PROMPT_TOP)), 0, 0, width, 0);
 		tall_box_picture(tall, prompt->widget, touch ? "main_menu/parts/touch_button_%dx%d" :
 			"main_menu/parts/item_%dx%d", width, touch ? TOUCH_TAP : TALL_PROMPT_HEIGHT);
@@ -4663,27 +4678,32 @@ static void tall_plate_panel_draw(struct screen_tall *tall, struct widget_instan
 	tall->plate_tab_drawn = FALSE;
 }
 
-/* a table of plates' footer prompt's button frame, with the keyboard's
-prompts (TALL_PILL_HEIGHT): about its words alone, in its box's middle */
+/* a table of plates' footer prompt's button frame (TALL_FRAME_HEIGHT): its
+slot's width less a unit each side, in its middle; outlined while the
+pointer is on it */
 static void tall_pill_draw(struct screen_tall *tall, struct screen_prompt const *prompt, point2d offset)
 {
-	char label[MENU_SCREEN_MAXIMUM_TEXT];
-	unsigned short wide[MENU_SCREEN_MAXIMUM_TEXT];
-	struct widget_instance const *widget = prompt->widget;
+	struct widget_instance *widget = prompt->widget;
 	real x0 = (real)(offset.x + widget->horizontal_offset), y0 = (real)(offset.y + widget->vertical_offset);
-	real width, top;
+	real x1, top, bottom;
 
-	tall_text(tall, prompt->block->label, label, sizeof(label));
-	tall_utf16(label, wide, NUMBEROF(wide));
-	/* (about its words as its own font sets them, from where they start) */
-	width = (real)pc_menu_text_width(prompt->widget, wide) + 2.0f * TALL_PILL_PAD;
-	x0 += (real)TALL_PILL_TEXT_X - TALL_PILL_PAD;
-	top = y0 + ((real)TALL_PROMPT_HEIGHT - TALL_PILL_HEIGHT) * 0.5f;
-	menu_shape_rounded_box(x0, top, x0 + width, top + TALL_PILL_HEIGHT, TALL_PILL_RADIUS, 0.0f,
-		(pixel32)TALL_PILL_GLOW, 0);
-	menu_shape_rounded_box(x0 + TALL_PILL_INSET, top + TALL_PILL_INSET, x0 + width - TALL_PILL_INSET,
-		top + TALL_PILL_HEIGHT - TALL_PILL_INSET, TALL_PILL_RADIUS - TALL_PILL_INSET, 1.0f, (pixel32)TALL_PILL_FILL,
-		(pixel32)TALL_PILL_RING);
+	x1 = x0 + (real)tall_width(tall, widget) - TALL_FRAME_SIDE;
+	x0 += TALL_FRAME_SIDE;
+	top = y0 + ((real)TALL_PROMPT_HEIGHT - TALL_FRAME_HEIGHT) * 0.5f;
+	bottom = top + TALL_FRAME_HEIGHT;
+	menu_shape_rounded_box(x0, top, x1, bottom, TALL_FRAME_RADIUS, 0.0f, (pixel32)TALL_FRAME_GLOW, 0);
+	menu_shape_rounded_box(x0 + TALL_FRAME_INSET, top + TALL_FRAME_INSET, x1 - TALL_FRAME_INSET,
+		bottom - TALL_FRAME_INSET, TALL_FRAME_RADIUS - TALL_FRAME_INSET, 1.0f, (pixel32)TALL_FRAME_FILL,
+		(pixel32)TALL_FRAME_RING);
+	if ((ui_widget_port_pointer_focused() || ui_widget_port_hover_focused()) && tall->bar &&
+		tall->bar->focused_child == widget)
+	{
+		menu_shape_rounded_box(x0 - 1.0f, top - 1.0f, x1 + 1.0f, bottom + 1.0f, TALL_FRAME_RADIUS + 1.0f, 1.0f, 0,
+			(pixel32)TALL_FRAME_FOCUS_OUT);
+		menu_shape_rounded_box(x0, top, x1, bottom, TALL_FRAME_RADIUS, 1.0f, 0, (pixel32)TALL_FRAME_FOCUS_EDGE);
+		menu_shape_rounded_box(x0 + 1.0f, top + 1.0f, x1 - 1.0f, bottom - 1.0f, TALL_FRAME_RADIUS - 1.0f, 1.0f, 0,
+			(pixel32)TALL_FRAME_FOCUS_IN);
+	}
 }
 
 /* a table of plates' title's glow, behind its letters (TALL_TITLE_GLOW):
