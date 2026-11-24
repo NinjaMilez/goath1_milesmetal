@@ -37,6 +37,17 @@ height and its gap each side), the scene under it; the bar, the rows' and the pa
 #define TALL_DETAIL_X 300
 #define TALL_DETAIL_Y 11
 #define TALL_DETAIL_WIDTH 312
+/* port: (the band's detail where a click on it opens something, "N
+CHANGES": a chevron pointing down before its words, this wide and tall,
+this far from them; while the pointer is over it, its words white and the
+footer buttons' frame round chevron and words, this far past them; this
+tall, its box's; user 2026-11-24 item 22) */
+#define TALL_DETAIL_CHEVRON_WIDTH 7.0f
+#define TALL_DETAIL_CHEVRON_HEIGHT 4.0f
+#define TALL_DETAIL_CHEVRON_GAP 4.0f
+#define TALL_DETAIL_FRAME_PAD 6.0f
+#define TALL_DETAIL_HEIGHT 18.0f
+#define TALL_DETAIL_BLUE 0xFF6F9CD0UL
 /* (the band's button's left: 172 wide (blocks.xml) for the controller's View
 cap, wider than the keyboard's F1, clear of the title at 4:3) */
 #define TALL_BUTTON_X 270
@@ -2706,6 +2717,32 @@ static boolean tall_pointer_over(struct screen_tall const *tall, real x0, real y
 		(real)tall_pointer_x < x1 && (real)tall_pointer_y >= y0 && (real)tall_pointer_y < y1;
 }
 
+/* port: the band's detail's words' width (right of its box), 0 while it
+has none or a click on it does nothing (user 2026-11-24 item 22) */
+static real tall_detail_words(struct screen_tall *tall)
+{
+	struct widget_instance *detail = tall->detail;
+
+	if (!detail || detail->disabled || !detail->visible || !detail->parameters.text_box.text)
+		return 0.0f;
+	return (real)pc_menu_text_width(detail, (unsigned short const *)detail->parameters.text_box.text);
+}
+
+/* port: whether the pointer is over the band's detail's chevron and words
+(its frame's place; user 2026-11-24 item 22) */
+static boolean tall_detail_over(struct screen_tall *tall)
+{
+	struct screen_box const *box = tall->detail ? tall_box_of(tall, tall->detail) : NULL;
+	real words = tall_detail_words(tall), right, top;
+
+	if (!box || words <= 0.0f)
+		return FALSE;
+	right = (real)(box->at_x + tall_width(tall, tall->detail));
+	top = (real)box->at_y + (TALL_DETAIL_HEIGHT - TALL_FRAME_HEIGHT) * 0.5f;
+	return tall_pointer_over(tall, right - words - TALL_DETAIL_CHEVRON_GAP - TALL_DETAIL_CHEVRON_WIDTH -
+		TALL_DETAIL_FRAME_PAD, top, right + TALL_DETAIL_FRAME_PAD, top + TALL_FRAME_HEIGHT);
+}
+
 static boolean tall_tabs_wheel(struct screen_tall *tall, long notches, short x, short y)
 {
 	short left = 0, right = 0, top = 0;
@@ -4649,6 +4686,9 @@ static void tall_frame(struct screen_open *open)
 			if (block && block->key && !strcmp(block->key, "view") && block->action && tall_shown(tall, block))
 				tall->detail->disabled = FALSE;
 		}
+		/* port: (white while the pointer is over it, as a link it is; user
+		2026-11-24 item 22) */
+		tall_color(tall, tall->detail, tall_detail_over(tall) ? 0xFFFFFFFFUL : 0);
 	}
 	if (open->header)
 	{
@@ -5241,10 +5281,49 @@ static boolean tall_plate_join(struct screen_tall *tall, struct widget_instance 
 	return drawn;
 }
 
+/* port: the band's detail's cue, under its words, while a click on it
+opens something (user 2026-11-24 item 22): a chevron pointing down before
+them, its words' colour; while the pointer is over them, the footer
+buttons' frame (tall_pill_draw's, outlined) round chevron and words */
+static void tall_detail_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
+{
+	real words = tall_detail_words(tall);
+	real right = (real)(offset.x + widget->horizontal_offset) + (real)tall_width(tall, tall->detail);
+	real middle = (real)(offset.y + widget->vertical_offset) + TALL_DETAIL_HEIGHT * 0.5f;
+	real chevron = right - words - TALL_DETAIL_CHEVRON_GAP - TALL_DETAIL_CHEVRON_WIDTH;
+	real x0 = chevron - TALL_DETAIL_FRAME_PAD, x1 = right + TALL_DETAIL_FRAME_PAD;
+	real top = middle - TALL_FRAME_HEIGHT * 0.5f, bottom = top + TALL_FRAME_HEIGHT;
+	boolean over = tall_detail_over(tall);
+
+	if (words <= 0.0f)
+		return;
+	if (over)
+	{
+		menu_shape_rounded_box(x0, top, x1, bottom, TALL_FRAME_RADIUS, 0.0f, (pixel32)TALL_FRAME_GLOW, 0);
+		menu_shape_rounded_box(x0 + TALL_FRAME_INSET, top + TALL_FRAME_INSET, x1 - TALL_FRAME_INSET,
+			bottom - TALL_FRAME_INSET, TALL_FRAME_RADIUS - TALL_FRAME_INSET, 1.0f, (pixel32)TALL_FRAME_FILL,
+			(pixel32)TALL_FRAME_RING);
+		menu_shape_rounded_box(x0 - 1.0f, top - 1.0f, x1 + 1.0f, bottom + 1.0f, TALL_FRAME_RADIUS + 1.0f, 1.0f, 0,
+			(pixel32)TALL_FRAME_FOCUS_OUT);
+		menu_shape_rounded_box(x0, top, x1, bottom, TALL_FRAME_RADIUS, 1.0f, 0, (pixel32)TALL_FRAME_FOCUS_EDGE);
+		menu_shape_rounded_box(x0 + 1.0f, top + 1.0f, x1 - 1.0f, bottom - 1.0f, TALL_FRAME_RADIUS - 1.0f, 1.0f, 0,
+			(pixel32)TALL_FRAME_FOCUS_IN);
+	}
+	menu_shape_triangle(chevron, middle - TALL_DETAIL_CHEVRON_HEIGHT * 0.5f,
+		chevron + TALL_DETAIL_CHEVRON_WIDTH, middle - TALL_DETAIL_CHEVRON_HEIGHT * 0.5f,
+		chevron + TALL_DETAIL_CHEVRON_WIDTH * 0.5f, middle + TALL_DETAIL_CHEVRON_HEIGHT * 0.5f,
+		(pixel32)(over ? 0xFFFFFFFFUL : TALL_DETAIL_BLUE));
+}
+
 static void tall_plate_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
 {
 	short row_index;
 
+	if (tall->plates && tall->detail && widget == tall->detail && widget->visible)
+	{
+		tall_detail_draw(tall, widget, offset);
+		return;
+	}
 	if (tall->plates && tall->title && widget == tall->title && widget->visible)
 	{
 		tall_title_glow(tall, widget, offset);
