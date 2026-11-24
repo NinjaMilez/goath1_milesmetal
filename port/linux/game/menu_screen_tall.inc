@@ -4819,6 +4819,7 @@ void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, p
 void menu_shape_revert(real cx, real cy, real radius, real line, pixel32 color);
 void menu_shape_cut_set(real const *cut);
 boolean menu_shape_cut_get(real *cut);
+void menu_shape_cut_across_set(real const *cut);
 void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bottom);
 void menu_shape_open_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill, pixel32 color,
 	unsigned short round);
@@ -5421,6 +5422,8 @@ static void tall_tabs_draw(struct screen_tall *tall, struct widget_instance cons
 		boolean any = FALSE, current = FALSE;
 		pixel32 line = (pixel32)TALL_PLATE_RING;
 		short window_from, window_to;
+		boolean across = FALSE;
+		real across_cut[2];
 
 		for (index = 0; index < tall->tab_count; index++)
 		{
@@ -5446,14 +5449,16 @@ static void tall_tabs_draw(struct screen_tall *tall, struct widget_instance cons
 		if (!any)
 			return;
 		/* (M6 item 10: gliding, the line and the current folder stay
-		between the keys, where the tabs are cut) */
+		between the keys, where the tabs are cut; the folder as wide as its
+		tab, cut there, not narrowed to it: user 2026-11-24 item 8) */
 		if (tall_tabs_window(tall, &window_from, &window_to))
 		{
 			left = MAX(left, shift + (real)window_from + 2.0f);
 			right = MIN(right, shift + (real)window_to - 4.0f);
-			from = MAX(from, left);
-			to = MIN(to, right);
-			current = current && to > from;
+			current = current && MIN(to, right) > MAX(from, left);
+			across_cut[0] = left;
+			across_cut[1] = right;
+			across = TRUE;
 		}
 		left -= TALL_FOLDER_REACH;
 		right += TALL_FOLDER_REACH;
@@ -5469,11 +5474,15 @@ static void tall_tabs_draw(struct screen_tall *tall, struct widget_instance cons
 			cut[0] = was_cut ? before[0] : foot - (real)TALL_FOLDER_HEIGHT - 4.0f;
 			cut[1] = was_cut ? MIN(before[1], foot) : foot;
 			menu_shape_cut_set(cut);
+			menu_shape_cut_across_set(across ? across_cut : NULL);
 			menu_shape_rounded_box(from, foot - (real)TALL_FOLDER_HEIGHT, to,
 				foot + TALL_FOLDER_RADIUS + TALL_FOLDER_LINE, TALL_FOLDER_RADIUS, TALL_FOLDER_LINE, fill, line);
+			menu_shape_cut_across_set(NULL);
 			menu_shape_cut_set(was_cut ? before : NULL);
-			menu_shape_rounded_box(left, foot - TALL_FOLDER_LINE, from + TALL_FOLDER_LINE, foot, 0.0f, 0.0f, line, 0);
-			menu_shape_rounded_box(to - TALL_FOLDER_LINE, foot - TALL_FOLDER_LINE, right, foot, 0.0f, 0.0f, line, 0);
+			if (from + TALL_FOLDER_LINE > left)
+				menu_shape_rounded_box(left, foot - TALL_FOLDER_LINE, from + TALL_FOLDER_LINE, foot, 0.0f, 0.0f, line, 0);
+			if (right > to - TALL_FOLDER_LINE)
+				menu_shape_rounded_box(to - TALL_FOLDER_LINE, foot - TALL_FOLDER_LINE, right, foot, 0.0f, 0.0f, line, 0);
 		}
 		else
 			menu_shape_rounded_box(left, foot - TALL_FOLDER_LINE, right, foot, 0.0f, 0.0f, line, 0);

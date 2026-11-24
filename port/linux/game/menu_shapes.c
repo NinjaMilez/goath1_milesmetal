@@ -72,6 +72,8 @@ void menu_shape_revert(real cx, real cy, real radius, real line, pixel32 color);
 real menu_shape_pixels(void);
 void menu_shape_cut_set(real const *cut);
 boolean menu_shape_cut_get(real *cut);
+void menu_shape_cut_across_set(real const *cut);
+void menu_shape_cut_fade_set(real const *fade);
 
 static real menu_shape_pixel_edge(real units, real pixels);
 
@@ -187,6 +189,15 @@ are cut to, a scrolled table's rows window (GOAT H1's Settings:
 port/linux/game/menu_screen_tall.inc); not cut while none */
 static boolean menu_shape_cut_known = FALSE;
 static real menu_shape_cut[2];
+/* port: (the band across it is cut to too, left and right in its units, a
+strip of tabs' between the keys that step them: user 2026-11-24 item 8, the
+current tab's folder cut there, not narrowed; not cut while none) */
+static boolean menu_shape_cut_across_known = FALSE;
+static real menu_shape_cut_across[2];
+/* port: (how far in from the band's top and bottom, in its units, the shapes
+fade in from nothing there: a row scrolled part past the rows window's
+edge, user 2026-11-24 item 13; 0: no fade at that end) */
+static real menu_shape_cut_fade[2];
 
 void menu_shape_cut_set(real const *cut)
 {
@@ -196,6 +207,22 @@ void menu_shape_cut_set(real const *cut)
 		menu_shape_cut[0] = cut[0];
 		menu_shape_cut[1] = cut[1];
 	}
+}
+
+void menu_shape_cut_across_set(real const *cut)
+{
+	menu_shape_cut_across_known = cut != NULL;
+	if (cut)
+	{
+		menu_shape_cut_across[0] = cut[0];
+		menu_shape_cut_across[1] = cut[1];
+	}
+}
+
+void menu_shape_cut_fade_set(real const *fade)
+{
+	menu_shape_cut_fade[0] = fade ? fade[0] : 0.0f;
+	menu_shape_cut_fade[1] = fade ? fade[1] : 0.0f;
 }
 
 /* the band the shapes are cut to now, if any (for a caller that cuts
@@ -285,26 +312,13 @@ static short menu_shape_cut_side(real const *x, real const *y, pixel32 const *co
 	return made;
 }
 
-/* a quadrilateral, cut to the shapes' band while there is one (what is
-left of it drawn as quadrilaterals, from its first corner) */
-static void menu_shape_quad(struct bitmap_data *white, struct menu_shape_texture const *texture, real pixels,
-	real const x[4], real const y[4], pixel32 const color[4])
+/* port: a convex polygon (count corners) drawn as quadrilaterals, from its
+first corner */
+static void menu_shape_polygon_drawn(struct bitmap_data *white, struct menu_shape_texture const *texture, real pixels,
+	real const *bx, real const *by, pixel32 const *bcolor, short count)
 {
-	real ax[8], ay[8], bx[8], by[8];
-	pixel32 acolor[8], bcolor[8];
-	short count, index;
+	short index;
 
-	if (!menu_shape_cut_known)
-	{
-		menu_shape_quad_drawn(white, texture, pixels, x, y, color);
-		return;
-	}
-	/* (the band's edges on the pixel edges a box's own sides at them take,
-	menu_shape_pixel_edge: M7 item 8, a folder's sides cut at the line under
-	the tabs stood half a unit past its foot) */
-	count = menu_shape_cut_side(x, y, color, 4, menu_shape_pixel_edge(menu_shape_cut[0], pixels), TRUE, ax, ay, acolor);
-	count = menu_shape_cut_side(ax, ay, acolor, count, menu_shape_pixel_edge(menu_shape_cut[1], pixels), FALSE, bx, by,
-		bcolor);
 	for (index = 1; index + 1 < count; index += 2)
 	{
 		short last = (short)MIN(index + 2, count - 1);
@@ -316,6 +330,133 @@ static void menu_shape_quad(struct bitmap_data *white, struct menu_shape_texture
 		qx[2] = bx[index + 1]; qy[2] = by[index + 1]; qcolor[2] = bcolor[index + 1];
 		qx[3] = bx[last]; qy[3] = by[last]; qcolor[3] = bcolor[last];
 		menu_shape_quad_drawn(white, texture, pixels, qx, qy, qcolor);
+	}
+}
+
+/* port: a colour's alpha by along (0 to 1) */
+static pixel32 menu_shape_faded(pixel32 color, real along)
+{
+	unsigned long alpha = (unsigned long)((real)(color >> 24) * along + 0.5f);
+
+	return (pixel32)((color & 0x00FFFFFFUL) | MIN(alpha, 0xFFUL) << 24);
+}
+
+/* a quadrilateral, cut to the shapes' band while there is one, and across
+it while there is that (what is left of it drawn as quadrilaterals, from its
+first corner); faded in from the band's ends where they fade (item 13: the
+part within the fade split off, its corners' alpha by how far in they are) */
+static void menu_shape_quad(struct bitmap_data *white, struct menu_shape_texture const *texture, real pixels,
+	real const x[4], real const y[4], pixel32 const color[4])
+{
+	real ax[12], ay[12], bx[12], by[12];
+	pixel32 acolor[12], bcolor[12];
+	real top, bottom, fade_top, fade_bottom;
+	short count, index, piece;
+
+	if (!menu_shape_cut_known && !menu_shape_cut_across_known)
+	{
+		menu_shape_quad_drawn(white, texture, pixels, x, y, color);
+		return;
+	}
+	count = 4;
+	for (index = 0; index < 4; index++)
+	{
+		bx[index] = x[index];
+		by[index] = y[index];
+		bcolor[index] = color[index];
+	}
+	/* (across: as down, the axes swapped) */
+	if (menu_shape_cut_across_known)
+	{
+		count = menu_shape_cut_side(by, bx, bcolor, count, menu_shape_pixel_edge(menu_shape_cut_across[0], pixels), TRUE,
+			ay, ax, acolor);
+		count = menu_shape_cut_side(ay, ax, acolor, count, menu_shape_pixel_edge(menu_shape_cut_across[1], pixels), FALSE,
+			by, bx, bcolor);
+	}
+	if (!menu_shape_cut_known)
+	{
+		menu_shape_polygon_drawn(white, texture, pixels, bx, by, bcolor, count);
+		return;
+	}
+	/* (the band's edges on the pixel edges a box's own sides at them take,
+	menu_shape_pixel_edge: M7 item 8, a folder's sides cut at the line under
+	the tabs stood half a unit past its foot) */
+	top = menu_shape_pixel_edge(menu_shape_cut[0], pixels);
+	bottom = menu_shape_pixel_edge(menu_shape_cut[1], pixels);
+	count = menu_shape_cut_side(bx, by, bcolor, count, top, TRUE, ax, ay, acolor);
+	count = menu_shape_cut_side(ax, ay, acolor, count, bottom, FALSE, bx, by, bcolor);
+	fade_top = menu_shape_cut_fade[0] * pixels;
+	fade_bottom = menu_shape_cut_fade[1] * pixels;
+	if (fade_top + fade_bottom > bottom - top)
+	{
+		real part = (bottom - top) / (fade_top + fade_bottom);
+
+		fade_top *= part;
+		fade_bottom *= part;
+	}
+	if (fade_top <= 0.0f && fade_bottom <= 0.0f)
+	{
+		menu_shape_polygon_drawn(white, texture, pixels, bx, by, bcolor, count);
+		return;
+	}
+	/* (three pieces: the top's fade, the middle, the bottom's fade) */
+	for (piece = 0; piece < 3; piece++)
+	{
+		real cx[12], cy[12];
+		pixel32 ccolor[12];
+		short made;
+
+		if ((piece == 0 && fade_top <= 0.0f) || (piece == 2 && fade_bottom <= 0.0f))
+			continue;
+		made = count;
+		for (index = 0; index < count; index++)
+		{
+			cx[index] = bx[index];
+			cy[index] = by[index];
+			ccolor[index] = bcolor[index];
+		}
+		if (piece > 0 && fade_top > 0.0f)
+		{
+			made = menu_shape_cut_side(cx, cy, ccolor, made, top + fade_top, TRUE, ax, ay, acolor);
+			for (index = 0; index < made; index++)
+			{
+				cx[index] = ax[index];
+				cy[index] = ay[index];
+				ccolor[index] = acolor[index];
+			}
+		}
+		if (piece < 2 && fade_bottom > 0.0f)
+		{
+			made = menu_shape_cut_side(cx, cy, ccolor, made, bottom - fade_bottom, FALSE, ax, ay, acolor);
+			for (index = 0; index < made; index++)
+			{
+				cx[index] = ax[index];
+				cy[index] = ay[index];
+				ccolor[index] = acolor[index];
+			}
+		}
+		if (piece == 0)
+		{
+			made = menu_shape_cut_side(cx, cy, ccolor, made, top + fade_top, FALSE, ax, ay, acolor);
+			for (index = 0; index < made; index++)
+				acolor[index] = menu_shape_faded(acolor[index], (ay[index] - top) / fade_top);
+		}
+		else if (piece == 2)
+		{
+			made = menu_shape_cut_side(cx, cy, ccolor, made, bottom - fade_bottom, TRUE, ax, ay, acolor);
+			for (index = 0; index < made; index++)
+				acolor[index] = menu_shape_faded(acolor[index], (bottom - ay[index]) / fade_bottom);
+		}
+		else
+		{
+			for (index = 0; index < made; index++)
+			{
+				ax[index] = cx[index];
+				ay[index] = cy[index];
+				acolor[index] = ccolor[index];
+			}
+		}
+		menu_shape_polygon_drawn(white, texture, pixels, ax, ay, acolor, made);
 	}
 }
 
