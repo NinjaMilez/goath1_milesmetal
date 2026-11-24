@@ -1,0 +1,19 @@
+# Menu particle galaxy
+
+`particles.zlib` is optional. It is a zlib stream whose uncompressed bytes
+start with little-endian `GALX`, version 1, row count and flags (zero), then
+that many rows of eight IEEE binary16 values:
+
+`x y z sigma | red green blue dust_A_times_hd`
+
+Rows are in the fitted galaxy's disc units. `tools/galaxy_particles.py`
+reads and writes the file. The guest embeds it as it embeds the text MSDF
+atlas; when it is absent, the original `ui.map` bitmap remains in use.
+
+Provenance: our own work. The rows are the parameters of a 3D particle model fitted
+by optimisation to the look of ui.map's galaxy strip (spiral disc, arms, bulge, bar,
+haze, stars and knots, with a dust term), plus 1,500 star clusters traced from it as
+positions, sizes and colours. No pixels of the original bitmap are stored. The look
+is tuned for a soft shoulder tone map (knee 0.75): bar energy x0.7 and a warm tint on
+the bulge and bar. Made with the GOAT H1 Galaxy-3D investigation's `mkasset.py` and
+`tools/galaxy_particles.py`: 358,834 rows.
