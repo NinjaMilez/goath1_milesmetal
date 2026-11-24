@@ -1013,7 +1013,7 @@ static struct
 	long objectives_left_tag, objectives_center_tag, objectives_right_tag, objectives_title_tag, objectives_text_tag;
 	/* (a <dialog>'s) */
 	long dialog_tag, dialog_title_tag, dialog_text_tag, dialog_list_tag, dialog_choice_tag, dialog_foot_tag,
-		dialog_dim_tag;
+		dialog_dim_tag, dialog_alert_text_tag;
 	/* (a <stick>'s) */
 	long stick_tag, stick_label_tag, stick_value_tag, stick_note_tag, stick_hint_tag;
 	/* (a <keyboard>'s) */
@@ -1102,6 +1102,7 @@ static boolean screen_blocks_found(void)
 	screens.dialog_choice_tag = screen_block_tag("pc\\screens\\dialog_choice");
 	screens.dialog_foot_tag = screen_block_tag("pc\\screens\\dialog_foot");
 	screens.dialog_dim_tag = screen_block_tag("pc\\screens\\dialog_dim");
+	screens.dialog_alert_text_tag = screen_block_tag("pc\\screens\\dialog_alert_text");
 	screens.stick_tag = screen_block_tag("pc\\screens\\stick");
 	screens.stick_label_tag = screen_block_tag("pc\\screens\\stick_label");
 	screens.stick_value_tag = screen_block_tag("pc\\screens\\stick_value");
@@ -1120,7 +1121,8 @@ static boolean screen_blocks_found(void)
 		screens.objectives_right_tag == NONE || screens.objectives_title_tag == NONE ||
 		screens.objectives_text_tag == NONE || screens.dialog_tag == NONE || screens.dialog_title_tag == NONE ||
 		screens.dialog_text_tag == NONE || screens.dialog_list_tag == NONE || screens.dialog_choice_tag == NONE ||
-		screens.dialog_foot_tag == NONE || screens.dialog_dim_tag == NONE || screens.stick_tag == NONE ||
+		screens.dialog_foot_tag == NONE || screens.dialog_dim_tag == NONE || screens.dialog_alert_text_tag == NONE ||
+		screens.stick_tag == NONE ||
 		screens.stick_label_tag == NONE || screens.stick_value_tag == NONE || screens.stick_note_tag == NONE ||
 		screens.stick_hint_tag == NONE || screens.keyboard_area_tag == NONE)
 	{
@@ -2040,7 +2042,11 @@ static boolean dialog_build(struct screen_open *open, struct menu_screen const *
 	open->dialog_box = screen_widget_add(widget, screens.dialog_tag, left, 0);
 	open->dialog_foot = screen_widget_add(widget, screens.dialog_foot_tag, left, 0);
 	open->dialog_title = screen_widget_add(widget, screens.dialog_title_tag, (short)(left + DIALOG_TEXT_X), 0);
-	open->dialog_text = screen_widget_add(widget, screens.dialog_text_tag, (short)(left + DIALOG_TEXT_X), 0);
+	/* (an alert's words the stock alert's, PC/CE-5362E74A's: as they are
+	written, in the title's blue, from the left; user 2026-11-24 item 4) */
+	open->dialog_text = screen_widget_add(widget,
+		dialog->style == MENU_SCREEN_STYLE_ALERT ? screens.dialog_alert_text_tag : screens.dialog_text_tag,
+		(short)(left + DIALOG_TEXT_X), 0);
 	if (!open->dialog_box || !open->dialog_foot || !open->dialog_title || !open->dialog_text)
 		return FALSE;
 	if (dialog->label && menu_screen_text(dialog->label, screen_value, &values, label, sizeof(label)))

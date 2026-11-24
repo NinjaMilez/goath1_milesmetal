@@ -119,7 +119,7 @@ at every aspect ratio (in the menus' middle 640) and on a phone.
 
 | Element | Attributes | Meaning |
 | --- | --- | --- |
-| `<dialog>` | `title` (required), `text`, `style` | The box: its title and its words (wrapped to the box, bindings filled). A screen with one has nothing else but its `<list>`. `style="alert"` (GOAT H1's pop-ups) draws the stock alert's box (PC/CE-5362E74A): 159 tall at least, its words at its top, growing only for more words; `stock` (the default) is Quit's |
+| `<dialog>` | `title` (required), `text`, `style` | The box: its title and its words (wrapped to the box, bindings filled). A screen with one has nothing else but its `<list>`. `style="alert"` (GOAT H1's pop-ups) draws the stock alert's box (PC/CE-5362E74A): 159 tall at least, its words at its top in the title's blue from the left, growing only for more words; `stock` (the default) is Quit's |
 | `<list>` | `focus` | (in a `<dialog>`) Its choices: 1 to 4 `<item>`s, `focus` the one focused as it opens (each opening asks anew) |
 
 `screens/quit.xml` (in place of the PC version's Quit question) and
