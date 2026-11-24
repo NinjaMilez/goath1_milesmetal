@@ -7,7 +7,7 @@
   "AUDIO",
   "CONTROLS",
   "GAMEPLAY",
-  "ACCESSIBILITY",
+  "ACCESS",
   "SYSTEM",
   "VR"
  ],
@@ -10947,7 +10947,7 @@
   {
    "id": "S021",
    "origin": "menu",
-   "tab": "ACCESSIBILITY",
+   "tab": "ACCESS",
    "section": "SUBTITLES",
    "old_screen": "SUBTITLES & ADVANCED AUDIO",
    "label": "SUBTITLES",
@@ -10992,7 +10992,7 @@
   {
    "id": "S022",
    "origin": "menu",
-   "tab": "ACCESSIBILITY",
+   "tab": "ACCESS",
    "section": "SUBTITLES",
    "old_screen": "SUBTITLES & ADVANCED AUDIO",
    "label": "SUBTITLE LANGUAGE",
@@ -11062,7 +11062,7 @@
   {
    "id": "P101",
    "origin": "proposed",
-   "tab": "ACCESSIBILITY",
+   "tab": "ACCESS",
    "section": "SUBTITLES",
    "old_screen": "",
    "label": "TEXT SIZE",
@@ -11111,7 +11111,7 @@
   {
    "id": "P102",
    "origin": "proposed",
-   "tab": "ACCESSIBILITY",
+   "tab": "ACCESS",
    "section": "SUBTITLES",
    "old_screen": "",
    "label": "BACKGROUND",
@@ -11159,7 +11159,7 @@
   {
    "id": "P104",
    "origin": "proposed",
-   "tab": "ACCESSIBILITY",
+   "tab": "ACCESS",
    "section": "SUBTITLES",
    "old_screen": "",
    "label": "TEXT COLOR",
@@ -11224,7 +11224,7 @@
   {
    "id": "P105",
    "origin": "proposed",
-   "tab": "ACCESSIBILITY",
+   "tab": "ACCESS",
    "section": "SUBTITLES",
    "old_screen": "",
    "label": "WINDOW COLOR",
@@ -11283,7 +11283,7 @@
   {
    "id": "P106",
    "origin": "proposed",
-   "tab": "ACCESSIBILITY",
+   "tab": "ACCESS",
    "section": "SUBTITLES",
    "old_screen": "",
    "label": "EDGE STYLE",
@@ -11340,7 +11340,7 @@
   {
    "id": "C045",
    "origin": "config",
-   "tab": "ACCESSIBILITY",
+   "tab": "ACCESS",
    "section": "MOTION AND SOUND",
    "old_screen": "INTERFACE › MENU MOTION",
    "label": "MENU ANIMATIONS",
@@ -11385,7 +11385,7 @@
   {
    "id": "C069",
    "origin": "config",
-   "tab": "ACCESSIBILITY",
+   "tab": "ACCESS",
    "section": "MOTION AND SOUND",
    "old_screen": "",
    "label": "SMOOTH SCROLLING",

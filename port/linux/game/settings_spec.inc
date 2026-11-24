@@ -1348,7 +1348,7 @@ char const *const settings_spec_tabs[] =
 	"AUDIO",
 	"CONTROLS",
 	"GAMEPLAY",
-	"ACCESSIBILITY",
+	"ACCESS",
 	"SYSTEM",
 	"VR",
 };

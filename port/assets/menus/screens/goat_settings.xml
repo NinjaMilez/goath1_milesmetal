@@ -23,7 +23,7 @@ Up and Down a page of rows, Home and End the first and last; a tab's row is chos
 		<tab id="audio" label="AUDIO" do="goat tab audio"/>
 		<tab id="controls" label="CONTROLS" do="goat tab controls"/>
 		<tab id="gameplay" label="GAMEPLAY" do="goat tab gameplay"/>
-		<tab id="accessibility" label="ACCESSIBILITY" do="goat tab accessibility"/>
+		<tab id="access" label="ACCESS" do="goat tab access"/>
 		<tab id="system" label="SYSTEM" do="goat tab system"/>
 		<tab id="vr" label="VR" do="goat tab vr" when="vr"/>
 	</tabs>
