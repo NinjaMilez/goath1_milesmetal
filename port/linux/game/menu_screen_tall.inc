@@ -178,8 +178,7 @@ element library's SVGs; a list's row has a burger instead, M7 item 18) */
 /* a change's revert arrow (OPENS_REVERT, M7 item 4): an open loop as tall
 as the arrows, three quarters of a turn, its line and its pieces, its head
 at its right end pointing up (back, as undo's) */
-#define TALL_PLATE_REVERT_LINE 1.75f
-#define TALL_PLATE_REVERT_PIECES 18
+#define TALL_PLATE_REVERT_LINE 1.5f
 /* tabs drawn as folders (style="folder"): the current one's outline, its
 top corners rounded, open at its foot into a line across the strip; its
 fill (the brighter while the tabs have the focus); a marked tab's dot */
@@ -4770,6 +4769,7 @@ long halo_screen_width(void);
 void menu_shape_rounded_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill,
 	pixel32 color);
 void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, pixel32 color);
+void menu_shape_revert(real cx, real cy, real radius, real line, pixel32 color);
 void menu_shape_cut_set(real const *cut);
 boolean menu_shape_cut_get(real *cut);
 void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bottom);
@@ -5017,28 +5017,16 @@ static void tall_plate_arrows(struct screen_row_widgets const *row, short column
 		}
 		return;
 	}
-	/* port: (a change waiting in the changes pop-up: no arrows, an open-loop
-	arrow at its right, from its right round under to its top; M7 item 4) */
+	/* port: (a change waiting in the changes pop-up: no arrows, an
+	anticlockwise open-loop arrow at its right, its head at its top pointing
+	left; one vector path, menu_shape_revert; M7 item 4, user 2026-11-24
+	items 1, 2) */
 	if (opens == MENU_TABLE_OPENS_REVERT)
 	{
 		pixel32 color = (pixel32)((disabled ? 0x55UL : 0xFFUL) << 24 | 0xFFFFFFUL);
-		real line = TALL_PLATE_REVERT_LINE, radius = half - line, cx = x1 - radius - 1.75f * line;
-		real inner = radius - line * 0.5f, outer = radius + line * 0.5f;
-		real step = 4.71238898f / (real)TALL_PLATE_REVERT_PIECES;
-		long piece;
+		real line = TALL_PLATE_REVERT_LINE, radius = half - 1.4f * line;
 
-		for (piece = 0; piece < TALL_PLATE_REVERT_PIECES; piece++)
-		{
-			real c0 = (real)cos((double)(step * (real)piece)), s0 = (real)sin((double)(step * (real)piece));
-			real c1 = (real)cos((double)(step * (real)(piece + 1))), s1 = (real)sin((double)(step * (real)(piece + 1)));
-
-			menu_shape_triangle(cx + outer * c0, middle + outer * s0, cx + inner * c0, middle + inner * s0,
-				cx + outer * c1, middle + outer * s1, color);
-			menu_shape_triangle(cx + inner * c0, middle + inner * s0, cx + inner * c1, middle + inner * s1,
-				cx + outer * c1, middle + outer * s1, color);
-		}
-		menu_shape_triangle(cx + radius - 1.75f * line, middle + 0.5f, cx + radius + 1.75f * line, middle + 0.5f,
-			cx + radius, middle - 2.0f * line, color);
+		menu_shape_revert(x1 - radius - 0.5f * line - 0.5f, middle, radius, line, color);
 		return;
 	}
 	/* (the CE's arrows, their own strength, a third at a limit and again

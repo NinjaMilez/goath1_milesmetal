@@ -68,6 +68,7 @@ void menu_shape_rounded_picture(struct bitmap_data *bitmap, real x0, real y0, re
 void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bottom);
 void menu_shape_caret(real x, real y0, real y1, real width, pixel32 color);
 void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, pixel32 color);
+void menu_shape_revert(real cx, real cy, real radius, real line, pixel32 color);
 real menu_shape_pixels(void);
 void menu_shape_cut_set(real const *cut);
 boolean menu_shape_cut_get(real *cut);
@@ -921,6 +922,39 @@ void menu_shape_triangle(
 	x[2] = (x2 - MENU_SHAPE_PIXEL_ORIGIN) * pixels;
 	y[2] = (y2 - MENU_SHAPE_PIXEL_ORIGIN) * pixels;
 	menu_shape_triangle_pixels(white, pixels, x, y, color);
+}
+
+/* port: the revert arrow (user 2026-11-24 items 1, 2): an open ring about
+cx, cy (the screen's units) line wide on radius, from its top round to the
+right, under and up to its left, its head at the top pointing left (an
+anticlockwise arrow); one closed path (outer arc, inner arc back, the head),
+drawn as every shape is (menu_shape_outline_draw), its rim blended */
+void menu_shape_revert(
+	real cx,
+	real cy,
+	real radius,
+	real line,
+	pixel32 color)
+{
+	static struct menu_shape_outline outline;
+	struct bitmap_data *white = menu_shape_white();
+	real pixels = menu_shape_pixels();
+	real quarter = MENU_SHAPE_QUARTER_TURN;
+	real x = (cx - MENU_SHAPE_PIXEL_ORIGIN) * pixels, y = (cy - MENU_SHAPE_PIXEL_ORIGIN) * pixels;
+	real r = radius * pixels, w = line * pixels, wing = 1.4f * w;
+	real outer = r + 0.5f * w, inner = r - 0.5f * w;
+
+	if (!white || !(color >> 24) || inner <= 0.0f)
+		return;
+	outline.count = 0;
+	/* (the top, -a quarter turn, round by the right and under to the left) */
+	menu_shape_outline_arc(&outline, x, y, outer, -quarter, 2.0f * quarter);
+	menu_shape_outline_arc(&outline, x, y, inner, 2.0f * quarter, -quarter);
+	/* (the head: its inner wing, its point to the left, its outer wing) */
+	menu_shape_outline_point(&outline, x, y - (r - wing));
+	menu_shape_outline_point(&outline, x - 1.5f * wing, y - r);
+	menu_shape_outline_point(&outline, x, y - (r + wing));
+	menu_shape_outline_draw(white, NULL, pixels, &outline, 0.0f, color, 0);
 }
 
 /* a text field's caret: a bar from x, width units wide (a pixel at least),
