@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- GOAT H1's Settings (display.goat_menus; docs/menu_screens.md, "GOAT H1's Settings"), in the place of Settings'
 first tab (video_settings_screen) as SETTINGS opens it. The tall layout: the tabs (PINNED first, only while a row is
-pinned (goat.pins), then DISPLAY to VR, VR's only in the headset), the
+pinned (goat.pins), then DISPLAY to VR, VR's only in the headset, and HELP last: linked pages of how Settings works, goat_help.inc), the
 tab's rows in the table at the left (the row source settings.rows, port/linux/game/goat_settings.inc: each row a row of
 the settings pages' own, as tools/settings_spec.py lists them in port/linux/game/settings_spec.inc), and in the panel the
 chosen row's help. Left and right step a row's value, A steps it on or opens its page; the values wait until OK (Y),
@@ -26,6 +26,7 @@ Up and Down a page of rows, Home and End the first and last; a tab's row is chos
 		<tab id="access" label="ACCESS" do="goat tab access"/>
 		<tab id="system" label="SYSTEM" do="goat tab system"/>
 		<tab id="vr" label="VR" do="goat tab vr" when="vr"/>
+		<tab id="help" label="HELP" do="goat tab help"/>
 	</tabs>
 	<table source="settings.rows" do="goat row" left="goat left" right="goat right" pin="goat pin" style="plate" empty="No settings here on this computer.">
 		<column id="label" label="SETTING" kind="strong" width="200" grow="72" title-width="96" touch="12 7 200 0 72"/>

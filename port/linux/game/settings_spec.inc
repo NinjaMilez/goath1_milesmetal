@@ -1351,6 +1351,7 @@ char const *const settings_spec_tabs[] =
 	"ACCESS",
 	"SYSTEM",
 	"VR",
+	"HELP",
 };
 
 /* (QUICK's rows, of settings_spec_rows) */
@@ -1359,6 +1360,6 @@ short const settings_spec_quick[] =
 	-1
 };
 
-short const settings_spec_tab_count = 9;
+short const settings_spec_tab_count = 10;
 short const settings_spec_row_count = 267;
 short const settings_spec_quick_count = 0;

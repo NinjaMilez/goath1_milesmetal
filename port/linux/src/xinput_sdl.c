@@ -1269,8 +1269,9 @@ static void keyboard_gamepad(const struct platform_input_state *input, XINPUT_GA
 	pad->bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER] |= analog(!settings && k[SDL_SCANCODE_R]);
 	/* (L as the left trigger: the server browsers' Filters, drawn as L) */
 	pad->bAnalogButtons[XINPUT_GAMEPAD_LEFT_TRIGGER] |= analog(!settings && k[SDL_SCANCODE_L]);
-	/* (/ as R3 in a server browser: its SEARCH, drawn as /) */
-	if (browser && k[SDL_SCANCODE_SLASH])
+	/* (/ as R3 in a server browser: its SEARCH, drawn as /; and on GOAT H1's
+	Settings, its PIN: halo_keyboard_menu_tabs, user 2026-11-24 item 17) */
+	if ((browser || halo_keyboard_menu_tabs_active()) && k[SDL_SCANCODE_SLASH])
 		pad->wButtons |= XINPUT_GAMEPAD_RIGHT_THUMB;
 }
 

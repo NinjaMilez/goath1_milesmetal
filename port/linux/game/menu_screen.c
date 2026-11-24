@@ -541,6 +541,7 @@ static struct screen_action const screen_actions[] =
 	{ "goat tab access", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat tab system", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat tab vr", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat tab help", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat left", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat right", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat row", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
@@ -584,7 +585,7 @@ static char const *const screen_action_names[] =
 	"layout color right", "layout bindings use", "dlss accept", "dlss remove", "dlss restart", "dlss page up",
 	"dlss page down", "data add", "data open folder", "goat tab pinned", "goat tab display", "goat tab graphics",
 	"goat tab audio", "goat tab controls", "goat tab gameplay", "goat tab access", "goat tab system",
-	"goat tab vr", "goat left", "goat right", "goat row", "goat ok", "goat reset", "goat pin", "goat back",
+	"goat tab vr", "goat tab help", "goat left", "goat right", "goat row", "goat ok", "goat reset", "goat pin", "goat back",
 	"goat choose", "goat restart", "goat cancel", "goat changes", "goat changes row", "goat changes revert",
 	"goat changes save", "goat changes revert ok", "goat changes save ok", "goat leave save", "goat leave discard",
 };

@@ -18,6 +18,7 @@ a link open that page. */
 #include "settings_spec.inc"
 #include "menu_scroll.h" /* port: port/linux/game/menu_scroll.c */
 #include "menu_nav.h" /* port: port/linux/game/menu_nav.c */
+#include "goat_help.inc" /* port: HELP's pages (user 2026-11-24 item 15) */
 
 /* (menu_tags.c's: a screen opened from a widget as a handler's open opens
 one, and back to the screen before) */
@@ -52,6 +53,9 @@ struct goat_row
 	char const *heading;
 	struct halo_menu_model_screen const *screen;
 	struct halo_menu_model_row const *row;
+	/* port: a HELP page's row (goat_help.inc): its line + 1 (0: not one;
+	spec NONE, heading NULL) */
+	short help;
 };
 
 static struct
@@ -486,13 +490,192 @@ static void goat_pin_switch(short spec)
 }
 
 /* the tab's rows, as they are this frame */
+/* port: HELP (user 2026-11-24 item 15): the pages of goat_help.inc, linked
+as a web page's are. TOPICS first; A on a row with a link opens its page,
+B goes back a page, on the row that opened it; another tab, or Settings
+opening again, starts at TOPICS */
+#define GOAT_HELP_DEPTH 8
+
+static struct
+{
+	/* the pages open past TOPICS (goat_help_pages_all's), and the row (its
+	line + 1) each was opened from */
+	short stack[GOAT_HELP_DEPTH];
+	short from[GOAT_HELP_DEPTH];
+	short depth;
+	/* the row chosen as the page shows (its line + 1; 0: its first) */
+	short jump;
+} goat_help;
+
+/* HELP's tab (settings_spec_tabs'; NONE: none) */
+static short goat_help_tab(void)
+{
+	static short tab = -2;
+	short index;
+
+	if (tab == -2)
+	{
+		tab = NONE;
+		for (index = 0; index < settings_spec_tab_count; index++)
+		{
+			if (!_stricmp(settings_spec_tabs[index], "HELP"))
+				tab = index;
+		}
+	}
+	return tab;
+}
+
+static boolean goat_help_shown(void)
+{
+	return goat_help_tab() != NONE && goat.tab == goat_help_tab();
+}
+
+static struct goat_help_page const *goat_help_page(void)
+{
+	return &goat_help_pages_all[goat_help.depth ? goat_help.stack[goat_help.depth - 1] : 0];
+}
+
+/* a row listed's HELP line (NULL: not one) */
+static struct goat_help_line const *goat_help_line_at(short index)
+{
+	if (index < 0 || index >= goat.count || !goat.rows[index].help)
+		return NULL;
+	return &goat_help_page()->lines[goat.rows[index].help - 1];
+}
+
+/* whether a row listed is a section's heading (not a setting's row, a
+link's or a HELP line) */
+static boolean goat_row_heading(short index)
+{
+	return goat.rows[index].spec == NONE && !goat.rows[index].help;
+}
+
+/* the page's rows: its title, then its lines */
+static void goat_help_list(void)
+{
+	struct goat_help_page const *page = goat_help_page();
+	short index;
+
+	goat.rows[goat.count].spec = NONE;
+	goat.rows[goat.count++].heading = page->title;
+	for (index = 0; index < page->count && goat.count < GOAT_ROWS - 1; index++)
+	{
+		goat.rows[goat.count].spec = NONE;
+		goat.rows[goat.count++].help = (short)(index + 1);
+	}
+}
+
+/* the row a jump back chooses (fallback if there is none) */
+static short goat_help_jump_row(short fallback)
+{
+	short index;
+
+	for (index = 0; goat_help.jump && index < goat.count; index++)
+	{
+		if (goat.rows[index].help == goat_help.jump)
+			return index;
+	}
+	return fallback;
+}
+
+static void goat_help_reset(void)
+{
+	goat_help.depth = 0;
+	goat_help.jump = 0;
+}
+
+/* A on a HELP row: its link's page opened (TRUE: a HELP row's, done) */
+static boolean goat_help_open(short index)
+{
+	struct goat_help_line const *line = goat_help_line_at(index);
+	short page;
+
+	if (!line)
+		return FALSE;
+	if (!line->link)
+		return TRUE;
+	for (page = 0; page < (short)NUMBEROF(goat_help_pages_all); page++)
+	{
+		if (!strcmp(goat_help_pages_all[page].id, line->link))
+			break;
+	}
+	if (page >= (short)NUMBEROF(goat_help_pages_all) || goat_help.depth >= GOAT_HELP_DEPTH)
+		return TRUE;
+	goat_help.from[goat_help.depth] = goat.rows[index].help;
+	goat_help.stack[goat_help.depth++] = page;
+	goat_help.jump = 0;
+	goat.refocus = TRUE;
+	platform_log("menus: GOAT settings: help page %s", goat_help_pages_all[page].id);
+	ui_play_audio_feedback_sound(SOUND_CURSOR);
+	return TRUE;
+}
+
+/* B on a HELP page past TOPICS: back a page, on the row that opened it */
+static boolean goat_help_back(void)
+{
+	if (!goat_help_shown() || !goat_help.depth)
+		return FALSE;
+	goat_help.depth--;
+	goat_help.jump = goat_help.from[goat_help.depth];
+	goat.refocus = TRUE;
+	platform_log("menus: GOAT settings: help page %s", goat_help_page()->id);
+	ui_play_audio_feedback_sound(SOUND_BACK);
+	return TRUE;
+}
+
+/* a HELP row's cells: its words, and a link's arrow */
+static void goat_help_cell(short index, char const *column, struct menu_table_cell *cell)
+{
+	struct goat_help_line const *line = goat_help_line_at(index);
+	char text[96];
+
+	if (!line)
+		return;
+	if (!strcmp(column, "label"))
+		snprintf(text, sizeof(text), "%s", line->label);
+	else if (!strcmp(column, "value") && line->link)
+	{
+		snprintf(text, sizeof(text), "%s", GOAT_OPENS);
+		cell->opens = MENU_TABLE_OPENS_PAGE;
+	}
+	else
+		return;
+	halo_menus_utf16(text, cell->text, MENU_TABLE_TEXT_LENGTH);
+}
+
+/* the chosen HELP row's goat.* bindings (TRUE where they are its own) */
+static boolean goat_help_value(char const *name, char *value, unsigned long size)
+{
+	struct goat_help_line const *line = goat_help_line_at(goat.chosen);
+
+	if (!line)
+		return FALSE;
+	if (!strcmp(name, "goat.title"))
+		snprintf(value, size, "%s", line->label);
+	else if (!strcmp(name, "goat.crumb"))
+		snprintf(value, size, "HELP \342\200\272 %s", goat_help_page()->title);
+	else if (!strcmp(name, "goat.help"))
+		snprintf(value, size, "%s", line->text);
+	else if (!strcmp(name, "goat.edited"))
+		value[0] = 0;
+	else
+		return FALSE;
+	return TRUE;
+}
+
 static void goat_list(void)
 {
 	char const *section = NULL;
 	short index;
 
 	goat.count = 0;
+	memset(goat.rows, 0, sizeof(goat.rows));
 	goat_pins_list();
+	if (goat_help_shown())
+	{
+		goat_help_list();
+		return;
+	}
 	if (goat.tab == 0)
 	{
 		for (index = 0; index < goat_pins.listed_count; index++)
@@ -1193,7 +1376,7 @@ static short goat_off_heading(struct menu_table_view *view, short focused, short
 {
 	short index = (short)(goat.first + focused);
 
-	if (focused == NONE || view->hover || index >= goat.count || goat.rows[index].spec != NONE)
+	if (focused == NONE || view->hover || index >= goat.count || !goat_row_heading(index))
 		return focused;
 	if (goat.chosen > index && index == 0)
 	{
@@ -1220,7 +1403,7 @@ row can, its panel saying why) */
 static int goat_takes(void *data, short row)
 {
 	(void)data;
-	return goat_row_at(row) != NULL;
+	return goat_row_at(row) != NULL || goat_help_line_at(row) != NULL;
 }
 
 /* port: (M7 item 14: a row the pointer passes over takes the highlight
@@ -1230,7 +1413,7 @@ static int goat_hover_takes(void *data, short row)
 	struct goat_row const *listed = goat_row_at(row);
 
 	(void)data;
-	return listed && !goat_row_dimmed(listed);
+	return (listed && !goat_row_dimmed(listed)) || goat_help_line_at(row) != NULL;
 }
 
 /* port: the keyboard's own keys on Settings (B5, menu_nav.c, which the
@@ -1267,11 +1450,12 @@ static short goat_nav_list(void)
 	{
 		struct goat_row const *listed = &goat.rows[index];
 
-		if (listed->spec == NONE && index)
+		if (goat_row_heading(index) && index)
 			group++;
-		goat_nav.rows[index].kind = listed->spec == NONE ? MENU_NAV_HEADING : MENU_NAV_ROW;
+		goat_nav.rows[index].kind = goat_row_heading(index) ? MENU_NAV_HEADING : MENU_NAV_ROW;
 		goat_nav.rows[index].group = group;
-		goat_nav.rows[index].id = listed->heading ? listed->heading : settings_spec_rows[listed->spec].id;
+		goat_nav.rows[index].id = listed->heading ? listed->heading : listed->help ?
+			goat_help_line_at(index)->label : settings_spec_rows[listed->spec].id;
 	}
 	return goat.count;
 }
@@ -1291,6 +1475,7 @@ static void goat_tab_show(short tab)
 	}
 	goat.tab = tab;
 	goat.refocus = TRUE;
+	goat_help_reset();
 }
 
 /* (a key's code as menu_nav.c names it) */
@@ -1307,6 +1492,16 @@ static int goat_nav_key(short key_code)
 	return MENU_NAV_KEY_OTHER;
 }
 
+/* port: a row pinned, or unpinned (items 16 and 17: R3, /, or a click on
+its mark) */
+static void goat_pin_row(struct goat_row const *listed)
+{
+	goat_pin_switch(listed->spec);
+	platform_log("menus: GOAT settings: %s %s", settings_spec_rows[listed->spec].id,
+		goat_pins_has(listed->spec) ? "pinned" : "unpinned");
+	ui_play_audio_feedback_sound(SOUND_CURSOR);
+}
+
 /* each frame, while Settings is the top screen and no number is typed (its
 keys passed to it then: halo_keyboard_menu_tabs): Ctrl+Tab and
 Ctrl+Shift+Tab, Ctrl+Page Up and Page Down, and Ctrl+1 to 9 (9 the last) the
@@ -1316,7 +1511,21 @@ first row and the last (goat_scroll_update moves the focus) */
 static void goat_keys(struct menu_table_view *view)
 {
 	struct key_stroke key;
-	short tabs = (short)(settings_spec_tab_count - (halo_menus_platform("vr", 2) > 0 ? 0 : 1));
+	/* (the tabs shown alone: PINNED while a row is pinned, VR with a
+	headset; Ctrl+1 the first shown, 9 the last) */
+	short shown_tabs[32], shown_count = 0, at = 0, index;
+
+	for (index = 0; index < settings_spec_tab_count && shown_count < (short)NUMBEROF(shown_tabs); index++)
+	{
+		if ((index == 0 && !goat_pins_shown()) ||
+			(!_stricmp(settings_spec_tabs[index], "VR") && halo_menus_platform("vr", 2) <= 0))
+		{
+			continue;
+		}
+		if (index == goat.tab)
+			at = shown_count;
+		shown_tabs[shown_count++] = index;
+	}
 
 	if (!view->screen || ui_widget_port_active_screen(view->screen->local_player_index) != view->screen ||
 		(goat.typing && (goat.keyboard_up || text_field_editing(NULL))))
@@ -1330,13 +1539,10 @@ static void goat_keys(struct menu_table_view *view)
 			(TEST_FLAG(key.modifier_flags, KEY_MODIFIER_CONTROL_BIT) ? MENU_NAV_CTRL : 0) |
 			(TEST_FLAG(key.modifier_flags, 2) ? MENU_NAV_ALT : 0);
 		int nav = goat_nav_key(key.key_code);
-		/* (from PINNED while it is shown, else from DISPLAY: Ctrl+1 the
-		first shown) */
-		short first = (short)(goat_pins_shown() ? 0 : 1);
-		int tab = menu_nav_tab_key(nav, modifiers, goat.tab - first, tabs - first);
+		int tab = menu_nav_tab_key(nav, modifiers, at, shown_count);
 
 		if (tab != MENU_NAV_NONE)
-			tab += first;
+			tab = shown_tabs[tab];
 
 		if (modifiers & MENU_NAV_ALT)
 			continue;
@@ -1400,7 +1606,8 @@ static void goat_scroll_update(struct menu_table_view *view)
 	if (goat.refocus && goat.count > 0)
 	{
 		goat.refocus = FALSE;
-		scroll->chosen = (short)(goat.rows[0].spec == NONE && goat.count > 1 ? 1 : 0);
+		scroll->chosen = goat_help_jump_row((short)(goat_row_heading(0) && goat.count > 1 ? 1 : 0));
+		goat_help.jump = 0;
 		for (index = 0; goat.jump && index < goat.count; index++)
 		{
 			if (goat.rows[index].spec == goat.jump - 1)
@@ -1582,7 +1789,8 @@ static void goat_update(struct menu_table_view *view)
 	{
 		goat.refocus = FALSE;
 		goat.first = 0;
-		goat.chosen = (short)(goat.rows[0].spec == NONE && goat.count > 1 ? 1 : 0);
+		goat.chosen = goat_help_jump_row((short)(goat_row_heading(0) && goat.count > 1 ? 1 : 0));
+		goat_help.jump = 0;
 		for (index = 0; goat.jump && index < goat.count; index++)
 		{
 			if (goat.rows[index].spec == goat.jump - 1)
@@ -1618,7 +1826,7 @@ static void goat_update(struct menu_table_view *view)
 
 static int goat_heading(short index, unsigned short *words, short size)
 {
-	if (index < 0 || index >= goat.count || goat.rows[index].spec != NONE)
+	if (index < 0 || index >= goat.count || !goat_row_heading(index))
 		return FALSE;
 	halo_menus_utf16(goat.rows[index].heading, words, size);
 	return TRUE;
@@ -1634,7 +1842,10 @@ static void goat_cell(short index, char const *column, int focused, struct menu_
 	(void)focused;
 	cell->frame = NONE;
 	if (!listed)
+	{
+		goat_help_cell(index, column, cell);
 		return;
+	}
 	if (goat_link(listed))
 	{
 		goat_link_cell(listed, column, cell);
@@ -1708,6 +1919,7 @@ static void goat_opened(void)
 	goat.refocus = TRUE;
 	goat_nav.restore = TRUE;
 	goat_pins.held = FALSE;
+	goat_help_reset();
 	goat_pins_list();
 	if (goat.tab == 0 && !goat_pins.pinned_count)
 		goat.tab = 1;
@@ -1984,6 +2196,8 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 	value[0] = 0;
 	if (goat_link_value(listed, name, value, size))
 		return value[0] != 0;
+	if (goat_help_value(name, value, size))
+		return value[0] != 0;
 	if (goat_notice_value(name, value, size))
 		return value[0] != 0;
 	if (!strcmp(name, "goat.can_restart"))
@@ -2254,7 +2468,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	if (!strcmp(name, "goat cancel"))
 	{
 		if (!(goat.typing && !goat.keyboard_up && text_field_editing(NULL)) && !goat_in_submenu() &&
-			settings_pending.count)
+			!(goat_help_shown() && goat_help.depth) && settings_pending.count)
 		{
 			platform_log("menus: GOAT settings: leaving with %d changes: asked", (int)settings_pending.count);
 			if (!menu_tags_open(widget, event, "screens/goat_leave", &widget_deleted))
@@ -2279,7 +2493,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		if (!strcmp(name, "goat ok"))
 			text_field_end(TRUE);
 	}
-	if (!strcmp(name, "goat back") && goat_submenu_back())
+	if (!strcmp(name, "goat back") && (goat_submenu_back() || goat_help_back()))
 		return TRUE;
 	if (!strcmp(name, "goat restart"))
 		return goat_restart_now();
@@ -2316,6 +2530,9 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		return TRUE;
 	}
 	/* (the action's row is the table's shown one: after goat.first) */
+	/* port: (A on a HELP row: its link's page, item 15) */
+	if (!strcmp(name, "goat row") && goat_help_shown())
+		return goat_help_open(row == NONE ? goat.chosen : (short)(goat.first + row));
 	listed = goat_row_at(row == NONE ? goat.chosen : (short)(goat.first + row));
 	if (!listed)
 		return FALSE;
@@ -2323,12 +2540,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		return goat_link_action(listed, name);
 	if (!strcmp(name, "goat pin"))
 	{
-		/* (items 16 and 17: R3, /, or a click on its mark, pins the row or
-		unpins it) */
-		goat_pin_switch(listed->spec);
-		platform_log("menus: GOAT settings: %s %s", settings_spec_rows[listed->spec].id,
-			goat_pins_has(listed->spec) ? "pinned" : "unpinned");
-		ui_play_audio_feedback_sound(SOUND_CURSOR);
+		goat_pin_row(listed);
 		return TRUE;
 	}
 	if (!strcmp(name, "goat reset"))
@@ -2514,7 +2726,7 @@ static void goat_submenu_frame(void)
 	if (goat_sub_refocused)
 		return;
 	goat_sub_refocused = TRUE;
-	if (goat.tab == 0)
+	if (goat.tab == 0 || goat_help_shown())
 	{
 		goat_sub.name = NULL;
 		goat_sub.back = FALSE;

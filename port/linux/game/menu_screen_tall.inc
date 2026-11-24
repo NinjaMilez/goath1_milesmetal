@@ -3317,8 +3317,10 @@ static void tall_control_frame(struct screen_tall *tall, struct screen_row_widge
 	centred between arrows past its pill) */
 	if (tall->plates && control == MENU_TABLE_CONTROL_PIP)
 		control = MENU_TABLE_CONTROL_NONE;
+	/* (none on a value of no words, control or page: a HELP page's row's,
+	user 2026-11-24 item 15) */
 	spin = tall->plates && control != MENU_TABLE_CONTROL_SEGMENTS && choices[0] &&
-		whole > 2 * TALL_PLATE_ARROW_ROOM;
+		whole > 2 * TALL_PLATE_ARROW_ROOM && (cell->text[0] || control != MENU_TABLE_CONTROL_NONE || cell->opens);
 	if ((control == MENU_TABLE_CONTROL_NONE || control == MENU_TABLE_CONTROL_PIP) && !spin)
 		row->control_room[column_index] = 0;
 	row->control_spin[column_index] = spin;
