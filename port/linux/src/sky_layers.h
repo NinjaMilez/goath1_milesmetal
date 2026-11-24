@@ -2,9 +2,10 @@
 SKY_LAYERS.H
 
 ui.map's sky layers under the menu's particle galaxy (the space nebula,
-the stars and the star mask) drawn from our own baked tiles (sky_layers.c):
-the stars and the mask as the menu loads, the nebula, from the bitmap's own
-colours, when the sky first draws it. The tags' side, which finds the bitmaps,
+the stars, the star mask and the planet) drawn from our own baked tiles
+(sky_layers.c): the stars and the mask as the menu loads, the nebula, from
+the bitmap's own colours, and the planet, a lit sphere from the sprite's own
+surface (sky_planet.c), when the sky first draws them. The tags' side, which finds the bitmaps,
 is port/linux/game/galaxy_sky.c. Without HALO_VULKAN, or with the setting
 display.menu_galaxy "off", nothing is registered and the bitmaps are drawn.
 */
@@ -19,6 +20,7 @@ enum
 	SKY_LAYER_NEBULA,
 	SKY_LAYER_STARS,
 	SKY_LAYER_MASK,
+	SKY_LAYER_PLANET,
 	SKY_LAYER_COUNT
 };
 

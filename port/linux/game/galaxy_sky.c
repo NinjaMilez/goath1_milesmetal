@@ -32,6 +32,7 @@ static char const *const layer_tags[SKY_LAYER_COUNT] =
 	"sky\\sky_x10\\bitmaps\\space",
 	"sky\\space\\bitmaps\\stars",
 	"sky\\space\\bitmaps\\star mask",
+	"sky\\planets\\threshold space",
 };
 
 static struct bitmap_data *galaxy_bitmap;

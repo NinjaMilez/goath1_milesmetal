@@ -21,9 +21,14 @@ stretches.
 
 display.menu_stars_brightness brightens the stars (and the galaxy's point
 stars, galaxy_image.c) past the original's.
+
+The planet in place of sky\planets\threshold space is a sphere lit by real
+lights, baked like the nebula when the sky first draws it, from the sprite as
+the game has loaded it (sky_planet.c).
 */
 
 #include "sky_layers.h"
+#include "sky_planet.h"
 #include "../game/galaxy_sky.h" /* port: port/linux/game/galaxy_sky.c */
 #include "platform.h"
 #include "port_config.h"
@@ -80,8 +85,9 @@ static struct
 	int chosen_said[SKY_LAYER_COUNT];
 	/* the stars' bake's brightness */
 	float stars_gain;
-	/* the registered layers: the nebula is made when first drawn */
-	int registered, nebula_baked;
+	/* the registered layers: the nebula and the planet are made when first
+	drawn (the planet baked, or not to be tried again) */
+	int registered, nebula_baked, planet_baked, planet_failed;
 } layers;
 
 static uint32_t layer_hash(uint32_t x, uint32_t y, uint32_t z)
@@ -252,33 +258,44 @@ static int layer_bake(int which)
 	return 1;
 }
 
-/* the bitmap's first level, as RGB floats (malloc's), or NULL */
-static float *nebula_guide_read(unsigned long data, const struct xgpu_texture_description *description)
+/* a bitmap's first level, as ARGB words (malloc's), or NULL */
+static DWORD *layer_words_read(unsigned long data, const struct xgpu_texture_description *description)
 {
-	unsigned long width = description->width, height = description->height, count = width * height, index;
+	unsigned long width = description->width, height = description->height;
 	unsigned char const *texels = (unsigned char const *)PLATFORM_PHYSICAL_TO_VIRTUAL(data);
 	DWORD *words;
-	float *guide;
 
 	if (!data || description->cube_map || description->depth > 1 || !width || !height || width > 1024 ||
 		height > 1024 || description->format == 0x0b)
 	{
 		return NULL;
 	}
-	words = malloc(count * sizeof(DWORD));
-	guide = malloc(count * 3 * sizeof(float));
-	if (!words || !guide)
-	{
-		free(words);
-		free(guide);
+	words = malloc(width * height * sizeof(DWORD));
+	if (!words)
 		return NULL;
-	}
 	if (description->compressed)
 		xgpu_texture_decode_dxt(description, 0, texels, words);
 	else if (!xgpu_texture_decode_level(description, 0, texels, NULL, words))
 	{
 		free(words);
-		free(guide);
+		return NULL;
+	}
+	return words;
+}
+
+/* the bitmap's first level, as RGB floats (malloc's), or NULL */
+static float *nebula_guide_read(unsigned long data, const struct xgpu_texture_description *description)
+{
+	unsigned long count = description->width * description->height, index;
+	DWORD *words = layer_words_read(data, description);
+	float *guide;
+
+	if (!words)
+		return NULL;
+	guide = malloc(count * 3 * sizeof(float));
+	if (!guide)
+	{
+		free(words);
 		return NULL;
 	}
 	/* (ARGB words) */
@@ -403,6 +420,42 @@ static int nebula_bake(unsigned long data, const struct xgpu_texture_description
 	return 1;
 }
 
+/* the planet from the sprite as loaded: 1 baked, 0 not now (its texels not
+there yet: chosen again), -1 never (the original drawn) */
+static int planet_bake(unsigned long data, const struct xgpu_texture_description *description)
+{
+	unsigned long started = GetTickCount(), width = description->width, index;
+	DWORD *words;
+	unsigned char *pixels;
+	DWORD any = 0;
+
+	if (description->width != description->height || width < 64)
+		return -1;
+	words = layer_words_read(data, description);
+	if (!words)
+		return -1;
+	for (index = 0; index < width * width; index++)
+		any |= words[index];
+	if (!any)
+	{
+		free(words);
+		xgpu_texture_replacements_changed();
+		return 0;
+	}
+	pixels = layer_pixels(SKY_LAYER_PLANET, sky_planet_size(width));
+	if (!pixels || !sky_planet_bake((const uint32_t *)words, width, pixels))
+	{
+		free(words);
+		platform_log("sky layers: no memory for the planet: the original sprite is drawn");
+		return -1;
+	}
+	free(words);
+	platform_log("sky layers: the planet baked as a lit sphere (%lu) in %lu ms", sky_planet_size(width),
+		GetTickCount() - started);
+	layers.planet_baked = 1;
+	return 1;
+}
+
 #endif
 
 void sky_layers_forget(void)
@@ -450,7 +503,8 @@ void sky_layers_register(void)
 	platform_log("sky layers: stars %d (brightness %.2f) and mask %d ready in %lu ms", STARS_SIZE,
 		(double)layers.stars_gain, MASK_SIZE, GetTickCount() - started);
 	for (which = 0; which < SKY_LAYER_COUNT; which++)
-		if (layers.pixels[which] && (which != SKY_LAYER_NEBULA || layers.nebula_baked))
+		if (layers.pixels[which] && (which != SKY_LAYER_NEBULA || layers.nebula_baked) &&
+			(which != SKY_LAYER_PLANET || layers.planet_baked))
 			layers.image[which] = xgpu_image_create(layers.pixels[which], layers.size[which], layers.size[which],
 				layers.levels[which], XGPU_IMAGE_RGBA, FALSE);
 	layers.registered = 1;
@@ -480,11 +534,27 @@ unsigned int sky_layers_texture(unsigned long data, const struct xgpu_texture_de
 				layers.image[which] = xgpu_image_create(layers.pixels[which], layers.size[which],
 					layers.size[which], layers.levels[which], XGPU_IMAGE_RGBA, FALSE);
 			}
+			/* (the planet from the sprite as loaded, the first time it is drawn) */
+			if (which == SKY_LAYER_PLANET && !layers.image[which])
+			{
+				int baked = layers.planet_baked;
+
+				if (!baked && !layers.planet_failed)
+				{
+					baked = planet_bake(data, description);
+					layers.planet_failed = baked < 0;
+				}
+				if (baked <= 0)
+					return 0;
+				layers.image[which] = xgpu_image_create(layers.pixels[which], layers.size[which],
+					layers.size[which], layers.levels[which], XGPU_IMAGE_RGBA, FALSE);
+			}
 			if (!layers.image[which])
 				return 0;
 			if (!layers.chosen_said[which])
 				platform_log("sky layers: the baked %s is drawn in the bitmap's place",
-					which == SKY_LAYER_NEBULA ? "nebula" : which == SKY_LAYER_STARS ? "stars" : "star mask");
+					which == SKY_LAYER_NEBULA ? "nebula" : which == SKY_LAYER_STARS ? "stars" :
+					which == SKY_LAYER_MASK ? "star mask" : "planet");
 			layers.chosen_said[which] = 1;
 			*levels = layers.levels[which];
 			return layers.image[which];
