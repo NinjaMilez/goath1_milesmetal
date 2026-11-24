@@ -91,6 +91,7 @@ short ui_widget_port_foot_lift(void);
 int ui_widget_port_touch_menus(void);
 boolean ui_widget_port_hover_focused(void);
 boolean ui_widget_port_take_click(short *x, short *y);
+boolean ui_widget_port_take_middle(void);
 
 /* port: the pointer's place and its latest click as the screens here lay
 themselves out (menu_view_pointer_layout_y): every place the pointer comes in

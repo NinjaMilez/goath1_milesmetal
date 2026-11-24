@@ -2278,6 +2278,24 @@ static int goat_choices_step(short vertical)
 	return TRUE;
 }
 
+/* port: a view put at offset at once (menu_table_source's scroll_to: the
+thumb dragged, the autoscroll), the glide's target with it */
+static void goat_scroll_at(struct menu_scroll *scroll, float offset)
+{
+	menu_scroll_to(scroll, offset);
+	scroll->offset = scroll->target;
+}
+
+static void goat_scroll_to(float offset)
+{
+	goat_scroll_at(&goat.scroll, offset);
+}
+
+static void goat_choices_scroll_to(float offset)
+{
+	goat_scroll_at(&goat_choices.at.scroll, offset);
+}
+
 static void goat_choices_wheel(float notches)
 {
 	menu_scroll_wheel(&goat_choices.at.scroll, notches, goat_wheel_rows());
@@ -2286,7 +2304,7 @@ static void goat_choices_wheel(float notches)
 struct menu_table_source const pc_menu_goat_choices_source =
 {
 	goat_choices_update, goat_choices_heading, goat_choices_cell, NULL, NULL, goat_choices_step, goat_choices_wheel,
-	NULL,
+	NULL, goat_choices_scroll_to,
 };
 
 /* port: the changes waiting in a list pop-up (screens/goat_changes.xml, M7
@@ -2371,15 +2389,20 @@ static void goat_changes_wheel(float notches)
 	menu_scroll_wheel(&goat_changes.scroll, notches, goat_wheel_rows());
 }
 
+static void goat_changes_scroll_to(float offset)
+{
+	goat_scroll_at(&goat_changes.scroll, offset);
+}
+
 struct menu_table_source const pc_menu_goat_changes_source =
 {
 	goat_changes_update, goat_choices_heading, goat_changes_cell, NULL, NULL, goat_changes_step, goat_changes_wheel,
-	NULL,
+	NULL, goat_changes_scroll_to,
 };
 
 struct menu_table_source const pc_menu_goat_source =
 {
-	goat_update, goat_heading, goat_cell, goat_opened, NULL, goat_step, goat_wheel, goat_drag,
+	goat_update, goat_heading, goat_cell, goat_opened, NULL, goat_step, goat_wheel, goat_drag, goat_scroll_to,
 };
 
 /* whether GOAT H1's Settings takes the place of Settings' first page */

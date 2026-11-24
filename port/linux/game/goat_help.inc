@@ -45,6 +45,8 @@ static struct goat_help_line const goat_help_moving[] =
 {
 	{ "TABS", "LB and RB, or Q and E, step through the tabs. A click on a tab opens it.", NULL },
 	{ "ROWS", "Up and down, the mouse wheel or the pointer choose a row. Left and right change its value.", NULL },
+	{ "SCROLLBAR", "Drag the bar at the right, or click along it. A middle click scrolls toward the pointer; click again to stop.",
+		NULL },
 	{ "HEADINGS", "Rows are grouped under headings. The focus steps past a heading.", NULL },
 	{ "DIMMED ROWS", "A dimmed row needs another setting first. Its panel says which, and A on it goes there.",
 		NULL },

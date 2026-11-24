@@ -223,6 +223,9 @@ struct platform_ui_pointer
 	where it is now (when no tap moved the pointer): a slider it went down
 	on follows it */
 	BOOL finger_held;
+	/* the mouse's middle button's presses since the last read (a table's
+	autoscroll: menu_screen_tall.inc, feedback 2026-11-24-b) */
+	int middle_clicks;
 };
 /* says whether a menu is up; the mouse is released for the menus (desktop),
 or the touchscreen goes to them (Android); a change of mode drops the gesture

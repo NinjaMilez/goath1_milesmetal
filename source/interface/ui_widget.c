@@ -9015,6 +9015,10 @@ item (its place and when), for a slider (menu_functions.c's settings
 slider: a click on its track sets it, the mouse held drags it) */
 static boolean ui_widget_port_pointer_active;
 static boolean ui_widget_port_pointer_held;
+/* port: (the middle button's latest press, as a click's: when, and whether a
+table took it: its autoscroll, ui_widget_port_take_middle) */
+static unsigned long ui_widget_port_middle_time;
+static boolean ui_widget_port_middle_taken = TRUE;
 static short ui_widget_port_pointer_x;
 static short ui_widget_port_pointer_y;
 /* port: a table scrolling by the pixel (GOAT H1's Settings, M5:
@@ -9059,6 +9063,17 @@ boolean ui_widget_port_pointer_at(
 
 /* the latest click on an item, once, if it was at most a quarter of a
 second ago (the press it made is being handled) */
+/* port: whether the middle button was pressed this frame, taken once (a
+table's autoscroll, menu_screen_tall.inc) */
+boolean ui_widget_port_take_middle(void)
+{
+	if (ui_widget_port_middle_taken ||
+		widget_globals.current_system_milliseconds - ui_widget_port_middle_time > 250)
+		return FALSE;
+	ui_widget_port_middle_taken = TRUE;
+	return TRUE;
+}
+
 boolean ui_widget_port_take_click(
 	short *x,
 	short *y)
@@ -9165,6 +9180,11 @@ static void ui_widgets_process_mouse(
 	keyboard_pointer(&pointer, pointer_active);
 	/* port: (ui_widget_port_pointer) */
 	ui_widget_port_pointer_active = pointer_active;
+	if (pointer_active && pointer.middle_clicks)
+	{
+		ui_widget_port_middle_time = widget_globals.current_system_milliseconds;
+		ui_widget_port_middle_taken = FALSE;
+	}
 	if (pointer_active)
 	{
 		ui_widget_port_pointer_held = pointer.left_held != 0;

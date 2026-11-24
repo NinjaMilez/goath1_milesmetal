@@ -199,6 +199,10 @@ struct menu_table_source
 	/* port: a slider's bar pressed and held (M5): the row's value at pick
 	thousandths along it, each frame the pointer is held; NULL, none */
 	void (*drag)(short index, short pick);
+	/* port: the view put at offset (pixels from its top, clamped) at once,
+	no glide: the scrollbar's thumb dragged, the middle button's autoscroll
+	(feedback 2026-11-24-b); NULL, neither */
+	void (*scroll_to)(float offset);
 };
 
 /* a chat's line, as its source says it is */
