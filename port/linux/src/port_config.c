@@ -588,8 +588,7 @@ static const struct config_setting config_settings[] =
 		"font cannot draw is shown in English." },
 	{ "display.subtitles_plate", _config_string, "\"standard\"", "HALO_SUBTITLES_PLATE", _environment_value,
 		_platform_all,
-		"The dark plate behind each subtitle: \"standard\" (see-through, as
-"
+		"The dark plate behind each subtitle: \"standard\" (see-through, as\n"
 		"before), \"solid\" (opaque) or \"none\" (the text and its outline only)." },
 	{ "display.perf_overlay", _config_string, "\"off\"", "HALO_PERF_OVERLAY", _environment_value, _platform_all,
 		"The performance overlay at the bottom right: \"off\"; \"simple\", the\n"
