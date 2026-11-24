@@ -209,16 +209,56 @@ static boolean goat_keys_share(char const *keys, char const *key)
 	return FALSE;
 }
 
-/* a spec row's model row, NULL where the row is not shown or an earlier
-spec row of its page is the same row (a platform's or an add-on's variants
-of one setting, whose keys are the same: the first is the one listed) */
+/* where a key is among a spec row's keys (space-separated), counted from 0
+(NONE: not there); count: how many keys there are */
+static short goat_key_place(char const *keys, char const *key, short *count)
+{
+	unsigned long length = (unsigned long)strlen(key);
+	short place = NONE;
+
+	*count = 0;
+	while (*keys)
+	{
+		unsigned long each = (unsigned long)strcspn(keys, " ");
+
+		if (place == NONE && each == length && !strncmp(keys, key, length))
+			place = *count;
+		(*count)++;
+		keys += each;
+		while (*keys == ' ')
+			keys++;
+	}
+	return place;
+}
+
+/* a spec row's model row, NULL where the row is not shown or another spec
+row of its page is the same row. A platform's or an add-on's variants of one
+setting share their keys: where there are as many variants as keys, each
+variant is its key's (in order), so the machine's row brings its own
+variant's flags and words (the DLSS add-on's restart); otherwise the first
+is the one listed */
 static struct halo_menu_model_row const *goat_spec_row(short spec)
 {
 	struct settings_spec_row const *spec_row = &settings_spec_rows[spec];
 	struct halo_menu_model_screen const *screen = goat_model_screen(spec_row->screen);
 	struct halo_menu_model_row const *row = goat_model_row(screen, spec_row->row);
-	short earlier;
+	short earlier, keys, variants = 0, place = 0;
 
+	if (row && row->key && strchr(spec_row->row, ' '))
+	{
+		for (earlier = 0; earlier < settings_spec_row_count; earlier++)
+		{
+			struct settings_spec_row const *other = &settings_spec_rows[earlier];
+
+			if (!strcmp(other->row, spec_row->row) && !strcmp(other->screen, spec_row->screen))
+			{
+				place += (short)(earlier < spec);
+				variants++;
+			}
+		}
+		if (variants > 1 && goat_key_place(spec_row->row, row->key, &keys) != NONE && variants == keys)
+			return goat_key_place(spec_row->row, row->key, &keys) == place ? row : NULL;
+	}
 	for (earlier = 0; row && earlier < spec; earlier++)
 	{
 		struct settings_spec_row const *other = &settings_spec_rows[earlier];
@@ -383,10 +423,12 @@ value hides, shown dimmed, its hidden_by's), NONE if none */
 static short goat_dimmed_by(struct goat_row const *listed)
 {
 	char const *ids = settings_spec_rows[listed->spec].greyed_by;
+	short first = NONE;
 
 	if ((!ids || !*ids) && listed->row->when && !goat_model_condition(listed->screen, listed->row->when))
 		ids = settings_spec_rows[listed->spec].hidden_by;
 
+	/* (of a setting's variants, the one this machine lists) */
 	while (ids && *ids)
 	{
 		unsigned long length = (unsigned long)strcspn(ids, " ");
@@ -397,13 +439,19 @@ static short goat_dimmed_by(struct goat_row const *listed)
 			char const *id = settings_spec_rows[index].id;
 
 			if (strlen(id) == length && !strncmp(id, ids, length))
-				return index;
+			{
+				if (goat_spec_row(index))
+					return index;
+				if (first == NONE)
+					first = index;
+				break;
+			}
 		}
 		ids += length;
 		while (*ids == ' ')
 			ids++;
 	}
-	return NONE;
+	return first;
 }
 
 /* (CE-STYLE C38) the sticks' dead zones' STICK TEST, -2, their default here
