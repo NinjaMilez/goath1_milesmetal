@@ -1396,7 +1396,16 @@ static void goat_drag(short index, short pick)
 		goat_pick(listed, pick);
 }
 
-/* port: the wheel over the table: the view, 3 rows a notch (Windows'); over
+/* port: the rows a list scrolls a notch of the wheel: Menu Scroll Speed's,
+1 to 5, 1 unless set (user 2026-11-24 item 14) */
+static float goat_wheel_rows(void)
+{
+	long rows = config_integer("display.menu_scroll_speed");
+
+	return (float)(rows < 1 ? 1 : rows > 5 ? 5 : rows);
+}
+
+/* port: the wheel over the table: the view, goat_wheel_rows a notch; over
 the slider the pointer last changed, while it is the row chosen, its value
 a step a notch (R581) */
 static void goat_wheel(float notches)
@@ -1410,7 +1419,7 @@ static void goat_wheel(float notches)
 			ui_play_audio_feedback_sound(SOUND_CURSOR);
 		return;
 	}
-	menu_scroll_wheel(&goat.scroll, notches, 3.0f);
+	menu_scroll_wheel(&goat.scroll, notches, goat_wheel_rows());
 }
 
 /* each frame: the tab's rows, the first on the table and the row chosen
@@ -1700,7 +1709,7 @@ static int goat_choices_step(short vertical)
 
 static void goat_choices_wheel(float notches)
 {
-	menu_scroll_wheel(&goat_choices.at.scroll, notches, 3.0f);
+	menu_scroll_wheel(&goat_choices.at.scroll, notches, goat_wheel_rows());
 }
 
 struct menu_table_source const pc_menu_goat_choices_source =
@@ -1788,7 +1797,7 @@ static int goat_changes_step(short vertical)
 
 static void goat_changes_wheel(float notches)
 {
-	menu_scroll_wheel(&goat_changes.scroll, notches, 3.0f);
+	menu_scroll_wheel(&goat_changes.scroll, notches, goat_wheel_rows());
 }
 
 struct menu_table_source const pc_menu_goat_changes_source =

@@ -1008,6 +1008,11 @@ struct settings_spec_row const settings_spec_rows[] =
 		"menu_cursor", SETTINGS_SPEC_CYCLER, 0,
 		"", "", "", "a computer (not a phone); not with the headset in use",
 		"pointer arrow size menu cursor mouse big small medium large extra", "" },
+	{ "S269", 7, "MENUS", "MENU SCROLL SPEED",
+		"main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen",
+		"menu_scroll_speed", SETTINGS_SPEC_SLIDER, 0,
+		"", "", "", "a computer (not a phone)",
+		"scroll speed wheel mouse rows notch detent", "" },
 	{ "S007", 7, "MENUS", "STARTUP MOVIES",
 		"main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen",
 		"movies", SETTINGS_SPEC_SWITCH, 0,
@@ -1364,5 +1369,5 @@ short const settings_spec_quick[] =
 };
 
 short const settings_spec_tab_count = 9;
-short const settings_spec_row_count = 266;
+short const settings_spec_row_count = 267;
 short const settings_spec_quick_count = 10;

@@ -1132,6 +1132,10 @@ PAGES = {
               ("EXTRA LARGE", "extra_large")],
              "The menus' blue arrow for the mouse, and its size. The sizes keep their share of the screen at any "
              "resolution.|Off shows the system's pointer.", "computer"),
+            # (display.menu_scroll_speed: GOAT H1's menus' alone, SETTINGS_ROW_WHEN;
+            # port/linux/game/goat_settings.inc's goat_wheel_rows)
+            ("MENU SCROLL SPEED", "display.menu_scroll_speed", Slider(1, 5, 1, 1, 5, whole=True),
+             "How many rows the menus' lists move for each notch of the mouse wheel.", "computer"),
             ("KEY BINDINGS ›", None, _page_screen(*KEY_BINDINGS),
              "The keys and mouse buttons for each action, two for each.", None),
             ("BUTTON PROMPTS", "input.button_prompts",
@@ -2809,7 +2813,7 @@ SETTINGS_ROW_WHEN = {
     "render_resolution": "!temporal_metalfx", "render_resolution_metalfx": "temporal_metalfx",
     "refresh_rate": "mode=fullscreen+refresh_rates",
     # (GOAT H1's menus' own rows: settings_condition_term's goat)
-    "safe_area": "goat",
+    "safe_area": "goat", "menu_scroll_speed": "goat",
     "hud_button_style": "high_res_hud=true",
     # (with vsync on the display paces the frames)
     "max_fps": "vsync=false",

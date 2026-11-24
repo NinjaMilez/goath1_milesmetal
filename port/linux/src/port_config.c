@@ -523,6 +523,9 @@ static const struct config_setting config_settings[] =
 		"With GOAT H1's menus (display.goat_menus): their lists glide as the\n"
 		"wheel or the d-pad scrolls them; false moves them at once (less\n"
 		"motion)." },
+	{ "display.menu_scroll_speed", _config_integer, "1", "HALO_MENU_SCROLL_SPEED", _environment_value, _platform_all,
+		"With GOAT H1's menus (display.goat_menus): the rows their lists\n"
+		"scroll by for each notch of the mouse wheel, 1 to 5." },
 	{ "display.safe_area", _config_integer, "100", "HALO_SAFE_AREA", _environment_value, _platform_all,
 		"With GOAT H1's menus (display.goat_menus): the part of the screen,\n"
 		"in percent of its width and height (85 to 100), that the menus and\n"
