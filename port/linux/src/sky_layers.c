@@ -24,7 +24,8 @@ stars, galaxy_image.c) past the original's.
 
 The planet in place of sky\planets\threshold space is a sphere lit by real
 lights, baked like the nebula when the sky first draws it, from the sprite as
-the game has loaded it (sky_planet.c).
+the game has loaded it (sky_planet.c), with display.menu_planet_bump's relief
+(baked again when it changes).
 */
 
 #include "sky_layers.h"
@@ -73,6 +74,8 @@ magnifies them */
 #define NEBULA_FADE_OUT 0.72f, 0.94f
 /* display.menu_stars_brightness's range */
 #define STARS_BRIGHTNESS_MOST 4.0f
+/* display.menu_planet_bump's range */
+#define PLANET_BUMP_MOST 2.0f
 
 static struct
 {
@@ -85,6 +88,8 @@ static struct
 	int chosen_said[SKY_LAYER_COUNT];
 	/* the stars' bake's brightness */
 	float stars_gain;
+	/* the planet's bake's bump */
+	float planet_bump;
 	/* the registered layers: the nebula and the planet are made when first
 	drawn (the planet baked, or not to be tried again) */
 	int registered, nebula_baked, planet_baked, planet_failed;
@@ -219,6 +224,13 @@ static float stars_brightness(void)
 	float gain = (float)config_real("display.menu_stars_brightness");
 
 	return gain >= 1.0f ? (gain <= STARS_BRIGHTNESS_MOST ? gain : STARS_BRIGHTNESS_MOST) : 1.0f;
+}
+
+static float planet_bump(void)
+{
+	float bump = (float)config_real("display.menu_planet_bump");
+
+	return bump > 0.0f ? (bump <= PLANET_BUMP_MOST ? bump : PLANET_BUMP_MOST) : 0.0f;
 }
 
 static unsigned char *layer_pixels(int which, unsigned long size)
@@ -428,6 +440,7 @@ static int planet_bake(unsigned long data, const struct xgpu_texture_description
 	DWORD *words;
 	unsigned char *pixels;
 	DWORD any = 0;
+	float bump = planet_bump();
 
 	if (description->width != description->height || width < 64)
 		return -1;
@@ -443,16 +456,17 @@ static int planet_bake(unsigned long data, const struct xgpu_texture_description
 		return 0;
 	}
 	pixels = layer_pixels(SKY_LAYER_PLANET, sky_planet_size(width));
-	if (!pixels || !sky_planet_bake((const uint32_t *)words, width, 0.0f, pixels))
+	if (!pixels || !sky_planet_bake((const uint32_t *)words, width, 0.0f, bump, pixels))
 	{
 		free(words);
 		platform_log("sky layers: no memory for the planet: the original sprite is drawn");
 		return -1;
 	}
 	free(words);
-	platform_log("sky layers: the planet baked as a lit sphere (%lu) in %lu ms", sky_planet_size(width),
-		GetTickCount() - started);
+	platform_log("sky layers: the planet baked as a lit sphere (%lu, bump %.2f) in %lu ms", sky_planet_size(width),
+		(double)bump, GetTickCount() - started);
 	layers.planet_baked = 1;
+	layers.planet_bump = bump;
 	return 1;
 }
 
@@ -502,6 +516,9 @@ void sky_layers_register(void)
 	}
 	platform_log("sky layers: stars %d (brightness %.2f) and mask %d ready in %lu ms", STARS_SIZE,
 		(double)layers.stars_gain, MASK_SIZE, GetTickCount() - started);
+	/* (the planet baked again, when next drawn, for another bump) */
+	if (layers.planet_baked && layers.planet_bump != planet_bump())
+		layers.planet_baked = 0;
 	for (which = 0; which < SKY_LAYER_COUNT; which++)
 		if (layers.pixels[which] && (which != SKY_LAYER_NEBULA || layers.nebula_baked) &&
 			(which != SKY_LAYER_PLANET || layers.planet_baked))
@@ -564,6 +581,24 @@ unsigned int sky_layers_texture(unsigned long data, const struct xgpu_texture_de
 	(void)data;
 	(void)description;
 	(void)levels;
+#endif
+	return 0;
+}
+
+int sky_layers_stars_bound(void *const *textures, unsigned long count)
+{
+#ifdef HALO_VULKAN
+	unsigned long stage, source;
+
+	if (!layers.registered || !layers.image[SKY_LAYER_STARS] || !(source = sky_layer_data(SKY_LAYER_STARS)))
+		return 0;
+	for (stage = 0; stage < count; stage++)
+		if (textures[stage] &&
+			(unsigned long)PLATFORM_PHYSICAL_TO_VIRTUAL(((unsigned long const *)textures[stage])[1]) == source)
+			return 1;
+#else
+	(void)textures;
+	(void)count;
 #endif
 	return 0;
 }

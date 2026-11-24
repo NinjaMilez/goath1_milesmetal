@@ -31,5 +31,9 @@ void sky_layers_forget(void);
 description), and its levels, or 0 */
 unsigned int sky_layers_texture(unsigned long data, const struct xgpu_texture_description *description,
 	unsigned long *levels);
+/* whether a stage of these is the stars' bitmap with our stars drawn in its
+place (d3d8_device.c: the draw's HDR tag, a light past white as the
+galaxy's stars are); its header's second word is its data */
+int sky_layers_stars_bound(void *const *textures, unsigned long count);
 
 #endif
