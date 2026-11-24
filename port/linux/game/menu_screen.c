@@ -2551,10 +2551,21 @@ boolean menu_screen_pointer_rests(struct widget_instance *screen, short x, short
 {
 	long dx, dy;
 
+	/* (B5 follow-up: a screen new on top since the pointer was last read
+	came on top where the pointer was then) */
+	if (screen && tall_pointer_known)
+		tall_pointer_top_seen(widget_instance_get_topmost_parent(screen));
 	/* (M7: where it is, for the tall layout's pointer's hover) */
 	tall_pointer_known = TRUE;
 	tall_pointer_x = x;
 	tall_pointer_y = y;
+	if (screen)
+		tall_pointer_top_seen(widget_instance_get_topmost_parent(screen));
+	tall_pointer_top_moved(x, y);
+	/* (a screen or list pop-up come on top that the pointer has not moved
+	over since: the click that opened or closed it gives it no focus) */
+	if (menu_screen_scrolling(screen) && !tall_pointer_moved_since_top)
+		return TRUE;
 	if (ui_widget_port_pointer_focused() || !menu_screen_scrolling(screen))
 	{
 		menu_screen_rest_known = FALSE;

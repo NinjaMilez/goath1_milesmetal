@@ -2653,6 +2653,39 @@ the focus last, not the keyboard or a controller) */
 static boolean tall_pointer_known;
 static short tall_pointer_x, tall_pointer_y;
 
+/* port: (the follow-up after B4: the click that opens or closes a screen
+or a list pop-up is not also a pointer over the screen then on top) the
+screen on top, as the pointer last saw it: where the pointer was when it
+came on top, and whether it has since moved 4 units or more from there;
+until it has, the pointer takes no row of it, by hovering or as the cursor
+(menu_screen_pointer_rests) */
+static struct widget_instance const *tall_pointer_top;
+static boolean tall_pointer_moved_since_top;
+static short tall_pointer_top_x, tall_pointer_top_y;
+
+/* (a screen on top: if it is new there, the pointer's place as last read,
+before any move of this frame, is where it came on top; every frame, from the
+view's update, not only on the pointer's events) */
+static void tall_pointer_top_seen(struct widget_instance const *top)
+{
+	if (top == tall_pointer_top)
+		return;
+	tall_pointer_top = top;
+	tall_pointer_moved_since_top = FALSE;
+	tall_pointer_top_x = tall_pointer_x;
+	tall_pointer_top_y = tall_pointer_y;
+}
+
+/* (the pointer read at a place: moved from where the screen came on top?) */
+static void tall_pointer_top_moved(short x, short y)
+{
+	long dx = x - tall_pointer_top_x;
+	long dy = y - tall_pointer_top_y;
+
+	if (dx * dx + dy * dy >= 16)
+		tall_pointer_moved_since_top = TRUE;
+}
+
 /* port: (whether a list pop-up of another tall screen is open over this
 one: the rows under a pop-up take no pointer) */
 static boolean tall_under_listing(struct screen_tall const *tall)
@@ -2669,7 +2702,7 @@ static boolean tall_under_listing(struct screen_tall const *tall)
 
 static boolean tall_pointer_over(struct screen_tall const *tall, real x0, real y0, real x1, real y1)
 {
-	return tall_pointer_known && ui_widget_port_pointer_focused() && !tall_under_listing(tall) && (real)tall_pointer_x >= x0 &&
+	return tall_pointer_known && tall_pointer_moved_since_top && ui_widget_port_pointer_focused() && !tall_under_listing(tall) && (real)tall_pointer_x >= x0 &&
 		(real)tall_pointer_x < x1 && (real)tall_pointer_y >= y0 && (real)tall_pointer_y < y1;
 }
 
@@ -3473,7 +3506,10 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		if (!tall_under_listing(tall) && tall_rows_over(tall, pointer_x, pointer_y))
 		{
 			view->cursor = (float)(pointer_y - tall->rows_y);
-			if (read && ui_widget_port_pointer_focused())
+			/* (not while the pointer rests where the click that put this
+			screen on top left it: tall_pointer_moved_since_top) */
+			tall_pointer_top_seen(widget_instance_get_topmost_parent(screen));
+			if (read && ui_widget_port_pointer_focused() && tall_pointer_moved_since_top)
 				view->pointer = view->cursor;
 		}
 	}
