@@ -289,6 +289,7 @@ static void goat_notice_clear(void);
 static boolean goat_not_saved_stay(boolean editing, long profile_index);
 static boolean goat_notice_value(char const *name, char *value, unsigned long size);
 static void goat_help_more(struct goat_row const *listed, char const *name, char *value, unsigned long size);
+static void goat_help_add(char *value, unsigned long size, char const *line);
 static boolean goat_restart_stay(short restart, boolean editing, long profile_index);
 static boolean goat_restart_value(char *value, unsigned long size);
 static boolean goat_restart_now(void);
@@ -452,6 +453,77 @@ static short goat_dimmed_by(struct goat_row const *listed)
 			ids++;
 	}
 	return first;
+}
+
+/* a dimmed row's reason where the spec gives none (BACKLOG B3: every dimmed
+row names what unlocks it): the first of its condition's terms of another
+row's value that fails ("Only with DISPLAY MODE WINDOWED.", "Not with VSYNC
+ON."), else the row that dims it ("Depends on UPSCALER."); "" if neither */
+static void goat_dimmed_reason(struct goat_row const *listed, char *text, unsigned long size)
+{
+	struct halo_menu_model const *model = menu_engine_model();
+	char const *condition = listed->row->enabled && !goat_model_condition(listed->screen, listed->row->enabled) ?
+		listed->row->enabled : listed->row->when;
+	char const *label;
+	short by;
+
+	text[0] = 0;
+	while (model && condition && *condition)
+	{
+		unsigned long term = (unsigned long)strcspn(condition, "+ ");
+		char const *equals = memchr(condition, '=', term);
+		char one[96], key[64], word[64];
+
+		if (equals && term < sizeof(one))
+		{
+			boolean not = *condition == '!';
+			unsigned long key_length = (unsigned long)(equals - condition) - not;
+			struct halo_menu_model_row const *row;
+
+			memcpy(one, condition, term);
+			one[term] = 0;
+			snprintf(key, sizeof(key), "%.*s", (int)key_length, condition + not);
+			row = goat_model_row_of(listed->screen, key, TRUE);
+			if (row && row->label && key_length < sizeof(key) && !goat_model_condition(listed->screen, one))
+			{
+				char const *wanted = equals + 1;
+				long choice;
+
+				snprintf(word, sizeof(word), "%.*s", (int)(term - (unsigned long)(wanted - condition)), wanted);
+				for (choice = 0; choice < row->choice_count; choice++)
+				{
+					struct halo_menu_model_choice const *shown = &model->choices[row->first_choice + choice];
+
+					if (shown->value && shown->shown && settings_values_same(shown->value, word))
+					{
+						snprintf(word, sizeof(word), "%s", shown->shown);
+						break;
+					}
+				}
+				if (choice == row->choice_count && (!strcmp(word, "true") || !strcmp(word, "false")))
+					snprintf(word, sizeof(word), "%s", !strcmp(word, "true") ? "ON" : "OFF");
+				/* (the GOAT row's label, the spec's, where it lists the row) */
+				label = row->label;
+				for (by = 0; by < settings_spec_row_count; by++)
+				{
+					if (!strcmp(settings_spec_rows[by].screen, listed->screen->name) &&
+						goat_keys_share(settings_spec_rows[by].row, key))
+					{
+						label = settings_spec_rows[by].label;
+						break;
+					}
+				}
+				snprintf(text, size, "%s %s %s.", not ? "Not with" : "Only with", label, word);
+				return;
+			}
+		}
+		condition += term;
+		while (*condition == '+' || *condition == ' ')
+			condition++;
+	}
+	by = goat_dimmed_by(listed);
+	if (by != NONE)
+		snprintf(text, size, "Depends on %s.", settings_spec_rows[by].label);
 }
 
 /* (CE-STYLE C38) the sticks' dead zones' STICK TEST, -2, their default here
@@ -1314,6 +1386,13 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 		{
 			snprintf(value + strlen(value), size - strlen(value), "%sOnly with %s.", value[0] ? " " : "",
 				settings_spec_rows[listed->spec].greyed_state);
+		}
+		else if (listed && goat_row_dimmed(listed))
+		{
+			char reason[160];
+
+			goat_dimmed_reason(listed, reason, sizeof(reason));
+			goat_help_add(value, size, reason);
 		}
 	}
 	else if (!strcmp(name, "goat.edited"))
