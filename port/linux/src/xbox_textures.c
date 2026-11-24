@@ -568,7 +568,7 @@ static unsigned int replacement_choose(DWORD resource, struct xgpu_texture_descr
 		return image;
 	}
 	/* (the sky layers under it: sky_layers.c) */
-	if ((image = sky_layers_texture(header[1], &levels)) != 0)
+	if ((image = sky_layers_texture(header[1], description, &levels)) != 0)
 	{
 		description->levels = levels;
 		description->hires = TRUE;

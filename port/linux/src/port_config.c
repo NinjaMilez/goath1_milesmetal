@@ -520,6 +520,10 @@ static const struct config_setting config_settings[] =
 		"and amortises it on an integrated GPU; \"live\" or \"stored\" chooses\n"
 		"one; \"off\" keeps ui.map's original bitmap. Other renderers keep it.\n"
 		"With it, the sky's nebula, stars and star mask are our own baked tiles." },
+	{ "display.menu_stars_brightness", _config_real, "1.0", "HALO_MENU_STARS_BRIGHTNESS", _environment_value,
+		_platform_all,
+		"With display.menu_galaxy: the menu sky's stars and the galaxy's point\n"
+		"stars this many times as bright, 1.0 (as the original) to 4.0." },
 	{ "display.goat_menus", _config_boolean, "false", "HALO_GOAT_MENUS", _environment_value, _platform_all,
 		"GOAT H1's Settings screen (screens/goat_settings.xml, with\n"
 		"display.menu_engine = \"new\"): one screen of tabs in a new order,\n"

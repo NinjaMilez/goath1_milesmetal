@@ -2,14 +2,17 @@
 SKY_LAYERS.H
 
 ui.map's sky layers under the menu's particle galaxy (the space nebula,
-the stars and the star mask) drawn from our own procedural tiles, baked once
-as the menu loads (sky_layers.c). The tags' side, which finds the bitmaps,
+the stars and the star mask) drawn from our own baked tiles (sky_layers.c):
+the stars and the mask as the menu loads, the nebula, from the bitmap's own
+colours, when the sky first draws it. The tags' side, which finds the bitmaps,
 is port/linux/game/galaxy_sky.c. Without HALO_VULKAN, or with the setting
 display.menu_galaxy "off", nothing is registered and the bitmaps are drawn.
 */
 
 #ifndef SKY_LAYERS_H
 #define SKY_LAYERS_H
+
+struct xgpu_texture_description;
 
 enum
 {
@@ -22,7 +25,9 @@ enum
 /* the baked images registered in the layers' bitmaps' places */
 void sky_layers_register(void);
 void sky_layers_forget(void);
-/* the image for a texture whose data word is data, and its levels, or 0 */
-unsigned int sky_layers_texture(unsigned long data, unsigned long *levels);
+/* the image for a texture whose data word is data (described by
+description), and its levels, or 0 */
+unsigned int sky_layers_texture(unsigned long data, const struct xgpu_texture_description *description,
+	unsigned long *levels);
 
 #endif

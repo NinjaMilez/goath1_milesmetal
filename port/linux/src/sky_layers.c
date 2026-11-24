@@ -1,23 +1,33 @@
 /*
 SKY_LAYERS.C
 
-Our own procedural replacements for ui.map's sky layers under the menu's
-particle galaxy (sky_layers.h): the nebula in place of
-sky\sky_x10\bitmaps\space, the stars in place of sky\space\bitmaps\stars and
-the mask in place of sky\space\bitmaps\star mask. Each is a tileable function
-of the layer's own coordinates, so the sky's mapping is kept, baked once into
-an image when the menu loads (never evaluated per pixel per frame). The
-functions and their values are the Galaxy-3D prototype's (layers.frag), fitted
-to the retail layers' statistics, not their pixels: no bitmap pixels are
-copied. The nebula, like the original, is one picture wrapped around the sky
-but not repeated up and down: it fades to black at its top and bottom edges,
-which the sky stretches.
+Our own replacements for ui.map's sky layers under the menu's particle
+galaxy (sky_layers.h): the nebula in place of sky\sky_x10\bitmaps\space, the
+stars in place of sky\space\bitmaps\stars and the mask in place of
+sky\space\bitmaps\star mask, each baked once into an image (never evaluated
+per pixel per frame), in the sky's own mapping.
+
+The stars and the mask are procedural tiles, the Galaxy-3D prototype's
+(layers.frag), fitted to the retail layers' statistics, not their pixels.
+
+The nebula keeps the original's colours: it is baked when the sky first
+draws it, from the map's own nebula bitmap as the game has loaded it, which
+gives the broad colour, times our finer cloud detail, a brightness of mean 1
+that leaves the colours alone. Nothing of the bitmap is stored or shipped.
+If the bitmap cannot be read, the nebula is our own cloud alone, in the same
+palette. Like the original, it wraps around the sky but is not repeated up
+and down: it fades to black at its top and bottom edges, which the sky
+stretches.
+
+display.menu_stars_brightness brightens the stars (and the galaxy's point
+stars, galaxy_image.c) past the original's.
 */
 
 #include "sky_layers.h"
 #include "../game/galaxy_sky.h" /* port: port/linux/game/galaxy_sky.c */
 #include "platform.h"
 #include "port_config.h"
+#include "xgpu.h"
 #include "xgpu_images.h"
 
 #include <math.h>
@@ -28,7 +38,7 @@ which the sky stretches.
 #ifdef HALO_VULKAN
 
 /* the tiles' sizes: finer than the originals' (128, 256 and 64), as the sky
-magnifies them (the nebula, soft, at twice: most of the bake's time) */
+magnifies them */
 #define NEBULA_SIZE 256
 #define STARS_SIZE 512
 #define MASK_SIZE 256
@@ -47,24 +57,31 @@ magnifies them (the nebula, soft, at twice: most of the bake's time) */
 #define MASK_GAIN 1.3f
 #define MASK_MAX 0.8f
 #define NEBULA_PERIOD 2
-#define NEBULA_GAIN 0.19f
 #define NEBULA_WARP 1.0f
+/* the detail over the bitmap's colours: 0 none, 1 all of it */
+#define NEBULA_DETAIL 0.7f
+/* our own cloud, when the bitmap cannot be read */
+#define NEBULA_GAIN 0.19f
 #define NEBULA_CONTRAST 1.6f
-/* the faint haze between the clouds, as in the original */
 #define NEBULA_BASE 0.15f
-/* the fade in and out, top to bottom: black above and below */
 #define NEBULA_FADE_IN 0.16f, 0.34f
 #define NEBULA_FADE_OUT 0.72f, 0.94f
+/* display.menu_stars_brightness's range */
+#define STARS_BRIGHTNESS_MOST 4.0f
 
 static struct
 {
 	/* baked once, kept, as a deleted image's last frames may still read its
-	pixels */
+	pixels (the stars baked again for another brightness) */
 	unsigned char *pixels[SKY_LAYER_COUNT];
 	unsigned long size[SKY_LAYER_COUNT];
 	unsigned long levels[SKY_LAYER_COUNT];
 	unsigned int image[SKY_LAYER_COUNT];
 	int chosen_said[SKY_LAYER_COUNT];
+	/* the stars' bake's brightness */
+	float stars_gain;
+	/* the registered layers: the nebula is made when first drawn */
+	int registered, nebula_baked;
 } layers;
 
 static uint32_t layer_hash(uint32_t x, uint32_t y, uint32_t z)
@@ -133,6 +150,7 @@ static float layer_mask(float u, float v)
 	return m < 0.0f ? 0.0f : m > MASK_MAX ? MASK_MAX : m;
 }
 
+/* our own cloud, when the bitmap cannot be read */
 static void layer_nebula(float u, float v, float rgb[3])
 {
 	int p = NEBULA_PERIOD;
@@ -155,7 +173,7 @@ static void layer_nebula(float u, float v, float rgb[3])
 		rgb[c] = NEBULA_GAIN * fade * dens * (mixf(mag[c], blue[c], t) + 0.6f * org[c] * f10);
 }
 
-static float layer_stars(float u, float v)
+static float layer_stars(float u, float v, float gain)
 {
 	float n = (float)STAR_CELLS, x = u * n, y = v * n, sum = 0.0f;
 	int cx0 = (int)floorf(x), cy0 = (int)floorf(y), i, j;
@@ -180,6 +198,7 @@ static float layer_stars(float u, float v)
 			if (braw > STAR_HALO_THRESHOLD)
 				sum += STAR_HALO_GAIN * b * expf(-0.5f * r2 / (STAR_HALO * STAR_HALO));
 		}
+	sum *= gain;
 	return sum < 1.0f ? sum : 1.0f;
 }
 
@@ -189,42 +208,198 @@ static unsigned char layer_byte(float value)
 	return value <= 0.0f ? 0 : value >= 255.0f ? 255 : (unsigned char)value;
 }
 
-static int layers_bake(void)
+static float stars_brightness(void)
 {
-	static unsigned long const sizes[SKY_LAYER_COUNT] = { NEBULA_SIZE, STARS_SIZE, MASK_SIZE };
-	unsigned long started = GetTickCount(), x, y;
-	int which;
+	float gain = (float)config_real("display.menu_stars_brightness");
 
-	for (which = 0; which < SKY_LAYER_COUNT; which++)
+	return gain >= 1.0f ? (gain <= STARS_BRIGHTNESS_MOST ? gain : STARS_BRIGHTNESS_MOST) : 1.0f;
+}
+
+static unsigned char *layer_pixels(int which, unsigned long size)
+{
+	unsigned long largest;
+
+	if (!layers.pixels[which])
+		layers.pixels[which] = malloc(size * size * 4);
+	layers.size[which] = size;
+	layers.levels[which] = 1;
+	for (largest = size; largest > 1; largest >>= 1)
+		layers.levels[which]++;
+	return layers.pixels[which];
+}
+
+/* the stars or the mask */
+static int layer_bake(int which)
+{
+	unsigned long size = which == SKY_LAYER_STARS ? STARS_SIZE : MASK_SIZE, x, y;
+	unsigned char *pixels = layer_pixels(which, size);
+	float gain = stars_brightness();
+
+	if (!pixels)
+		return 0;
+	for (y = 0; y < size; y++)
+		for (x = 0; x < size; x++)
+		{
+			float u = ((float)x + 0.5f) / (float)size, v = ((float)y + 0.5f) / (float)size;
+			float value = which == SKY_LAYER_STARS ? layer_stars(u, v, gain) : layer_mask(u, v);
+			unsigned char *out = pixels + (y * size + x) * 4;
+
+			out[0] = out[1] = out[2] = layer_byte(value);
+			out[3] = 255;
+		}
+	if (which == SKY_LAYER_STARS)
+		layers.stars_gain = gain;
+	return 1;
+}
+
+/* the bitmap's first level, as RGB floats (malloc's), or NULL */
+static float *nebula_guide_read(unsigned long data, const struct xgpu_texture_description *description)
+{
+	unsigned long width = description->width, height = description->height, count = width * height, index;
+	unsigned char const *texels = (unsigned char const *)PLATFORM_PHYSICAL_TO_VIRTUAL(data);
+	DWORD *words;
+	float *guide;
+
+	if (!data || description->cube_map || description->depth > 1 || !width || !height || width > 1024 ||
+		height > 1024 || description->format == 0x0b)
 	{
-		unsigned long size = sizes[which], largest;
-		unsigned char *pixels = malloc(size * size * 4);
+		return NULL;
+	}
+	words = malloc(count * sizeof(DWORD));
+	guide = malloc(count * 3 * sizeof(float));
+	if (!words || !guide)
+	{
+		free(words);
+		free(guide);
+		return NULL;
+	}
+	if (description->compressed)
+		xgpu_texture_decode_dxt(description, 0, texels, words);
+	else if (!xgpu_texture_decode_level(description, 0, texels, NULL, words))
+	{
+		free(words);
+		free(guide);
+		return NULL;
+	}
+	/* (ARGB words) */
+	for (index = 0; index < count; index++)
+	{
+		guide[index * 3 + 0] = (float)((words[index] >> 16) & 0xff) / 255.0f;
+		guide[index * 3 + 1] = (float)((words[index] >> 8) & 0xff) / 255.0f;
+		guide[index * 3 + 2] = (float)(words[index] & 0xff) / 255.0f;
+	}
+	free(words);
+	return guide;
+}
 
-		if (!pixels)
+/* the bitmap's colour at u, v as the sky reads it: bilinear, around in u,
+its edge stretched in v */
+static void nebula_guide_sample(float const *guide, unsigned long width, unsigned long height, float u, float v,
+	float rgb[3])
+{
+	float x = u * (float)width - 0.5f, y = v * (float)height - 0.5f, fx, fy;
+	long x0, y0, x1, y1;
+	int c;
+
+	y = y < 0.0f ? 0.0f : y > (float)(height - 1) ? (float)(height - 1) : y;
+	x0 = (long)floorf(x);
+	y0 = (long)floorf(y);
+	fx = x - (float)x0;
+	fy = y - (float)y0;
+	x1 = ((x0 + 1) % (long)width + (long)width) % (long)width;
+	x0 = (x0 % (long)width + (long)width) % (long)width;
+	y1 = y0 + 1 < (long)height ? y0 + 1 : y0;
+	for (c = 0; c < 3; c++)
+	{
+		float a = guide[(y0 * width + x0) * 3 + c], b = guide[(y0 * width + x1) * 3 + c];
+		float d = guide[(y1 * width + x0) * 3 + c], e = guide[(y1 * width + x1) * 3 + c];
+
+		rgb[c] = mixf(mixf(a, b, fx), mixf(d, e, fx), fy);
+	}
+}
+
+/* our cloud's fine detail, its brightness before it is made mean 1 */
+static float nebula_detail(float u, float v)
+{
+	int p = NEBULA_PERIOD;
+	uint32_t s = 31u;
+	float qx = fbm(u, v, p, s, 4), qy = fbm(u + 0.37f, v + 0.37f, p, s + 5u, 4);
+	float wu = u + NEBULA_WARP * (qx - 0.5f) / (float)p, wv = v + NEBULA_WARP * (qy - 0.5f) / (float)p;
+	float fil = 1.0f - fabsf(2.0f * fbm(wu + 0.5f, wv + 0.5f, 12, s + 17u, 4) - 1.0f);
+	float grain = fbm(wu, wv, 24, s + 23u, 3);
+
+	return (0.6f + 0.4f * fil * fil) * (0.7f + 0.6f * grain);
+}
+
+static int nebula_bake(unsigned long data, const struct xgpu_texture_description *description)
+{
+	unsigned long started = GetTickCount(), size = NEBULA_SIZE, x, y;
+	unsigned char *pixels = layer_pixels(SKY_LAYER_NEBULA, size);
+	float *guide = description ? nebula_guide_read(data, description) : NULL;
+	float *detail = NULL;
+	double sum = 0.0;
+	float mean = 1.0f;
+
+	if (!pixels)
+	{
+		free(guide);
+		return 0;
+	}
+	/* (texels not there yet: the original drawn, and chosen again later) */
+	if (guide)
+	{
+		unsigned long index, count = description->width * description->height * 3;
+		float most = 0.0f;
+
+		for (index = 0; index < count; index++)
+			most = guide[index] > most ? guide[index] : most;
+		if (most <= 0.0f)
+		{
+			free(guide);
+			xgpu_texture_replacements_changed();
 			return 0;
-		layers.pixels[which] = pixels;
-		layers.size[which] = size;
-		layers.levels[which] = 1;
-		for (largest = size; largest > 1; largest >>= 1)
-			layers.levels[which]++;
+		}
+		detail = malloc(size * size * sizeof(float));
+	}
+	if (detail)
+	{
 		for (y = 0; y < size; y++)
 			for (x = 0; x < size; x++)
 			{
-				float u = ((float)x + 0.5f) / (float)size, v = ((float)y + 0.5f) / (float)size, rgb[3];
-				unsigned char *out = pixels + (y * size + x) * 4;
+				float value = nebula_detail(((float)x + 0.5f) / (float)size, ((float)y + 0.5f) / (float)size);
 
-				if (which == SKY_LAYER_NEBULA)
-					layer_nebula(u, v, rgb);
-				else
-					rgb[0] = rgb[1] = rgb[2] = which == SKY_LAYER_STARS ? layer_stars(u, v) : layer_mask(u, v);
-				out[0] = layer_byte(rgb[0]);
-				out[1] = layer_byte(rgb[1]);
-				out[2] = layer_byte(rgb[2]);
-				out[3] = 255;
+				detail[y * size + x] = value;
+				sum += value;
 			}
+		mean = (float)(sum / (double)(size * size));
 	}
-	platform_log("sky layers: nebula %d, stars %d and mask %d baked in %lu ms", NEBULA_SIZE, STARS_SIZE, MASK_SIZE,
-		GetTickCount() - started);
+	for (y = 0; y < size; y++)
+		for (x = 0; x < size; x++)
+		{
+			float u = ((float)x + 0.5f) / (float)size, v = ((float)y + 0.5f) / (float)size, rgb[3];
+			unsigned char *out = pixels + (y * size + x) * 4;
+
+			if (detail)
+			{
+				float gain = 1.0f + NEBULA_DETAIL * (detail[y * size + x] / mean - 1.0f);
+
+				nebula_guide_sample(guide, description->width, description->height, u, v, rgb);
+				rgb[0] *= gain;
+				rgb[1] *= gain;
+				rgb[2] *= gain;
+			}
+			else
+				layer_nebula(u, v, rgb);
+			out[0] = layer_byte(rgb[0]);
+			out[1] = layer_byte(rgb[1]);
+			out[2] = layer_byte(rgb[2]);
+			out[3] = 255;
+		}
+	platform_log("sky layers: the nebula baked in %lu ms, %s", GetTickCount() - started,
+		detail ? "the bitmap's colours with our detail" : "our own cloud (the bitmap could not be read)");
+	free(detail);
+	free(guide);
+	layers.nebula_baked = 1;
 	return 1;
 }
 
@@ -245,6 +420,7 @@ void sky_layers_forget(void)
 		layers.image[which] = 0;
 		layers.chosen_said[which] = 0;
 	}
+	layers.registered = 0;
 	if (changed)
 		xgpu_texture_replacements_changed();
 #endif
@@ -253,35 +429,59 @@ void sky_layers_forget(void)
 void sky_layers_register(void)
 {
 #ifdef HALO_VULKAN
+	unsigned long started = GetTickCount();
 	int which;
 
 	sky_layers_forget();
 	if (!strcmp(config_string("display.menu_galaxy"), "off"))
 		return;
-	/* (baked once, the first time) */
-	if (!layers.pixels[SKY_LAYER_COUNT - 1] && !layers_bake())
+	/* (baked once; the stars again for another brightness) */
+	if ((!layers.pixels[SKY_LAYER_STARS] || layers.stars_gain != stars_brightness()) &&
+		!layer_bake(SKY_LAYER_STARS))
 	{
 		platform_log("sky layers: no memory for the baked layers: the original bitmaps are drawn");
 		return;
 	}
+	if (!layers.pixels[SKY_LAYER_MASK] && !layer_bake(SKY_LAYER_MASK))
+	{
+		platform_log("sky layers: no memory for the baked layers: the original bitmaps are drawn");
+		return;
+	}
+	platform_log("sky layers: stars %d (brightness %.2f) and mask %d ready in %lu ms", STARS_SIZE,
+		(double)layers.stars_gain, MASK_SIZE, GetTickCount() - started);
 	for (which = 0; which < SKY_LAYER_COUNT; which++)
-		layers.image[which] = xgpu_image_create(layers.pixels[which], layers.size[which], layers.size[which],
-			layers.levels[which], XGPU_IMAGE_RGBA, FALSE);
+		if (layers.pixels[which] && (which != SKY_LAYER_NEBULA || layers.nebula_baked))
+			layers.image[which] = xgpu_image_create(layers.pixels[which], layers.size[which], layers.size[which],
+				layers.levels[which], XGPU_IMAGE_RGBA, FALSE);
+	layers.registered = 1;
 	xgpu_texture_replacements_changed();
 #endif
 }
 
-unsigned int sky_layers_texture(unsigned long data, unsigned long *levels)
+unsigned int sky_layers_texture(unsigned long data, const struct xgpu_texture_description *description,
+	unsigned long *levels)
 {
 #ifdef HALO_VULKAN
 	int which;
 
+	if (!layers.registered)
+		return 0;
 	for (which = 0; which < SKY_LAYER_COUNT; which++)
 	{
-		unsigned long source = layers.image[which] ? sky_layer_data(which) : 0;
+		unsigned long source = sky_layer_data(which);
 
 		if (source && (unsigned long)PLATFORM_PHYSICAL_TO_VIRTUAL(data) == source)
 		{
+			/* (the nebula from the bitmap as loaded, the first time it is drawn) */
+			if (which == SKY_LAYER_NEBULA && !layers.image[which])
+			{
+				if (!layers.nebula_baked && !nebula_bake(data, description))
+					return 0;
+				layers.image[which] = xgpu_image_create(layers.pixels[which], layers.size[which],
+					layers.size[which], layers.levels[which], XGPU_IMAGE_RGBA, FALSE);
+			}
+			if (!layers.image[which])
+				return 0;
 			if (!layers.chosen_said[which])
 				platform_log("sky layers: the baked %s is drawn in the bitmap's place",
 					which == SKY_LAYER_NEBULA ? "nebula" : which == SKY_LAYER_STARS ? "stars" : "star mask");
@@ -292,6 +492,7 @@ unsigned int sky_layers_texture(unsigned long data, unsigned long *levels)
 	}
 #else
 	(void)data;
+	(void)description;
 	(void)levels;
 #endif
 	return 0;
