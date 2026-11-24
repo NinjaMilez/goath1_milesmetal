@@ -821,7 +821,8 @@ so the value, choices, slider stops and conditions are the page's own (`when=` h
 
 Left and right (`goat left`, `goat right`) step a choice or a slider; A (`goat row`) steps a choice and opens the
 page of any other row (a binding, a status row, a link). Changes wait in `settings_pending`, as the stock pages'
-do: OK (`goat ok`) writes them. B (`goat cancel`) goes back; while changes wait at a tab's list it asks first
+do: APPLY (Y or F, `goat apply`; drawn once a change waits) writes them, Settings staying up on the page or the
+tab's list (feedback 2026-11-24-b). B (`goat cancel`) goes back; while changes wait at a tab's list it asks first
 (`screens/goat_leave`, "SAVE CHANGES?": SAVE, `goat leave save`, writes them as OK does and goes back; DISCARD, `goat
 leave discard`, forgets them and goes back; CANCEL, focused first, and B stay), and in a page it goes back to the tab's
 list, the changes kept. A saved change to a display row the spec flags KEEP_REVERT (display mode, resolution, window

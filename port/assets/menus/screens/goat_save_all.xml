@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- The question as GOAT H1 Settings' changes pop-up's SAVE is pressed (screens/goat_changes.xml, M7 item 4): OK saves
-every change waiting as SAVE &amp; BACK does, staying on Settings; CANCEL goes back to the pop-up ("goat changes" opens
+every change waiting as APPLY does, staying on Settings; CANCEL goes back to the pop-up ("goat changes" opens
 it again: one pop-up is open at a time, so this question took its place); B goes back to Settings. -->
 <screen name="goat_save_all">
 	<dialog title="ARE YOU SURE?" text="Save all changes?" style="alert">

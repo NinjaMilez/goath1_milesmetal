@@ -2407,8 +2407,8 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 		return goat_keep_value(name, value, size) && value[0] != 0;
 	if (!strcmp(name, "goat.can_restart"))
 		return goat_restart_value(value, size);
-	/* (M6 item 8: BACK alone while nothing waits; SAVE & BACK and CANCEL
-	once a change does) */
+	/* (M6 item 8: BACK alone while nothing waits; APPLY too once a change
+	does, feedback 2026-11-24-b) */
 	if (!strcmp(name, "goat.changed") || !strcmp(name, "goat.unchanged"))
 	{
 		if ((settings_pending.count > 0) == !strcmp(name, "goat.changed"))
@@ -2643,7 +2643,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		return FALSE;
 	}
 	/* port: (B5: the question as B leaves, screens/goat_leave.xml: SAVE saves
-	the changes as SAVE & BACK does, DISCARD lets go of them, then back from
+	the changes as APPLY does, DISCARD lets go of them, then back from
 	Settings, the question closed first) */
 	/* port: (screens/goat_keep.xml's KEEP and REVERT, B7) */
 	if (!strcmp(name, "goat keep") || !strcmp(name, "goat keep revert"))
@@ -2712,15 +2712,43 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			ui_play_audio_feedback_sound(SOUND_BACK);
 			return TRUE;
 		}
-		if (strcmp(name, "goat ok") && strcmp(name, "goat row"))
+		if (strcmp(name, "goat ok") && strcmp(name, "goat apply") && strcmp(name, "goat row"))
 			return TRUE;
-		if (!strcmp(name, "goat ok"))
+		if (strcmp(name, "goat row"))
 			text_field_end(TRUE);
 	}
 	if (!strcmp(name, "goat back") && (goat_submenu_back() || goat_help_back()))
 		return TRUE;
 	if (!strcmp(name, "goat restart"))
 		return goat_restart_now();
+	/* (feedback 2026-11-24-b: APPLY (Y, F) saves every change waiting as the
+	changes pop-up's SAVE does, Settings staying up on the page or the tab's
+	list; none waiting, nothing, held, so a second press never leaves nor
+	types into search. B leaves, asking first: "goat cancel") */
+	if (!strcmp(name, "goat apply"))
+	{
+		boolean editing = player_ui_get_edit_player_profile() != NULL;
+		long profile_index = player_ui_get_edit_profile_index();
+		short restart, keep;
+
+		if (!settings_pending.count)
+			return TRUE;
+		restart = goat_restart_pending();
+		keep = goat_keep_take();
+		goat.kept_count = 0;
+		platform_log("menus: GOAT settings: APPLY, %d changes saved", (int)settings_pending.count);
+		settings_pending_write(TRUE);
+		if (!goat_not_saved_stay(editing, profile_index) && !goat_restart_stay(restart, editing, profile_index))
+		{
+			if (editing && !player_ui_get_edit_player_profile())
+				player_ui_begin_editing_profile(profile_index);
+			ui_play_audio_feedback_sound(SOUND_CURSOR);
+		}
+		/* (a display change: KEEP or REVERT, over Settings, B7) */
+		if (keep)
+			goat_keep_open(widget, event, FALSE, editing, profile_index, deleted);
+		return TRUE;
+	}
 	if (!strcmp(name, "goat ok") || !strcmp(name, "goat back"))
 	{
 		goat.away = FALSE;
@@ -2741,7 +2769,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 				return TRUE;
 			if (stays)
 				return TRUE;
-			/* (SAVE & BACK in a page: back to the tab's list, the profile
+			/* (OK in a page: back to the tab's list, the profile
 			still being edited, M6 item 8) */
 			if (goat_in_submenu())
 			{
