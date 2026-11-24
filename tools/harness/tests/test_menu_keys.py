@@ -29,8 +29,10 @@ NEGATIVE_CONTROLS = {
     # the D-pad's left drawn as the right arrow (the lobby's CHANGE TEAM)
     "dpad-arrows-swapped": ("menu", ('return "<";', 'return ">";'), "keys"),
     # the browsers' SEARCH (R3) drawn as /, which presses nothing; / as R3 in every menu
-    "slash-not-r3": ("keyboard", ("if (browser && k[SDL_SCANCODE_SLASH])", "if (FALSE)"), "keys"),
-    "slash-everywhere": ("keyboard", ("if (browser && k[SDL_SCANCODE_SLASH])", "if (k[SDL_SCANCODE_SLASH])"),
+    "slash-not-r3": ("keyboard", ("if ((browser || halo_keyboard_menu_tabs_active()) && k[SDL_SCANCODE_SLASH])", "if (FALSE)"),
+                     "keys"),
+    "slash-everywhere": ("keyboard", ("if ((browser || halo_keyboard_menu_tabs_active()) && k[SDL_SCANCODE_SLASH])",
+                                      "if (k[SDL_SCANCODE_SLASH])"),
                          "browser"),
     # Settings' letters still the stick and buttons: "w" moves the focus as the search is typed into
     "settings-wasd": ("keyboard", ("\tif (!settings)\n\t{\n\t\tif (k[SDL_SCANCODE_D]) x++;",

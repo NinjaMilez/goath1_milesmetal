@@ -1128,18 +1128,18 @@ int main(int argc, char **argv)
 	{
 		struct menu_screen_block const *value;
 
-		/* (GOAT H1's Settings: its nine tabs (B0's regroup), its value column a control's;
+		/* (GOAT H1's Settings: its ten tabs (B0's regroup, HELP), its value column a control's;
 		a control column read, a kind past it refused) */
 		CHECK(read_text(goat_settings_xml, &screen, problem), "GOAT H1's Settings' file is refused: %s", problem);
-		CHECK(kind_total(&screen, MENU_SCREEN_TAB, -2) == 9, "its nine tabs");
+		CHECK(kind_total(&screen, MENU_SCREEN_TAB, -2) == 10, "its ten tabs");
 		/* (CE's band, ce10's: menu_screen_tall.inc's TALL_CE_BAND_DROP) */
 		CHECK(screen.tall_background == MENU_SCREEN_BACKGROUND_CE, "its background not ce");
 		value = block_of(&screen, "value");
 		CHECK(value && value->kind == MENU_SCREEN_COLUMN && value->cell == MENU_SCREEN_CELL_CONTROL,
 			"its value column a control's");
 		/* (M6 items 7 and 8, B5: its footer BACK, and SAVE & BACK after a
-		change, B asking first; RESTART NOW; RESET, OK and View's CHANGES (M7
-		item 4) keys alone, drawn as no button) */
+		change, B asking first; RESTART NOW; RESET, R3's PIN (feedback 2026-11-24
+		item 16), OK and View's CHANGES (M7 item 4) keys alone, drawn as no button) */
 		{
 			int index, drawn = 0, key_only = 0;
 
@@ -1150,7 +1150,7 @@ int main(int argc, char **argv)
 				key_only += screen.blocks[index].key_only != 0;
 				drawn += !screen.blocks[index].key_only;
 			}
-			CHECK(key_only == 3 && drawn == 3, "its buttons: %d drawn, %d keys alone", drawn, key_only);
+			CHECK(key_only == 4 && drawn == 3, "its buttons: %d drawn, %d keys alone", drawn, key_only);
 		}
 		menu_screen_free(&screen);
 		CHECK(read_text(TABLE("<column id=\"a\" width=\"10\" kind=\"control\"/>"), &screen, problem),
