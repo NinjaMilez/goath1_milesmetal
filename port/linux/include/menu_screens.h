@@ -26,11 +26,12 @@ checked as the file is read against the names the game gave
 #ifndef MENU_SCREENS_H
 #define MENU_SCREENS_H
 
-/* the most a screen has of each, and the longest of its texts */
+/* the most a screen has of each, and the longest of its texts (a GOAT
+Settings help with B1's default and notice lines before it runs past 256) */
 #define MENU_SCREEN_MAXIMUM_BLOCKS 96
 #define MENU_SCREEN_MAXIMUM_HINTS 4
 #define MENU_SCREEN_MAXIMUM_STRINGS 640
-#define MENU_SCREEN_MAXIMUM_TEXT 256
+#define MENU_SCREEN_MAXIMUM_TEXT 512
 #define MENU_SCREEN_MAXIMUM_SCREENS 32
 /* a screen's <panel>s (each its if: the first whose if has a value shown),
 and its <spartan>s (one of its own, one in each panel) */
