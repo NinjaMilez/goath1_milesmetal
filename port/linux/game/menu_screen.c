@@ -35,6 +35,7 @@ kept on the item of the same id.
 #include "menu_engine.h"
 #include "menu_screens.h"
 #include "menu_table.h"
+#include "menu_scroll.h" /* port: port/linux/game/menu_scroll.c */
 #include "menu_widget.h"
 #include "menu_spartan.h"
 #include "network_host_controls.h"
@@ -74,6 +75,9 @@ int halo_keyboard_prompts(void);
 long ui_widget_port_text_box_font(struct widget_instance *widget, short *width);
 short ui_widget_port_past_move(void);
 boolean ui_widget_port_pointer_focused(void);
+boolean ui_widget_port_pointer_at(short *x, short *y);
+boolean ui_widget_port_pointer(short *x);
+unsigned long ui_widget_port_milliseconds(void);
 void event_manager_post_button(short controller_index, short button_index);
 short ui_widget_port_wide_scale(short value, short extra);
 short ui_widget_port_past_scale(short value, short past);
@@ -328,6 +332,7 @@ none (a key's, a button's) */
 static short screen_action_row = NONE;
 /* (menu_table.h's) */
 short menu_table_control_pick = NONE;
+struct menu_table_anchor menu_table_popup_anchor;
 
 static struct screen_action const screen_actions[] =
 {
@@ -538,6 +543,7 @@ static struct screen_action const screen_actions[] =
 	{ "goat ok", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat reset", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat back", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat choose", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 };
 
 static char const *const screen_action_names[] =
@@ -562,6 +568,7 @@ static char const *const screen_action_names[] =
 	"dlss page down", "data add", "data open folder", "goat tab quick", "goat tab display", "goat tab graphics",
 	"goat tab audio", "goat tab controls", "goat tab gameplay", "goat tab accessibility", "goat tab system",
 	"goat tab vr", "goat left", "goat right", "goat row", "goat ok", "goat reset", "goat back",
+	"goat choose",
 };
 
 /* a binding's value: the saved game's mission and difficulty (player 1's
@@ -621,6 +628,7 @@ static struct menu_table_source const *const screen_sources[] =
 	&dlss_addon_license_source,
 	&game_data_page_source,
 	&pc_menu_goat_source,
+	&pc_menu_goat_choices_source,
 };
 
 static char const *const screen_source_names[] =
@@ -635,6 +643,7 @@ static char const *const screen_source_names[] =
 	"dlss.license",
 	"data.sources",
 	"settings.rows",
+	"settings.choices",
 };
 
 /* the chats a <chat> may name (menu_table.h), and their names */
@@ -835,6 +844,9 @@ static struct screen_place const screen_places[] =
 	/* (the question of a controller layout's bindings, a pop-up: ITS
 	BINDINGS opens it, #1144) */
 	{ "layout_bindings", "screens\\layout_bindings", NULL, NULL },
+	/* port: (a GOAT H1 Settings choice's values, a pop-up under its row:
+	a choice of many, or a list's, A or a click on it opens it, M5) */
+	{ "goat_choices", "screens\\goat_choices", NULL, NULL },
 	/* (the NVIDIA DLSS add-on, as Frame Rate & Sync's NVIDIA DLSS rows open
 	it: NVIDIA's license, the download, the removal: dlss_addon.c) */
 	{ "dlss_addon", "screens\\dlss_addon", NULL, NULL },
@@ -2426,6 +2438,100 @@ static void screen_sticks_frame(struct screen_open *open)
 	}
 }
 
+/* port: the table scrolling by the pixel (GOAT H1's Settings', M5) of the
+screen open that has the widget: NULL, none (every screen but it, the game's
+own as it was) */
+static struct screen_tall *menu_screen_scrolling(struct widget_instance const *widget)
+{
+	struct screen_open *open;
+	struct screen_tall *tall;
+
+	if (!widget)
+		return NULL;
+	open = screen_open_of(widget_instance_get_topmost_parent((struct widget_instance *)widget));
+	tall = open ? tall_of(open) : NULL;
+	return tall && tall->scrolls ? tall : NULL;
+}
+
+/* port: a widget's cut as it is drawn (menu_engine.c's engine_draw): a row
+of a table scrolling by the pixel, to its window */
+boolean menu_screen_widget_cut(struct widget_instance const *widget, point2d offset, rectangle2d *cut)
+{
+	struct screen_tall *tall = menu_screen_scrolling(widget);
+
+	return tall && tall_rows_cut(tall, widget, offset, cut);
+}
+
+/* port: a d-pad step up or down on a widget (menu_engine.c's engine_move):
+the rows of a table scrolling by the pixel step their source's row, no
+further than its ends (TRUE: taken) */
+boolean menu_screen_widget_steps(struct widget_instance *widget, short vertical)
+{
+	struct screen_tall *tall = menu_screen_scrolling(widget);
+	short index;
+
+	if (!tall || widget != tall->body || !tall->body->focused_child)
+		return FALSE;
+	for (index = 0; index < tall->row_count && tall->rows[index].row != tall->body->focused_child; index++)
+		;
+	if (index >= tall->row_count)
+		return FALSE;
+	return tall->source->step(vertical) != 0;
+}
+
+/* port: whether a held direction repeats at a keyboard's pace (400 ms, then
+70): on a screen with a table scrolling by the pixel */
+boolean menu_screen_fine_repeat(struct widget_instance *widget)
+{
+	return menu_screen_scrolling(widget) != NULL;
+}
+
+/* port: the wheel's notches (+ down) at a place on a screen (ui_widget.c's
+ui_widgets_process_mouse): a table scrolling by the pixel scrolls its view
+(over its tabs, its tabs), its focus as it was (TRUE: taken) */
+boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x, short y)
+{
+	struct screen_tall *tall = menu_screen_scrolling(screen);
+
+	if (!tall || !notches)
+		return FALSE;
+	if (tall_tabs_wheel(tall, notches, x, y))
+		return TRUE;
+	if (!tall->source->wheel)
+		return FALSE;
+	tall->source->wheel((float)notches);
+	return TRUE;
+}
+
+/* port: whether the pointer's move is a resting pointer's jitter, not the
+player's (BN01): while the keyboard or a controller moved the focus last,
+under 4 units from where the pointer was as they took it over, on a screen
+with a table scrolling by the pixel (TRUE: the move gives no focus) */
+static boolean menu_screen_rest_known;
+static short menu_screen_rest_x, menu_screen_rest_y;
+
+boolean menu_screen_pointer_rests(struct widget_instance *screen, short x, short y, boolean moved)
+{
+	long dx, dy;
+
+	if (ui_widget_port_pointer_focused() || !menu_screen_scrolling(screen))
+	{
+		menu_screen_rest_known = FALSE;
+		return FALSE;
+	}
+	if (!menu_screen_rest_known)
+	{
+		menu_screen_rest_known = TRUE;
+		menu_screen_rest_x = x;
+		menu_screen_rest_y = y;
+	}
+	dx = x - menu_screen_rest_x;
+	dy = y - menu_screen_rest_y;
+	if (!moved || dx * dx + dy * dy >= 16)
+		return FALSE;
+	return TRUE;
+}
+
 void menu_screen_widget_drawing(struct widget_instance const *widget, point2d offset)
 {
 	long index;
@@ -2463,6 +2569,7 @@ void menu_screen_widget_drawing(struct widget_instance const *widget, point2d of
 		{
 			tall_plate_draw(tall_screens[index], widget, offset);
 			tall_tabs_draw(tall_screens[index], widget, offset);
+			tall_scroll_draw(tall_screens[index], widget, offset);
 			tall_symbol_draw(tall_screens[index], widget, offset);
 			tall_control_draw(tall_screens[index], widget, offset);
 		}
@@ -2808,6 +2915,9 @@ int menu_screen_popup(long tag_index)
 	{
 		if (screen->blocks[index].kind == MENU_SCREEN_DIALOG || screen->blocks[index].kind == MENU_SCREEN_KEYBOARD)
 			return TRUE;
+		/* port: (a list's table, M5) */
+		if (screen->blocks[index].kind == MENU_SCREEN_TABLE && screen->blocks[index].style == MENU_SCREEN_STYLE_LIST)
+			return TRUE;
 	}
 	return FALSE;
 }
@@ -3004,6 +3114,8 @@ boolean menu_screen_text_scale(long definition_index, short wide_extra, real *sc
 		*scale = (definition_index == screens.card_title_tag ? title_scale : 1.0f) * card_scale;
 		return TRUE;
 	}
+	if (screens.blocks_found && tall_text_scale(definition_index, scale))
+		return TRUE;
 	if (!screens.blocks_found || definition_index != screens.item_tag)
 		return FALSE;
 	*scale = ITEM_SCALE_LEAST + (ITEM_SCALE_MOST - ITEM_SCALE_LEAST) * (real)MIN(wide_extra, WIDE_LAYOUT_EXTRA) /

@@ -47,6 +47,19 @@ struct menu_table_view
 	short chosen;
 	short focus;
 	short focus_titles;
+	/* port: (in) a table that scrolls by pixels (the GOAT rows, M5): its
+	row pitch and rows window height (0: it scrolls by rows, as above), the
+	milliseconds since the last frame, and the pointer's y in the rows
+	window (-1: not over it, or the pointer is not the device last used) */
+	float step;
+	float window;
+	long elapsed;
+	float pointer;
+	/* port: (out) how far up the slots are drawn (0 to step), the drawn
+	offset from the top, and the rows' whole height (for the thumb) */
+	float shift;
+	float offset;
+	float content;
 };
 
 /* a row's cell, as the source says it is */
@@ -123,6 +136,19 @@ enum
 on its control cell's segments or bar: where along them, in thousandths
 (NONE: not on one, or no click) */
 extern short menu_table_control_pick;
+/* port: menu_table_control_pick's for a double click on a slider's bar, on
+a table scrolling by the pixel (M5): its number typed */
+#define MENU_TABLE_CONTROL_TYPED (-2)
+
+/* port: where a list pop-up (a table of style="list", M5) opens: the
+value's place on the screen as its row's action ran (the tall table's), and
+how many rows the source will list; the pop-up under it, else over it */
+struct menu_table_anchor
+{
+	short x, y, width, height;
+	short rows;
+};
+extern struct menu_table_anchor menu_table_popup_anchor;
 
 /* a row's state (a table's source's state): not shown (a lane's place
 with no row), a row, or a row marked as its own (framed: this machine's
@@ -150,6 +176,15 @@ struct menu_table_source
 	/* the row's state (MENU_TABLE_ROW_*): NULL, every row up to the count
 	a row */
 	int (*state)(short index);
+	/* port: a table that scrolls by pixels (M5): a d-pad step of the
+	focus (+1 down) taken by the source (nonzero: taken, never wrapping),
+	and the wheel's notches (+ down) scrolling the view only; NULL: the
+	engine's steps and the wheel's d-pad presses */
+	int (*step)(short vertical);
+	void (*wheel)(float notches);
+	/* port: a slider's bar pressed and held (M5): the row's value at pick
+	thousandths along it, each frame the pointer is held; NULL, none */
+	void (*drag)(short index, short pick);
 };
 
 /* a chat's line, as its source says it is */
@@ -209,6 +244,7 @@ display.goat_menus: one screen of tabs in the place of Settings' first page */
 
 /* its rows ("settings.rows"): the tab's, from settings_spec.inc */
 extern struct menu_table_source const pc_menu_goat_source;
+extern struct menu_table_source const pc_menu_goat_choices_source;
 /* a binding's value, UTF-8 ("goat.<name>": nonzero if it has one) */
 int pc_menu_goat_value(char const *name, char *value, unsigned long size);
 /* whether it takes Settings' first page's place (display.goat_menus) */

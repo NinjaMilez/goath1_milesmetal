@@ -282,6 +282,9 @@ picture, the line, the words for no rows) -->
 	<!-- a panel: its picture, its heading (large, white), its lines (small,
 	blue), its pills, its label and value pairs, its button -->
 	<widget name="screens/panel" width="172" height="362" flags="keep_ends" bitmap="main_menu/parts/panel_172x362"/>
+	<!-- a table of plates' panel (GOAT H1's Settings): no picture, its shape
+	drawn (tall_plate_panel_draw) -->
+	<widget name="screens/plate_panel" width="172" height="362"/>
 	<widget name="screens/panel_heading" type="text" width="148" height="48" font="ui\large_ui" color="#FFFFFFFF" text_flags="no_focus_test"/>
 	<widget name="screens/panel_text" type="text" width="148" height="44" font="ui\small_ui" color="#FF2896FF" text_flags="no_focus_test"/>
 	<widget name="screens/pair_label" type="text" width="70" height="20" font="ui\small_ui" color="#FF6F9CD0" text_flags="no_focus_test"/>
@@ -437,6 +440,9 @@ picture, the line, the words for no rows) -->
 	<!-- the question of a controller layout's bindings (screens/layout_bindings.xml, as Controller Layouts' ITS
 	BINDINGS opens it), a pop-up -->
 	<widget name="screens/layout_bindings" width="640" height="480" flags="pass_unhandled_to_focused_child"/>
+	<!-- port: a GOAT H1 Settings choice's values (screens/goat_choices.xml, as a choice of many's A opens it, M5), a
+	pop-up -->
+	<widget name="screens/goat_choices" width="640" height="480" flags="pass_unhandled_to_focused_child"/>
 	<!-- a <stick>'s (Stick Test's): its label, its circle's anchor (the engine draws the circle there, as large as
 	its radius: menu_screen.c), its reading, its detail and its hint, each about its middle -->
 	<widget name="screens/stick_label" type="text" width="240" height="24" font="ui\large_ui" color="#FF8DB6E6" align="center" text_flags="no_focus_test"/>
