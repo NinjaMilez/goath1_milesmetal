@@ -3519,7 +3519,7 @@ static void tall_slider_drag(struct screen_tall *tall, struct menu_table_view co
 		tall->drag_held = TRUE;
 		return;
 	}
-	if (!ui_widget_port_pointer(&x) || !ui_widget_port_pointer_at(&x, &y))
+	if (!ui_widget_port_pointer(&x) || !screen_pointer_at(&x, &y))
 	{
 		tall->drag_index = NONE;
 		tall->drag_held = FALSE;
@@ -3593,7 +3593,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		view->elapsed = tall->frame_at ? (long)MIN(now - tall->frame_at, 1000UL) : 0;
 		tall->frame_at = now;
 		/* (the cursor where it was last read, this frame or before) */
-		read = ui_widget_port_pointer_at(&pointer_x, &pointer_y);
+		read = screen_pointer_at(&pointer_x, &pointer_y);
 
 		if (!tall_under_listing(tall) && tall_rows_over(tall, pointer_x, pointer_y))
 		{
@@ -5760,7 +5760,7 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 
 			/* port: (a click on its pin mark: the table's pin, item 17) */
 			if (tall->table && tall->table->pin_action && tall->plates && tall->rows[target->index].plate_pin &&
-				ui_widget_port_take_click(&x, &y))
+				screen_take_click(&x, &y))
 			{
 				struct screen_box const *box = tall_box_of(tall, tall->rows[target->index].row);
 				real left = box ? (real)box->at_x + tall_pin_left(&tall->rows[target->index]) : 0.0f;
@@ -5780,7 +5780,7 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 
 				if (!tall->columns[column_index].block->action || !cell || !cell->visible)
 					continue;
-				if (ui_widget_port_take_click(&x, &y))
+				if (screen_take_click(&x, &y))
 				{
 					short left = tall_box_of(tall, cell)->at_x;
 
@@ -5806,7 +5806,7 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 					if (row->control[column_index] == MENU_TABLE_CONTROL_SEGMENTS ||
 						row->control[column_index] == MENU_TABLE_CONTROL_BAR)
 					{
-						if (ui_widget_port_take_click(&x, &y))
+						if (screen_take_click(&x, &y))
 							menu_table_control_pick = tall_control_at(row, x);
 						/* port: (a second click on a slider's bar of a table
 						scrolling by the pixel, soon and close by: its number
@@ -5842,7 +5842,7 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 
 			if (line->widget->disabled)
 				return FALSE;
-			if (ui_widget_port_take_click(&x, &y))
+			if (screen_take_click(&x, &y))
 			{
 				struct screen_box const *box = tall_box_of(tall, line->widget);
 

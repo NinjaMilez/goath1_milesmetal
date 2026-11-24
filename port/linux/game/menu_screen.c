@@ -37,6 +37,7 @@ kept on the item of the same id.
 #include "menu_table.h"
 #include "menu_scroll.h" /* port: port/linux/game/menu_scroll.c */
 #include "menu_widget.h"
+#include "menu_view.h" /* port: port/linux/game/menu_view.c */
 #include "menu_spartan.h"
 #include "network_host_controls.h"
 #include "benchmark.h" /* port: port/linux/game/benchmark.c */
@@ -90,6 +91,27 @@ short ui_widget_port_foot_lift(void);
 int ui_widget_port_touch_menus(void);
 boolean ui_widget_port_hover_focused(void);
 boolean ui_widget_port_take_click(short *x, short *y);
+
+/* port: the pointer's place and its latest click as the screens here lay
+themselves out (menu_view_pointer_layout_y): every place the pointer comes in
+by is read through these, or turned so at the door (menu_screen_wheel,
+menu_screen_pointer_rests, menu_screen_rows_sound_hover,
+menu_screen_click_outside) */
+static boolean screen_pointer_at(short *x, short *y)
+{
+	boolean active = ui_widget_port_pointer_at(x, y);
+
+	*y = menu_view_pointer_layout_y(*y);
+	return active;
+}
+
+static boolean screen_take_click(short *x, short *y)
+{
+	if (!ui_widget_port_take_click(x, y))
+		return FALSE;
+	*y = menu_view_pointer_layout_y(*y);
+	return TRUE;
+}
 /* (menu_functions.c: the server browser's actions, for the hand-written
 browser's) */
 boolean pc_menu_browser_tab(char const *word);
@@ -2593,7 +2615,7 @@ boolean menu_screen_rows_sound_hover(struct widget_instance *screen, short x, sh
 {
 	struct screen_tall *tall = menu_screen_scrolling(screen);
 
-	return tall && tall_rows_over(tall, x, y);
+	return tall && tall_rows_over(tall, x, menu_view_pointer_layout_y(y));
 }
 
 /* port: a click on nothing (ui_widget.c's ui_mouse_update) on a list
@@ -2607,6 +2629,7 @@ boolean menu_screen_click_outside(struct widget_instance *screen, short x, short
 
 	if (!screen)
 		return FALSE;
+	y = menu_view_pointer_layout_y(y);
 	open = screen_open_of(widget_instance_get_topmost_parent(screen));
 	tall = open ? tall_of(open) : NULL;
 	if (!tall || !tall->listing)
@@ -2657,7 +2680,7 @@ boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x,
 
 	if (!tall || !notches)
 		return FALSE;
-	if (tall_tabs_wheel(tall, notches, x, y))
+	if (tall_tabs_wheel(tall, notches, x, menu_view_pointer_layout_y(y)))
 		return TRUE;
 	if (!tall->source->wheel)
 		return FALSE;
@@ -2676,6 +2699,7 @@ boolean menu_screen_pointer_rests(struct widget_instance *screen, short x, short
 {
 	long dx, dy;
 
+	y = menu_view_pointer_layout_y(y);
 	/* (B5 follow-up: a screen new on top since the pointer was last read
 	came on top where the pointer was then) */
 	if (screen && tall_pointer_known)

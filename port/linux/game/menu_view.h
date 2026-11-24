@@ -55,4 +55,13 @@ boolean menu_view_over_views(struct widget_instance const *screen);
 screen was made for more room than it has) */
 real menu_view_scale(void);
 
+/* the pointer's y as the engine reads it back (the canvas's, where its
+targets are noted: the screen drawn down by the canvas's top,
+menu_view_begin's offset) in the units the screen lays itself out in, as its
+x already is: up by the first player's canvas's top. With a safe area under
+100% (or in split screen) the port's screens compared the canvas's y to
+their rows', so a row took the pointer early from above and late from below
+(feedback 2026-11-24-b; 4.9 units at 98%) */
+short menu_view_pointer_layout_y(short y);
+
 #endif
