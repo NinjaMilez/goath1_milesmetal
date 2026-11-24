@@ -9,7 +9,7 @@ types, for both.
 
 A screen file holds <screen> (name, back), and in it, from the top of the
 screen down: <title-art/>, <header> (title, picture, detail, a <button>),
-<list> (focus) holding <item>s (id, label, hint or <hint>s, do, when, picture, backdrop),
+<list> (focus, style) holding <item>s (id, label, hint or <hint>s, do, when, picture, backdrop),
 <cards> holding <card>s, <tabs> (current, style, marked) holding <tab>s, <table> (source,
 sorted, do, empty, lanes, left, right, style) holding <lane>s, <column>s (each a <search> in its title) and a
 <button>, <search>, <panel>s (each its if) holding <heading>, <text>, <pills> of <pill>s,
@@ -113,9 +113,10 @@ enum menu_screen_block_kind
 /* a <dialog>'s choices, at most */
 #define MENU_SCREEN_MAXIMUM_CHOICES 4
 
-/* a <table>'s or <tabs>' style: stock's (its rows' and tabs' pictures), or
-drawn as shapes: a table's rows as plates (a value between arrows, no
-column titles), the tabs as a folder (the current one's outline open into
+/* a <table>'s, <tabs>' or <list>'s style: stock's (its rows' and tabs' and
+items' pictures), or drawn as shapes: a table's rows as plates (a value
+between arrows, no column titles), a list's focused item on a plate, the
+tabs as a folder (the current one's outline open into
 the panel, the others words, marked ones with a dot) */
 enum menu_screen_style
 {

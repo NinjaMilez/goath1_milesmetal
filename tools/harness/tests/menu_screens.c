@@ -1077,6 +1077,51 @@ int main(int argc, char **argv)
 		menu_screen_free(&screen);
 		refused(TABLE("<column id=\"a\" width=\"10\" kind=\"symbols\"/>"), "symbol or control");
 	}
+	else if (!strcmp(name, "goat_main"))
+	{
+		struct menu_screen stock;
+		int index, items = 0, matched = 0;
+
+		/* (GOAT H1's main menu: main's items exactly, in order (ids, labels,
+		actions, when), its focus, no pictures, its list's focus a plate) */
+		CHECK(read_text(main_xml, &stock, problem), "the main menu's file is refused: %s", problem);
+		CHECK(read_text(goat_main_xml, &screen, problem), "GOAT H1's main menu's file is refused: %s", problem);
+		CHECK(!strcmp(screen.name, "goat_main") && screen.back && !strcmp(screen.back, "quit"), "its name or back");
+		CHECK(kind_total(&screen, MENU_SCREEN_TITLE_ART, -2) == 1, "no title art");
+		for (index = 0; index < stock.block_count; index++)
+		{
+			struct menu_screen_block const *was = &stock.blocks[index];
+
+			if (was->kind == MENU_SCREEN_LIST)
+				CHECK(was->style == MENU_SCREEN_STYLE_STOCK, "main's list is not stock");
+			if (was->kind != MENU_SCREEN_ITEM)
+				continue;
+			items++;
+			for (; matched < screen.block_count && screen.blocks[matched].kind != MENU_SCREEN_ITEM; matched++)
+				;
+			CHECK(matched < screen.block_count, "%s is not there", was->id);
+			{
+				struct menu_screen_block const *now = &screen.blocks[matched++];
+
+				CHECK(now->id && was->id && !strcmp(now->id, was->id), "%s is not in its place", was->id);
+				CHECK(!strcmp(now->label, was->label) && !strcmp(now->action, was->action), "%s's label or action",
+					was->id);
+				CHECK(!now->when == !was->when && (!now->when || !strcmp(now->when, was->when)), "%s's when", was->id);
+				CHECK(!now->picture && !now->backdrop, "%s has a picture", was->id);
+				CHECK(screen.blocks[now->parent].kind == MENU_SCREEN_LIST &&
+					screen.blocks[now->parent].style == MENU_SCREEN_STYLE_PLATE, "%s's list is not plates", was->id);
+			}
+		}
+		CHECK(items == 5 && kind_total(&screen, MENU_SCREEN_ITEM, -2) == items, "%d items", items);
+		CHECK(block_of(&screen, "campaign") && screen.blocks[block_of(&screen, "campaign")->parent].focus &&
+			!strcmp(screen.blocks[block_of(&screen, "campaign")->parent].focus, "campaign"), "its focus");
+		menu_screen_free(&screen);
+		menu_screen_free(&stock);
+		refused("<screen name=\"main\"><list style=\"folder\"><item label=\"A\" do=\"quit\"/></list></screen>",
+			"stock or plate");
+		refused("<screen name=\"main\"><dialog title=\"A\"><list style=\"plate\"><item label=\"A\" do=\"quit\"/>"
+			"</list></dialog></screen>", "a screen's own");
+	}
 	else if (!strcmp(name, "goat_settings"))
 	{
 		struct menu_screen_block const *value;

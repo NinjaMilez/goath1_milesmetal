@@ -337,6 +337,7 @@
   "screens/goat_changes.xml",
   "screens/goat_choices.xml",
   "screens/goat_leave.xml",
+  "screens/goat_main.xml",
   "screens/goat_revert_all.xml",
   "screens/goat_save_all.xml",
   "screens/goat_settings.xml",

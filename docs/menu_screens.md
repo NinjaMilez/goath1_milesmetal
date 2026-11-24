@@ -62,7 +62,7 @@ centred, and the bar's wide layout reaches the screen's edges up to 16:9.
 | --- | --- | --- |
 | `<screen>` | `name` (required), `back`, `start`, `background` | The screen. `back` is the action for B and Back; without it, B goes back to the screen before. `start` is the action for Start anywhere on the screen (the lobby's start, as the generated lobby's every control's Start: a controller not yet in the game joins, on Add Player's screen, and only a player's starts the game); where it does nothing (a player not the host), Start is the screen's widgets' and its own handlers'. `background` (a tall screen's): `own` (the default), the generated screen's own background, the tall layout's where it has none; `tall`, the tall layout's in place of the generated screen's own (Profile Color's, whose generated screen's is the PC version's gradient, its band's line lower); `ce`, CE's band and footer (`main_menu/parts/background_tall_ce`, their lines at 70 and 409 as the PC version's gradient's, the footer's band to 443 and the scene under it) over the tall layout's body, and the band's title, detail and button, the tabs, the table and the panel 30 lower, the bar, the rows' and the panel's foot 34 higher, so that the title is under the CE title band's top (GOAT H1's Settings as ce10 draws it; on a touchscreen, `tall`) |
 | `<title-art/>` | | Halo's title art, where the main menu has it. If the screen's blocks need more height than the canvas has, this block gives up some of its room |
-| `<list>` | `id`, `focus` | A list of items. The d-pad, the stick and the mouse wheel move through it, wrapping from the last item to the first, as the classic lists do. `focus` is the id of the item focused when the screen first opens. After that the screen remembers the last focused item |
+| `<list>` | `id`, `focus`, `style` | A list of items. The d-pad, the stick and the mouse wheel move through it, wrapping from the last item to the first, as the classic lists do. `focus` is the id of the item focused when the screen first opens. After that the screen remembers the last focused item. `style="plate"` (a screen's own list) draws the focused item on the tables' plasma plate, the others as words alone (GOAT H1's main menu) |
 | `<item>` | `label` (required), `do` (required), `id`, `hint`, `when`, `if`, `picture`, `backdrop` | One item. A, Start, a click or a tap runs `do`. `picture` is a bitmap of the menu files drawn in place of its words (its second frame while focused); `backdrop` one drawn behind them, 256 by 34, as a button's frame (a bitmap of vector elements: ce_menus.py's `VECTOR_PORT_BITMAPS`). `hint` is the line shown under the item while it is focused. Write `<hint>` children instead to give alternatives: the first whose bindings all have values is shown. `when` lists platforms (`desktop android vr hdr touch pointer computer`, as for `platform=` in the menu files) and the item is made only on one of them; `if` names a binding that must have a value for it to be made |
 | `<space/>` | | Takes the height left over (several spaces share it) |
 | `<buttons>` | | The button bar: each button a prompt, as Choose Mission's footer has them (its key's picture and word, lit while it has the focus; A, a click or a tap presses its key, accept running the chosen item's action), BACK at the left and the rest from the right, past 16:9 at the screen's edges, and on a touchscreen raised above a phone's safe area with the tall layout's footer (`foot`) |
@@ -796,6 +796,15 @@ writes every map again, which repairs a damaged one. The map lists see what was 
 are in use while the game runs, so their COPY AGAIN asks for the maps screen at the next start
 (`map_sources_request`); MCC's LOOK AGAIN finds the packages put in mcc_maps since. Its words and states are
 port/linux/src/game_data_page.c's.
+
+## GOAT H1's main menu
+
+With `display.goat_menus` `screens/goat_main.xml` takes the place of the main menu (`screens/main.xml`, a
+`screen_places` entry before main's whose `takes` is `pc_menu_goat_takes`); off, the main menu is unchanged. It has
+main's items exactly (ids, labels, actions, `when`, the focus on CAMPAIGN), restyled: their words in place of the
+lettered pictures, and the list `style="plate"`, which draws the focused item on the plasma plate of the tables' rows
+(`TALL_PLATE_*`, padded by its edge round the item's box) under its white words; the other items are words alone, as
+CE's lists. `style` (`stock`, the default, or `plate`) is a screen's own `<list>`'s, not a `<box>`'s or `<dialog>`'s.
 
 ## GOAT H1's Settings
 

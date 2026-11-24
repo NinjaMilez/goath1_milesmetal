@@ -985,7 +985,7 @@ static void XMLCALL element_start(void *data, XML_Char const *name, XML_Char con
 	else if ((parent_element == _element_screen || parent_element == _element_box ||
 		parent_element == _element_dialog) && !strcmp(name, "list"))
 	{
-		static char const *const names[] = { "id", "focus", NULL };
+		static char const *const names[] = { "id", "focus", "style", NULL };
 
 		element = _element_list;
 		attributes_read(reader, name, attributes, names, values);
@@ -996,6 +996,14 @@ static void XMLCALL element_start(void *data, XML_Char const *name, XML_Char con
 		{
 			screen->blocks[block].id = values[0];
 			screen->blocks[block].focus = values[1];
+			/* port: (its focused item drawn on the plasma plate, a table's
+			rows' (style="plate"): GOAT H1's main menu, B6) */
+			if (!reader->failed && values[2] && strcmp(values[2], "stock") && strcmp(values[2], "plate"))
+				reader_problem(reader, "a <list>'s style is stock or plate", NULL);
+			if (!reader->failed && values[2] && !strcmp(values[2], "plate") && parent_element != _element_screen)
+				reader_problem(reader, "a <list> of plates is a screen's own", NULL);
+			if (values[2] && !strcmp(values[2], "plate"))
+				screen->blocks[block].style = MENU_SCREEN_STYLE_PLATE;
 		}
 	}
 	else if (parent_element == _element_list && !strcmp(name, "item"))

@@ -191,7 +191,7 @@ def built(fault=None):
                                            f"static char const {name}_xml[] =\n" +
                                            c_string((ROOT / f"port/assets/menus/screens/{name}.xml").read_bytes()) +
                                            ";\n" for name in ("coop", "coop_who", "coop_join", "add_player", "stick_test", "keyboard",
-                                                        "controller_layout", "goat_settings")))
+                                                        "controller_layout", "goat_settings", "goat_main")))
     (work / "menu_screens.h").write_text(read("port/linux/include/menu_screens.h"))
     executable = work / "menu_screens"
     command = ["clang", *ABI_FLAGS, "-std=gnu99", "-O1", "-Wall", "-Werror", "-Wno-unused-function",
@@ -206,7 +206,7 @@ def built(fault=None):
 CASES = ["main", "hints", "good", "syntax", "elements", "spartan", "items", "actions", "bindings", "when",
          "kept", "browser", "profile_select", "profile_color", "tabs", "table", "panel", "buttons", "lanes", "choice", "lobby", "chat",
          "box", "picture", "panels", "dialog", "coop", "add_player", "stick", "keyboard",
-         "controller_layout", "goat_settings"]
+         "controller_layout", "goat_settings", "goat_main"]
 
 
 @pytest.mark.parametrize("case", CASES)

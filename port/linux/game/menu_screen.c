@@ -811,6 +811,9 @@ static void screen_game_data_poll(void)
 
 static struct screen_place const screen_places[] =
 {
+	/* (GOAT H1's main menu, while display.goat_menus is on: the same items,
+	restyled) */
+	{ "goat_main", "main_menu\\main_menu", pc_menu_main_menu_shown, pc_menu_goat_takes },
 	{ "main", "main_menu\\main_menu", pc_menu_main_menu_shown, NULL },
 	{ "campaign", "screens\\campaign", NULL, NULL },
 	/* (co-op's one screen: its own, and the hub's co-op page, which
@@ -919,6 +922,9 @@ struct screen_open
 	struct screen_place const *place;
 	unsigned long generation;
 	struct widget_instance *list;
+	/* (whether its list's focused item is on the plasma plate: <list
+	style="plate">) */
+	boolean plates;
 	struct widget_instance *items[SCREEN_MAXIMUM_ITEMS];
 	struct widget_instance *hints[SCREEN_MAXIMUM_ITEMS];
 	/* (each item's picture's bitmap tag, NONE for its label; a card's, its
@@ -1357,6 +1363,7 @@ static boolean screen_build(struct screen_open *open, struct menu_screen const *
 	while (widget->child)
 		ui_widget_delete(widget->child);
 	open->list = NULL;
+	open->plates = FALSE;
 	open->item_count = 0;
 	open->colors = FALSE;
 	open->spartan_count = 0;
@@ -1486,6 +1493,7 @@ static boolean screen_build(struct screen_open *open, struct menu_screen const *
 			open->list = screen_widget_add(widget, screens.list_tag, 0, 0);
 			if (!open->list)
 				break;
+			open->plates = block->style == MENU_SCREEN_STYLE_PLATE;
 			if (!focus_id)
 				focus_id = block->focus;
 			for (item_index = 0; item_index < screen->block_count; item_index++)
@@ -1688,6 +1696,26 @@ static boolean screen_action_run(struct widget_instance *widget, struct event_re
 static void screen_spartan_frame(struct screen_open *open, long focused);
 
 #include "menu_screen_tall.inc"
+
+/* a list's focused item on the plasma plate (<list style="plate">), as a
+table's focused row is (tall_plate_draw): under its words, which are white
+while it is focused; the others are words alone. The plate is its label's
+line, one plain item's pitch tall from an edge above its box (the label's
+capitals in its middle), so that it never reaches the items beside it, and
+an edge wider than its box each side */
+static void screen_item_plate_draw(struct screen_open const *open, struct widget_instance const *widget,
+	point2d offset)
+{
+	real x0, y0;
+
+	if (!open->plates || !open->list || widget != open->list->focused_child || !widget->visible)
+		return;
+	x0 = (real)(offset.x + widget->horizontal_offset);
+	y0 = (real)(offset.y + widget->vertical_offset);
+	menu_shape_plasma_box(x0 - TALL_PLATE_EDGE, y0 - TALL_PLATE_EDGE, x0 + (real)ITEM_WIDTH + TALL_PLATE_EDGE,
+		y0 - TALL_PLATE_EDGE + (real)ITEM_STEP_PLAIN, TALL_PLATE_TAB_RADIUS, TALL_PLATE_EDGE, (pixel32)TALL_PLATE_FOCUSED,
+		(pixel32)TALL_PLATE_RING, 15);
+}
 
 /* ---------- a <box> (the pause menu's): the Xbox's box of rows as the port
 has it, its legend under them, and the objectives' box beside it */
@@ -2617,6 +2645,9 @@ void menu_screen_widget_drawing(struct widget_instance const *widget, point2d of
 				pc_menu_stick_test_draw(stick->stick, (real)(offset.x + widget->horizontal_offset) + radius,
 					(real)(offset.y + widget->vertical_offset) + radius, radius);
 		}
+		/* (its list's focused item's plate, under it) */
+		if (open->widget)
+			screen_item_plate_draw(open, widget, offset);
 		/* (its <keyboard>, where its anchor is) */
 		if (open->widget && open->keyboard_area == widget)
 			keyboard_draw((real)(offset.x + widget->horizontal_offset), (real)(offset.y + widget->vertical_offset));
