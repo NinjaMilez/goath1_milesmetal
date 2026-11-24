@@ -165,6 +165,14 @@
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
+		<row key="propagation" kind="choice" setting="audio.propagation" label="AUDIO MODE" crumb="AUDIO › VOLUME" search_choices="xbox in house steam">
+			<help>Xbox plays as the Xbox did. Enhanced follows the level's shape; In-house adds the air and graded blocking. Steam needs phonon.dll, else Enhanced.</help>
+			<note>Needs the audio merge: until then all play as Xbox.</note>
+			<choice shown="XBOX" value="xbox"/>
+			<choice shown="ENHANCED" value="enhanced"/>
+			<choice shown="IN-HOUSE" value="inhouse"/>
+			<choice shown="STEAM" value="steam"/>
+		</row>
 		<row key="listening_mode" kind="choice" setting="audio.listening_mode" label="LISTENING MODE" crumb="AUDIO › VOLUME" search_choices="night">
 			<help>Default plays the sound as it is. Night evens it out for playing quietly: speech and quiet sounds come up, explosions and gunfire come down.</help>
 			<choice shown="DEFAULT" value="default"/>

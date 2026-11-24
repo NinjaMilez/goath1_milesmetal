@@ -847,6 +847,17 @@ static const struct config_setting config_settings[] =
 		"voices play whatever this is (audio.voice_volume 0 silences them)." },
 	{ "audio.voice_volume", _config_real, "1.0", "HALO_VOICE_VOLUME", _environment_value, _platform_all,
 		"The volume of the other players' voices (0 to 2)." },
+	{ "audio.propagation", _config_string, "\"xbox\"", "HALO_AUDIO_PROPAGATION", _environment_value, _platform_all,
+		"How the world's sounds reach you past walls and doors: \"xbox\" as the\n"
+		"Xbox did, muffled whenever one line from the sound to you is blocked;\n"
+		"\"enhanced\" through the level's shape, heard through a doorway from\n"
+		"the doorway, through a thin wall or glass less muffled than through\n"
+		"rock, and fading smoothly as a corner comes between you; \"steam\"\n"
+		"(Windows, a test) through Valve's Steam Audio (phonon.dll next to the\n"
+		"game): its occlusion, walls' transmission, reverberation and HRTF,\n"
+		"else \"enhanced\"; \"inhouse\" (a test) \"enhanced\" with the in-tree\n"
+		"engine's newer parts: the air's absorption over distance, and what\n"
+		"stands in the way graded by the share of the sound it hides." },
 	{ "audio.menu_sounds", _config_boolean, "true", "HALO_MENU_SOUNDS", _environment_value, _platform_all,
 		"The menus' sounds as a choice moves, is made or goes back (the\n"
 		"Xbox's cursor, forward, back and failure): false plays none." },
@@ -5191,6 +5202,7 @@ static const struct
 		"purple", "cyan", "cobalt", "orange", "teal", "sage", "brown", "tan", "maroon", "salmon", NULL }, NULL },
 	{ "audio.resampler", { "xbox", "sinc", "linear", NULL }, NULL },
 	{ "audio.spatial", { "auto", "headphones", "speakers", NULL }, "auto" },
+	{ "audio.propagation", { "xbox", "enhanced", "inhouse", "steam", NULL }, NULL },
 	{ "audio.listening_mode", { "default", "night", NULL }, "default" },
 	{ "debug.audio_record_format", { "float", "stereo16", NULL }, "float" },
 	{ "audio.voice_chat", { "push_to_talk", "open_mic", "off", NULL }, NULL },

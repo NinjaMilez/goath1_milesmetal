@@ -62,6 +62,8 @@ UPDATE = "main_menu/update"
 CRASH = "main_menu/crash"
 YES_NO = [("YES", "true"), ("NO", "false")]
 ON_OFF = [("ON", "true"), ("OFF", "false")]
+# audio.propagation's: the audio modes (the audio branch's acoustic_game.c)
+AUDIO_MODES = [("XBOX", "xbox"), ("ENHANCED", "enhanced"), ("IN-HOUSE", "inhouse"), ("STEAM", "steam")]
 # the multiplayer armor colors, in the profile's order (player_profile.c)
 SHIELD_COLORS = ["white", "black", "red", "blue", "gray", "yellow", "green", "pink", "purple", "cyan", "cobalt",
                  "orange", "teal", "sage", "brown", "tan", "maroon", "salmon"]
@@ -1051,6 +1053,9 @@ PAGES = {
             # (audio.menu_sounds: source/interface/ui_widget.c's
             # ui_play_audio_feedback_sound, B9 R544)
             ("MENU SOUNDS", "audio.menu_sounds", ON_OFF, "The menus' clicks and beeps as you move, choose and go back. Off keeps them quiet; the game's own sounds play as set.", None),
+            # (audio.propagation: the audio modes, read by the audio
+            # branch's acoustic_game.c; stored only until it merges)
+            ("AUDIO MODE", "audio.propagation", AUDIO_MODES, "Xbox plays as the Xbox did. Enhanced follows the level's shape; In-house adds the air and graded blocking. Steam needs phonon.dll, else Enhanced.|Needs the audio merge: until then all play as Xbox.", None),
             # (port/linux/src/dsound_sdl.c's night_compress)
             ("LISTENING MODE", "audio.listening_mode", [("DEFAULT", "default"), ("NIGHT", "night")],
              "Default plays the sound as it is. Night evens it out for playing quietly: speech and quiet sounds "

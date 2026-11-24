@@ -323,6 +323,11 @@ struct settings_spec_row const settings_spec_rows[] =
 		"menu_sounds", SETTINGS_SPEC_SWITCH, 0,
 		"", "", "", "",
 		"menu sounds clicks beeps ui feedback quiet click", "" },
+	{ "S271", 3, "VOLUME", "AUDIO MODE",
+		"main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_settings_screen",
+		"propagation", SETTINGS_SPEC_LIST, 0,
+		"", "", "", "",
+		"audio mode xbox enhanced in house inhouse steam 3d occlusion propagation sound", "" },
 	{ "S020", 3, "VOLUME", "LISTENING MODE",
 		"main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_settings_screen",
 		"listening_mode", SETTINGS_SPEC_SEGMENTED, 0,
@@ -1371,5 +1376,5 @@ short const settings_spec_quick[] =
 };
 
 short const settings_spec_tab_count = 10;
-short const settings_spec_row_count = 269;
+short const settings_spec_row_count = 270;
 short const settings_spec_quick_count = 0;

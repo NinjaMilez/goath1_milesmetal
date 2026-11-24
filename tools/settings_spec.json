@@ -3481,6 +3481,56 @@
    "submenu": ""
   },
   {
+   "id": "S271",
+   "origin": "menu",
+   "tab": "AUDIO",
+   "section": "VOLUME",
+   "old_screen": "AUDIO",
+   "label": "AUDIO MODE",
+   "key": "audio.propagation",
+   "type": "string",
+   "default": "xbox",
+   "values": [
+    "XBOX",
+    "ENHANCED",
+    "IN-HOUSE",
+    "STEAM"
+   ],
+   "control": "list",
+   "range": null,
+   "feedback": "the next level's sounds play in the chosen mode",
+   "layperson": "Xbox plays as the Xbox did. Enhanced follows the level's shape; In-house adds the air and graded blocking. Steam needs phonon.dll, else Enhanced.",
+   "vis_kind": "static",
+   "vis_idea": "",
+   "keywords": "audio mode xbox enhanced in house inhouse steam audio 3d occlusion propagation",
+   "dependencies": "",
+   "risky": false,
+   "keep_revert": false,
+   "screen": "AUDIO",
+   "tags": [
+    "audio mode",
+    "3d audio",
+    "steam audio",
+    "occlusion",
+    "sound propagation"
+   ],
+   "value_tags": [
+    "xbox",
+    "enhanced",
+    "in house",
+    "steam"
+   ],
+   "typed_entry": "",
+   "restart_required": false,
+   "greyed_by": [],
+   "greyed_state": "",
+   "hidden_by": [],
+   "hidden_state": "",
+   "preset": {},
+   "preset_note": "needs audio merge",
+   "submenu": ""
+  },
+  {
    "id": "S020",
    "origin": "menu",
    "tab": "AUDIO",
