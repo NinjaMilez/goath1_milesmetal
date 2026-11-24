@@ -3887,7 +3887,7 @@ static boolean tall_tabs_window(struct screen_tall *tall, short *from, short *to
 }
 
 static boolean tall_tabs_cut(struct screen_tall *tall, struct widget_instance const *widget, point2d offset,
-	rectangle2d *cut)
+	rectangle2d *cut, real *fade)
 {
 	struct screen_box *box, *parent;
 	short index, from, to;
@@ -3901,6 +3901,10 @@ static boolean tall_tabs_cut(struct screen_tall *tall, struct widget_instance co
 	cut->x1 = (short)(offset.x + to - (parent ? parent->at_x : 0));
 	cut->y0 = -16000;
 	cut->y1 = 16000;
+	/* (faded in from the keys' side it glides part past, as a row is from
+	its window's edge: TALL_ROWS_FADE, user 2026-11-24) */
+	fade[2] = offset.x + widget->horizontal_offset < cut->x0 ? (real)TALL_ROWS_FADE : 0.0f;
+	fade[3] = offset.x + widget->horizontal_offset + tall->tab_span[index] > cut->x1 ? (real)TALL_ROWS_FADE : 0.0f;
 	return TRUE;
 }
 
@@ -3912,7 +3916,7 @@ static boolean tall_rows_cut(struct screen_tall *tall, struct widget_instance co
 
 	if (!tall->scrolls || !widget)
 		return FALSE;
-	if (tall_tabs_cut(tall, widget, offset, cut))
+	if (tall_tabs_cut(tall, widget, offset, cut, fade))
 		return TRUE;
 	for (index = 0; index < tall->row_count && tall->rows[index].row != widget; index++)
 		;
@@ -4847,6 +4851,7 @@ void menu_shape_revert(real cx, real cy, real radius, real line, pixel32 color);
 void menu_shape_cut_set(real const *cut);
 boolean menu_shape_cut_get(real *cut);
 void menu_shape_cut_across_set(real const *cut);
+void menu_shape_cut_across_fade_set(real const *fade);
 void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bottom);
 void menu_shape_open_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill, pixel32 color,
 	unsigned short round);
@@ -5463,7 +5468,7 @@ static void tall_tabs_draw(struct screen_tall *tall, struct widget_instance cons
 		pixel32 line = (pixel32)TALL_PLATE_RING;
 		short window_from, window_to;
 		boolean across = FALSE;
-		real across_cut[2];
+		real across_cut[2], across_fade[2] = { 0.0f, 0.0f };
 
 		for (index = 0; index < tall->tab_count; index++)
 		{
@@ -5499,6 +5504,10 @@ static void tall_tabs_draw(struct screen_tall *tall, struct widget_instance cons
 			across_cut[0] = left;
 			across_cut[1] = right;
 			across = TRUE;
+			/* (faded in from a side it glides part past, as its words are:
+			user 2026-11-24) */
+			across_fade[0] = from < left ? (real)TALL_ROWS_FADE : 0.0f;
+			across_fade[1] = to > right ? (real)TALL_ROWS_FADE : 0.0f;
 		}
 		left -= TALL_FOLDER_REACH;
 		right += TALL_FOLDER_REACH;
@@ -5515,8 +5524,10 @@ static void tall_tabs_draw(struct screen_tall *tall, struct widget_instance cons
 			cut[1] = was_cut ? MIN(before[1], foot) : foot;
 			menu_shape_cut_set(cut);
 			menu_shape_cut_across_set(across ? across_cut : NULL);
+			menu_shape_cut_across_fade_set(across ? across_fade : NULL);
 			menu_shape_rounded_box(from, foot - (real)TALL_FOLDER_HEIGHT, to,
 				foot + TALL_FOLDER_RADIUS + TALL_FOLDER_LINE, TALL_FOLDER_RADIUS, TALL_FOLDER_LINE, fill, line);
+			menu_shape_cut_across_fade_set(NULL);
 			menu_shape_cut_across_set(NULL);
 			menu_shape_cut_set(was_cut ? before : NULL);
 			if (from + TALL_FOLDER_LINE > left)

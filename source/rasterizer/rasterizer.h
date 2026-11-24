@@ -1004,6 +1004,13 @@ void rasterizer_text_set_fade(
 	real bottom,
 	real fade_top,
 	real fade_bottom);
+/* port: the same across, fade_left units in from left and fade_right in from
+right (a tab gliding part past the keys that step them) */
+void rasterizer_text_set_fade_across(
+	real left,
+	real right,
+	real fade_left,
+	real fade_right);
 void rasterizer_text_cache_flush(
 	void);
 void rasterizer_text_cache_dispose(

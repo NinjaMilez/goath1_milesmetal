@@ -67,6 +67,7 @@ void ui_widget_port_cut_set(rectangle2d const *cut);
 void menu_shape_cut_set(real const *cut);
 void menu_shape_cut_fade_set(real const *fade);
 void rasterizer_text_set_fade(real top, real bottom, real fade_top, real fade_bottom);
+void rasterizer_text_set_fade_across(real left, real right, real fade_left, real fade_right);
 /* menu_tags.c's: the model's widgets' behaviours made the game's */
 long menu_tags_behaviour_flags(struct halo_menu_model_behaviour const *behaviour);
 void const *menu_tags_behaviour_handlers(struct halo_menu_model const *model,
@@ -800,7 +801,7 @@ static void engine_draw(struct engine_screen *screen, struct widget_instance *wi
 	point2d offset, boolean focus, boolean nifty)
 {
 	rectangle2d cut;
-	real band[2], fade[2] = { 0.0f, 0.0f };
+	real band[2], fade[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	long first;
 
 	if (!screen->hand_written || !menu_screen_widget_cut(widget, offset, &cut, fade))
@@ -827,9 +828,15 @@ static void engine_draw(struct engine_screen *screen, struct widget_instance *wi
 	menu_shape_cut_fade_set(fade);
 	if (fade[0] > 0.0f || fade[1] > 0.0f)
 		rasterizer_text_set_fade(band[0], band[1], fade[0], fade[1]);
+	/* port: (and across: a tab gliding part past the keys that step them,
+	user 2026-11-24) */
+	if (fade[2] > 0.0f || fade[3] > 0.0f)
+		rasterizer_text_set_fade_across((real)cut.x0, (real)cut.x1, fade[2], fade[3]);
 	engine_draw_widget(screen, widget, &cut, offset, focus, nifty);
 	if (fade[0] > 0.0f || fade[1] > 0.0f)
 		rasterizer_text_set_fade(0.0f, 0.0f, 0.0f, 0.0f);
+	if (fade[2] > 0.0f || fade[3] > 0.0f)
+		rasterizer_text_set_fade_across(0.0f, 0.0f, 0.0f, 0.0f);
 	menu_shape_cut_fade_set(NULL);
 	menu_shape_cut_set(NULL);
 	ui_widget_port_cut_set(NULL);

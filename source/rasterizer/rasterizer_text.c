@@ -278,6 +278,10 @@ static real text_fade_top = 0.0f;
 static real text_fade_bottom = 0.0f;
 static real text_fade_length_top = 0.0f;
 static real text_fade_length_bottom = 0.0f;
+static real text_fade_left = 0.0f;
+static real text_fade_right = 0.0f;
+static real text_fade_length_left = 0.0f;
+static real text_fade_length_right = 0.0f;
 static real text_shift_fade_right = 0.0f;
 static pixel32 global_shadow_color = 0;
 static short rasterizer_text_unused = 0;
@@ -878,9 +882,24 @@ void rasterizer_text_set_fade(
 	return;
 }
 
-/* port: a colour's alpha where y is, faded in from the fade's ends */
+void rasterizer_text_set_fade_across(
+	real left,
+	real right,
+	real fade_left,
+	real fade_right)
+{
+	text_fade_left = left;
+	text_fade_right = right;
+	text_fade_length_left = fade_left;
+	text_fade_length_right = fade_right;
+
+	return;
+}
+
+/* port: a colour's alpha where x, y is, faded in from the fades' ends */
 static unsigned long rasterizer_text_fade_color(
 	unsigned long color,
+	real x,
 	real y)
 {
 	real alpha = 1.0f;
@@ -889,53 +908,88 @@ static unsigned long rasterizer_text_fade_color(
 		alpha = MIN(alpha, (y - text_fade_top) / text_fade_length_top);
 	if (text_fade_length_bottom > 0.0f)
 		alpha = MIN(alpha, (text_fade_bottom - y) / text_fade_length_bottom);
+	if (text_fade_length_left > 0.0f)
+		alpha = MIN(alpha, (x - text_fade_left) / text_fade_length_left);
+	if (text_fade_length_right > 0.0f)
+		alpha = MIN(alpha, (text_fade_right - x) / text_fade_length_right);
 	alpha = PIN(alpha, 0.0f, 1.0f);
 
 	return (color & 0x00FFFFFFUL) | ((unsigned long)((real)(color >> 24) * alpha + 0.5f) << 24);
 }
 
+/* port: where a quad's side from low to high is cut by a fade from start
+(length long, 0 for none) and one to end: up to two edges added after low,
+in order, between low and high; how many edges there are, low and high
+among them */
+static short rasterizer_text_fade_edges(
+	real low,
+	real high,
+	real start,
+	real start_length,
+	real end,
+	real end_length,
+	real *edges)
+{
+	short count = 0;
+
+	edges[count++] = low;
+	if (start_length > 0.0f && start + start_length > low && start + start_length < high)
+		edges[count++] = start + start_length;
+	if (end_length > 0.0f && end - end_length > edges[count - 1] && end - end_length < high)
+		edges[count++] = end - end_length;
+	edges[count++] = high;
+
+	return count;
+}
+
 /* port: a character's quad (its corners top left, top right, bottom right,
-bottom left), faded where it is in the fade (rasterizer_text_set_fade): cut
-across where the fades end, each part's corners' alpha by where they are */
+bottom left), faded where it is in the fades (rasterizer_text_set_fade and
+rasterizer_text_set_fade_across): cut down and across where the fades end,
+each part's corners' alpha by where they are */
 static void rasterizer_text_draw_faded_character(
 	struct dynamic_screen_vertex const *vertices)
 {
 	real top = vertices[0].position.y, bottom = vertices[3].position.y;
-	real edges[4];
-	short count = 0, index;
+	real left = vertices[0].position.x, right = vertices[1].position.x;
+	real rows[4], columns[4];
+	short row_count, column_count, row, column;
 
-	if ((text_fade_length_top <= 0.0f && text_fade_length_bottom <= 0.0f) || bottom <= top)
+	if ((text_fade_length_top <= 0.0f && text_fade_length_bottom <= 0.0f && text_fade_length_left <= 0.0f &&
+		text_fade_length_right <= 0.0f) || bottom <= top || right <= left)
 	{
 		rasterizer_text_draw_character(vertices);
 		return;
 	}
-	edges[count++] = top;
-	if (text_fade_length_top > 0.0f && text_fade_top + text_fade_length_top > top &&
-		text_fade_top + text_fade_length_top < bottom)
-		edges[count++] = text_fade_top + text_fade_length_top;
-	if (text_fade_length_bottom > 0.0f && text_fade_bottom - text_fade_length_bottom > edges[count - 1] &&
-		text_fade_bottom - text_fade_length_bottom < bottom)
-		edges[count++] = text_fade_bottom - text_fade_length_bottom;
-	edges[count++] = bottom;
-	for (index = 0; index + 1 < count; index++)
+	row_count = rasterizer_text_fade_edges(top, bottom, text_fade_top, text_fade_length_top, text_fade_bottom,
+		text_fade_length_bottom, rows);
+	column_count = rasterizer_text_fade_edges(left, right, text_fade_left, text_fade_length_left, text_fade_right,
+		text_fade_length_right, columns);
+	for (row = 0; row + 1 < row_count; row++)
 	{
-		struct dynamic_screen_vertex part[NUMBER_OF_VERTICES_PER_QUADRILATERAL];
-		real along0 = (edges[index] - top) / (bottom - top), along1 = (edges[index + 1] - top) / (bottom - top);
-		short corner;
-
-		for (corner = 0; corner < NUMBER_OF_VERTICES_PER_QUADRILATERAL; corner++)
+		for (column = 0; column + 1 < column_count; column++)
 		{
-			short above = (short)(corner < 2 ? corner : 3 - corner), below = (short)(3 - above);
-			real along = corner < 2 ? along0 : along1;
+			struct dynamic_screen_vertex part[NUMBER_OF_VERTICES_PER_QUADRILATERAL];
+			short corner;
 
-			part[corner] = vertices[corner];
-			part[corner].position.y = vertices[above].position.y + (vertices[below].position.y -
-				vertices[above].position.y) * along;
-			part[corner].texture_coordinates.y = vertices[above].texture_coordinates.y +
-				(vertices[below].texture_coordinates.y - vertices[above].texture_coordinates.y) * along;
-			part[corner].color = rasterizer_text_fade_color(vertices[corner].color, part[corner].position.y);
+			for (corner = 0; corner < NUMBER_OF_VERTICES_PER_QUADRILATERAL; corner++)
+			{
+				/* (a corner's place along the quad's sides, 0 to 1, down and
+				across; its texture's between the quad's corners') */
+				real down = (rows[row + (corner < 2 ? 0 : 1)] - top) / (bottom - top);
+				real across = (columns[column + (corner == 1 || corner == 2 ? 1 : 0)] - left) / (right - left);
+
+				part[corner] = vertices[corner];
+				part[corner].position.x = left + (right - left) * across;
+				part[corner].position.y = top + (bottom - top) * down;
+				part[corner].texture_coordinates.x = vertices[0].texture_coordinates.x +
+					(vertices[1].texture_coordinates.x - vertices[0].texture_coordinates.x) * across;
+				part[corner].texture_coordinates.y = vertices[0].texture_coordinates.y +
+					(vertices[3].texture_coordinates.y - vertices[0].texture_coordinates.y) * down;
+				part[corner].color = rasterizer_text_fade_color(vertices[corner].color, part[corner].position.x,
+					part[corner].position.y);
+			}
+			rasterizer_text_draw_character(part);
 		}
-		rasterizer_text_draw_character(part);
 	}
 
 	return;
