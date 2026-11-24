@@ -133,9 +133,10 @@ outer corners 9.75), running into the panel (list-detail-panel: corners
 #define TALL_PLATE_EDGE 2.0f
 #define TALL_PLATE_TAB_RADIUS 10.0f
 #define TALL_PLATE_PANEL_RADIUS 9.0f
-/* (where the focused plate's tab meets the panel: a concave curve between
-its top or foot edge and the panel's left edge; M7 item 2) */
-#define TALL_PLATE_JOIN_RADIUS 4.0f
+/* (where the focused plate's tab meets the panel: its top or foot edge
+meets the panel's left edge in a square inner corner, OG's (two rings
+overlapping: no fillet; the user's decision, 2026-11-24); 0, a corner) */
+#define TALL_PLATE_JOIN_RADIUS 0.0f
 /* port: a table scrolling by the pixel (M5): its rows' cut past its window
 (the focused plate's ring), and its thumb: its gap from the rows, width,
 least height and colour (ARGB) */
@@ -5077,7 +5078,7 @@ and list-selection-tab) */
 path (GOAT H1's rule: one continuous outline for each shape, nothing
 pieced; the join's seams, M7 item 2): the tab's left corners round
 (TALL_PLATE_TAB_RADIUS), its top and foot curving into the panel's left
-edge (TALL_PLATE_JOIN_RADIUS, concave; into a corner's curve where they
+edge (TALL_PLATE_JOIN_RADIUS, 0: a square inner corner; into a corner's curve where they
 meet the panel within its sweep, tangent to it), the panel's corners round
 (TALL_PLATE_PANEL_RADIUS); in the display's pixels, so that each curve
 meets the next exactly (draw FALSE: nothing drawn, only whether it would
