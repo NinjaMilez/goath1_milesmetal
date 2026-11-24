@@ -998,6 +998,11 @@ struct settings_spec_row const settings_spec_rows[] =
 		"subtitles_language", SETTINGS_SPEC_DROPDOWN, 0,
 		"S021", "MCC's subtitles found", "", "",
 		"text translation locale subtitle language caption subtitles captions game's english french german italian spanish latam portuguese japanese korean trad. chinese simp.", "" },
+	{ "C003", 7, "LANGUAGE", "MENU LANGUAGE",
+		"main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen",
+		"menu_language", SETTINGS_SPEC_SEGMENTED, SETTINGS_SPEC_RESTART,
+		"", "", "", "",
+		"locale translation text lang menu language ui interface menus", "" },
 	{ "S057", 7, "LANGUAGE", "ON-SCREEN KEYBOARD",
 		"main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen",
 		"keyboard_layout", SETTINGS_SPEC_CYCLER, 0,
@@ -1361,5 +1366,5 @@ short const settings_spec_quick[] =
 };
 
 short const settings_spec_tab_count = 10;
-short const settings_spec_row_count = 267;
+short const settings_spec_row_count = 268;
 short const settings_spec_quick_count = 0;

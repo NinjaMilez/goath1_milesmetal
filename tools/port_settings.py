@@ -693,6 +693,8 @@ LOOK_ACCELERATION_STRENGTHS = [("OFF", "0")] + [(f"{value:g}X", f"{value:g}") fo
 LOOK_ACCELERATION_TIMES = [(f"{value:g}X", f"{value:g}") for value in (0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2)]
 MODERN_AIM_THRESHOLDS = [("DEFAULT", "-1")] + [(f"{percent}%", str(percent)) for percent in range(50, 101, 5)]
 # input.keyboard_layout's: the on-screen keyboard's layouts (port/linux/game/keyboard_core.c's keyboard_layouts)
+# display.menu_language's: the maps' Custom Edition's, or English (B9)
+MENU_LANGUAGES = [("CUSTOM EDITION'S", "maps"), ("ENGLISH", "english")]
 KEYBOARD_LAYOUTS = [("AUTO", "auto"), ("QWERTY", "qwerty"), ("AZERTY", "azerty"), ("QWERTZ", "qwertz"),
                     ("SWEDISH/FINNISH", "swedish"), ("NORWEGIAN", "norwegian"), ("DANISH", "danish"),
                     ("SPANISH", "spanish"), ("PORTUGUESE", "portuguese")]
@@ -1278,6 +1280,11 @@ PAGES = {
             ("MANAGE PROFILES ›", None, PROFILE_MANAGER,
              "Switch to another player profile, make a new one or delete one. Your changes so far are kept.", None,
              "profiles", "port settings profiles"),
+            # (display.menu_language: the PC menus' text, read as the menus
+            # load: menu_tags.c's menus_language_maps; B9, R572)
+            ("MENU LANGUAGE", "display.menu_language", MENU_LANGUAGES,
+             "The language of the menus' text: your Custom Edition's, from its loc.map, or English. The port's "
+             "own words are English.|Shows after a restart.", None),
             # (input.keyboard_layout: the on-screen keyboard's letters, keyboard_core.c's layouts)
             ("ON-SCREEN KEYBOARD", "input.keyboard_layout", KEYBOARD_LAYOUTS,
              "The letters of the on-screen keyboard that names and chat are typed with. Auto follows your system's "
