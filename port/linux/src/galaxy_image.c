@@ -17,12 +17,18 @@ leave the map bitmap alone.
 
 #include <stdint.h>
 #include <stdlib.h>
+#include <math.h>
 #include <string.h>
 #include <zlib.h>
 
 #define GALAXY_WIDTH 1024
 #define GALAXY_HEIGHT 256
 #define GALAXY_DRIFT 0.15f
+/* the most any visible particle of the 1x strip moves for a radian of the
+galaxy's turn, in pixels (609 measured from the rows, with room): the turn
+is applied in steps that move it half a pixel, so the image is drawn again
+only when a change would show */
+#define GALAXY_TURN_PIXELS 640.0f
 
 /* The p6 fit for the 1024 by 256 reference strip.  cx, cy, scale and the
 pixel sigmas are multiplied by the chosen strip scale below. */
@@ -41,7 +47,7 @@ static struct
 	void *rows;
 	unsigned int image;
 	unsigned long levels;
-	float yaw_last, turned;
+	float yaw_last, turned, applied;
 	int yaw_set, chosen_said;
 } galaxy;
 
@@ -187,7 +193,11 @@ void galaxy_image_frame(float yaw)
 		delta += 6.28318531f;
 	galaxy.turned += delta;
 	galaxy.yaw_last = yaw;
-	galaxy.block.cam1[2] = GALAXY_DRIFT * galaxy.turned;
+	/* (the strip's scale: its pixels per unit over the 1x fit's) */
+	if (fabsf(GALAXY_DRIFT * galaxy.turned - galaxy.applied) * GALAXY_TURN_PIXELS *
+		(galaxy.block.cam0[2] / galaxy_cam0[2]) >= 0.5f)
+		galaxy.applied = GALAXY_DRIFT * galaxy.turned;
+	galaxy.block.cam1[2] = galaxy.applied;
 	galaxy.block.mode = galaxy_mode();
 	galaxy.block.frame++;
 	xgpu_image_changed(galaxy.image);
