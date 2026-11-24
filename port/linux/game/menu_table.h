@@ -266,6 +266,11 @@ extern struct menu_table_source const pc_menu_goat_changes_source;
 int pc_menu_goat_value(char const *name, char *value, unsigned long size);
 /* whether it takes Settings' first page's place (display.goat_menus) */
 int pc_menu_goat_takes(void);
+/* GOAT H1 Settings' KEEP or REVERT (screens/goat_keep.xml, B7): its
+countdown, each frame it is drawn; a controller's key (MENU_SCREEN_KEY_*),
+any but A and B giving it more time */
+void pc_menu_goat_keep_frame(struct widget_instance *screen);
+int pc_menu_goat_keep_key(short controller, int key);
 /* an action of its own ("goat <what>"; row: the table's row it is for, NONE
 for none): FALSE if it did nothing */
 int pc_menu_goat_action(struct widget_instance *widget, struct event_record *event, char const *name, short row,

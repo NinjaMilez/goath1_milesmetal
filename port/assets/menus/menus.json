@@ -336,6 +336,7 @@
   "screens/game_data.xml",
   "screens/goat_changes.xml",
   "screens/goat_choices.xml",
+  "screens/goat_keep.xml",
   "screens/goat_leave.xml",
   "screens/goat_main.xml",
   "screens/goat_revert_all.xml",

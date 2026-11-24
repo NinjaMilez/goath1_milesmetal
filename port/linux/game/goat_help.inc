@@ -73,6 +73,8 @@ static struct goat_help_line const goat_help_changes[] =
 	{ "RESET", "X lets go of the change to the row chosen.", NULL },
 	{ "SAVE & BACK", "Y or F saves every change and goes back.", NULL },
 	{ "LEAVING", "B with changes waiting asks first: SAVE, DISCARD or CANCEL.", NULL },
+	{ "DISPLAY CHANGES", "A saved display change asks KEEP or REVERT. It reverts by itself after 20 seconds, and any other key gives it 20 more.",
+		NULL },
 	{ "RESTART", "A RESTART badge marks a change the game takes when it restarts. RESTART NOW (RT) restarts it.",
 		NULL },
 	{ "KEYBOARD", "The keyboard's own keys.", "keyboard" },

@@ -358,6 +358,202 @@ static boolean goat_restart_stay(short restart, boolean editing, long profile_in
 static boolean goat_restart_value(char *value, unsigned long size);
 static boolean goat_restart_now(void);
 
+/* port: KEEP or REVERT (B7, goat_keep_revert.inc): a saved change to a
+display row (SETTINGS_SPEC_KEEP_REVERT's) asks, its old values kept to write
+back; REVERT, B or the countdown's end writes them back, KEEP lets them go,
+and any other key gives the countdown more time */
+#include "goat_keep_revert.inc"
+#define GOAT_KEEP_SETTINGS 8
+static struct
+{
+	struct goat_keep_revert countdown;
+	struct settings_pending before[GOAT_KEEP_SETTINGS];
+	short count;
+	short controller;
+	/* (asking; B posted as the countdown ran out; KEEP leaves Settings, or
+	goes back from a page, as OK would have) */
+	boolean up, posted, leave, submenu;
+	/* (the last key that gave it more time: one press's, not each frame's
+	it is held) */
+	long extended_at;
+} goat_keep;
+
+/* before OK's writes: the old values of the display settings it changes,
+each once (those it leaves as they are left out); their count */
+static short goat_keep_take(void)
+{
+	short spec;
+
+	goat_keep.count = 0;
+	for (spec = 0; spec < settings_spec_row_count && goat_keep.count < GOAT_KEEP_SETTINGS; spec++)
+	{
+		struct halo_menu_model_row const *row = goat_spec_row(spec);
+		char now[80];
+		short pending, index;
+
+		if (!(settings_spec_rows[spec].flags & SETTINGS_SPEC_KEEP_REVERT) || !row || !row->setting)
+			continue;
+		pending = settings_pending_find(row->setting);
+		if (pending == NONE || !setting_text(row->setting, now, sizeof(now), FALSE) ||
+			!strcmp(now, settings_pending.entries[pending].value))
+		{
+			continue;
+		}
+		for (index = 0; index < goat_keep.count && strcmp(goat_keep.before[index].name, row->setting); index++)
+			;
+		if (index < goat_keep.count)
+			continue;
+		snprintf(goat_keep.before[index].name, sizeof(goat_keep.before[index].name), "%s", row->setting);
+		snprintf(goat_keep.before[index].value, sizeof(goat_keep.before[index].value), "%s", now);
+		goat_keep.count++;
+	}
+	return goat_keep.count;
+}
+
+/* after OK's writes: the question opened over widget's screen (FALSE: it
+could not be, the change kept as before), the profile edited again while it
+asks; leave: KEEP goes on as OK would have (back from a page, or out of
+Settings) */
+static boolean goat_keep_open(struct widget_instance *widget, struct event_record *event, boolean leave,
+	boolean editing, long profile_index, int *deleted)
+{
+	boolean widget_deleted = FALSE;
+
+	goat_keep_revert_begin(&goat_keep.countdown, GOAT_KEEP_REVERT_DEFAULT_MS);
+	goat_keep.controller = widget->local_player_index;
+	goat_keep.up = TRUE;
+	goat_keep.posted = FALSE;
+	goat_keep.extended_at = 0;
+	goat_keep.submenu = leave && goat_in_submenu();
+	goat_keep.leave = leave && !goat_keep.submenu;
+	if (editing && !player_ui_get_edit_player_profile())
+		player_ui_begin_editing_profile(profile_index);
+	if (!menu_tags_open(widget, event, "screens/goat_keep", &widget_deleted))
+	{
+		platform_log("menus: GOAT settings: there is no screen screens/goat_keep");
+		goat_keep.up = FALSE;
+	}
+	else
+		platform_log("menus: GOAT settings: %d display changes: KEEP or REVERT", (int)goat_keep.count);
+	if (deleted)
+		*deleted = widget_deleted;
+	return goat_keep.up;
+}
+
+/* each frame it is drawn: its countdown started as it is first seen, and B
+posted once as it runs out (B is its REVERT: the screen's back) */
+void pc_menu_goat_keep_frame(struct widget_instance *screen)
+{
+	long now = (long)ui_widget_port_milliseconds();
+
+	(void)screen;
+	if (!goat_keep.up)
+		return;
+	goat_keep_revert_landed(&goat_keep.countdown, now);
+	if (goat_keep_revert_update(&goat_keep.countdown, now) == GOAT_KEEP_REVERT_REVERTED && !goat_keep.posted)
+	{
+		goat_keep.posted = TRUE;
+		platform_log("menus: GOAT settings: KEEP or REVERT ran out");
+		ui_widget_port_post_button(goat_keep.controller, BUTTON_B);
+	}
+}
+
+/* a key on it: any but A and B gives the countdown more time, once a press
+(a held key's repeats within GOAT_KEEP_REVERT_GUARD_MS of the last give
+none); the engine takes them all as ever */
+int pc_menu_goat_keep_key(short controller, int key)
+{
+	long now = (long)ui_widget_port_milliseconds();
+
+	if (goat_keep.up)
+	{
+		goat_keep.controller = controller;
+		if (key != MENU_SCREEN_KEY_A && key != MENU_SCREEN_KEY_B &&
+			(!goat_keep.extended_at || now - goat_keep.extended_at >= GOAT_KEEP_REVERT_GUARD_MS))
+		{
+			goat_keep.extended_at = now;
+			goat_keep_revert_input(&goat_keep.countdown, now, GOAT_KEEP_REVERT_EXTEND);
+		}
+		else if (key != MENU_SCREEN_KEY_A && key != MENU_SCREEN_KEY_B)
+			goat_keep.extended_at = now;
+	}
+	return MENU_SCREEN_KEY_FREE;
+}
+
+/* goat.keep_text, goat.keep_revert and goat.keep_bar: its words, REVERT's
+seconds, and its bar's thousandths */
+static boolean goat_keep_value(char const *name, char *value, unsigned long size)
+{
+	long now = (long)ui_widget_port_milliseconds();
+	boolean waiting = goat_keep.countdown.state == GOAT_KEEP_REVERT_WAITING;
+	long seconds = waiting ? goat_keep.countdown.timer_ms / 1000L : goat_keep_revert_seconds(&goat_keep.countdown, now);
+
+	if (strncmp(name, "goat.keep_", 10))
+		return FALSE;
+	if (!strcmp(name, "goat.keep_text"))
+		snprintf(value, size, "The display goes back as it was in %ld second%s unless you keep it.", seconds,
+			seconds == 1 ? "" : "s");
+	else if (!strcmp(name, "goat.keep_revert"))
+		snprintf(value, size, "REVERT (%ld)", seconds);
+	else if (!strcmp(name, "goat.keep_bar"))
+		snprintf(value, size, "%ld", waiting ? 1000L : goat_keep_revert_bar(&goat_keep.countdown, now));
+	return TRUE;
+}
+
+/* KEEP and REVERT (B too): taken once past its guard; REVERT's writes the
+old values back and stays on Settings, saying so; KEEP's goes on as OK */
+static boolean goat_keep_action(struct widget_instance *widget, struct event_record *event, char const *name,
+	int *deleted)
+{
+	short local_player_index = widget->local_player_index;
+	boolean widget_deleted = FALSE;
+	enum goat_keep_revert_state state;
+	short index;
+
+	if (!goat_keep.up)
+	{
+		menu_tags_back(widget, event, &widget_deleted);
+		*deleted = widget_deleted;
+		return TRUE;
+	}
+	state = goat_keep_revert_input(&goat_keep.countdown, (long)ui_widget_port_milliseconds(),
+		!strcmp(name, "goat keep") ? GOAT_KEEP_REVERT_KEEP : GOAT_KEEP_REVERT_REVERT);
+	if (state != GOAT_KEEP_REVERT_KEPT && state != GOAT_KEEP_REVERT_REVERTED)
+		return TRUE;
+	goat_keep.up = FALSE;
+	menu_tags_back(widget, event, &widget_deleted);
+	*deleted = widget_deleted;
+	if (state == GOAT_KEEP_REVERT_REVERTED)
+	{
+		for (index = 0; index < goat_keep.count; index++)
+		{
+			if (setting_write(goat_keep.before[index].name, goat_keep.before[index].value))
+				platform_log("menus: %s = %s (reverted)", goat_keep.before[index].name, goat_keep.before[index].value);
+			else
+				platform_log("menus: could not set %s back", goat_keep.before[index].name);
+		}
+		platform_display_apply();
+		goat_notice_set("DISPLAY CHANGE REVERTED");
+		platform_log("menus: GOAT settings: %d display changes reverted", (int)goat_keep.count);
+		ui_play_audio_feedback_sound(SOUND_BACK);
+		goat.refocus = TRUE;
+		return TRUE;
+	}
+	platform_log("menus: GOAT settings: %d display changes kept", (int)goat_keep.count);
+	ui_play_audio_feedback_sound(SOUND_CURSOR);
+	if (goat_keep.submenu)
+		return goat_submenu_back();
+	if (goat_keep.leave)
+	{
+		struct widget_instance *settings = ui_widget_port_active_screen(local_player_index);
+
+		player_ui_end_editing_profile();
+		if (settings)
+			menu_tags_back(settings, event, &widget_deleted);
+	}
+	return TRUE;
+}
+
 /* a spec row listed, after its section's heading where it is the first of
 its section (QUICK's under none) */
 static void goat_list_add(short spec, char const **section)
@@ -2200,6 +2396,9 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 		return value[0] != 0;
 	if (goat_notice_value(name, value, size))
 		return value[0] != 0;
+	/* (KEEP or REVERT's, B7) */
+	if (!strcmp(name, "goat.keep_text") || !strcmp(name, "goat.keep_revert") || !strcmp(name, "goat.keep_bar"))
+		return goat_keep_value(name, value, size) && value[0] != 0;
 	if (!strcmp(name, "goat.can_restart"))
 		return goat_restart_value(value, size);
 	/* (M6 item 8: BACK alone while nothing waits; SAVE & BACK and CANCEL
@@ -2385,6 +2584,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	{
 		boolean editing = player_ui_get_edit_player_profile() != NULL;
 		long profile_index = player_ui_get_edit_profile_index();
+		short local_player_index = widget->local_player_index;
 
 		/* (the question closed: Settings under it, the changes pop-up gone as
 		the question took its place, one pop-up at a time) */
@@ -2399,6 +2599,8 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		else
 		{
 			short restart = goat_restart_pending();
+			short keep = goat_keep_take();
+			struct widget_instance *settings;
 
 			platform_log("menus: GOAT settings: %d changes saved", (int)settings_pending.count);
 			settings_pending_write(TRUE);
@@ -2408,6 +2610,10 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 					player_ui_begin_editing_profile(profile_index);
 				ui_play_audio_feedback_sound(SOUND_CURSOR);
 			}
+			/* (a display change: KEEP or REVERT, over Settings, B7) */
+			settings = keep ? ui_widget_port_active_screen(local_player_index) : NULL;
+			if (settings)
+				goat_keep_open(settings, event, FALSE, editing, profile_index, NULL);
 		}
 		goat.kept_count = 0;
 		goat.refocus = TRUE;
@@ -2430,6 +2636,9 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	/* port: (B5: the question as B leaves, screens/goat_leave.xml: SAVE saves
 	the changes as SAVE & BACK does, DISCARD lets go of them, then back from
 	Settings, the question closed first) */
+	/* port: (screens/goat_keep.xml's KEEP and REVERT, B7) */
+	if (!strcmp(name, "goat keep") || !strcmp(name, "goat keep revert"))
+		return goat_keep_action(widget, event, name, deleted);
 	if (!strcmp(name, "goat leave save") || !strcmp(name, "goat leave discard"))
 	{
 		short local_player_index = widget->local_player_index;
@@ -2447,10 +2656,16 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			boolean editing = player_ui_get_edit_player_profile() != NULL;
 			long profile_index = player_ui_get_edit_profile_index();
 			short restart = goat_restart_pending();
+			short keep = goat_keep_take();
+			boolean stays;
 
 			platform_log("menus: GOAT settings: leaving, %d changes saved", (int)settings_pending.count);
 			settings_pending_write(TRUE);
-			if (goat_not_saved_stay(editing, profile_index) || goat_restart_stay(restart, editing, profile_index))
+			stays = goat_not_saved_stay(editing, profile_index) || goat_restart_stay(restart, editing, profile_index);
+			/* (a display change: KEEP or REVERT first, B7) */
+			if (keep && goat_keep_open(settings, event, !stays, editing, profile_index, NULL))
+				return TRUE;
+			if (stays)
 				return TRUE;
 		}
 		else
@@ -2506,10 +2721,16 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			boolean editing = player_ui_get_edit_player_profile() != NULL;
 			long profile_index = player_ui_get_edit_profile_index();
 			short restart = goat_restart_pending();
+			short keep = goat_keep_take();
+			boolean stays;
 
 			platform_log("menus: GOAT settings OK, %d changes", (int)settings_pending.count);
 			settings_pending_write(TRUE);
-			if (goat_not_saved_stay(editing, profile_index) || goat_restart_stay(restart, editing, profile_index))
+			stays = goat_not_saved_stay(editing, profile_index) || goat_restart_stay(restart, editing, profile_index);
+			/* (a display change: KEEP or REVERT first, B7) */
+			if (keep && goat_keep_open(widget, event, !stays, editing, profile_index, deleted))
+				return TRUE;
+			if (stays)
 				return TRUE;
 			/* (SAVE & BACK in a page: back to the tab's list, the profile
 			still being edited, M6 item 8) */

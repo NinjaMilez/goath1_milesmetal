@@ -562,6 +562,9 @@ static struct screen_action const screen_actions[] =
 	and DISCARD, B5) */
 	{ "goat leave save", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat leave discard", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	/* port: (screens/goat_keep.xml's KEEP and REVERT, B7) */
+	{ "goat keep", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat keep revert", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 };
 
 static char const *const screen_action_names[] =
@@ -587,7 +590,7 @@ static char const *const screen_action_names[] =
 	"goat tab audio", "goat tab controls", "goat tab gameplay", "goat tab access", "goat tab system",
 	"goat tab vr", "goat tab help", "goat left", "goat right", "goat row", "goat ok", "goat reset", "goat pin", "goat back",
 	"goat choose", "goat restart", "goat cancel", "goat changes", "goat changes row", "goat changes revert",
-	"goat changes save", "goat changes revert ok", "goat changes save ok", "goat leave save", "goat leave discard",
+	"goat changes save", "goat changes revert ok", "goat changes save ok", "goat leave save", "goat leave discard", "goat keep", "goat keep revert",
 };
 
 /* a binding's value: the saved game's mission and difficulty (player 1's
@@ -633,6 +636,7 @@ static char const *const screen_binding_names[] =
 	"data.detail", "data.heading", "data.status", "data.from", "data.folder", "data.opened", "data.add",
 	"goat.tab", "goat.title", "goat.crumb", "goat.help", "goat.pending", "goat.edited", "goat.tab_edited",
 	"goat.can_restart", "goat.changed", "goat.unchanged", "goat.pins", "goat.can_pin",
+	"goat.keep_text", "goat.keep_revert", "goat.keep_bar",
 };
 
 /* the row sources a table may name (menu_table.h), and their names */
@@ -878,6 +882,10 @@ static struct screen_place const screen_places[] =
 	{ "goat_revert_all", "screens\\goat_revert_all", NULL, NULL },
 	{ "goat_save_all", "screens\\goat_save_all", NULL, NULL },
 	{ "goat_leave", "screens\\goat_leave", NULL, NULL },
+	/* port: (GOAT H1 Settings' KEEP or REVERT, a pop-up as a display change
+	is saved: its countdown each frame, any key but A and B giving it more,
+	B7) */
+	{ "goat_keep", "screens\\goat_keep", pc_menu_goat_keep_frame, NULL, pc_menu_goat_keep_key },
 	/* (the NVIDIA DLSS add-on, as Frame Rate & Sync's NVIDIA DLSS rows open
 	it: NVIDIA's license, the download, the removal: dlss_addon.c) */
 	{ "dlss_addon", "screens\\dlss_addon", NULL, NULL },
@@ -991,6 +999,8 @@ struct screen_open
 	the screen behind) */
 	struct widget_instance *dialog_under[4];
 	short dialog_width, dialog_height;
+	/* (its <dialog>: its words and bar read each frame, B7) */
+	struct menu_screen_block const *dialog_block;
 	/* (its <stick>s) */
 	struct screen_stick sticks[SCREEN_MAXIMUM_STICKS];
 	long stick_count;
@@ -2041,6 +2051,7 @@ static boolean dialog_build(struct screen_open *open, struct menu_screen const *
 		if (!open->dialog_under[index])
 			return FALSE;
 	}
+	open->dialog_block = dialog;
 	open->dialog_box = screen_widget_add(widget, screens.dialog_tag, left, 0);
 	open->dialog_foot = screen_widget_add(widget, screens.dialog_foot_tag, left, 0);
 	open->dialog_title = screen_widget_add(widget, screens.dialog_title_tag, (short)(left + DIALOG_TEXT_X), 0);
@@ -2122,6 +2133,57 @@ static boolean dialog_build(struct screen_open *open, struct menu_screen const *
 	snprintf(open->back, sizeof(open->back), "%s", screen->back ? screen->back : "");
 	open->generation = menu_screens_generation(screen->name);
 	return TRUE;
+}
+
+/* each frame: a dialog's choices' labels and its words, those that bind a
+value read again (a countdown's seconds: GOAT H1's KEEP or REVERT, B7) */
+static void dialog_frame(struct screen_open *open)
+{
+	struct screen_values values;
+	char label[MENU_SCREEN_MAXIMUM_TEXT];
+	long index;
+
+	screen_values_clear(&values, open);
+	for (index = 0; index < open->item_count; index++)
+	{
+		struct menu_screen_block const *item = open->item_blocks[index];
+
+		if (item && item->label && strchr(item->label, '{') &&
+			menu_screen_text(item->label, screen_value, &values, label, sizeof(label)))
+		{
+			screen_text_set(open->items[index], label);
+		}
+	}
+	if (open->dialog_block && open->dialog_block->text && strchr(open->dialog_block->text, '{') &&
+		menu_screen_text(open->dialog_block->text, screen_value, &values, label, sizeof(label)))
+	{
+		screen_text_set(open->dialog_text, label);
+	}
+}
+
+/* a dialog's bar (its <dialog>'s bar): 2 pixels tall over its foot, inside
+its picture's margins, from the left as long as its binding's thousandths of
+the room, in the title's blue; drawn as its title is, over its foot */
+static void dialog_bar_draw(struct screen_open const *open, struct widget_instance const *widget, point2d offset)
+{
+	struct screen_values values;
+	char text[32];
+	real x0, x1, y0, room;
+	long thousandths;
+
+	if (widget != open->dialog_title || !open->dialog_block || !open->dialog_block->value || !open->dialog_foot)
+		return;
+	screen_values_clear(&values, open);
+	if (!screen_value(&values, open->dialog_block->value, text, sizeof(text)))
+		return;
+	thousandths = PIN(atol(text), 0, 1000);
+	if (!thousandths)
+		return;
+	room = (real)(open->dialog_width - DIALOG_PICTURE_MARGIN);
+	x0 = (real)(offset.x + open->dialog_foot->horizontal_offset) + 0.5f * (real)DIALOG_PICTURE_MARGIN;
+	x1 = x0 + room * (real)thousandths / 1000.0f;
+	y0 = (real)(offset.y + open->dialog_foot->vertical_offset);
+	menu_shape_rounded_box(x0, y0, x1, y0 + 2.0f, 1.0f, 0.0f, (pixel32)(0xFF000000UL | TALL_CONTROL_BLUE), 0);
 }
 
 /* a dialog's box, its foot, title and words drawn as wide as its choices
@@ -2663,6 +2725,9 @@ void menu_screen_widget_drawing(struct widget_instance const *widget, point2d of
 		/* (its list's focused item's plate, under it) */
 		if (open->widget)
 			screen_item_plate_draw(open, widget, offset);
+		/* (its dialog's bar, over its foot, B7) */
+		if (open->widget && open->dialog_box)
+			dialog_bar_draw(open, widget, offset);
 		/* (its <keyboard>, where its anchor is) */
 		if (open->widget && open->keyboard_area == widget)
 			keyboard_draw((real)(offset.x + widget->horizontal_offset), (real)(offset.y + widget->vertical_offset));
@@ -2729,6 +2794,9 @@ void menu_screen_frame(struct widget_instance *widget)
 	/* (a box's: its rows' labels, its legend's room) */
 	if (open->box)
 		box_frame(open);
+	/* (a dialog's: its choices' labels and its words, B7) */
+	else if (open->dialog_box)
+		dialog_frame(open);
 	/* (the tall layout's: its blocks each frame) */
 	if (tall_of(open))
 	{

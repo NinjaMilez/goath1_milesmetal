@@ -119,7 +119,7 @@ at every aspect ratio (in the menus' middle 640) and on a phone.
 
 | Element | Attributes | Meaning |
 | --- | --- | --- |
-| `<dialog>` | `title` (required), `text`, `style` | The box: its title and its words (wrapped to the box, bindings filled). A screen with one has nothing else but its `<list>`. `style="alert"` (GOAT H1's pop-ups) draws the stock alert's box (PC/CE-5362E74A): 159 tall at least, its words at its top in the title's blue from the left, growing only for more words; `stock` (the default) is Quit's |
+| `<dialog>` | `title` (required), `text`, `style`, `bar` | The box: its title and its words (wrapped to the box, bindings filled; read again each frame, as its choices' labels are, where they bind a value). `bar` names a binding whose value (0 to 1000) is the length, in thousandths of the box's width inside its picture's margins, of a bar 2 pixels tall in the title's blue over its foot (none at 0): a countdown's, as `screens/goat_keep`'s. A screen with one has nothing else but its `<list>`. `style="alert"` (GOAT H1's pop-ups) draws the stock alert's box (PC/CE-5362E74A): 159 tall at least, its words at its top in the title's blue from the left, growing only for more words; `stock` (the default) is Quit's |
 | `<list>` | `focus` | (in a `<dialog>`) Its choices: 1 to 4 `<item>`s, `focus` the one focused as it opens (each opening asks anew) |
 
 `screens/quit.xml` (in place of the PC version's Quit question) and
@@ -824,7 +824,11 @@ page of any other row (a binding, a status row, a link). Changes wait in `settin
 do: OK (`goat ok`) writes them. B (`goat cancel`) goes back; while changes wait at a tab's list it asks first
 (`screens/goat_leave`, "SAVE CHANGES?": SAVE, `goat leave save`, writes them as OK does and goes back; DISCARD, `goat
 leave discard`, forgets them and goes back; CANCEL, focused first, and B stay), and in a page it goes back to the tab's
-list, the changes kept. Still to come: the Quality preset does not change the rows it sets until OK (nor does a row of
+list, the changes kept. A saved change to a display row the spec flags KEEP_REVERT (display mode, resolution, window
+size, refresh rate, orientation, HDR, render resolution) asks next (`screens/goat_keep`, "KEEP THIS DISPLAY?",
+B7): KEEP (`goat keep`) goes on as OK would have; REVERT (`goat keep revert`, focused first, and B) writes
+the old values back and stays on Settings, saying so. It reverts by itself after 20 seconds (B posted as it runs out);
+any other key gives it 20 more, and for half a second after it appears it takes no choice. Still to come: the Quality preset does not change the rows it sets until OK (nor does a row of
 a preset's make it CUSTOM).
 
 The keyboard has keys of its own here (`menu_nav.c`, which the harness tests; `goat_keys`): Ctrl+Tab and

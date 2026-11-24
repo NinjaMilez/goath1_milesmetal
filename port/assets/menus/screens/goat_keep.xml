@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- KEEP or REVERT, as GOAT H1's Settings save a change to the display (a row of the spec's keep_revert: its mode,
+resolution, window size, refresh rate, orientation, HDR, render resolution; B7): the change is applied under it.
+REVERT is focused and its label counts down; at 0, or on REVERT or B, the display settings go back to what they were,
+Settings staying up; KEEP keeps them and Settings goes on as SAVE &amp; BACK would. A or B in its first half second
+does nothing; any other key gives it 20 seconds more. Its bar is the time left. -->
+<screen name="goat_keep" back="goat keep revert">
+	<dialog title="KEEP THIS DISPLAY?" text="{goat.keep_text}" style="alert" bar="goat.keep_bar">
+		<list focus="revert">
+			<item id="keep" label="KEEP" do="goat keep"/>
+			<item id="revert" label="{goat.keep_revert}" do="goat keep revert"/>
+		</list>
+	</dialog>
+</screen>

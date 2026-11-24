@@ -256,7 +256,11 @@ struct menu_screen_block
 	binding naming its marked tabs, their ids split by spaces) */
 	short style;
 	char const *marked;
-	/* (a <dialog>'s words, under its title; a <stick>'s reading) */
+	/* (a <dialog>'s words, under its title, read again each frame if they
+	bind a value, as its choices' labels are; its bar's binding is its value:
+	a bar 2 pixels tall over its foot, as long as the binding's thousandths
+	of its width (a countdown's: GOAT H1's KEEP or REVERT, B7), none for
+	0; a <stick>'s reading) */
 	char const *text;
 	/* (a <stick>'s line under its reading) */
 	char const *detail;
