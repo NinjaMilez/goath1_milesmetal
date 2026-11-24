@@ -349,6 +349,7 @@ static boolean goat_notice_value(char const *name, char *value, unsigned long si
 static void goat_help_more(struct goat_row const *listed, char const *name, char *value, unsigned long size);
 static void goat_help_add(char *value, unsigned long size, char const *line);
 static void goat_help_lit(char *value, unsigned long size);
+boolean shield_color_named(char const *name, real_rgb_color *color); /* port: port/linux/game/shield_color.c */
 static boolean goat_restart_stay(short restart, boolean editing, long profile_index);
 static boolean goat_restart_value(char *value, unsigned long size);
 static boolean goat_restart_now(void);
@@ -1725,6 +1726,15 @@ static void goat_choices_cell(short index, char const *column, int focused, stru
 	if (index == goat_choice_default(setting))
 		halo_menus_utf16(GOAT_DEFAULT_BADGE, cell->badge, MENU_TABLE_BADGE_LENGTH);
 	cell->disabled = (short)!goat_choices_takes(NULL, index);
+	/* (a color's, its swatch: user 2026-11-24 item 10) */
+	{
+		real_rgb_color color;
+
+		if (!strcmp(setting->setting, "display.shield_color") && shield_color_named(setting->values[index], &color))
+			cell->swatch = (unsigned long)PIN(color.red * 255.0f + 0.5f, 0.0f, 255.0f) << 24 |
+				(unsigned long)PIN(color.green * 255.0f + 0.5f, 0.0f, 255.0f) << 16 |
+				(unsigned long)PIN(color.blue * 255.0f + 0.5f, 0.0f, 255.0f) << 8 | 0xFFUL;
+	}
 }
 
 static int goat_choices_step(short vertical)

@@ -73,6 +73,13 @@ which is from this far below the row's top to this far) */
 #define TALL_SYMBOL_INSET 6
 #define TALL_SYMBOL_TOP 3
 #define TALL_SYMBOL_BOTTOM 21
+/* port: a cell's swatch (menu_table_cell's swatch): a rounded square before
+its words, as tall as a symbol's cap, its corners as round as a plate's in
+proportion (TALL_PLATE_TAB_RADIUS to the plate's height), the words in past
+it by its width and a gap (user 2026-11-24 item 10) */
+#define TALL_SWATCH_SIZE (TALL_SYMBOL_BOTTOM - TALL_SYMBOL_TOP - 4)
+#define TALL_SWATCH_RADIUS 4.0f
+#define TALL_SWATCH_ROOM (TALL_SWATCH_SIZE + 6)
 #define TALL_ROWS_BOTTOM 436
 /* a group's heading among the rows (the server browser's, the co-op list's):
 the blocks' dim blue (blocks.xml's card subtitle's), 0xRRGGBBAA */
@@ -528,6 +535,8 @@ struct screen_row_widgets
 	/* (a symbol cell's cap, drawn under its words: its fill, 0xRRGGBBAA,
 	0 for none; its shape; its words' width, this frame's) */
 	unsigned long symbol_fill[TALL_MAXIMUM_COLUMNS];
+	/* port: (its cell's swatch before its words, 0 for none; this frame's) */
+	unsigned long swatch[TALL_MAXIMUM_COLUMNS];
 	short symbol_shape[TALL_MAXIMUM_COLUMNS];
 	short symbol_width[TALL_MAXIMUM_COLUMNS];
 	/* (a control cell's, kind="control": its choices' words, a bar's value
@@ -3642,6 +3651,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 			struct screen_box *box;
 
 			row->symbol_fill[column_index] = 0;
+			row->swatch[column_index] = 0;
 			if (heading)
 			{
 				visible_set_safe(row->text[column_index], FALSE);
@@ -3685,6 +3695,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 			}
 			row->text[column_index]->visible = TRUE;
 			width = tall_width(tall, row->text[column_index]);
+			row->swatch[column_index] = cell.swatch;
 			/* (room after the words for its pill, as wide as its words,
 			and its lock) */
 			pill = 0;
@@ -3819,6 +3830,13 @@ static void tall_rows_offsets(struct screen_tall *tall)
 		if (!row->row)
 			continue;
 		row->row->vertical_offset = (short)(row->row->vertical_offset - tall->shift);
+		/* (a swatch's room before its words, item 10) */
+		for (column_index = 0; column_index < tall->column_count; column_index++)
+		{
+			if (row->swatch[column_index] && row->text[column_index])
+				row->text[column_index]->horizontal_offset = (short)(row->text[column_index]->horizontal_offset +
+					TALL_SWATCH_ROOM);
+		}
 		if (!tall->plates || !row->plate_under)
 			continue;
 		under = TRUE;
@@ -4868,6 +4886,19 @@ static void tall_symbol_draw(struct screen_tall *tall, struct widget_instance co
 			real x, y, width, height;
 			pixel32 argb;
 
+			/* port: (a swatch before its words, item 10: ringed a shade
+			darker so a dark one shows on the dark plate) */
+			if (row->text[column_index] == widget && row->swatch[column_index] && widget->visible)
+			{
+				unsigned long swatch = row->swatch[column_index];
+
+				x = (real)(offset.x + widget->horizontal_offset - TALL_SWATCH_ROOM);
+				y = (real)(offset.y + widget->vertical_offset) + 0.5f * (real)(TALL_SYMBOL_TOP + TALL_SYMBOL_BOTTOM -
+					TALL_SWATCH_SIZE);
+				argb = (pixel32)((swatch & 0xFFUL) << 24 | swatch >> 8);
+				menu_shape_rounded_box(x, y, x + (real)TALL_SWATCH_SIZE, y + (real)TALL_SWATCH_SIZE, TALL_SWATCH_RADIUS,
+					1.0f, argb, (pixel32)0xB0FFFFFFUL);
+			}
 			if (row->text[column_index] != widget || !fill || !widget->visible)
 				continue;
 			x = (real)(offset.x + widget->horizontal_offset);

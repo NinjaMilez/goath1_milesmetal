@@ -109,6 +109,10 @@ struct menu_table_cell
 	(MENU_TABLE_OPENS_*) */
 	short edited;
 	short opens;
+	/* a swatch before its words, a rounded square filled with it,
+	0xRRGGBBAA (0: none; GOAT H1's Settings' shield colors, user 2026-11-24
+	item 10) */
+	unsigned long swatch;
 };
 
 /* what a control cell's value opens (menu_table_cell's opens) */
