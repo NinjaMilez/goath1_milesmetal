@@ -255,6 +255,10 @@ this far above the box's foot */
 #define DIALOG_CHOICE_WIDTH 128
 #define DIALOG_CHOICES_UP 27
 #define DIALOG_CHOICES_ROOM 5
+/* port: (a <dialog style="alert">'s box at least this tall, the stock
+alert's, PC/CE-5362E74A's 159: its words at its top, the room under them
+empty; user 2026-11-24 item 3) */
+#define DIALOG_ALERT_LEAST_HEIGHT 159
 
 /* a <stick>'s layout (Stick Test's), from its top, about its middle: its
 label (blocks.xml's screens/stick_label, this tall), its circle this far
@@ -2050,8 +2054,11 @@ static boolean dialog_build(struct screen_open *open, struct menu_screen const *
 			(unsigned short const *)open->dialog_text->parameters.text_box.text,
 			(short)(shown - 2 * DIALOG_TEXT_X), DIALOG_MOST_LINES));
 	}
-	/* (as tall as its words, in the middle of the screen) */
+	/* (as tall as its words, in the middle of the screen; an alert's the
+	stock alert's height at least) */
 	height = (short)(DIALOG_HEAD + DIALOG_TEXT_ROOM * 2 + lines * DIALOG_LINE + DIALOG_FOOT_BAND);
+	if (dialog->style == MENU_SCREEN_STYLE_ALERT)
+		height = (short)MAX(height, DIALOG_ALERT_LEAST_HEIGHT);
 	top = (short)((SCREEN_HEIGHT - height) / 2);
 	open->dialog_width = width;
 	open->dialog_height = height;

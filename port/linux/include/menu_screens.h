@@ -125,7 +125,10 @@ enum menu_screen_style
 	MENU_SCREEN_STYLE_FOLDER,
 	/* port: (a table's: a list of plates in a box of its own, a pop-up's,
 	under the row that opened it: GOAT H1's choices, M5) */
-	MENU_SCREEN_STYLE_LIST
+	MENU_SCREEN_STYLE_LIST,
+	/* port: (a <dialog>'s: the stock alert's, PC/CE-5362E74A: its box 262
+	by 159 at least, growing for more words; user 2026-11-24 item 3) */
+	MENU_SCREEN_STYLE_ALERT
 };
 
 /* a tall screen's background (<screen background="own|tall|ce">):
