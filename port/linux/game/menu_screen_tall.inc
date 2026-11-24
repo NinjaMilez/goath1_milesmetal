@@ -126,9 +126,10 @@ each row a rounded plate with no picture, a step apart, its cells from in
 its left; its fill, the focused or chosen one's fill and ring, a row with
 a change waiting's bar at its left (C15), the colour under a plate (a row
 not enabled's words a third of the way from it, C16); a value's arrows,
-the room each takes and their alpha; the step as the CE's list rows'
-(PC-1D23D595's, 33 at 480; M7 item 11) */
-#define TALL_PLATE_STEP 33
+the room each takes and their alpha; the step a hair under the CE's list
+rows' (PC-1D23D595's, 33 at 480; M7 item 11): 31, the rows a little closer
+(user 2026-11-24 item 20; headings are rows, so their steps with them) */
+#define TALL_PLATE_STEP 31
 #define TALL_PLATE_CELLS_X 14
 /* a table of plates' screen title moved right, in line with its rows' words
 (M6 item 6) */
