@@ -410,7 +410,7 @@
 		<string text="Every other sound: weapons, vehicles and the world."/>
 		<string text="The volume while the game's window is in the background or minimized. 0% mutes it; 100% keeps it as it is."/>
 		<string text="The menus' clicks and beeps as you move, choose and go back. Off keeps them quiet; the game's own sounds play as set."/>
-		<string text="Xbox plays as the Xbox did. Enhanced follows the level's shape; In-house adds the air and graded blocking. Steam needs phonon.dll, else Enhanced.|Needs the audio merge: until then all play as Xbox."/>
+		<string text="Xbox plays as the Xbox did. Enhanced follows the level's shape; In-house adds the air and graded blocking. Steam needs phonon.dll, else Enhanced."/>
 		<string text="Default plays the sound as it is. Night evens it out for playing quietly: speech and quiet sounds come up, explosions and gunfire come down."/>
 	</strings>
 </menus>

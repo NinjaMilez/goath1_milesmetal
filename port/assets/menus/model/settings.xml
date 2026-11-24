@@ -167,7 +167,6 @@
 		</row>
 		<row key="propagation" kind="choice" setting="audio.propagation" label="AUDIO MODE" crumb="AUDIO › VOLUME" search_choices="xbox in house steam">
 			<help>Xbox plays as the Xbox did. Enhanced follows the level's shape; In-house adds the air and graded blocking. Steam needs phonon.dll, else Enhanced.</help>
-			<note>Needs the audio merge: until then all play as Xbox.</note>
 			<choice shown="XBOX" value="xbox"/>
 			<choice shown="ENHANCED" value="enhanced"/>
 			<choice shown="IN-HOUSE" value="inhouse"/>
