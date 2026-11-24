@@ -11556,6 +11556,52 @@
    "submenu": ""
   },
   {
+   "id": "S272",
+   "origin": "menu",
+   "tab": "ACCESS",
+   "section": "SUBTITLES",
+   "old_screen": "SUBTITLES & ADVANCED AUDIO",
+   "label": "SUBTITLE PLATE",
+   "key": "display.subtitles_plate",
+   "type": "string",
+   "default": "standard",
+   "values": [
+    "STANDARD",
+    "SOLID",
+    "NONE"
+   ],
+   "control": "segmented",
+   "range": null,
+   "feedback": "the next subtitle is drawn on the chosen plate",
+   "layperson": "The dark plate behind a subtitle. Standard is see-through; Solid is opaque for the clearest reading; None draws only the text and its outline.",
+   "vis_kind": "static",
+   "vis_idea": "",
+   "keywords": "plate background opacity subtitle caption readability contrast",
+   "dependencies": "",
+   "risky": false,
+   "keep_revert": false,
+   "screen": "SUBTITLES & ADVANCED AUDIO",
+   "tags": [
+    "subtitle plate",
+    "caption background",
+    "subtitle background"
+   ],
+   "value_tags": [
+    "standard",
+    "solid",
+    "none"
+   ],
+   "typed_entry": "",
+   "restart_required": false,
+   "greyed_by": [],
+   "greyed_state": "",
+   "hidden_by": [],
+   "hidden_state": "",
+   "preset": {},
+   "preset_note": "",
+   "submenu": ""
+  },
+  {
    "id": "C003",
    "origin": "config",
    "tab": "SYSTEM",

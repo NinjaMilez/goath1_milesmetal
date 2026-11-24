@@ -1074,6 +1074,9 @@ PAGES = {
             ("SUBTITLE LANGUAGE", "display.subtitles_language", SUBTITLE_LANGUAGES,
              "The subtitles' language. Game's follows the game's language. A line the game's font cannot draw "
              "is shown in English.", None),
+            # (port/linux/game/subtitles.c's plate)
+            ("SUBTITLE PLATE", "display.subtitles_plate", [("STANDARD", "standard"), ("SOLID", "solid"), ("NONE", "none")],
+             "The dark plate behind a subtitle. Standard is see-through; Solid is opaque for the clearest reading; None draws only the text and its outline.", None),
             (SECTION, "ADVANCED AUDIO"),
             # (port/linux/src/dsound_sdl.c's stereo spread)
             ("STEREO SPREAD", "audio.stereo_spread", STEREO_SPREADS,
