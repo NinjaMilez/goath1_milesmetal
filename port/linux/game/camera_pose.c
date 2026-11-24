@@ -24,9 +24,15 @@ script's camera; the HUD is show_hud's.
 #include "tag_files/tag_files.h"
 #include "scenario/scenario.h"
 #include "scenario/scenario_definitions.h"
+#include "sound/game_sound.h"
+#include "sound/sound_definitions.h"
+#include "sound/sound_classes.h"
+#include "hs/hs.h"
+#include "cseries/errors.h"
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 void scripted_camera_set_camera_point_absolute(real_point3d const *position, real_vector3d const *forward,
@@ -364,4 +370,177 @@ void camera_pose_write_places(char const *path)
 		}
 	}
 	fclose(file);
+}
+
+/* ---------- a sound played for a measurement (debug_sound_at) */
+
+/* a loaded sound tag played once at "<tag> <x> <y> <z> [<scale>]" (world
+units), facing the camera, as the world's sounds are placed
+(unattached_impulse_sound_new: the probes, rooms and occlusion of that
+place), or "<tag> 2d [<scale>]" unplaced, as a sound in the head is; for a
+test that measures the mixer in the game, with debug_camera_set as the
+listener */
+void camera_pose_play_sound(char const *line)
+{
+	char name[256];
+	char const *end = line;
+	float x = 0.0f, y = 0.0f, z = 0.0f, scale = 1.0f;
+	boolean unplaced = FALSE;
+	long tag_index, sound_index;
+	size_t length;
+
+	if (line)
+	{
+		/* (the tag's name, which may have spaces in it, ends at " 2d" or at a
+		space before a number) */
+		while (*end && !(end[0] == ' ' && (strncmp(end, " 2d", 3) == 0 ||
+			(end[1] >= '0' && end[1] <= '9') || end[1] == '-' || end[1] == '+' || end[1] == '.')))
+		{
+			end++;
+		}
+	}
+	length = line ? (size_t)(end - line) : 0;
+	if (length >= sizeof(name))
+		length = 0;
+	if (length)
+		memcpy(name, line, length);
+	name[length] = 0;
+	if (name[0] && strncmp(end, " 2d", 3) == 0)
+	{
+		unplaced = TRUE;
+		sscanf(end + 3, "%f", &scale);
+	}
+	if (!name[0] || (!unplaced && sscanf(end, "%f %f %f %f", &x, &y, &z, &scale) < 3) || scale < 0.0f || scale > 1.0f)
+	{
+		console_printf(FALSE, "debug_sound_at \"<sound tag> <x> <y> <z> [<scale 0 to 1>]\" or \"<sound tag> 2d [<scale>]\"");
+		error(_error_log, "debug_sound_at: not understood: %s", line ? line : "");
+		return;
+	}
+	tag_index = tag_loaded(SOUND_DEFINITION_TAG, name);
+	if (tag_index == NONE)
+	{
+		console_printf(FALSE, "debug_sound_at: no sound tag %s in this map", name);
+		error(_error_log, "debug_sound_at: no sound tag %s in this map", name);
+		return;
+	}
+	if (unplaced)
+	{
+		sound_index = unspatialized_impulse_sound_new(tag_index, scale);
+	}
+	else
+	{
+		struct sound_location location;
+		struct observer_result const *camera = observer_get_camera(0);
+
+		csmemset(&location, 0, sizeof(location));
+		location.position.x = x;
+		location.position.y = y;
+		location.position.z = z;
+		/* (facing the camera: on the directivity's axis) */
+		location.forward.i = 1.0f;
+		if (camera)
+		{
+			real_vector3d toward;
+
+			toward.i = camera->position.x - x;
+			toward.j = camera->position.y - y;
+			toward.k = camera->position.z - z;
+			if (normalize3d(&toward) > 0.0f)
+				location.forward = toward;
+		}
+		scenario_location_from_point(&location.game_location, &location.position);
+		sound_index = unattached_impulse_sound_new(tag_index, &location, scale);
+	}
+	console_printf(FALSE, "debug_sound_at: %s %s (sound %ld)", name, unplaced ? "unplaced" : "placed", sound_index);
+	{
+		struct observer_result const *camera = observer_get_camera(0);
+
+		error(_error_log, "debug_sound_at: %s %s at %.3f %.3f %.3f (sound %ld; camera 0 at %.3f %.3f %.3f; reach %.1f)",
+			name, unplaced ? "unplaced" : "placed", x, y, z, sound_index,
+			camera ? camera->position.x : 0.0f, camera ? camera->position.y : 0.0f,
+			camera ? camera->position.z : 0.0f, sound_definition_get_maximum_distance(tag_index));
+	}
+}
+
+/* a test's commands once a map has loaded (HALO_TEST_MAP_COMMANDS, a file
+the game's fopen finds, as d:\sweep.txt in the data root): init.txt's run
+before the map is. Each line is "<seconds> <command>", run when the game has
+ticked that long since the load (camera_pose_map_commands_update, after the
+scripts' update), as the console runs it: place the listener
+(debug_camera_set), mute classes, play a sound (debug_sound_at). A script's
+own (sleep) does not hold while the map loads, and a placed sound needs the
+game running. Not set: nothing */
+#define MAP_COMMANDS_MAXIMUM 64
+static struct
+{
+	long count, next, ticks;
+	long at[MAP_COMMANDS_MAXIMUM];
+	char line[MAP_COMMANDS_MAXIMUM][256];
+} map_commands;
+
+void camera_pose_map_commands(void)
+{
+	char const *name = getenv("HALO_TEST_MAP_COMMANDS");
+	char buffer[512];
+	FILE *file;
+
+	map_commands.count = map_commands.next = map_commands.ticks = 0;
+	if (!name || !*name)
+		return;
+	file = fopen(name, "r");
+	if (!file)
+	{
+		error(_error_log, "test map commands: no file %s", name);
+		return;
+	}
+	while (map_commands.count < MAP_COMMANDS_MAXIMUM && fgets(buffer, sizeof(buffer), file))
+	{
+		float seconds;
+		int used = 0;
+
+		strtok(buffer, "\r\n");
+		if (buffer[0] == ';' || sscanf(buffer, "%f %n", &seconds, &used) != 1 || !used || strlen(buffer + used) >= 256)
+			continue;
+		map_commands.at[map_commands.count] = (long)(seconds * 30.0f + 0.5f);
+		strcpy(map_commands.line[map_commands.count], buffer + used);
+		map_commands.count++;
+	}
+	fclose(file);
+	error(_error_log, "test map commands: %ld from %s", map_commands.count, name);
+}
+
+/* each game tick: the test's commands whose time has come, in the file's order */
+void camera_pose_map_commands_update(void)
+{
+	if (map_commands.next >= map_commands.count)
+		return;
+	map_commands.ticks++;
+	while (map_commands.next < map_commands.count && map_commands.at[map_commands.next] <= map_commands.ticks)
+	{
+		char const *line = map_commands.line[map_commands.next++];
+
+		/* "mute_except <class>": every other named class's gain to 0 at once,
+		in C (the class's mixing and the rest of the chain still run) */
+		if (strncmp(line, "mute_except ", 12) == 0)
+		{
+			extern char const *sound_class_names[51];
+			short class_index;
+			long muted = 0;
+
+			for (class_index = 0; class_index < 51; class_index++)
+			{
+				char const *class_name = sound_class_names[class_index];
+
+				if (class_name[0] && strcmp(class_name, line + 12) != 0)
+				{
+					sound_class_set_gain(class_name, 0.0f, 0);
+					muted++;
+				}
+			}
+			error(_error_log, "test map commands: tick %ld: %s (%ld classes muted)", map_commands.ticks, line, muted);
+			continue;
+		}
+		error(_error_log, "test map commands: tick %ld: %s%s", map_commands.ticks, line,
+			hs_compile_and_evaluate((char *)line) ? "" : " (refused)");
+	}
 }

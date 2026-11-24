@@ -16,6 +16,17 @@ int host_windows_hardware_id(char *text, int size);
 /* sdl_platform.c's frames' limit: sleeps until a time of CLOCK_MONOTONIC
 (nanoseconds), on time (the timer, then a spin) */
 void host_windows_sleep_until(unsigned long long when);
+/* audio.propagation "steam" (port/linux/game/acoustic_game.c): Valve's
+Steam Audio in the host (host_steam_audio.c, phonon.dll from the game's
+folder); start 0: not to be had (heard as "enhanced") */
+int host_steam_audio_start(void);
+void host_steam_audio_status(char *text, int size);
+int host_steam_audio_scene(const void *triangles, int triangle_count, const void *portals, int portal_count);
+void host_steam_audio_doors(const unsigned char *shut, int count);
+void host_steam_audio_simulate(const float *listener, const float *sources, float *results, int wait);
+void host_steam_audio_binaural(unsigned int key, const float *input, int frames, const float *direction, float *output);
+void host_steam_audio_voice_end(unsigned int key);
+void host_steam_audio_costs(float *costs);
 
 /* ---------- what the platform layer calls */
 
