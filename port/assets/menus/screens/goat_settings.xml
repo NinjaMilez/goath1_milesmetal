@@ -33,7 +33,6 @@ Up and Down a page of rows, Home and End the first and last; a tab's row is chos
 	</table>
 	<panel>
 		<heading text="{goat.title}" lines="2"/>
-		<text text="{goat.crumb}" lines="1"/>
 		<text text="{goat.help}" lines="8" touch-lines="5"/>
 	</panel>
 	<buttons>

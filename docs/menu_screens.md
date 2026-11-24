@@ -811,7 +811,8 @@ the item's box) under its white words, the other items words alone; the main men
 With `display.goat_menus` (`HALO_GOAT_MENUS`, off by default) `screens/goat_settings.xml` takes the place of
 Settings' first page (`video_settings_screen`, a `screen_places` entry whose `takes` is `pc_menu_goat_takes`); off,
 Settings is the stock one. It is one tall screen: tabs (`goat tab <id>`, `goat.tab` the current), the table
-`settings.rows` and a panel of the chosen row (`goat.title`, `goat.crumb` its tab and section, `goat.help`, and
+`settings.rows` and a panel of the chosen row (`goat.title` and `goat.help`; `goat.crumb`, the stock page it lived
+on, is no longer shown there, user 2026-11-24 item 11; and
 `goat.pending`, the changes not yet kept). The rows are `settings_spec.inc`, which `tools/settings_spec.py` writes
 from `tools/settings_spec.json` (GOAT H1's settings sheet): each sheet row points at a page's row of the model
 (`port/assets/menus/settings.xml`), its screen and key (a platform's variants each a key, the first shown taken),
