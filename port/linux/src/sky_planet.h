@@ -15,8 +15,10 @@ it with the sky's other layers, under display.menu_galaxy).
 /* the baked image's side for a sprite of source_size texels */
 unsigned long sky_planet_size(unsigned long source_size);
 /* the sphere baked from the sprite's first level (source_size square, ARGB
-words, its rows top first) into rgba (sky_planet_size(source_size) square,
-RGBA bytes): nonzero if baked, 0 if out of memory */
-int sky_planet_bake(const uint32_t *argb, unsigned long source_size, unsigned char *rgba);
+words, its rows top first), turned by spin radians about its axis (0: as the
+original), into rgba (sky_planet_size(source_size) square, RGBA bytes):
+nonzero if baked, 0 if out of memory. Evaluated once, on the CPU: a spin or
+moved lights mean another bake, from the same sprite. */
+int sky_planet_bake(const uint32_t *argb, unsigned long source_size, float spin, unsigned char *rgba);
 
 #endif

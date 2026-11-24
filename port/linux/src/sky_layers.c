@@ -443,7 +443,7 @@ static int planet_bake(unsigned long data, const struct xgpu_texture_description
 		return 0;
 	}
 	pixels = layer_pixels(SKY_LAYER_PLANET, sky_planet_size(width));
-	if (!pixels || !sky_planet_bake((const uint32_t *)words, width, pixels))
+	if (!pixels || !sky_planet_bake((const uint32_t *)words, width, 0.0f, pixels))
 	{
 		free(words);
 		platform_log("sky layers: no memory for the planet: the original sprite is drawn");

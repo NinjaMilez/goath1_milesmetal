@@ -11,9 +11,13 @@ the lighting fitted to it (a key light from behind the planet's lower left, a
 faint fill light from behind its upper right, an ambient light; Lambert's,
 with a little limb darkening), where those lights reach it well. Where they
 barely do (the night side's middle), the colour is the well lit surface's
-spread inward, with the sprite's own relative detail. The hemisphere behind is
-the front's mirror image. The baked picture is then that surface lit again
-per pixel by the same lights, which is the original's look, and the glow
+spread inward, with the sprite's own relative detail. That surface becomes a
+map of the whole sphere (longitude and latitude, in the planet's own frame):
+the side the original never shows is filled with the front's mirror image
+through the limb, so it joins the front without a seam. The baked picture is
+that sphere, turned by its spin, lit again per pixel by the same lights (their
+directions are parameters: moving them or spinning the planet needs no new
+art), which at no spin is the original's look; the glow
 around it is an effect of the limb: an atmosphere whose colour leans toward
 each light, fading out over 7% of the radius.
 
@@ -33,6 +37,9 @@ planet: proto/planet.py). Nothing of the sprite is stored or shipped.
 #define PLANET_READ_LIMIT 0.985f
 /* the baked picture is twice the sprite's side, for a sharper limb */
 #define PLANET_SCALE 2
+/* the sphere's map is this many times the sprite's side across (and half that
+high): at its equator, a little finer than the sprite at the disc's middle */
+#define PLANET_MAP_SCALE 4
 
 /* the lights, in the sprite's view (x right, y up, z toward the viewer):
 directions toward each, and their colours */
@@ -70,6 +77,8 @@ struct planet_frame
 	float key[3], fill[3];
 	/* the lights' directions in the view's plane, for the glow */
 	float key_plane[2], fill_plane[2];
+	/* the planet's turn about its axis */
+	float spin_cos, spin_sin;
 };
 
 static float clampf(float value, float low, float high)
@@ -248,9 +257,58 @@ static float planet_glow(struct planet_frame const *frame, float x, float y, flo
 	return GLOW_ALPHA * powf(1.0f - t, GLOW_ALPHA_POWER);
 }
 
+/* the albedo of the whole sphere as a longitude and latitude map (width 2 *
+height, its three planes), from the front's planes: the back is the front's
+mirror image through the limb */
+static void planet_map(float const *front, long size, float *map, long width, long height)
+{
+	long count = size * size, x, y;
+	int c;
+
+	for (y = 0; y < height; y++)
+	{
+		float latitude = 1.5707963f - ((float)y + 0.5f) / (float)height * 3.14159265f;
+
+		for (x = 0; x < width; x++)
+		{
+			float longitude = ((float)x + 0.5f) / (float)width * 6.28318531f - 3.14159265f;
+
+			/* (longitude 0 faces the viewer; x right, y up) */
+			for (c = 0; c < 3; c++)
+				map[(c * height + y) * width + x] = sample_plane(front + c * count, size,
+					cosf(latitude) * sinf(longitude), sinf(latitude));
+		}
+	}
+}
+
+/* the map's value at a direction in the planet's frame, bilinear, wrapping in longitude */
+static void sample_map(float const *map, long width, long height, float const n[3], float rgb[3])
+{
+	float longitude = atan2f(n[0], n[2]), latitude = asinf(clampf(n[1], -1.0f, 1.0f));
+	float px = (longitude + 3.14159265f) / 6.28318531f * (float)width - 0.5f;
+	float py = (1.5707963f - latitude) / 3.14159265f * (float)height - 0.5f, fx, fy;
+	long x0, x1, y0, y1;
+	int c;
+
+	py = clampf(py, 0.0f, (float)(height - 1));
+	fx = px - floorf(px);
+	x0 = ((long)floorf(px) % width + width) % width;
+	x1 = (x0 + 1) % width;
+	y0 = (long)py;
+	y1 = y0 + 1 < height ? y0 + 1 : y0;
+	fy = py - (float)y0;
+	for (c = 0; c < 3; c++)
+	{
+		float const *plane = map + c * height * width;
+
+		rgb[c] = (plane[y0 * width + x0] * (1.0f - fx) + plane[y0 * width + x1] * fx) * (1.0f - fy) +
+			(plane[y1 * width + x0] * (1.0f - fx) + plane[y1 * width + x1] * fx) * fy;
+	}
+}
+
 /* one sample of the picture at sphere coordinates x, y: premultiplied RGB and alpha */
-static void planet_sample(struct planet_frame const *frame, float const *albedo, long size, float x, float y,
-	float out[4])
+static void planet_sample(struct planet_frame const *frame, float const *map, long width, long height, float x,
+	float y, float out[4])
 {
 	float r = sqrtf(x * x + y * y), glow[3], alpha = planet_glow(frame, x, y, r, glow), surface;
 	int c;
@@ -262,18 +320,20 @@ static void planet_sample(struct planet_frame const *frame, float const *albedo,
 		out[c] = glow[c];
 	if (surface > 0.0f)
 	{
-		float n[3], shade[3];
-		long count = size * size;
+		float n[3], body[3], shade[3], albedo[3];
 
-		/* (the albedo's own frame is the view's: the hemisphere behind is the
-		front's mirror image, read at the same x, y) */
 		n[0] = x;
 		n[1] = y;
 		n[2] = sqrtf(1.0f - (r < 1.0f ? r * r : 1.0f));
 		planet_shade(frame, n, shade);
+		/* (the view's normal in the planet's frame: turned back by its spin about its axis, y) */
+		body[0] = n[0] * frame->spin_cos - n[2] * frame->spin_sin;
+		body[1] = n[1];
+		body[2] = n[0] * frame->spin_sin + n[2] * frame->spin_cos;
+		sample_map(map, width, height, body, albedo);
 		for (c = 0; c < 3; c++)
 		{
-			float lit = sample_plane(albedo + c * count, size, x, y) * shade[c];
+			float lit = albedo[c] * shade[c];
 
 			out[c] = surface * lit + (1.0f - surface) * glow[c];
 		}
@@ -293,24 +353,35 @@ unsigned long sky_planet_size(unsigned long source_size)
 	return source_size * PLANET_SCALE;
 }
 
-int sky_planet_bake(const uint32_t *argb, unsigned long source_size, unsigned char *rgba)
+int sky_planet_bake(const uint32_t *argb, unsigned long source_size, float spin, unsigned char *rgba)
 {
 	long size = (long)source_size, out_size = (long)sky_planet_size(source_size), x, y;
+	long map_width = size * PLANET_MAP_SCALE, map_height = map_width / 2;
 	float *albedo = malloc((size_t)(size * size) * 3 * sizeof(float));
+	float *map = malloc((size_t)(map_width * map_height) * 3 * sizeof(float));
 	float half = 0.5f * (float)out_size, radius = PLANET_RADIUS * (float)out_size, pixel = 1.0f / radius;
 	struct planet_frame frame;
 
-	if (!albedo)
+	if (!albedo || !map)
+	{
+		free(albedo);
+		free(map);
 		return 0;
+	}
 	normalize3(key_direction, frame.key);
 	normalize3(fill_direction, frame.fill);
 	normalize2(key_direction, frame.key_plane);
 	normalize2(fill_direction, frame.fill_plane);
+	frame.spin_cos = cosf(spin);
+	frame.spin_sin = sinf(spin);
 	if (!planet_albedo(&frame, argb, size, albedo))
 	{
 		free(albedo);
+		free(map);
 		return 0;
 	}
+	planet_map(albedo, size, map, map_width, map_height);
+	free(albedo);
 	for (y = 0; y < out_size; y++)
 		for (x = 0; x < out_size; x++)
 		{
@@ -327,7 +398,7 @@ int sky_planet_bake(const uint32_t *argb, unsigned long source_size, unsigned ch
 					float sx = px + ((float)i + 0.5f - 0.5f * (float)grid) / (float)grid * pixel;
 					float sy = py - ((float)j + 0.5f - 0.5f * (float)grid) / (float)grid * pixel;
 
-					planet_sample(&frame, albedo, size, sx, sy, sample);
+					planet_sample(&frame, map, map_width, map_height, sx, sy, sample);
 					/* (the colour averaged as it is blended: weighted by alpha) */
 					for (c = 0; c < 3; c++)
 						sum[c] += sample[c] * sample[3];
@@ -341,6 +412,6 @@ int sky_planet_bake(const uint32_t *argb, unsigned long source_size, unsigned ch
 			noise = noise * 1664525u + 1013904223u;
 			out[3] = planet_byte(sum[3] / (float)(grid * grid), noise >> 8);
 		}
-	free(albedo);
+	free(map);
 	return 1;
 }
