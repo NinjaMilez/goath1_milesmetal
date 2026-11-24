@@ -120,7 +120,10 @@ enum menu_screen_style
 {
 	MENU_SCREEN_STYLE_STOCK,
 	MENU_SCREEN_STYLE_PLATE,
-	MENU_SCREEN_STYLE_FOLDER
+	MENU_SCREEN_STYLE_FOLDER,
+	/* port: (a table's: a list of plates in a box of its own, a pop-up's,
+	under the row that opened it: GOAT H1's choices, M5) */
+	MENU_SCREEN_STYLE_LIST
 };
 
 /* a tall screen's background (<screen background="own|tall|ce">):

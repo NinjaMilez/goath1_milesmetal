@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A GOAT H1 Settings choice's values (docs/menu_screens.md, "GOAT H1's Settings"; M5): a pop-up (a table of
+style="list") under the row whose A, or a click on it, opened it (a list's, or a choice of 5 values or more not shown as
+segments: goat_settings.inc's goat_choice_listed), as wide as its value, over it where there is more room there. Every
+value is a row, the row's own white and in the middle as it opens; up and down (no wrap), the wheel and the pointer as
+the Settings rows. A, or a click, keeps the value as a change and closes it; B closes it as it was. -->
+<screen name="goat_choices">
+	<table source="settings.choices" do="goat choose" style="list">
+		<column id="value" label="VALUE" kind="strong" width="120"/>
+	</table>
+</screen>

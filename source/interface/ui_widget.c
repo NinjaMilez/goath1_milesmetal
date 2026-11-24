@@ -8993,6 +8993,12 @@ slider: a click on its track sets it, the mouse held drags it) */
 static boolean ui_widget_port_pointer_active;
 static boolean ui_widget_port_pointer_held;
 static short ui_widget_port_pointer_x;
+static short ui_widget_port_pointer_y;
+/* port: a table scrolling by the pixel (GOAT H1's Settings, M5:
+port/linux/game/menu_screen.c): the wheel scrolls its view, not its focus,
+and a resting pointer's jitter takes no focus from the d-pad */
+boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x, short y);
+boolean menu_screen_pointer_rests(struct widget_instance *screen, short x, short y, boolean moved);
 static short ui_widget_port_click_x, ui_widget_port_click_y;
 static unsigned long ui_widget_port_click_time;
 static boolean ui_widget_port_click_taken = TRUE;
@@ -9009,6 +9015,18 @@ boolean ui_widget_port_pointer(
 	*x = ui_widget_port_pointer_x;
 
 	return ui_widget_port_pointer_active && ui_widget_port_pointer_held;
+}
+
+/* port: the pointer's place as the menus last read it, and whether it is
+active */
+boolean ui_widget_port_pointer_at(
+	short *x,
+	short *y)
+{
+	*x = ui_widget_port_pointer_x;
+	*y = ui_widget_port_pointer_y;
+
+	return ui_widget_port_pointer_active;
 }
 
 /* the latest click on an item, once, if it was at most a quarter of a
@@ -9123,6 +9141,7 @@ static void ui_widgets_process_mouse(
 	{
 		ui_widget_port_pointer_held = pointer.left_held != 0;
 		ui_widget_port_pointer_x = pointer.x;
+		ui_widget_port_pointer_y = pointer.y;
 	}
 	if (pointer_active && ui_debug_targets_enabled())
 	{
@@ -9157,6 +9176,9 @@ static void ui_widgets_process_mouse(
 	}
 	else
 	{
+		/* port: (menu_screen_pointer_rests) */
+		if (menu_screen_pointer_rests(ui_mouse_menu(), pointer.x, pointer.y, pointer.moved != 0))
+			pointer.moved = FALSE;
 		if (pointer.moved)
 		{
 			ui_mouse_hover_pending = TRUE;
@@ -9194,6 +9216,13 @@ static void ui_widgets_process_mouse(
 		}
 		if (pointer.touch && ui_widget_port_finger_taken)
 			pointer.wheel_steps = 0;
+		/* port: (menu_screen_wheel; its notches down are the wheel's steps
+		back) */
+		if (pointer.wheel_steps && !pointer.touch && ui_mouse_menu() &&
+			menu_screen_wheel(ui_mouse_menu(), -pointer.wheel_steps, pointer.x, pointer.y))
+		{
+			pointer.wheel_steps = 0;
+		}
 		if (pointer.wheel_steps && ui_mouse_menu())
 		{
 			boolean touch = pointer.touch != 0;

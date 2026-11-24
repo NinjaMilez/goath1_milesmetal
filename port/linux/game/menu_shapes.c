@@ -20,11 +20,14 @@ Only what this machine draws: nothing is sent.
 */
 
 #include "cseries.h"
+#include "cseries/cseries_windows.h"
 #include "bitmaps/bitmaps.h"
 #include "bitmaps/bitmap_group.h"
 #include "game/game_globals.h"
+#include "interface/interface.h"
 #include "rasterizer/rasterizer.h"
 #include "scenario/scenario.h"
+#include "tag_files/tag_groups.h"
 
 #include <math.h>
 
@@ -34,6 +37,15 @@ float halo_screen_pixel_scale(void);
 
 /* ---------- prototypes */
 
+void menu_shape_open_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill, pixel32 color,
+	unsigned short round, unsigned short sides);
+struct bitmap_data *menu_shape_bitmap(char const *name, short frame);
+void menu_shape_glow(real x0, real y0, real x1, real y1, pixel32 color, real const *outset, real const *alpha,
+	short count);
+void menu_shape_plasma_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill, pixel32 color,
+	unsigned short round, unsigned short sides);
+void menu_shape_open_picture(struct bitmap_data *bitmap, real x0, real y0, real x1, real y1, real u0, real v0,
+	real u1, real v1, real radius, pixel32 color, unsigned short round);
 void menu_shape_rounded_box_pixels(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill,
 	pixel32 color);
 void menu_shape_rounded_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill,
@@ -46,6 +58,7 @@ void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bo
 void menu_shape_caret(real x, real y0, real y1, real width, pixel32 color);
 void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, pixel32 color);
 real menu_shape_pixels(void);
+void menu_shape_cut_set(real const *cut);
 
 /* ---------- constants */
 
@@ -79,7 +92,58 @@ struct menu_shape_texture
 	real x0, y0, x1, y1;
 	real u0, v0, u1, v1;
 	pixel32 top, bottom;
+	/* port: the menus' plasma over it (menu_shape_plasma) */
+	boolean plasma;
 };
+
+/* port: a draw's parameters given the menus' plasma, as the engine's
+draw_bitmap_columns_in_rect gives a focused list item's
+(source/interface/ui_widget.c: the interface's third map twice, wrapped and
+anchored to the screen, drifting, blended by their least; the fill's
+picture, or white, under it; a lift of 0.05 at most), so that a shape's fill
+has the Xbox's plasma (GOAT H1's Settings' focused plate and its panel:
+port/linux/game/menu_screen_tall.inc). The map is the player's own: nothing
+is drawn from a picture of it */
+static void menu_shape_plasma(struct rasterizer_dynamic_screen_geometry_parameters *parameters,
+	struct bitmap_data *under)
+{
+	static real_rgb_color const tint = { 0.9f, 0.9f, 0.9f };
+	static real const fade = 0.9f;
+	static real_point2d offsets[2];
+	long index = interface_get_tag_index(_interface_bitmap_iface_map3);
+	struct bitmap_group *group = index == NONE ? NULL : bitmap_group_get(index);
+	unsigned long fixed_time;
+	long time;
+
+	if (!group || !group->bitmaps.count)
+		return;
+	time = frames_clock(&fixed_time) ? (long)fixed_time : (long)system_milliseconds();
+	offsets[0].x = (real)fmod(0.03215434f * 0.001f * time, 1.0) * 311.0f;
+	offsets[0].y = (real)fmod(0.026795285f * 0.001f * time, 1.0) * 311.0f;
+	offsets[1].x = -(real)fmod(0.035536603f * 0.001f * time, 1.0) * 201.0f;
+	offsets[1].y = -(real)fmod(0.031094525f * 0.001f * time, 1.0) * 201.0f;
+	for (index = 0; index < 2; index++)
+	{
+		parameters->map[index] = TAG_BLOCK_GET_ELEMENT(&group->bitmaps, 0, struct bitmap_data);
+		parameters->map_scale[index].i = parameters->map_scale[index].j = 1.0f;
+		parameters->map_wrapped[index] = TRUE;
+		parameters->map_anchor_screen[index] = TRUE;
+		parameters->map_texture_scale[index].i = parameters->map_texture_scale[index].j =
+			1.0f / (index ? 201.0f : 311.0f);
+		parameters->map_tint[index] = &tint;
+		parameters->map_fade[index] = &fade;
+		parameters->map_offset[index] = &offsets[index];
+	}
+	parameters->map0_to_1_blend_function = 5;
+	parameters->map1_to_2_blend_function = 0;
+	parameters->plasma_fade.alpha = 0.0f;
+	parameters->plasma_fade.red = parameters->plasma_fade.green = parameters->plasma_fade.blue = 0.05f;
+	parameters->map[2] = under;
+	parameters->map_fade[2] = NULL;
+	parameters->map_texture_scale[2].i = parameters->map_texture_scale[2].j = 1.0f;
+	parameters->map_scale[2].i = parameters->map_scale[2].j = 1.0f;
+	parameters->doing_plasma_effect = TRUE;
+}
 
 /* a colour times the texture's shade where y falls between its top and
 bottom (each channel of the one by the other's, out of 255) */
@@ -103,8 +167,24 @@ static pixel32 menu_shape_shaded(struct menu_shape_texture const *texture, real 
 
 /* a quadrilateral, its corners in the display's pixels and their colours,
 the colours blended between them, of the white texture or a picture's */
-static void menu_shape_quad(struct bitmap_data *white, struct menu_shape_texture const *texture, real pixels,
-	real const x[4], real const y[4], pixel32 const color[4])
+/* port: the band of the screen (top and bottom, in its units) the shapes
+are cut to, a scrolled table's rows window (GOAT H1's Settings:
+port/linux/game/menu_screen_tall.inc); not cut while none */
+static boolean menu_shape_cut_known = FALSE;
+static real menu_shape_cut[2];
+
+void menu_shape_cut_set(real const *cut)
+{
+	menu_shape_cut_known = cut != NULL;
+	if (cut)
+	{
+		menu_shape_cut[0] = cut[0];
+		menu_shape_cut[1] = cut[1];
+	}
+}
+
+static void menu_shape_quad_drawn(struct bitmap_data *white, struct menu_shape_texture const *texture,
+	real pixels, real const x[4], real const y[4], pixel32 const color[4])
 {
 	struct rasterizer_dynamic_screen_geometry_parameters parameters;
 	struct dynamic_screen_vertex vertices[4];
@@ -124,9 +204,88 @@ static void menu_shape_quad(struct bitmap_data *white, struct menu_shape_texture
 	parameters.map[0] = texture && texture->bitmap ? texture->bitmap : white;
 	parameters.map_texture_scale[0].i = parameters.map_texture_scale[0].j = 1.0f;
 	parameters.map_scale[0].i = parameters.map_scale[0].j = 1.0f;
+	if (texture && texture->plasma)
+		menu_shape_plasma(&parameters, texture->bitmap ? texture->bitmap : white);
 	rasterizer_globals.current_lock_operation = _rasterizer_lock_cinematics;
 	rasterizer_psuedo_dynamic_screen_quad_draw(&parameters, vertices);
 	rasterizer_globals.current_lock_operation = _rasterizer_lock_none;
+}
+
+/* a colour along from one to another (0 to 1) */
+static pixel32 menu_shape_color_along(pixel32 from, pixel32 to, real along)
+{
+	pixel32 result = 0;
+	short shift;
+
+	for (shift = 0; shift < 32; shift += 8)
+	{
+		real a = (real)((from >> shift) & 0xFF), b = (real)((to >> shift) & 0xFF);
+
+		result |= (pixel32)((unsigned long)(a + (b - a) * along + 0.5f) << shift);
+	}
+	return result;
+}
+
+/* a convex polygon's corners (count) kept on one side of the line y = edge
+(below it for keep_below, else above), the corners where its sides cross
+the line added, their colours between; how many there are now */
+static short menu_shape_cut_side(real const *x, real const *y, pixel32 const *color, short count, real edge,
+	boolean keep_below, real *out_x, real *out_y, pixel32 *out_color)
+{
+	short index, made = 0;
+
+	for (index = 0; index < count; index++)
+	{
+		short next = (short)((index + 1) % count);
+		boolean in = keep_below ? y[index] >= edge : y[index] <= edge;
+		boolean next_in = keep_below ? y[next] >= edge : y[next] <= edge;
+
+		if (in)
+		{
+			out_x[made] = x[index];
+			out_y[made] = y[index];
+			out_color[made++] = color[index];
+		}
+		if (in != next_in)
+		{
+			real along = (edge - y[index]) / (y[next] - y[index]);
+
+			out_x[made] = x[index] + (x[next] - x[index]) * along;
+			out_y[made] = edge;
+			out_color[made++] = menu_shape_color_along(color[index], color[next], along);
+		}
+	}
+	return made;
+}
+
+/* a quadrilateral, cut to the shapes' band while there is one (what is
+left of it drawn as quadrilaterals, from its first corner) */
+static void menu_shape_quad(struct bitmap_data *white, struct menu_shape_texture const *texture, real pixels,
+	real const x[4], real const y[4], pixel32 const color[4])
+{
+	real ax[8], ay[8], bx[8], by[8];
+	pixel32 acolor[8], bcolor[8];
+	short count, index;
+
+	if (!menu_shape_cut_known)
+	{
+		menu_shape_quad_drawn(white, texture, pixels, x, y, color);
+		return;
+	}
+	count = menu_shape_cut_side(x, y, color, 4, menu_shape_cut[0] * pixels, TRUE, ax, ay, acolor);
+	count = menu_shape_cut_side(ax, ay, acolor, count, menu_shape_cut[1] * pixels, FALSE, bx, by, bcolor);
+	for (index = 1; index + 1 < count; index += 2)
+	{
+		short last = (short)MIN(index + 2, count - 1);
+		real qx[4], qy[4];
+		pixel32 qcolor[4];
+
+		qx[0] = bx[0]; qy[0] = by[0]; qcolor[0] = bcolor[0];
+		qx[1] = bx[index]; qy[1] = by[index]; qcolor[1] = bcolor[index];
+		qx[2] = bx[index + 1]; qy[2] = by[index + 1]; qcolor[2] = bcolor[index + 1];
+		qx[3] = bx[last]; qy[3] = by[last]; qcolor[3] = bcolor[last];
+		menu_shape_quad_drawn(white, texture, pixels, qx, qy, qcolor);
+	}
 }
 
 static void menu_shape_rectangle(struct bitmap_data *white, struct menu_shape_texture const *texture, real pixels,
@@ -244,6 +403,90 @@ static void menu_shape_rounded(struct bitmap_data *white, struct menu_shape_text
 		/* (the curve's last pixel blended to nothing, inside the radius) */
 		menu_shape_corner(white, edged ? NULL : texture, pixels, center_x, center_y, sides[corner][0],
 			sides[corner][1], radius - 1.0f, radius, rim, clear, segments);
+	}
+}
+
+/* port: a box as menu_shape_rounded draws it, but only the corners in
+round rounded (1 its top left, 2 top right, 4 bottom right, 8 bottom left;
+the others square) and only the sides in sides edged (1 its top, 2 right, 4
+bottom, 8 left): a tab open at one end (GOAT H1's Settings' focused plate,
+which runs into its panel: port/linux/game/menu_screen_tall.inc). A rounded
+corner is edged round whole, its two sides edged */
+static void menu_shape_open(struct bitmap_data *white, struct menu_shape_texture const *texture, real pixels,
+	real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill, pixel32 color, unsigned short round,
+	unsigned short sides)
+{
+	static real const corners[4][2] = { { -1.0f, -1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f } };
+	boolean edged = edge > 0.0f && (color >> 24) != 0 && sides != 0;
+	pixel32 rim = edged ? color : fill;
+	pixel32 clear = rim & 0x00FFFFFFUL;
+	real solid;
+	short segments, corner;
+
+	radius = MIN(radius, floorf(MIN(x1 - x0, y1 - y0) / 2.0f));
+	if (edged)
+		radius = MAX(radius, edge + 1.0f);
+	else
+		edge = 0.0f;
+	radius = MAX(radius, 0.0f);
+	if (x1 - x0 < 2.0f * radius || y1 - y0 < 2.0f * radius || x1 <= x0 || y1 <= y0)
+		return;
+	segments = (short)MAX(2, MIN(8, (long)(radius / 2.0f)));
+	solid = edged ? radius - edge : MAX(radius - 1.0f, 0.0f);
+
+	menu_shape_rectangle(white, texture, pixels, x0, y0 + radius, x1, y1 - radius, fill, fill);
+	menu_shape_rectangle(white, texture, pixels, x0 + radius, y0, x1 - radius, y0 + radius, fill, fill);
+	menu_shape_rectangle(white, texture, pixels, x0 + radius, y1 - radius, x1 - radius, y1, fill, fill);
+	if (edged)
+	{
+		if (sides & 1)
+			menu_shape_rectangle(white, NULL, pixels, x0 + radius, y0, x1 - radius, y0 + edge, color, color);
+		if (sides & 4)
+			menu_shape_rectangle(white, NULL, pixels, x0 + radius, y1 - edge, x1 - radius, y1, color, color);
+		if (sides & 8)
+			menu_shape_rectangle(white, NULL, pixels, x0, y0 + radius, x0 + edge, y1 - radius, color, color);
+		if (sides & 2)
+			menu_shape_rectangle(white, NULL, pixels, x1 - edge, y0 + radius, x1, y1 - radius, color, color);
+	}
+	for (corner = 0; corner < 4 && radius > 0.0f; corner++)
+	{
+		real side_x = corners[corner][0], side_y = corners[corner][1];
+		real center_x = side_x < 0.0f ? x0 + radius : x1 - radius;
+		real center_y = side_y < 0.0f ? y0 + radius : y1 - radius;
+
+		if (!(round & (1 << corner)))
+		{
+			/* (a square corner: its cell filled, edged along its sides that
+			are, the across side's edge over the along side's) */
+			real cell_x0 = side_x < 0.0f ? x0 : x1 - radius, cell_x1 = cell_x0 + radius;
+			real cell_y0 = side_y < 0.0f ? y0 : y1 - radius, cell_y1 = cell_y0 + radius;
+			boolean across = edged && (sides & (side_y < 0.0f ? 1 : 4)) != 0;
+			boolean along = edged && (sides & (side_x < 0.0f ? 8 : 2)) != 0;
+			real top = cell_y0 + (across && side_y < 0.0f ? edge : 0.0f);
+			real bottom = cell_y1 - (across && side_y > 0.0f ? edge : 0.0f);
+
+			menu_shape_rectangle(white, texture, pixels, cell_x0 + (along && side_x < 0.0f ? edge : 0.0f), top,
+				cell_x1 - (along && side_x > 0.0f ? edge : 0.0f), bottom, fill, fill);
+			if (across)
+				menu_shape_rectangle(white, NULL, pixels, cell_x0, side_y < 0.0f ? cell_y0 : cell_y1 - edge, cell_x1,
+					side_y < 0.0f ? cell_y0 + edge : cell_y1, color, color);
+			if (along)
+				menu_shape_rectangle(white, NULL, pixels, side_x < 0.0f ? cell_x0 : cell_x1 - edge, top,
+					side_x < 0.0f ? cell_x0 + edge : cell_x1, bottom, color, color);
+			continue;
+		}
+		menu_shape_corner(white, texture, pixels, center_x, center_y, side_x, side_y, 0.0f, solid, fill, fill,
+			segments);
+		if (edged)
+		{
+			if (solid >= 1.0f)
+				menu_shape_corner(white, NULL, pixels, center_x, center_y, side_x, side_y, solid - 1.0f, solid,
+					color & 0x00FFFFFFUL, color, segments);
+			menu_shape_corner(white, NULL, pixels, center_x, center_y, side_x, side_y, solid, radius - 1.0f, color,
+				color, segments);
+		}
+		menu_shape_corner(white, edged ? NULL : texture, pixels, center_x, center_y, side_x, side_y, radius - 1.0f,
+			radius, rim, clear, segments);
 	}
 }
 
@@ -427,6 +670,7 @@ void menu_shape_rounded_picture(
 	texture.u1 = u1;
 	texture.v1 = v1;
 	texture.top = texture.bottom = 0xFFFFFFFFUL;
+	texture.plasma = FALSE;
 	if (texture.x1 <= texture.x0 || texture.y1 <= texture.y0)
 		return;
 	menu_shape_rounded(NULL, &texture, pixels, texture.x0, texture.y0, texture.x1, texture.y1,
@@ -505,4 +749,192 @@ void menu_shape_caret(
 	shadow = MAX(floorf(scale * pixels + 0.5f), 1.0f);
 	menu_shape_rectangle(white, NULL, pixels, left + shadow, top + shadow, right + shadow, bottom + shadow, dark, dark);
 	menu_shape_rectangle(white, NULL, pixels, left, top, right, bottom, color, color);
+}
+
+/* port: a box in the screen's units, as menu_shape_rounded_box places it,
+only the corners in round rounded and the sides in sides edged
+(menu_shape_open) */
+void menu_shape_open_box(
+	real x0,
+	real y0,
+	real x1,
+	real y1,
+	real radius,
+	real edge,
+	pixel32 fill,
+	pixel32 color,
+	unsigned short round,
+	unsigned short sides)
+{
+	struct bitmap_data *white = menu_shape_white();
+	real pixels = menu_shape_pixels();
+
+	if (!white)
+		return;
+	menu_shape_open(white, NULL, pixels, menu_shape_pixel_edge(x0, pixels), menu_shape_pixel_edge(y0, pixels),
+		menu_shape_pixel_edge(x1, pixels), menu_shape_pixel_edge(y1, pixels), floorf(radius * pixels + 0.5f),
+		edge > 0.0f ? MAX(floorf(edge * pixels + 0.5f), 1.0f) : 0.0f, fill, color, round, sides);
+}
+
+/* port: a picture as menu_shape_rounded_picture draws it, only the corners
+in round cut round (menu_shape_open) */
+void menu_shape_open_picture(
+	struct bitmap_data *bitmap,
+	real x0,
+	real y0,
+	real x1,
+	real y1,
+	real u0,
+	real v0,
+	real u1,
+	real v1,
+	real radius,
+	pixel32 color,
+	unsigned short round)
+{
+	struct menu_shape_texture texture;
+	real pixels = menu_shape_pixels();
+
+	if (!bitmap)
+		return;
+	texture.bitmap = bitmap;
+	texture.x0 = menu_shape_pixel_edge(x0, pixels);
+	texture.y0 = menu_shape_pixel_edge(y0, pixels);
+	texture.x1 = menu_shape_pixel_edge(x1, pixels);
+	texture.y1 = menu_shape_pixel_edge(y1, pixels);
+	texture.u0 = u0;
+	texture.v0 = v0;
+	texture.u1 = u1;
+	texture.v1 = v1;
+	texture.top = texture.bottom = 0xFFFFFFFFUL;
+	texture.plasma = FALSE;
+	if (texture.x1 <= texture.x0 || texture.y1 <= texture.y0)
+		return;
+	menu_shape_open(NULL, &texture, pixels, texture.x0, texture.y0, texture.x1, texture.y1,
+		floorf(radius * pixels + 0.5f), 0.0f, color, 0, round, 0);
+}
+
+/* port: a frame of a loaded bitmap tag of the name ('bitm'; a menu
+<bitmap>'s, "pc\\" and its name: port/linux/game/menu_tags.c), to draw
+with menu_shape_rounded_picture: NULL if it has none (a vector element's
+frame is drawn sharp at its size, port/linux/src/menu_files.c) */
+struct bitmap_data *menu_shape_bitmap(char const *name, short frame)
+{
+	long index = tag_loaded('bitm', name);
+	struct bitmap_group *group;
+
+	if (index == NONE)
+		return NULL;
+	group = bitmap_group_get(index);
+	if (!group || frame < 0 || frame >= group->bitmaps.count)
+		return NULL;
+	return TAG_BLOCK_GET_ELEMENT(&group->bitmaps, frame, struct bitmap_data);
+}
+
+/* port: a box as menu_shape_open_box draws it, its fill with the menus'
+plasma (menu_shape_plasma); its edge without */
+void menu_shape_plasma_box(
+	real x0,
+	real y0,
+	real x1,
+	real y1,
+	real radius,
+	real edge,
+	pixel32 fill,
+	pixel32 color,
+	unsigned short round,
+	unsigned short sides)
+{
+	struct bitmap_data *white = menu_shape_white();
+	struct menu_shape_texture plasma;
+	real pixels = menu_shape_pixels();
+
+	if (!white)
+		return;
+	csmemset(&plasma, 0, sizeof(plasma));
+	plasma.x0 = menu_shape_pixel_edge(x0, pixels);
+	plasma.y0 = menu_shape_pixel_edge(y0, pixels);
+	plasma.x1 = menu_shape_pixel_edge(x1, pixels);
+	plasma.y1 = menu_shape_pixel_edge(y1, pixels);
+	plasma.top = plasma.bottom = 0xFFFFFFFFUL;
+	plasma.plasma = TRUE;
+	if (plasma.x1 <= plasma.x0 || plasma.y1 <= plasma.y0)
+		return;
+	menu_shape_open(white, &plasma, pixels, plasma.x0, plasma.y0, plasma.x1, plasma.y1, floorf(radius * pixels + 0.5f),
+		edge > 0.0f ? MAX(floorf(edge * pixels + 0.5f), 1.0f) : 0.0f, fill, color, round, sides);
+}
+
+/* port: a soft glow about a box in the screen's units, color's red, green
+and blue at each of count distances from the box's sides (outset, rising,
+0 among them; less than 0: in from them, at most to the box's middle) at
+that alpha, blended between them: rounded about the box's corners out past
+it, a solid core inside the first (GOAT H1's title glow) */
+void menu_shape_glow(
+	real x0,
+	real y0,
+	real x1,
+	real y1,
+	pixel32 color,
+	real const *outset,
+	real const *alpha,
+	short count)
+{
+	struct bitmap_data *white = menu_shape_white();
+	real pixels = menu_shape_pixels();
+	real left = (x0 - MENU_SHAPE_PIXEL_ORIGIN) * pixels, top = (y0 - MENU_SHAPE_PIXEL_ORIGIN) * pixels;
+	real right = (x1 - MENU_SHAPE_PIXEL_ORIGIN) * pixels, bottom = (y1 - MENU_SHAPE_PIXEL_ORIGIN) * pixels;
+	real half = 0.5f * MIN(right - left, bottom - top);
+	short index;
+
+	if (!white || count < 2 || half <= 0.0f)
+		return;
+	for (index = 0; index + 1 < count; index++)
+	{
+		real d0 = MAX(outset[index] * pixels, -half), d1 = MAX(outset[index + 1] * pixels, -half);
+		pixel32 c0 = (color & 0xFFFFFFUL) | ((pixel32)(alpha[index] * 255.0f + 0.5f) << 24);
+		pixel32 c1 = (color & 0xFFFFFFUL) | ((pixel32)(alpha[index + 1] * 255.0f + 0.5f) << 24);
+		real x[4], y[4];
+		pixel32 colors[4];
+		short segments = (short)MAX(6.0f, d1 / 2.0f);
+
+		if (index == 0 && d0 > -half)
+			menu_shape_rectangle(white, NULL, pixels, left - d0, top - d0, right + d0, bottom + d0, c0, c0);
+		if (d1 <= d0)
+			continue;
+		if (d0 >= 0.0f)
+		{
+			menu_shape_rectangle(white, NULL, pixels, left, top - d1, right, top - d0, c1, c0);
+			menu_shape_rectangle(white, NULL, pixels, left, bottom + d0, right, bottom + d1, c0, c1);
+			x[0] = left - d1; x[1] = left - d0; x[2] = left - d0; x[3] = left - d1;
+			y[0] = top; y[1] = top; y[2] = bottom; y[3] = bottom;
+			colors[0] = c1; colors[1] = c0; colors[2] = c0; colors[3] = c1;
+			menu_shape_quad(white, NULL, pixels, x, y, colors);
+			x[0] = right + d0; x[1] = right + d1; x[2] = right + d1; x[3] = right + d0;
+			colors[0] = c0; colors[1] = c1; colors[2] = c1; colors[3] = c0;
+			menu_shape_quad(white, NULL, pixels, x, y, colors);
+			menu_shape_corner(white, NULL, pixels, left, top, -1.0f, -1.0f, d0, d1, c0, c1, segments);
+			menu_shape_corner(white, NULL, pixels, right, top, 1.0f, -1.0f, d0, d1, c0, c1, segments);
+			menu_shape_corner(white, NULL, pixels, right, bottom, 1.0f, 1.0f, d0, d1, c0, c1, segments);
+			menu_shape_corner(white, NULL, pixels, left, bottom, -1.0f, 1.0f, d0, d1, c0, c1, segments);
+			continue;
+		}
+		/* (inside the box: its sides' bands mitred at its corners) */
+		d1 = MIN(d1, 0.0f);
+		x[0] = left - d1; y[0] = top - d1; x[1] = right + d1; y[1] = top - d1;
+		x[2] = right + d0; y[2] = top - d0; x[3] = left - d0; y[3] = top - d0;
+		colors[0] = colors[1] = c1; colors[2] = colors[3] = c0;
+		menu_shape_quad(white, NULL, pixels, x, y, colors);
+		x[0] = left - d0; y[0] = bottom + d0; x[1] = right + d0; y[1] = bottom + d0;
+		x[2] = right + d1; y[2] = bottom + d1; x[3] = left - d1; y[3] = bottom + d1;
+		colors[0] = colors[1] = c0; colors[2] = colors[3] = c1;
+		menu_shape_quad(white, NULL, pixels, x, y, colors);
+		x[0] = left - d1; y[0] = top - d1; x[1] = left - d0; y[1] = top - d0;
+		x[2] = left - d0; y[2] = bottom + d0; x[3] = left - d1; y[3] = bottom + d1;
+		colors[0] = c1; colors[1] = c0; colors[2] = c0; colors[3] = c1;
+		menu_shape_quad(white, NULL, pixels, x, y, colors);
+		x[0] = right + d0; y[0] = top - d0; x[1] = right + d1; y[1] = top - d1;
+		x[2] = right + d1; y[2] = bottom + d1; x[3] = right + d0; y[3] = bottom + d0;
+		colors[0] = c0; colors[1] = c1; colors[2] = c1; colors[3] = c0;
+		menu_shape_quad(white, NULL, pixels, x, y, colors);
+	}
 }
