@@ -667,9 +667,9 @@ struct screen_tall
 	moves it, the pointer passing over a tab never does) */
 	short tab_kept, tab_focus_kept;
 	/* port: (a list pop-up's table, style="list": its rows' place and
-	width, and its rows' foot) */
+	width, and its rows' foot; its buttons' width, side by side) */
 	boolean listing;
-	short list_x, list_width, list_bottom, list_foot, list_thumb;
+	short list_x, list_width, list_bottom, list_foot, list_thumb, list_buttons;
 	/* port: (and its sliders: the row whose bar the pointer holds, NONE
 	none; whether the pointer was held last frame; the bars' last clicks,
 	for a double click) */
@@ -2215,6 +2215,7 @@ static void tall_bar_lay_out(struct screen_tall *tall, unsigned long shown)
 
 		for (index = 0; index < count; index++)
 			total = (short)(total + (index ? TALL_PROMPT_GAP : 0) + widths[index]);
+		tall->list_buttons = total;
 		place = (short)(320 - total / 2);
 		for (index = 0; index < count; index++)
 		{
@@ -3812,12 +3813,16 @@ void menu_shape_shaded_box(real x0, real y0, real x1, real y1, real radius, real
 /* port: a table scrolling by the pixel: its thumb at its rows' right, while
 its rows are more than its window (drawn with the body, under the rows) */
 /* port: a list pop-up's box, in the boxes' units: about its rows and its
-buttons, room for the thumb at its right (M7 items 15 and 19) */
+buttons, room for the thumb at its right (M7 items 15 and 19); as wide as
+the wider of its rows and its buttons, which are both in the middle */
 static void tall_list_box(struct screen_tall const *tall, real *x0, real *y0, real *x1, real *y1)
 {
-	*x0 = (real)tall->list_x - TALL_LIST_PAD;
+	real left = (real)MIN(tall->list_x, 320 - tall->list_buttons / 2);
+	real right = (real)MAX(tall->list_x + tall->list_width + tall->list_thumb, 320 + (tall->list_buttons + 1) / 2);
+
+	*x0 = left - TALL_LIST_PAD;
 	*y0 = (real)tall->rows_y - TALL_LIST_PAD;
-	*x1 = (real)(tall->list_x + tall->list_width + tall->list_thumb) + TALL_LIST_PAD;
+	*x1 = right + TALL_LIST_PAD;
 	*y1 = (real)tall->list_foot + TALL_LIST_PAD;
 }
 
