@@ -210,31 +210,31 @@ VR_SCREENS["vr_visor"] = {
         ("HUD:", "vr.hud", [("VISOR", "visor"), ("FLAT", "flat")],
          "On your helmet's visor, curved about your eyes,\nor a flat screen before them.", None),
         ("HUD DEPTH:", "vr.hud_depth",
-         [("NONE", "0"), *((f"{depth:g}X", f"{depth:g}") for depth in (0.5, 0.75, 1, 1.25, 1.5, 2))],
+         [("OFF", "0"), *((f"{depth:g}X", f"{depth:g}") for depth in (0.5, 0.75, 1, 1.25, 1.5, 2))],
          "How far apart in depth the HUD's parts are: the\ntracker nearest, the waypoints farthest.", None),
         ("HUD WRAP:", "vr.hud_wrap",
-         [("NONE", "0"), *((f"{round(wrap * 100)}%", f"{wrap:g}") for wrap in (0.5, 1, 1.5, 2))],
+         [("OFF", "0"), *((f"{round(wrap * 100)}%", f"{wrap:g}") for wrap in (0.5, 1, 1.5, 2))],
          "The HUD's corners turned out along the visor's\ncurve, toward the edges of your view.", None),
         ("HUD LAG:", "vr.hud_lag",
-         [("NONE", "0"), *((f"{round(lag * 1000)} MS", f"{lag:g}") for lag in (0.02, 0.03, 0.05, 0.08, 0.12))],
+         [("OFF", "0"), *((f"{round(lag * 1000)} MS", f"{lag:g}") for lag in (0.02, 0.03, 0.05, 0.08, 0.12))],
          "How far the HUD trails your head's turns.", None),
         ("HUD GLOW:", "vr.hud_glow",
-         [("NONE", "0"), *((f"{round(glow * 100)}%", f"{glow:g}") for glow in (0.25, 0.5, 0.75, 1))],
+         [("OFF", "0"), *((f"{round(glow * 100)}%", f"{glow:g}") for glow in (0.25, 0.5, 0.75, 1))],
          "The HUD's glow on the visor's glass.", None),
         ("HUD ON GLASS:", "vr.hud_glass",
-         [("NONE", "0"), *((f"{round(glass * 100)}%", f"{glass:g}") for glass in (0.25, 0.5, 0.75, 1))],
+         [("OFF", "0"), *((f"{round(glass * 100)}%", f"{glass:g}") for glass in (0.25, 0.5, 0.75, 1))],
          "The HUD as light on the glass: the world through\nit, the glass's tint, its bloom and reflection.", None),
         ("HUD REACTS:", "vr.hud_react",
-         [("NONE", "0"), *((f"{round(react * 100)}%", f"{react:g}") for react in (0.25, 0.5, 0.75, 1))],
+         [("OFF", "0"), *((f"{round(react * 100)}%", f"{react:g}") for react in (0.25, 0.5, 0.75, 1))],
          "More contrast in bright light, dimmer in the dark,\na flicker as your shields are hit.", None),
         ("HELMET RIM:", "vr.helmet_rim",
-         [("NONE", "0"), *((f"{round(rim * 100)}%", f"{rim:g}") for rim in (0.25, 0.5, 0.75, 1))],
+         [("OFF", "0"), *((f"{round(rim * 100)}%", f"{rim:g}") for rim in (0.25, 0.5, 0.75, 1))],
          "The helmet's faceplate about the visor, at the\nedges of your view, in depth.", None),
         ("RIM DEPTH:", "vr.helmet_rim_depth",
          [(f"{round(depth * 100)} CM", f"{depth:g}") for depth in (0.06, 0.08, 0.1, 0.12, 0.15, 0.2)],
          "How far before your eyes the helmet's rim is.", None),
         ("VISOR SHADE:", "vr.visor_frame",
-         [("NONE", "0"), *((f"{round(frame * 100)}%", f"{frame:g}") for frame in (0.2, 0.4, 0.6, 0.8, 1))],
+         [("OFF", "0"), *((f"{round(frame * 100)}%", f"{frame:g}") for frame in (0.2, 0.4, 0.6, 0.8, 1))],
          "The helmet's shadow on the glass at the edges of\nyour view, and the glass's faint gold.", None),
         ("SHIELD EFFECTS:", "vr.visor_effects", ON_OFF,
          "The shields on the glass: their energy, the red\nwarning, the HUD's flicker as they break.", None),
@@ -697,11 +697,11 @@ KEYBOARD_LAYOUTS = [("AUTO", "auto"), ("QWERTY", "qwerty"), ("AZERTY", "azerty")
                     ("SWEDISH/FINNISH", "swedish"), ("NORWEGIAN", "norwegian"), ("DANISH", "danish"),
                     ("SPANISH", "spanish"), ("PORTUGUESE", "portuguese")]
 # input.rumble_strength's: the motors' strength, in percent
-RUMBLE_STRENGTHS = [(f"{percent}%", str(percent)) for percent in range(0, 101, 10)]
+RUMBLE_STRENGTHS = [("OFF", "0")] + [(f"{percent}%", str(percent)) for percent in range(10, 101, 10)]
 STICK_DEAD_ZONES = [("DEFAULT (27%)", "-1")] + [(f"{percent}%", str(percent)) for percent in range(0, 51, 5)]
 # input.left_stick_outer_dead_zone's and right's: the part of the travel at
 # the rim read as full (none, the game's own: full only at the rim)
-STICK_OUTER_DEAD_ZONES = [("NONE", "0")] + [(f"{percent}%", str(percent)) for percent in range(5, 31, 5)]
+STICK_OUTER_DEAD_ZONES = [("OFF", "0")] + [(f"{percent}%", str(percent)) for percent in range(5, 31, 5)]
 # display.fov's stops: the game's own (0), or degrees; any of 20 to 160
 # typed, above 150 drawn only with Panini Projection on (panini_projection.h's
 # PANINI_FIELD_OF_VIEW_MOST: why 160)
@@ -731,7 +731,7 @@ VEHICLE_FIELDS_OF_VIEW = FIELDS_OF_VIEW._replace(
 # displays' common rates, or no limit (-1); any of 10 to 1000 typed
 FRAME_RATE_LIMITS = Slider(30, 540, 1, 10, 1000, whole=True,
                            stops=(("AUTO", "0"),) + tuple((str(n), str(n)) for n in (
-                               30, 60, 75, 90, 100, 120, 144, 165, 200, 240, 280, 360, 480, 540)) + (("NONE", "-1"),))
+                               30, 60, 75, 90, 100, 120, 144, 165, 200, 240, 280, 360, 480, 540)) + (("UNLIMITED", "-1"),))
 # display.menu_max_fps's: the display's refresh rate (0), common rates, or
 # display.max_fps's alone (-1)
 MENU_FRAME_RATE_LIMITS = [("REFRESH", "0")] + [(str(n), str(n)) for n in (30, 60, 120, 144, 240)] + [("OFF", "-1")]
@@ -1505,7 +1505,7 @@ PAGES = {
             # (shown while VSync shows OFF: SETTINGS_ROW_WHEN)
             ("MAX FPS", "display.max_fps", FRAME_RATE_LIMITS,
              "The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels "
-             "smoother and uses more power; None draws as fast as it can.|Click the number (or press A) to type 10 "
+             "smoother and uses more power; Unlimited draws as fast as it can.|Click the number (or press A) to type 10 "
              "to 1000.", "desktop"),
             # (display.menu_max_fps: sdl_platform.c's frame_interval_ns, while
             # the main menu's map is up; with VSync on too)

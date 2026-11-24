@@ -99,6 +99,11 @@ cells' pill's width at least */
 #define TALL_CONTROL_RING 110
 #define TALL_CONTROL_RING_FOCUSED 140
 #define TALL_CONTROL_NOTCH 85
+/* port: a segmented control's default's dot (R540, B4): its radius, its
+centre's drop below the control's ring (clear of the words), its alpha */
+#define TALL_CONTROL_DEFAULT_DOT 1.5f
+#define TALL_CONTROL_DEFAULT_DOT_DROP 3.0f
+#define TALL_CONTROL_DEFAULT_DOT_ALPHA 0xCCUL
 #define TALL_CONTROL_CHOSEN 0x002244UL
 #define TALL_CONTROL_CHOSEN_RING 0x2299FFUL
 #define TALL_CONTROL_WORDS 0xCCCCCCFFUL
@@ -3147,6 +3152,13 @@ static unsigned long tall_control_dimmed(unsigned long color, boolean disabled)
 control its source gives it: segments whose words each fit theirs (on a
 touchscreen each a tap wide at least), a bar between its arrows, a pip
 before its words; else its words alone */
+/* a pill's width: its words' and a pad each side, at least a short word's
+(every pill is one capsule, tall_control_draw's, as wide as its words) */
+static short tall_badge_pill(struct widget_instance *badge, unsigned short const *words)
+{
+	return (short)MAX(TALL_BADGE_WIDTH, pc_menu_text_width(badge, words) + 2 * TALL_CONTROL_PILL_PAD);
+}
+
 static void tall_control_frame(struct screen_tall *tall, struct screen_row_widgets *row, short column_index,
 	struct menu_table_cell *cell, boolean focused, boolean right)
 {
@@ -3160,8 +3172,7 @@ static void tall_control_frame(struct screen_tall *tall, struct screen_row_widge
 
 	if (row->badge[column_index] && cell->badge[0])
 	{
-		pill = (short)MAX(TALL_BADGE_WIDTH,
-			pc_menu_text_width(row->badge[column_index], cell->badge) + 2 * TALL_CONTROL_PILL_PAD);
+		pill = tall_badge_pill(row->badge[column_index], cell->badge);
 		room = (short)(pill + TALL_BADGE_GAP);
 	}
 	row->control_room[column_index] = (short)(tall->plates || control == MENU_TABLE_CONTROL_SEGMENTS ||
@@ -3442,6 +3453,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 	view->chosen = NONE;
 	view->focus = NONE;
 	view->pointer = -1.0f;
+	view->cursor = -1.0f;
 	/* port: (a table scrolling by the pixel: its pitch, its window, the
 	time since the last frame, and the pointer's place in the window while
 	the pointer is the device last used) */
@@ -3449,15 +3461,20 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 	{
 		unsigned long now = ui_widget_port_milliseconds();
 		short pointer_x, pointer_y;
+		boolean read;
 
 		view->step = (float)tall->row_step;
 		view->window = (float)(tall_rows_bottom(tall) - tall->rows_y);
 		view->elapsed = tall->frame_at ? (long)MIN(now - tall->frame_at, 1000UL) : 0;
 		tall->frame_at = now;
-		if (ui_widget_port_pointer_focused() && !tall_under_listing(tall) &&
-			ui_widget_port_pointer_at(&pointer_x, &pointer_y) && tall_rows_over(tall, pointer_x, pointer_y))
+		/* (the cursor where it was last read, this frame or before) */
+		read = ui_widget_port_pointer_at(&pointer_x, &pointer_y);
+
+		if (!tall_under_listing(tall) && tall_rows_over(tall, pointer_x, pointer_y))
 		{
-			view->pointer = (float)(pointer_y - tall->rows_y);
+			view->cursor = (float)(pointer_y - tall->rows_y);
+			if (read && ui_widget_port_pointer_focused())
+				view->pointer = view->cursor;
 		}
 	}
 	if (tall->source)
@@ -3533,7 +3550,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		{
 			struct screen_column const *column = &tall->columns[column_index];
 			struct menu_table_cell cell;
-			short width, drawn, room = 0, x, choice;
+			short width, drawn, room = 0, pill, x, choice;
 			struct screen_box *box;
 
 			row->symbol_fill[column_index] = 0;
@@ -3580,9 +3597,14 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 			}
 			row->text[column_index]->visible = TRUE;
 			width = tall_width(tall, row->text[column_index]);
-			/* (room after the words for its pill and its lock) */
+			/* (room after the words for its pill, as wide as its words,
+			and its lock) */
+			pill = 0;
 			if (row->badge[column_index] && cell.badge[0])
-				room = (short)(TALL_BADGE_WIDTH + TALL_BADGE_GAP);
+			{
+				pill = tall_badge_pill(row->badge[column_index], cell.badge);
+				room = (short)(pill + TALL_BADGE_GAP);
+			}
 			if (cell.lock)
 				room = (short)(room + TALL_LOCK_WIDTH + TALL_BADGE_GAP);
 			/* (its shorter words where its own would be cut short) */
@@ -3634,9 +3656,12 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 				row->badge[column_index]->visible = room && cell.badge[0];
 				tall_text_set(row->badge[column_index], badge);
 				tall_box_of(tall, row->badge[column_index])->x = x;
-				row->badge[column_index]->animation.current_frame_index = 0;
-				if (cell.badge[0])
-					x = (short)(x + TALL_BADGE_WIDTH + TALL_BADGE_GAP);
+				row->control_pill[column_index] = pill;
+				if (pill)
+				{
+					tall_box_of(tall, row->badge[column_index])->width = pill;
+					x = (short)(x + pill + TALL_BADGE_GAP);
+				}
 			}
 			if (row->lock[column_index])
 			{
@@ -4893,6 +4918,17 @@ static void tall_control_draw(struct screen_tall *tall, struct widget_instance c
 					real at = x0 + (x1 - x0) * (real)segment / (real)count;
 
 					menu_shape_rounded_box(at, y0 + 1.0f, at + 1.0f, y1 - 1.0f, 0.0f, 0.0f, ring, 0);
+				}
+				/* port: (its default marked by a dot under it, R540) */
+				if (row->control_mark[column_index] >= 0 && row->control_mark[column_index] < count)
+				{
+					short mark = row->control_mark[column_index];
+					real middle = x0 + (x1 - x0) * ((real)mark + 0.5f) / (real)count;
+					real foot = y1 + TALL_CONTROL_DEFAULT_DOT_DROP;
+					real dot = TALL_CONTROL_DEFAULT_DOT;
+
+					menu_shape_rounded_box(middle - dot, foot - dot, middle + dot, foot + dot, dot, 0.0f,
+						(pixel32)((TALL_CONTROL_DEFAULT_DOT_ALPHA / (disabled ? 3 : 1)) << 24 | TALL_CONTROL_BLUE), 0);
 				}
 			}
 			else if (control == MENU_TABLE_CONTROL_PIP)

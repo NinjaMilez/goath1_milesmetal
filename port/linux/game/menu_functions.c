@@ -137,6 +137,7 @@ their handlers open opens.
 #include "keyboard.h" /* port: port/linux/game/keyboard.c */
 #include "menu_search.h"
 #include "menu_table.h"
+#include "menu_readout.h" /* port: port/linux/game/menu_readout.c */
 /* (internet play's server browser: the platform layer's) */
 #include "../src/p2p.h"
 #include "../src/browser_favorites.h"
@@ -7121,18 +7122,49 @@ static void settings_slider_number(struct settings_slider const *slider, double 
 		text[--length] = 0;
 }
 
-/* a value as the slider shows it: its stop's word, else its number */
+/* a slider's readout (menu_readout.c, R556): the decimals its step shows,
+a volume's percentage, its stops shown as words (words, the stops' room) */
+static void settings_slider_readout(struct settings_slider const *slider, struct menu_readout_spec *spec,
+	struct menu_readout_word *words)
+{
+	short stop;
+
+	spec->decimals = menu_readout_decimals(slider->step, slider->whole);
+	spec->unit = slider->volume ? "%" : NULL;
+	spec->words = words;
+	spec->word_count = 0;
+	for (stop = 0; stop < slider->stop_count; stop++)
+	{
+		if (!slider->stops[stop].word)
+			continue;
+		words[spec->word_count].value = slider->stops[stop].value;
+		words[spec->word_count].word = slider->stops[stop].word;
+		words[spec->word_count].spoken = NULL;
+		spec->word_count++;
+	}
+}
+
+/* a value as the slider shows it: its stop's word, else its number to the
+decimals of its step (more, to three, for a value typed finer: R516), a
+volume's a percentage */
 static void settings_slider_text(struct settings_slider const *slider, double value, char *text, unsigned int size)
 {
+	struct menu_readout_word words[SETTINGS_SLIDER_MAXIMUM_STOPS];
+	struct menu_readout_spec spec;
 	short word = settings_slider_word(slider, value);
+	double shown = slider->volume ? settings_volume_shown(value) : value;
+	int finer = menu_readout_decimals(shown, slider->whole);
 
 	if (word != NONE)
+	{
 		snprintf(text, size, "%s", slider->stops[word].word);
-	else
-		settings_slider_number(slider, slider->volume ? settings_volume_shown(value) : value, text, size);
-	/* (a volume's, a percentage) */
-	if (slider->volume && strlen(text) + 1 < size)
-		strcat(text, "%");
+		return;
+	}
+	settings_slider_readout(slider, &spec, words);
+	spec.word_count = 0;
+	if (finer > spec.decimals)
+		spec.decimals = finer;
+	menu_readout_format(&spec, shown, text, size, NULL, 0);
 }
 
 /* a value as the slider's field starts to be typed into: its number, or
@@ -7253,32 +7285,49 @@ static void settings_slider_place(struct settings_slider const *slider, struct w
 	settings_slider_set(slider, PIN(settings_slider_round(value, step), least, most));
 }
 
-/* (the number typed: kept if it is one, past 0 (or in a range that takes 0
-and below), or a word's; or a word) */
-static void settings_slider_typed(char const *text)
+/* (the number typed, menu_readout_typed's (R515, R516): a stop's word or
+its number, else a number or a sum in the range it may be typed, one past
+it brought to its end; nothing, or no number, keeps the value; the line
+saying why written to message (empty: none), its status returned) */
+static int settings_slider_typed_status(char const *text, char *message, unsigned long size)
 {
 	struct settings_slider const *slider = settings_slider.typed;
-	double value;
-	short stop;
+	struct menu_readout_word words[SETTINGS_SLIDER_MAXIMUM_STOPS];
+	struct menu_readout_spec spec;
+	double value, hard_least, hard_most;
+	int status;
 
 	settings_slider.typed = NULL;
+	if (message && size)
+		message[0] = 0;
 	if (!slider)
-		return;
-	if (text_is_number(text, &value) && (value > 0.0 || slider->typed_least <= 0.0 ||
-		settings_slider_word(slider, value) != NONE))
+		return MENU_READOUT_INVALID;
+	if (text_is_number(text, &value) && settings_slider_word(slider, value) != NONE)
 	{
-		/* (a volume's percentage typed, as its place) */
-		settings_slider_set(slider, slider->volume ? settings_volume_typed(value) : value);
-		return;
+		settings_slider_set(slider, value);
+		return MENU_READOUT_OK;
 	}
-	for (stop = 0; stop < slider->stop_count; stop++)
+	settings_slider_readout(slider, &spec, words);
+	/* (a volume's in its percentages) */
+	hard_least = slider->volume ? settings_volume_shown(slider->typed_least) : slider->typed_least;
+	hard_most = slider->volume ? settings_volume_shown(slider->typed_most) : slider->typed_most;
+	spec.decimals = slider->whole ? 0 : MENU_READOUT_MOST_DECIMALS;
+	status = menu_readout_typed(text, &spec, slider->volume ? settings_volume_shown(slider->least) : slider->least,
+		slider->volume ? settings_volume_shown(slider->most) : slider->most, hard_least, hard_most, &value);
+	if (status != MENU_READOUT_EMPTY && status != MENU_READOUT_INVALID)
+		settings_slider_set(slider, settings_slider_word(slider, value) != NONE || !slider->volume ? value :
+			settings_volume_typed(value));
+	if (message)
 	{
-		if (slider->stops[stop].word && !_stricmp(text, slider->stops[stop].word))
-		{
-			settings_slider_set(slider, slider->stops[stop].value);
-			return;
-		}
+		spec.decimals = menu_readout_decimals(slider->step, slider->whole);
+		menu_readout_message(status, &spec, hard_least, hard_most, message, size);
 	}
+	return status;
+}
+
+static void settings_slider_typed(char const *text)
+{
+	settings_slider_typed_status(text, NULL, 0);
 }
 
 static struct widget_instance *settings_slider_track(struct widget_instance *row)

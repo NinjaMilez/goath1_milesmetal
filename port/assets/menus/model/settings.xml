@@ -805,8 +805,8 @@
 			<choice shown="9" value="9"/>
 			<choice shown="10" value="10"/>
 		</row>
-		<row key="max_fps" kind="slider" setting="display.max_fps" label="MAX FPS" crumb="VIDEO › FRAME RATE &amp; SYNC" search="fps framerate" when="desktop+vsync=false" least="30" most="540" step="1" typed_least="10" typed_most="1000" whole="true">
-			<help>The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels smoother and uses more power; None draws as fast as it can.</help>
+		<row key="max_fps" kind="slider" setting="display.max_fps" label="MAX FPS" crumb="VIDEO › FRAME RATE &amp; SYNC" search="fps framerate" search_choices="unlimited" when="desktop+vsync=false" least="30" most="540" step="1" typed_least="10" typed_most="1000" whole="true">
+			<help>The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels smoother and uses more power; Unlimited draws as fast as it can.</help>
 			<note>Click the number (or press A) to type 10 to 1000.</note>
 			<stop shown="AUTO" value="0"/>
 			<stop shown="30" value="30"/>
@@ -823,7 +823,7 @@
 			<stop shown="360" value="360"/>
 			<stop shown="480" value="480"/>
 			<stop shown="540" value="540"/>
-			<stop shown="NONE" value="-1"/>
+			<stop shown="UNLIMITED" value="-1"/>
 		</row>
 		<row key="menu_max_fps" kind="choice" setting="display.menu_max_fps" label="MENU MAX FPS" crumb="VIDEO › FRAME RATE &amp; SYNC" search="fps framerate" search_choices="refresh" when="desktop">
 			<help>The most frames drawn a second in the main menu and the lobby, so the graphics card rests there instead of drawing hundreds. Refresh is the display's refresh rate; Off keeps Max FPS. Games are not changed.</help>
@@ -1244,7 +1244,7 @@
 		</row>
 		<row key="rumble_strength" kind="choice" setting="input.rumble_strength" label="RUMBLE STRENGTH" crumb="CONTROLS › CONTROLLER" search="rumble haptics">
 			<help>How strongly the controller rumbles. 100% is the game's own; Vibration Off turns it off.</help>
-			<choice shown="0%" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="10%" value="10"/>
 			<choice shown="20%" value="20"/>
 			<choice shown="30%" value="30"/>
@@ -1501,7 +1501,7 @@
 		<section key="section_4" title="OUTER DEAD ZONES"/>
 		<row key="left_stick_outer_dead_zone" kind="choice" setting="input.left_stick_outer_dead_zone" label="LEFT STICK" crumb="CONTROLS › CONTROLLER › STICK SETTINGS" search="deadzone">
 			<help>How much of the left stick's travel at its edge counts as a full push. Raise it for a worn stick that stops short of its edge and never reaches full speed. None is the game's own.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="5%" value="5"/>
 			<choice shown="10%" value="10"/>
 			<choice shown="15%" value="15"/>
@@ -1511,7 +1511,7 @@
 		</row>
 		<row key="right_stick_outer_dead_zone" kind="choice" setting="input.right_stick_outer_dead_zone" label="RIGHT STICK" crumb="CONTROLS › CONTROLLER › STICK SETTINGS" search="deadzone">
 			<help>How much of the right stick's travel at its edge counts as a full push, so a worn stick still turns at full speed and speeds up the turn. None is the game's own.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="5%" value="5"/>
 			<choice shown="10%" value="10"/>
 			<choice shown="15%" value="15"/>
@@ -2136,7 +2136,7 @@ or a flat screen before them.</help>
 		<row key="hud_depth" kind="choice" setting="vr.hud_depth" label="HUD DEPTH:">
 			<help>How far apart in depth the HUD's parts are: the
 tracker nearest, the waypoints farthest.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="0.5X" value="0.5"/>
 			<choice shown="0.75X" value="0.75"/>
 			<choice shown="1X" value="1"/>
@@ -2147,7 +2147,7 @@ tracker nearest, the waypoints farthest.</help>
 		<row key="hud_wrap" kind="choice" setting="vr.hud_wrap" label="HUD WRAP:">
 			<help>The HUD's corners turned out along the visor's
 curve, toward the edges of your view.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="50%" value="0.5"/>
 			<choice shown="100%" value="1"/>
 			<choice shown="150%" value="1.5"/>
@@ -2155,7 +2155,7 @@ curve, toward the edges of your view.</help>
 		</row>
 		<row key="hud_lag" kind="choice" setting="vr.hud_lag" label="HUD LAG:">
 			<help>How far the HUD trails your head's turns.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="20 MS" value="0.02"/>
 			<choice shown="30 MS" value="0.03"/>
 			<choice shown="50 MS" value="0.05"/>
@@ -2164,7 +2164,7 @@ curve, toward the edges of your view.</help>
 		</row>
 		<row key="hud_glow" kind="choice" setting="vr.hud_glow" label="HUD GLOW:">
 			<help>The HUD's glow on the visor's glass.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="25%" value="0.25"/>
 			<choice shown="50%" value="0.5"/>
 			<choice shown="75%" value="0.75"/>
@@ -2173,7 +2173,7 @@ curve, toward the edges of your view.</help>
 		<row key="hud_glass" kind="choice" setting="vr.hud_glass" label="HUD ON GLASS:">
 			<help>The HUD as light on the glass: the world through
 it, the glass's tint, its bloom and reflection.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="25%" value="0.25"/>
 			<choice shown="50%" value="0.5"/>
 			<choice shown="75%" value="0.75"/>
@@ -2182,7 +2182,7 @@ it, the glass's tint, its bloom and reflection.</help>
 		<row key="hud_react" kind="choice" setting="vr.hud_react" label="HUD REACTS:">
 			<help>More contrast in bright light, dimmer in the dark,
 a flicker as your shields are hit.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="25%" value="0.25"/>
 			<choice shown="50%" value="0.5"/>
 			<choice shown="75%" value="0.75"/>
@@ -2191,7 +2191,7 @@ a flicker as your shields are hit.</help>
 		<row key="helmet_rim" kind="choice" setting="vr.helmet_rim" label="HELMET RIM:">
 			<help>The helmet's faceplate about the visor, at the
 edges of your view, in depth.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="25%" value="0.25"/>
 			<choice shown="50%" value="0.5"/>
 			<choice shown="75%" value="0.75"/>
@@ -2209,7 +2209,7 @@ edges of your view, in depth.</help>
 		<row key="visor_frame" kind="choice" setting="vr.visor_frame" label="VISOR SHADE:">
 			<help>The helmet's shadow on the glass at the edges of
 your view, and the glass's faint gold.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="20%" value="0.2"/>
 			<choice shown="40%" value="0.4"/>
 			<choice shown="60%" value="0.6"/>

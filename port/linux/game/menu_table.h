@@ -55,6 +55,9 @@ struct menu_table_view
 	float window;
 	long elapsed;
 	float pointer;
+	/* port: (in) the cursor's y in the rows window whichever device moved
+	the focus last (-1: not over it), for the wheel's rule (R581) */
+	float cursor;
 	/* port: (out) how far up the slots are drawn (0 to step), the drawn
 	offset from the top, and the rows' whole height (for the thumb) */
 	float shift;

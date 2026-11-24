@@ -38,6 +38,8 @@ B4's C-SEG2): MENU_TABLE_CHOICES + 1 for none */
 /* port: a choice of at least this many values (not shown as segments)
 opens its values in a list pop-up (goat_choice_listed, M5) */
 #define GOAT_LIST_LEAST 5
+/* port: the pill on a list's default value (R540, B4) */
+#define GOAT_DEFAULT_BADGE "DEFAULT"
 /* a row that opens a page's value: an arrow (U+203A, as a link's label ends) */
 #define GOAT_OPENS "\342\200\272"
 
@@ -86,6 +88,13 @@ static struct
 	short scroll_told;
 	/* port: (M7 item 12: the pointer's place in the window last frame) */
 	float pointer_was;
+	/* port: the slider row whose value the pointer changed last, + 1 (0:
+	none), while the pointer stays on it: the wheel steps its value there,
+	elsewhere it scrolls (R581, menu_readout_wheel_takes) */
+	short engaged;
+	/* the row under the cursor (NONE: none), whichever device moved the
+	focus last */
+	short cursor_row;
 } goat;
 
 static struct halo_menu_model_screen const *goat_model_screen(char const *name)
@@ -326,6 +335,7 @@ static boolean goat_in_submenu(void);
 /* (notices and config honesty: goat_notice.inc's, the hooks at this file's end) */
 #include "goat_notice.inc"
 static void goat_notice_clear(void);
+static void goat_notice_set(char const *text);
 static boolean goat_not_saved_stay(boolean editing, long profile_index);
 static boolean goat_notice_value(char const *name, char *value, unsigned long size);
 static void goat_help_more(struct goat_row const *listed, char const *name, char *value, unsigned long size);
@@ -753,6 +763,33 @@ static boolean goat_choice_listed(struct goat_row const *listed)
 	return spec_row->control == SETTINGS_SPEC_DROPDOWN || setting->value_count >= GOAT_LIST_LEAST;
 }
 
+/* port: a choice row's default value (the setting's own default), or
+NONE: marked in every list of its values (R540, B4) */
+static short goat_choice_default(struct pc_menu_setting const *setting)
+{
+	char fallback[96];
+	short index;
+
+	if (!setting || !setting_text(setting->setting, fallback, sizeof(fallback), TRUE))
+		return NONE;
+	for (index = 0; index < setting->value_count; index++)
+	{
+		if (settings_values_same(setting->values[index], fallback))
+			return index;
+	}
+	return NONE;
+}
+
+/* port: whether A wraps a choice row past its last value to its first:
+only where the first is plainly next, a pair (a toggle) or a cycler's
+loop; an ordered list (segments, a list, a quality or a count) stops at
+its end, as its arrows do (R385, B4) */
+static boolean goat_choice_wraps(struct goat_row const *listed, struct pc_menu_setting const *setting)
+{
+	return setting && (setting->value_count == 2 ||
+		(listed->spec != NONE && settings_spec_rows[listed->spec].control == SETTINGS_SPEC_CYCLER));
+}
+
 /* a choice's value kept as a change, unless it is the setting's own */
 static void goat_choice_set(struct pc_menu_setting const *setting, short next)
 {
@@ -799,6 +836,17 @@ static boolean goat_choice_step(struct goat_row const *listed, short step, boole
 
 /* a slider row's value a step along: to its next stop, else by its step
 (settings_slider_function's left and right) */
+/* port: a step's scale from the keyboard (R581, R648): Shift ten steps,
+Ctrl a tenth of one (never below 1 for a whole number's), else one */
+static int goat_step_scale(void)
+{
+	if (input_key_is_down(_key_left_shift) || input_key_is_down(_key_right_shift))
+		return MENU_READOUT_COARSE;
+	if (input_key_is_down(_key_left_control) || input_key_is_down(_key_right_control))
+		return MENU_READOUT_FINE;
+	return MENU_READOUT_NORMAL;
+}
+
 static boolean goat_slider_step(struct goat_row const *listed, short step)
 {
 	struct settings_slider const *slider = settings_slider_made(listed->row);
@@ -816,8 +864,10 @@ static boolean goat_slider_step(struct goat_row const *listed, short step)
 		settings_slider_set(slider, slider->stops[PIN(stop, 0, slider->stop_count - 1)].value);
 		return TRUE;
 	}
-	value = settings_slider_round(value, slider->step) + step * slider->step;
-	settings_slider_set(slider, PIN(value, slider->least, slider->most));
+	/* (to the scaled step's next place along the track, stopping at its
+ends: R390, R385) */
+	settings_slider_set(slider, menu_readout_step(value, slider->step, slider->least, slider->most, step,
+		goat_step_scale(), slider->whole));
 	return TRUE;
 }
 
@@ -858,6 +908,8 @@ static void goat_control(struct goat_row const *listed, struct menu_table_cell *
 			cell->control = MENU_TABLE_CONTROL_SEGMENTS;
 			cell->control_count = (short)setting->value_count;
 			cell->control_value = index;
+			/* (its default marked, R540) */
+			cell->control_mark = goat_choice_default(setting);
 			for (choice = 0; choice < cell->control_count; choice++)
 			{
 				goat_choice_word(listed, setting, choice, word, sizeof(word));
@@ -913,6 +965,8 @@ static boolean goat_pick(struct goat_row const *listed, short pick)
 		double fraction = PIN((double)pick / 999.0, 0.0, 1.0);
 		double before = settings_slider_value(slider);
 
+		goat.engaged = (short)(listed - goat.rows + 1);
+
 		if (slider->stop_count > 1)
 			settings_slider_set(slider, slider->stops[(short)(fraction * (slider->stop_count - 1) + 0.5)].value);
 		else
@@ -930,10 +984,15 @@ static void goat_typed(char const *text)
 {
 	struct goat_row const *listed = goat_row_at((short)(goat.typing - 1));
 
+	char message[96];
+
 	goat.typing = 0;
 	if (!listed || !listed->row || !(settings_slider.typed = settings_slider_made(listed->row)))
 		return;
-	settings_slider_typed(text);
+	/* (why a number was brought into range or not taken, in the band) */
+	settings_slider_typed_status(text, message, sizeof(message));
+	if (message[0])
+		goat_notice_set(message);
 }
 
 /* a slider's number typed (TYPED_NUMBER's, its row's A): with a
@@ -1102,6 +1161,10 @@ static void goat_scroll_update(struct menu_table_view *view)
 			menu_scroll_reveal(scroll, scroll->chosen);
 	}
 	goat.pointer_was = view->pointer;
+	/* (the cursor off the slider it changed: the wheel scrolls again) */
+	goat.cursor_row = view->cursor >= 0.0f ? menu_scroll_row_at(scroll, view->cursor) : NONE;
+	if (goat.engaged && goat.cursor_row != goat.engaged - 1)
+		goat.engaged = 0;
 	if (scroll->chosen == MENU_SCROLL_NONE || !goat_takes(NULL, scroll->chosen))
 		menu_scroll_step(scroll, 1, goat_takes, NULL);
 	goat.first = menu_scroll_first(scroll);
@@ -1136,9 +1199,20 @@ static void goat_drag(short index, short pick)
 		goat_pick(listed, pick);
 }
 
-/* port: the wheel over the table: the view only, 3 rows a notch (Windows') */
+/* port: the wheel over the table: the view, 3 rows a notch (Windows'); over
+the slider the pointer last changed, while it is the row chosen, its value
+a step a notch (R581) */
 static void goat_wheel(float notches)
 {
+	struct goat_row const *listed = goat.engaged ? goat_row_at((short)(goat.engaged - 1)) : NULL;
+
+	if (listed && !goat.typing && notches != 0.0f && menu_readout_wheel_takes(goat.chosen == goat.engaged - 1,
+		goat.cursor_row == goat.engaged - 1))
+	{
+		if (goat_slider_step(listed, (short)(notches > 0.0f ? 1 : -1)))
+			ui_play_audio_feedback_sound(SOUND_CURSOR);
+		return;
+	}
 	menu_scroll_wheel(&goat.scroll, notches, 3.0f);
 }
 
@@ -1412,6 +1486,9 @@ static void goat_choices_cell(short index, char const *column, int focused, stru
 	halo_menus_utf16(word, cell->text, MENU_TABLE_TEXT_LENGTH);
 	if (index == current)
 		cell->color = 0xFFFFFFFFUL;
+	/* (the default's marked, R540) */
+	if (index == goat_choice_default(setting))
+		halo_menus_utf16(GOAT_DEFAULT_BADGE, cell->badge, MENU_TABLE_BADGE_LENGTH);
 	cell->disabled = (short)!goat_choices_takes(NULL, index);
 }
 
@@ -1889,6 +1966,13 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 				goat_type_begin(widget, listed);
 			return TRUE;
 		}
+		/* (Ctrl and a click on a slider's bar: its number typed, R581) */
+		if (menu_table_control_pick != NONE && !goat.typing && !strcmp(listed->row->kind, "slider") &&
+			goat_step_scale() == MENU_READOUT_FINE)
+		{
+			goat_type_begin(widget, listed);
+			return TRUE;
+		}
 		if (menu_table_control_pick != NONE && !goat.typing)
 		{
 			if (goat_pick(listed, menu_table_control_pick))
@@ -1912,8 +1996,13 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 				*deleted = widget_deleted;
 				return TRUE;
 			}
-			if (goat_choice_step(listed, 1, TRUE))
-				ui_play_audio_feedback_sound(SOUND_CURSOR);
+			{
+				struct pc_menu_setting *setting;
+
+				goat_choice_index(listed, &setting);
+				if (goat_choice_step(listed, 1, goat_choice_wraps(listed, setting)))
+					ui_play_audio_feedback_sound(SOUND_CURSOR);
+			}
 			return TRUE;
 		}
 		if (!strcmp(listed->row->kind, "slider"))
