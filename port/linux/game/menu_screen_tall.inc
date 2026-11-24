@@ -5020,7 +5020,8 @@ static void tall_control_draw(struct screen_tall *tall, struct widget_instance c
 /* a plate's value's arrows (style="plate") at its place's ends, a third
 as strong at its limit, and again for a control not enabled: left and
 right; a list's down in the place of the right; a page's right alone,
-white, as a link's ends */
+white, at its place's left, where the other rows' left arrow sits (user
+2026-11-24 item 7) */
 static void tall_plate_arrows(struct screen_row_widgets const *row, short column_index, real x0, real x1, real middle,
 	boolean disabled)
 {
@@ -5072,7 +5073,7 @@ static void tall_plate_arrows(struct screen_row_widgets const *row, short column
 	}
 	if (opens == MENU_TABLE_OPENS_PAGE)
 	{
-		menu_shape_triangle(x1, middle, x1 - wide, middle - half, x1 - wide, middle + half,
+		menu_shape_triangle(x0 + wide, middle, x0, middle - half, x0, middle + half,
 			(pixel32)((disabled ? 0x55UL : 0xFFUL) << 24 | TALL_CONTROL_WORDS >> 8));
 		return;
 	}
