@@ -544,6 +544,7 @@ static struct screen_action const screen_actions[] =
 	{ "goat reset", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat back", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat choose", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat restart", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 };
 
 static char const *const screen_action_names[] =
@@ -568,7 +569,7 @@ static char const *const screen_action_names[] =
 	"dlss page down", "data add", "data open folder", "goat tab quick", "goat tab display", "goat tab graphics",
 	"goat tab audio", "goat tab controls", "goat tab gameplay", "goat tab accessibility", "goat tab system",
 	"goat tab vr", "goat left", "goat right", "goat row", "goat ok", "goat reset", "goat back",
-	"goat choose",
+	"goat choose", "goat restart",
 };
 
 /* a binding's value: the saved game's mission and difficulty (player 1's
@@ -613,6 +614,7 @@ static char const *const screen_binding_names[] =
 	"dlss.can_remove", "dlss.can_restart", "dlss.panel",
 	"data.detail", "data.heading", "data.status", "data.from", "data.folder", "data.opened", "data.add",
 	"goat.tab", "goat.title", "goat.crumb", "goat.help", "goat.pending", "goat.edited", "goat.tab_edited",
+	"goat.can_restart",
 };
 
 /* the row sources a table may name (menu_table.h), and their names */

@@ -249,6 +249,9 @@ static void goat_notice_clear(void);
 static boolean goat_not_saved_stay(boolean editing, long profile_index);
 static boolean goat_notice_value(char const *name, char *value, unsigned long size);
 static void goat_help_more(struct goat_row const *listed, char const *name, char *value, unsigned long size);
+static boolean goat_restart_stay(short restart, boolean editing, long profile_index);
+static boolean goat_restart_value(char *value, unsigned long size);
+static boolean goat_restart_now(void);
 
 /* a spec row listed, after its section's heading where it is the first of
 its section (QUICK's under none) */
@@ -1232,6 +1235,8 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 		return value[0] != 0;
 	if (goat_notice_value(name, value, size))
 		return value[0] != 0;
+	if (!strcmp(name, "goat.can_restart"))
+		return goat_restart_value(value, size);
 	if (!strcmp(name, "goat.tab"))
 	{
 		char const *tab = settings_spec_tabs[PIN(goat.tab, 0, settings_spec_tab_count - 1)];
@@ -1383,6 +1388,8 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	}
 	if (!strcmp(name, "goat back") && goat_submenu_back())
 		return TRUE;
+	if (!strcmp(name, "goat restart"))
+		return goat_restart_now();
 	if (!strcmp(name, "goat ok") || !strcmp(name, "goat back"))
 	{
 		goat.away = FALSE;
@@ -1391,10 +1398,11 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		{
 			boolean editing = player_ui_get_edit_player_profile() != NULL;
 			long profile_index = player_ui_get_edit_profile_index();
+			short restart = goat_restart_pending();
 
 			platform_log("menus: GOAT settings OK, %d changes", (int)settings_pending.count);
 			settings_pending_write(TRUE);
-			if (goat_not_saved_stay(editing, profile_index))
+			if (goat_not_saved_stay(editing, profile_index) || goat_restart_stay(restart, editing, profile_index))
 				return TRUE;
 		}
 		else
@@ -1716,13 +1724,22 @@ set it, and a value hand-set in config.toml that the row cannot show. ---- */
 
 int config_is_set(char const *name);
 
-/* the band's notice, in the place of the changes' count (empty: none) */
+/* the band's notice, in the place of the changes' count (empty: none),
+and the changes waiting as it was made */
 static char goat_notice[96];
+static short goat_notice_changes;
 
 /* the screen opened: no notice */
 static void goat_notice_clear(void)
 {
 	goat_notice[0] = 0;
+}
+
+/* a notice for the band, the changes waiting now its own */
+static void goat_notice_set(char const *text)
+{
+	snprintf(goat_notice, sizeof(goat_notice), "%s", text);
+	goat_notice_changes = settings_pending.count;
 }
 
 /* after OK's writes: the settings not written kept waiting, the profile
@@ -1748,6 +1765,7 @@ static boolean goat_not_saved_stay(boolean editing, long profile_index)
 			label = settings_spec_rows[index].label;
 	}
 	goat_notice_not_saved(settings_write_failed.count, label, goat_notice, sizeof(goat_notice));
+	goat_notice_changes = settings_pending.count;
 	platform_log("menus: GOAT settings OK: %s", goat_notice);
 	if (editing && !player_ui_get_edit_player_profile())
 		player_ui_begin_editing_profile(profile_index);
@@ -1756,9 +1774,12 @@ static boolean goat_not_saved_stay(boolean editing, long profile_index)
 	return TRUE;
 }
 
-/* the band's text while there is a notice (TRUE: goat.pending's) */
+/* the band's text while there is a notice (TRUE: goat.pending's); a change
+made since lets it go, the count back */
 static boolean goat_notice_value(char const *name, char *value, unsigned long size)
 {
+	if (goat_notice[0] && settings_pending.count != goat_notice_changes)
+		goat_notice_clear();
 	if (strcmp(name, "goat.pending") || !goat_notice[0])
 		return FALSE;
 	snprintf(value, size, "%s", goat_notice);
@@ -1837,4 +1858,60 @@ static void goat_help_more(struct goat_row const *listed, char const *name, char
 		goat_help_add(more, sizeof(more), value);
 		snprintf(value, size, "%s", more);
 	}
+}
+
+/* ---- restart and apply (BACKLOG B2). OK that saved a change that applies
+at restart stays once and says so; RESTART NOW (RT) starts the game again
+where dlss_addon.c's may (at the menus, no game played nor hosted). ---- */
+
+int pc_menu_restart_allowed(void);
+
+/* a change that applies at restart was saved this session */
+static boolean goat_restart_owed;
+
+/* after OK's writes (all written): restart's changes among them stay the
+screen, the band saying so (FALSE: none, the screen goes) */
+static boolean goat_restart_stay(short restart, boolean editing, long profile_index)
+{
+	if (restart <= 0)
+		return FALSE;
+	goat_restart_owed = TRUE;
+	goat_notice_set(pc_menu_restart_allowed() ? "SAVED: RESTART TO APPLY" : "SAVED: APPLIES AT NEXT START");
+	platform_log("menus: GOAT settings OK: %d at restart", (int)restart);
+	if (editing && !player_ui_get_edit_player_profile())
+		player_ui_begin_editing_profile(profile_index);
+	goat.refocus = TRUE;
+	return TRUE;
+}
+
+/* goat.can_restart: RESTART NOW's, while a saved change waits for it and
+the game may start again */
+static boolean goat_restart_value(char *value, unsigned long size)
+{
+	if (goat_restart_owed && pc_menu_restart_allowed())
+		snprintf(value, size, "yes");
+	return value[0] != 0;
+}
+
+/* RESTART NOW: the game started again (as dlss_addon_restart does); returns
+only if it could not be, the band saying so */
+static boolean goat_restart_now(void)
+{
+	if (!goat_restart_owed || !pc_menu_restart_allowed())
+		return FALSE;
+#if !defined(HALO_ANDROID) && !defined(HALO_IOS)
+	{
+		int update_relaunch(void);
+
+		platform_log("menus: GOAT settings: restarting the game");
+		report_session_handover(1);
+		if (update_relaunch())
+			exit(EXIT_SUCCESS);
+		report_session_handover(0);
+	}
+#endif
+	platform_log("menus: GOAT settings: the game could not be restarted");
+	goat_notice_set("COULD NOT RESTART: QUIT AND START AGAIN");
+	ui_play_audio_feedback_sound(SOUND_ERROR);
+	return TRUE;
 }
