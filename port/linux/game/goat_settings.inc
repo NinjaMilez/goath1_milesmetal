@@ -116,10 +116,44 @@ static boolean goat_model_condition(struct halo_menu_model_screen const *screen,
 	return holds;
 }
 
+/* port: (BACKLOG B3, one rule: a row is dimmed with its reason, never
+hidden, unless this machine can never have it) the condition terms of a
+state the player changes as the game runs, a row they hide shown dimmed as
+another row's value hides one: its reason where the term must hold, and
+where it must not (a platform's, a renderer's or a device's terms still
+hide theirs) */
+static struct
+{
+	char const *term, *with, *without;
+} const goat_state_terms[] =
+{
+	{ "in_game", "Only during a game.", "Main menu only." },
+	{ "hdr", "Only on an HDR display, with HDR on in the system.", "Not on an HDR display." },
+	{ "vrr_system", "Only while the system's variable refresh is on.",
+		"Not while the system's variable refresh is on." },
+	{ "weapon_held", "Only with a weapon held, during a game.", "Not with a weapon held." },
+	{ "dlss_addon_installed", "Only with the DLSS add-on installed.", "Not with the DLSS add-on installed." },
+};
+
+/* a condition term's place in goat_state_terms ("!" left off), NONE if it
+is none of them */
+static short goat_state_term(char const *term, unsigned long length)
+{
+	short index;
+
+	for (index = 0; index < (short)(sizeof(goat_state_terms) / sizeof(goat_state_terms[0])); index++)
+	{
+		if (strlen(goat_state_terms[index].term) == length && !strncmp(goat_state_terms[index].term, term, length))
+			return index;
+	}
+	return NONE;
+}
+
 /* whether a model's row's condition (when=) holds but for its terms of
-another row's value ("<key>=<value>", "!" or not, as holding): a row only
-another's value hides is shown, dimmed (ce10: WINDOW SIZE under BORDERLESS),
-a platform's or the game's state's hiding it still */
+another row's value ("<key>=<value>", "!" or not, as holding) and of the
+game's state (goat_state_terms, as holding): a row only those hide is shown,
+dimmed (ce10: WINDOW SIZE under BORDERLESS; B3: the benchmark's rows during
+a game), a platform's hiding it still */
 static boolean goat_model_shown(char const *condition)
 {
 	if (!condition || !*condition)
@@ -135,8 +169,11 @@ static boolean goat_model_shown(char const *condition)
 			unsigned long term = (unsigned long)strcspn(condition, "+ ");
 			boolean not = *condition == '!';
 
-			if (!memchr(condition, '=', term) && settings_condition_term(NULL, condition + not, term - not) == not)
+			if (!memchr(condition, '=', term) && goat_state_term(condition + not, term - not) == NONE &&
+				settings_condition_term(NULL, condition + not, term - not) == not)
+			{
 				all = FALSE;
+			}
 			condition += term;
 			if (*condition == '+')
 				condition++;
@@ -476,10 +513,22 @@ static void goat_dimmed_reason(struct goat_row const *listed, char *text, unsign
 		unsigned long term = (unsigned long)strcspn(condition, "+ ");
 		char const *equals = memchr(condition, '=', term);
 		char one[96], key[64], word[64];
+		boolean not = *condition == '!';
+		short state = equals ? NONE : goat_state_term(condition + not, term - not);
 
+		/* (a term of the game's state that fails: its reason, B3) */
+		if (state != NONE && term < sizeof(one))
+		{
+			memcpy(one, condition, term);
+			one[term] = 0;
+			if (!goat_model_condition(listed->screen, one))
+			{
+				snprintf(text, size, "%s", not ? goat_state_terms[state].without : goat_state_terms[state].with);
+				return;
+			}
+		}
 		if (equals && term < sizeof(one))
 		{
-			boolean not = *condition == '!';
 			unsigned long key_length = (unsigned long)(equals - condition) - not;
 			struct halo_menu_model_row const *row;
 
