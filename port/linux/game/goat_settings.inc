@@ -2434,6 +2434,9 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 			goat_stick_help(listed->row->setting, listed->row->help, value, size);
 		else if (listed && listed->row->help)
 			snprintf(value, size, "%s", listed->row->help);
+		/* (and its note after, as the stock panel has it: menu_engine_row_help) */
+		if (listed && listed->row->note)
+			snprintf(value + strlen(value), size - strlen(value), "%s%s", value[0] ? " " : "", listed->row->note);
 		if (listed && goat_row_dimmed(listed) && settings_spec_rows[listed->spec].greyed_state[0])
 		{
 			snprintf(value + strlen(value), size - strlen(value), "%sOnly with %s.", value[0] ? " " : "",
