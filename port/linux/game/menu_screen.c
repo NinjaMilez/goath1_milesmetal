@@ -2870,6 +2870,10 @@ static boolean screen_action_run(struct widget_instance *widget, struct event_re
 		platform_log("menus: there is no action \"%s\"", name);
 		return FALSE;
 	}
+	/* (by the table's own name from here: the item's, its screen's, is let
+	go of when the action closes that screen, as the leave question's SAVE
+	does before it saves, user feedback 27) */
+	name = action->name;
 	if (action->call)
 		return action->call(widget, event, name, deleted);
 	if (action->browser_tab || action->before)
