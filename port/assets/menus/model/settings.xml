@@ -925,7 +925,7 @@
 	</screen>
 	<screen name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen" kind="settings" layout="page" geometry="tall" title="PERFORMANCE TOOLS">
 		<row key="perf_overlay" kind="choice" setting="display.perf_overlay" label="PERFORMANCE OVERLAY" crumb="VIDEO › FRAME RATE &amp; SYNC › PERFORMANCE TOOLS" search="fps framerate frametime gpu stats" search_choices="simple detailed">
-			<help>Shows how the game runs, at the bottom right. Simple is the frame rate: green is 30 or more, red under 30. Detailed adds the frame time, the 1% low, and the milliseconds spent on the GPU, the render thread, the game and waiting for the display.</help>
+			<help>Shows how the game runs, at the bottom right. Simple is the frame rate, green at 30 or more. Detailed adds the frame time, the 1% low (the rate of the slowest 1% of 10 seconds' frames) and the milliseconds spent on the GPU, render thread and game.</help>
 			<choice shown="OFF" value="off"/>
 			<choice shown="SIMPLE" value="simple"/>
 			<choice shown="DETAILED" value="detailed"/>
@@ -966,7 +966,7 @@
 			<choice shown="SCRIPTED" value="scripted"/>
 		</row>
 		<row key="benchmark" kind="link" label="RUN BENCHMARK" crumb="VIDEO › FRAME RATE &amp; SYNC › PERFORMANCE TOOLS" when="!in_game" run="port settings benchmark">
-			<help>Plays a fixed minute of the Benchmark Map with its bots, then shows the average frame rate, the 1% low, the frame times, the GPU and CPU time and your settings, and saves them in the benchmarks folder.</help>
+			<help>Plays a minute of the Benchmark Map with its bots, then shows the average frame rate, the 1% low (the rate of the slowest 1% of frames), the frame times, GPU and CPU time and your settings, and saves them.</help>
 			<note>From the main menu only.</note>
 		</row>
 		<row key="stress_test" kind="link" label="STRESS TEST" crumb="VIDEO › FRAME RATE &amp; SYNC › PERFORMANCE TOOLS" when="!in_game" run="port settings stress test">

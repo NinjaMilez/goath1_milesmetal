@@ -1603,9 +1603,9 @@ PAGES = {
             # display_framerate draws it, and port/linux/game/perf_overlay.c)
             ("PERFORMANCE OVERLAY", "display.perf_overlay",
              [("OFF", "off"), ("SIMPLE", "simple"), ("DETAILED", "detailed")],
-             "Shows how the game runs, at the bottom right. Simple is the frame rate: green is 30 or more, red "
-             "under 30. Detailed adds the frame time, the 1% low, and the milliseconds spent on the GPU, the render "
-             "thread, the game and waiting for the display.",
+             "Shows how the game runs, at the bottom right. Simple is the frame rate, green at 30 or more. Detailed adds "
+             "the frame time, the 1% low (the rate of the slowest 1% of 10 seconds' frames) and the milliseconds "
+             "spent on the GPU, render thread and game.",
              None),
             # (debug.timings: profile.c's sections, perf_overlay.c's lines,
             # the Vulkan passes' owners)
@@ -1640,9 +1640,9 @@ PAGES = {
              "Who plays the view measured. Bot plays as the other bots do, the same match every run. Scripted is "
              "the walker of earlier results, to compare with them; it differs a little from run to run.", None),
             ("RUN BENCHMARK", None, None,
-             "Plays a fixed minute of the Benchmark Map with its bots, then shows the average frame rate, the 1% low, "
-             "the frame times, the GPU and CPU time and your settings, and saves them in the benchmarks "
-             "folder.|From the main menu only.", None, "benchmark", "port settings benchmark"),
+             "Plays a minute of the Benchmark Map with its bots, then shows the average frame rate, the 1% low "
+             "(the rate of the slowest 1% of frames), the frame times, GPU and CPU time and your settings, "
+             "and saves them.|From the main menu only.", None, "benchmark", "port settings benchmark"),
             # (benchmark.c's stress test: Halo's second half, hosted for
             # co-op, its enemies multiplied; at the Benchmark Pacing above,
             # its results the benchmark's screen)
