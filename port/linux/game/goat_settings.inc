@@ -31,10 +31,10 @@ none of its rows opens */
 #define GOAT_SETTINGS_PAGE "main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen"
 /* a dimmed row's words, 0xRRGGBBAA */
 #define GOAT_DIMMED_COLOR 0x808080FFUL
-/* the fewest choices a segmented row shows as segments (C13; fewer, its
-words between arrows, as ce10's on and off rows): MENU_TABLE_CHOICES + 1
-for none */
-#define GOAT_SEGMENTS_LEAST 3
+/* the fewest choices a segmented row shows as segments (C13: 2 to 4; an
+ON/OFF pair's words between arrows still, as ce10's on and off rows, C12;
+B4's C-SEG2): MENU_TABLE_CHOICES + 1 for none */
+#define GOAT_SEGMENTS_LEAST 2
 /* port: a choice of at least this many values (not shown as segments)
 opens its values in a list pop-up (goat_choice_listed, M5) */
 #define GOAT_LIST_LEAST 5
@@ -713,6 +713,26 @@ static void goat_value_text(struct goat_row const *listed, char *text, unsigned 
 	snprintf(text, size, "%s", GOAT_OPENS);
 }
 
+/* port: whether a choice row shows its values as segments: a segmented
+row's (the spec's) of GOAT_SEGMENTS_LEAST to MENU_TABLE_CHOICES values,
+not two that are ON and OFF (C12, C13; B4's C-SEG2) */
+static boolean goat_segmented(struct goat_row const *listed, struct pc_menu_setting const *setting)
+{
+	char first[96], second[96];
+
+	if (settings_spec_rows[listed->spec].control != SETTINGS_SPEC_SEGMENTED ||
+		setting->value_count < GOAT_SEGMENTS_LEAST || setting->value_count > MENU_TABLE_CHOICES)
+	{
+		return FALSE;
+	}
+	if (setting->value_count != 2)
+		return TRUE;
+	goat_choice_word(listed, setting, 0, first, sizeof(first));
+	goat_choice_word(listed, setting, 1, second, sizeof(second));
+	return !((!_stricmp(first, "ON") && !_stricmp(second, "OFF")) ||
+		(!_stricmp(first, "OFF") && !_stricmp(second, "ON")));
+}
+
 /* port: whether a choice row's A (or a click on it) opens its values in a
 list pop-up (screens/goat_choices.xml, M5): a list's (DROPDOWN), or a
 choice of GOAT_LIST_LEAST values or more not shown as segments; its arrows
@@ -728,11 +748,8 @@ static boolean goat_choice_listed(struct goat_row const *listed)
 	goat_choice_index(listed, &setting);
 	if (!setting || setting->value_count < 2)
 		return FALSE;
-	if (spec_row->control == SETTINGS_SPEC_SEGMENTED && setting->value_count >= GOAT_SEGMENTS_LEAST &&
-		setting->value_count <= MENU_TABLE_CHOICES)
-	{
+	if (goat_segmented(listed, setting))
 		return FALSE;
-	}
 	return spec_row->control == SETTINGS_SPEC_DROPDOWN || setting->value_count >= GOAT_LIST_LEAST;
 }
 
@@ -816,7 +833,7 @@ static short goat_slider_thousandths(struct settings_slider const *slider, doubl
 }
 
 /* a value cell's control, as the spec's row has it (draft 9): segments for
-a segmented row of 2 to 4 choices (C13), a bar for a slider with a notch
+a segmented row of 2 to 4 choices, not ON and OFF (C13, goat_segmented), a bar for a slider with a notch
 at its default (D1c), a pip before an on/off row's words (C12); none for
 a spinner of more, a row that opens a page */
 static void goat_control(struct goat_row const *listed, struct menu_table_cell *cell)
@@ -833,8 +850,7 @@ static void goat_control(struct goat_row const *listed, struct menu_table_cell *
 		index = goat_choice_index(listed, &setting);
 		if (!setting)
 			return;
-		if (spec_row->control == SETTINGS_SPEC_SEGMENTED && setting->value_count >= GOAT_SEGMENTS_LEAST &&
-			setting->value_count <= MENU_TABLE_CHOICES)
+		if (goat_segmented(listed, setting))
 		{
 			char word[96];
 			short choice;
