@@ -65,6 +65,8 @@ void ui_widget_port_targets_clip(long first, rectangle2d const *clip);
 void menu_shape_caret(real x, real y0, real y1, real width, pixel32 color);
 void ui_widget_port_cut_set(rectangle2d const *cut);
 void menu_shape_cut_set(real const *cut);
+void menu_shape_cut_fade_set(real const *fade);
+void rasterizer_text_set_fade(real top, real bottom, real fade_top, real fade_bottom);
 /* menu_tags.c's: the model's widgets' behaviours made the game's */
 long menu_tags_behaviour_flags(struct halo_menu_model_behaviour const *behaviour);
 void const *menu_tags_behaviour_handlers(struct halo_menu_model const *model,
@@ -798,10 +800,10 @@ static void engine_draw(struct engine_screen *screen, struct widget_instance *wi
 	point2d offset, boolean focus, boolean nifty)
 {
 	rectangle2d cut;
-	real band[2];
+	real band[2], fade[2] = { 0.0f, 0.0f };
 	long first;
 
-	if (!screen->hand_written || !menu_screen_widget_cut(widget, offset, &cut))
+	if (!screen->hand_written || !menu_screen_widget_cut(widget, offset, &cut, fade))
 	{
 		engine_draw_widget(screen, widget, clip, offset, focus, nifty);
 		return;
@@ -820,7 +822,15 @@ static void engine_draw(struct engine_screen *screen, struct widget_instance *wi
 	first = ui_widget_port_targets_noted();
 	ui_widget_port_cut_set(&cut);
 	menu_shape_cut_set(band);
+	/* port: (faded in from its band's ends where it fades: a row scrolled
+	part past its window's edge, user 2026-11-24 item 13) */
+	menu_shape_cut_fade_set(fade);
+	if (fade[0] > 0.0f || fade[1] > 0.0f)
+		rasterizer_text_set_fade(band[0], band[1], fade[0], fade[1]);
 	engine_draw_widget(screen, widget, &cut, offset, focus, nifty);
+	if (fade[0] > 0.0f || fade[1] > 0.0f)
+		rasterizer_text_set_fade(0.0f, 0.0f, 0.0f, 0.0f);
+	menu_shape_cut_fade_set(NULL);
 	menu_shape_cut_set(NULL);
 	ui_widget_port_cut_set(NULL);
 	ui_widget_port_targets_clip(first, &cut);

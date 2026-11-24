@@ -153,6 +153,10 @@ overlapping: no fillet; the user's decision, 2026-11-24); 0, a corner) */
 (the focused plate's ring), and its thumb: its gap from the rows, width,
 least height and colour (ARGB) */
 #define TALL_ROWS_CUT_OVER 2
+/* port: how far in from the rows window's top and bottom a row scrolled part
+past it fades in from nothing (user 2026-11-24 item 13: short, so that little
+of its words is hidden) */
+#define TALL_ROWS_FADE 8
 #define TALL_THUMB_GAP 3.0f
 #define TALL_THUMB_WIDTH 2.0f
 #define TALL_THUMB_LEAST 16.0f
@@ -3883,10 +3887,10 @@ static boolean tall_tabs_cut(struct screen_tall *tall, struct widget_instance co
 }
 
 static boolean tall_rows_cut(struct screen_tall *tall, struct widget_instance const *widget, point2d offset,
-	rectangle2d *cut)
+	rectangle2d *cut, real *fade)
 {
 	struct screen_box *box, *parent;
-	short index, top;
+	short index, top, row_top;
 
 	if (!tall->scrolls || !widget)
 		return FALSE;
@@ -3902,6 +3906,11 @@ static boolean tall_rows_cut(struct screen_tall *tall, struct widget_instance co
 	cut->x1 = 16000;
 	cut->y0 = (short)(top - TALL_ROWS_CUT_OVER);
 	cut->y1 = (short)(top + tall_rows_bottom(tall) - tall->rows_y + TALL_ROWS_CUT_OVER);
+	/* (item 13: faded at an end it is scrolled part past, not at one it is
+	in from, so a row whole in the window, its ring and all, is not) */
+	row_top = (short)(offset.y + widget->vertical_offset);
+	fade[0] = row_top < top ? (real)TALL_ROWS_FADE : 0.0f;
+	fade[1] = row_top + tall->row_height > top + tall_rows_bottom(tall) - tall->rows_y ? (real)TALL_ROWS_FADE : 0.0f;
 	return TRUE;
 }
 

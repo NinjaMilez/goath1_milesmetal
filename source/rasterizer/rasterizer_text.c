@@ -273,6 +273,11 @@ static real text_shift_left = 0.0f;
 static real text_shift_right = -1.0f;
 /* (and faded out over so many units at its left and right edges: 0 none) */
 static real text_shift_fade_left = 0.0f;
+/* port: (rasterizer_text_set_fade's) */
+static real text_fade_top = 0.0f;
+static real text_fade_bottom = 0.0f;
+static real text_fade_length_top = 0.0f;
+static real text_fade_length_bottom = 0.0f;
 static real text_shift_fade_right = 0.0f;
 static pixel32 global_shadow_color = 0;
 static short rasterizer_text_unused = 0;
@@ -859,6 +864,83 @@ void rasterizer_text_set_shift(
 	return;
 }
 
+void rasterizer_text_set_fade(
+	real top,
+	real bottom,
+	real fade_top,
+	real fade_bottom)
+{
+	text_fade_top = top;
+	text_fade_bottom = bottom;
+	text_fade_length_top = fade_top;
+	text_fade_length_bottom = fade_bottom;
+
+	return;
+}
+
+/* port: a colour's alpha where y is, faded in from the fade's ends */
+static unsigned long rasterizer_text_fade_color(
+	unsigned long color,
+	real y)
+{
+	real alpha = 1.0f;
+
+	if (text_fade_length_top > 0.0f)
+		alpha = MIN(alpha, (y - text_fade_top) / text_fade_length_top);
+	if (text_fade_length_bottom > 0.0f)
+		alpha = MIN(alpha, (text_fade_bottom - y) / text_fade_length_bottom);
+	alpha = PIN(alpha, 0.0f, 1.0f);
+
+	return (color & 0x00FFFFFFUL) | ((unsigned long)((real)(color >> 24) * alpha + 0.5f) << 24);
+}
+
+/* port: a character's quad (its corners top left, top right, bottom right,
+bottom left), faded where it is in the fade (rasterizer_text_set_fade): cut
+across where the fades end, each part's corners' alpha by where they are */
+static void rasterizer_text_draw_faded_character(
+	struct dynamic_screen_vertex const *vertices)
+{
+	real top = vertices[0].position.y, bottom = vertices[3].position.y;
+	real edges[4];
+	short count = 0, index;
+
+	if ((text_fade_length_top <= 0.0f && text_fade_length_bottom <= 0.0f) || bottom <= top)
+	{
+		rasterizer_text_draw_character(vertices);
+		return;
+	}
+	edges[count++] = top;
+	if (text_fade_length_top > 0.0f && text_fade_top + text_fade_length_top > top &&
+		text_fade_top + text_fade_length_top < bottom)
+		edges[count++] = text_fade_top + text_fade_length_top;
+	if (text_fade_length_bottom > 0.0f && text_fade_bottom - text_fade_length_bottom > edges[count - 1] &&
+		text_fade_bottom - text_fade_length_bottom < bottom)
+		edges[count++] = text_fade_bottom - text_fade_length_bottom;
+	edges[count++] = bottom;
+	for (index = 0; index + 1 < count; index++)
+	{
+		struct dynamic_screen_vertex part[NUMBER_OF_VERTICES_PER_QUADRILATERAL];
+		real along0 = (edges[index] - top) / (bottom - top), along1 = (edges[index + 1] - top) / (bottom - top);
+		short corner;
+
+		for (corner = 0; corner < NUMBER_OF_VERTICES_PER_QUADRILATERAL; corner++)
+		{
+			short above = (short)(corner < 2 ? corner : 3 - corner), below = (short)(3 - above);
+			real along = corner < 2 ? along0 : along1;
+
+			part[corner] = vertices[corner];
+			part[corner].position.y = vertices[above].position.y + (vertices[below].position.y -
+				vertices[above].position.y) * along;
+			part[corner].texture_coordinates.y = vertices[above].texture_coordinates.y +
+				(vertices[below].texture_coordinates.y - vertices[above].texture_coordinates.y) * along;
+			part[corner].color = rasterizer_text_fade_color(vertices[corner].color, part[corner].position.y);
+		}
+		rasterizer_text_draw_character(part);
+	}
+
+	return;
+}
+
 /* port: a character's quad, scaled (rasterizer_text_set_scale), and moved
 past the whole units it is laid out at (rasterizer_screen_offset_set) */
 static void rasterizer_text_draw_scaled_character(
@@ -871,7 +953,7 @@ static void rasterizer_text_draw_scaled_character(
 	rasterizer_screen_offset_get(&offset);
 	if (text_scale == 1.0f && offset.i == 0.0f && offset.j == 0.0f)
 	{
-		rasterizer_text_draw_character(vertices);
+		rasterizer_text_draw_faded_character(vertices);
 		return;
 	}
 	for (vertex_index = 0; vertex_index < NUMBER_OF_VERTICES_PER_QUADRILATERAL; vertex_index++)
@@ -882,7 +964,7 @@ static void rasterizer_text_draw_scaled_character(
 		scaled[vertex_index].position.y = offset.j +
 			text_scale_origin_y + (vertices[vertex_index].position.y - text_scale_origin_y) * text_scale;
 	}
-	rasterizer_text_draw_character(scaled);
+	rasterizer_text_draw_faded_character(scaled);
 
 	return;
 }

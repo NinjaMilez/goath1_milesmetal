@@ -2538,11 +2538,11 @@ boolean menu_screen_click_outside(struct widget_instance *screen, short x, short
 
 /* port: a widget's cut as it is drawn (menu_engine.c's engine_draw): a row
 of a table scrolling by the pixel, to its window */
-boolean menu_screen_widget_cut(struct widget_instance const *widget, point2d offset, rectangle2d *cut)
+boolean menu_screen_widget_cut(struct widget_instance const *widget, point2d offset, rectangle2d *cut, real *fade)
 {
 	struct screen_tall *tall = menu_screen_scrolling(widget);
 
-	return tall && tall_rows_cut(tall, widget, offset, cut);
+	return tall && tall_rows_cut(tall, widget, offset, cut, fade);
 }
 
 /* port: a d-pad step up or down on a widget (menu_engine.c's engine_move):
