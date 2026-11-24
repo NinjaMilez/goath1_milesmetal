@@ -11383,6 +11383,47 @@
    "submenu": ""
   },
   {
+   "id": "C069",
+   "origin": "config",
+   "tab": "ACCESSIBILITY",
+   "section": "MOTION AND SOUND",
+   "old_screen": "",
+   "label": "SMOOTH SCROLLING",
+   "key": "display.menu_smooth_scroll",
+   "type": "boolean",
+   "default": "true",
+   "values": [],
+   "control": "switch",
+   "range": null,
+   "feedback": "the list eases to its new place; off, it jumps there",
+   "layperson": "Lists in the menus glide when you scroll with the mouse wheel. Off, they jump straight to the new place.",
+   "vis_kind": "animated",
+   "vis_idea": "A short list scrolling one notch, easing over 60 ms or jumping at once.",
+   "keywords": "scroll smooth wheel motion reduce motion ease jump",
+   "dependencies": "",
+   "risky": false,
+   "keep_revert": false,
+   "screen": "",
+   "tags": [
+    "smooth scrolling",
+    "scroll animation",
+    "reduce motion"
+   ],
+   "value_tags": [],
+   "typed_entry": "",
+   "restart_required": false,
+   "greyed_by": [],
+   "greyed_state": "",
+   "hidden_by": [],
+   "hidden_state": "",
+   "preset": {
+    "enhanced": "true",
+    "classic": "true"
+   },
+   "preset_note": "no value list; stored value given",
+   "submenu": ""
+  },
+  {
    "id": "C044",
    "origin": "config",
    "tab": "SYSTEM",
