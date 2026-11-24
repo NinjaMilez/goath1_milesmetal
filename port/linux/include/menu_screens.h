@@ -248,6 +248,9 @@ struct menu_screen_block
 	short lanes;
 	char const *left_action;
 	char const *right_action;
+	/* (a table's pin: the action of a click on a row's pin mark,
+	menu_table_cell's pin; NULL, none) */
+	char const *pin_action;
 	char const *dim;
 	/* (a table's or tabs' style, menu_screen_style; a tabs' marked: the
 	binding naming its marked tabs, their ids split by spaces) */

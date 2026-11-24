@@ -532,7 +532,7 @@ static struct screen_action const screen_actions[] =
 	/* (GOAT H1's Settings, screens/goat_settings.xml (menu_functions.c's
 	goat_settings.inc): a tab shown, the row's value stepped or its page
 	opened, OK and BACK) */
-	{ "goat tab quick", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat tab pinned", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat tab display", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat tab graphics", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat tab audio", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
@@ -546,6 +546,7 @@ static struct screen_action const screen_actions[] =
 	{ "goat row", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat ok", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat reset", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat pin", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat back", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat choose", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat restart", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
@@ -581,9 +582,9 @@ static char const *const screen_action_names[] =
 	"pause friendly fire", "pause revert", "pause restart", "pause quit",
 	"layout name", "layout legend", "layout clear", "layout shape left", "layout shape right", "layout color left",
 	"layout color right", "layout bindings use", "dlss accept", "dlss remove", "dlss restart", "dlss page up",
-	"dlss page down", "data add", "data open folder", "goat tab quick", "goat tab display", "goat tab graphics",
+	"dlss page down", "data add", "data open folder", "goat tab pinned", "goat tab display", "goat tab graphics",
 	"goat tab audio", "goat tab controls", "goat tab gameplay", "goat tab access", "goat tab system",
-	"goat tab vr", "goat left", "goat right", "goat row", "goat ok", "goat reset", "goat back",
+	"goat tab vr", "goat left", "goat right", "goat row", "goat ok", "goat reset", "goat pin", "goat back",
 	"goat choose", "goat restart", "goat cancel", "goat changes", "goat changes row", "goat changes revert",
 	"goat changes save", "goat changes revert ok", "goat changes save ok", "goat leave save", "goat leave discard",
 };
@@ -630,7 +631,7 @@ static char const *const screen_binding_names[] =
 	"dlss.can_remove", "dlss.can_restart", "dlss.panel",
 	"data.detail", "data.heading", "data.status", "data.from", "data.folder", "data.opened", "data.add",
 	"goat.tab", "goat.title", "goat.crumb", "goat.help", "goat.pending", "goat.edited", "goat.tab_edited",
-	"goat.can_restart", "goat.changed", "goat.unchanged",
+	"goat.can_restart", "goat.changed", "goat.unchanged", "goat.pins", "goat.can_pin",
 };
 
 /* the row sources a table may name (menu_table.h), and their names */

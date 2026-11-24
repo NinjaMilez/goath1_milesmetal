@@ -1,7 +1,7 @@
 {
  "_about": "Built by tools/build_spec.py from data/*.csv; do not edit by hand (use spec/overrides.csv).",
  "tabs": [
-  "QUICK",
+  "PINNED",
   "DISPLAY",
   "GRAPHICS",
   "AUDIO",
@@ -11,18 +11,7 @@
   "SYSTEM",
   "VR"
  ],
- "quick": [
-  "S001",
-  "S002",
-  "S005",
-  "S075",
-  "S015",
-  "S021",
-  "S030",
-  "S134",
-  "S136",
-  "S086"
- ],
+ "quick": [],
  "repaired": [],
  "incomplete": [],
  "rows": [

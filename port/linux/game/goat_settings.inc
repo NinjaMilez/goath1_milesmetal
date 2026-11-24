@@ -381,6 +381,110 @@ static void goat_list_add(short spec, char const **section)
 	listed->row = row;
 }
 
+/* port: the rows pinned (user 2026-11-24 items 16 and 17): their spec ids in
+display.menu_pins, space-separated, in the order pinned, read again as the
+settings change; PINNED (settings_spec_tabs' first) lists them, shown only
+while one is (goat.pins). While PINNED is shown its rows stay as they were as
+it was shown, a row unpinned there kept in its place, its mark hollow, until
+another tab is (or Settings opens again): a slip undone where it was made */
+#define GOAT_PINS 64
+unsigned long config_changes(void); /* port: port/linux/src/port_config.c */
+
+static struct
+{
+	short pinned[GOAT_PINS], pinned_count;
+	short listed[GOAT_PINS], listed_count;
+	unsigned long changes;
+	boolean known, held;
+} goat_pins;
+
+static boolean goat_pins_has(short spec)
+{
+	short index;
+
+	for (index = 0; index < goat_pins.pinned_count; index++)
+	{
+		if (goat_pins.pinned[index] == spec)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+static void goat_pins_read(void)
+{
+	char const *text;
+
+	if (goat_pins.known && goat_pins.changes == config_changes())
+		return;
+	goat_pins.known = TRUE;
+	goat_pins.changes = config_changes();
+	goat_pins.pinned_count = 0;
+	for (text = config_string("display.menu_pins"); *text && goat_pins.pinned_count < GOAT_PINS; )
+	{
+		char id[16];
+		unsigned long length = 0;
+		short spec;
+
+		while (*text == ' ' || *text == ',')
+			text++;
+		while (text[length] && text[length] != ' ' && text[length] != ',')
+			length++;
+		if (!length)
+			break;
+		snprintf(id, sizeof(id), "%.*s", (int)MIN(length, sizeof(id) - 1), text);
+		text += length;
+		for (spec = 0; spec < settings_spec_row_count && strcmp(settings_spec_rows[spec].id, id); spec++)
+			;
+		if (spec < settings_spec_row_count && !goat_pins_has(spec))
+			goat_pins.pinned[goat_pins.pinned_count++] = spec;
+	}
+}
+
+/* (PINNED's rows this frame: the pins, held as they were while it is shown) */
+static void goat_pins_list(void)
+{
+	short index;
+
+	goat_pins_read();
+	if (goat.tab == 0 && goat_pins.held)
+		return;
+	for (index = 0; index < goat_pins.pinned_count; index++)
+		goat_pins.listed[index] = goat_pins.pinned[index];
+	goat_pins.listed_count = goat_pins.pinned_count;
+	goat_pins.held = goat.tab == 0;
+}
+
+/* (whether PINNED is shown: a row pinned, or its rows held while it is) */
+static boolean goat_pins_shown(void)
+{
+	goat_pins_list();
+	return goat_pins.pinned_count > 0 || (goat.tab == 0 && goat_pins.listed_count > 0);
+}
+
+/* (a row pinned, or unpinned: written at once, as a pin is no setting that
+waits for OK) */
+static void goat_pin_switch(short spec)
+{
+	char text[GOAT_PINS * 8];
+	boolean was;
+	short index;
+
+	goat_pins_read();
+	was = goat_pins_has(spec);
+	text[0] = 0;
+	for (index = 0; index < goat_pins.pinned_count; index++)
+	{
+		if (goat_pins.pinned[index] != spec)
+			snprintf(text + strlen(text), sizeof(text) - strlen(text), "%s%s", text[0] ? " " : "",
+				settings_spec_rows[goat_pins.pinned[index]].id);
+	}
+	if (!was)
+		snprintf(text + strlen(text), sizeof(text) - strlen(text), "%s%s", text[0] ? " " : "", settings_spec_rows[spec].id);
+	if (!config_write("display.menu_pins", text))
+		platform_log("menus: GOAT settings: the pins not written");
+	goat_pins_read();
+}
+
 /* the tab's rows, as they are this frame */
 static void goat_list(void)
 {
@@ -388,10 +492,11 @@ static void goat_list(void)
 	short index;
 
 	goat.count = 0;
+	goat_pins_list();
 	if (goat.tab == 0)
 	{
-		for (index = 0; index < settings_spec_quick_count; index++)
-			goat_list_add(settings_spec_quick[index], NULL);
+		for (index = 0; index < goat_pins.listed_count; index++)
+			goat_list_add(goat_pins.listed[index], NULL);
 		return;
 	}
 	goat_list_tab(&section);
@@ -431,7 +536,7 @@ static boolean goat_spec_pending(short spec)
 }
 
 /* the tabs (of settings_spec_tabs) with a row with a change waiting, in one
-pass (QUICK's its rows'), the first most of them; none while nothing waits */
+pass (PINNED's its rows'), the first most of them; none while nothing waits */
 static void goat_tabs_edited(boolean *edited, short most)
 {
 	short index;
@@ -440,8 +545,9 @@ static void goat_tabs_edited(boolean *edited, short most)
 		edited[index] = FALSE;
 	if (!settings_pending.count || most < 1)
 		return;
-	for (index = 0; index < settings_spec_quick_count && !edited[0]; index++)
-		edited[0] = goat_spec_pending(settings_spec_quick[index]);
+	goat_pins_list();
+	for (index = 0; index < goat_pins.listed_count && !edited[0]; index++)
+		edited[0] = goat_spec_pending(goat_pins.listed[index]);
 	for (index = 0; index < settings_spec_row_count; index++)
 	{
 		short tab = settings_spec_rows[index].tab;
@@ -1224,7 +1330,13 @@ static void goat_keys(struct menu_table_view *view)
 			(TEST_FLAG(key.modifier_flags, KEY_MODIFIER_CONTROL_BIT) ? MENU_NAV_CTRL : 0) |
 			(TEST_FLAG(key.modifier_flags, 2) ? MENU_NAV_ALT : 0);
 		int nav = goat_nav_key(key.key_code);
-		int tab = menu_nav_tab_key(nav, modifiers, goat.tab, tabs);
+		/* (from PINNED while it is shown, else from DISPLAY: Ctrl+1 the
+		first shown) */
+		short first = (short)(goat_pins_shown() ? 0 : 1);
+		int tab = menu_nav_tab_key(nav, modifiers, goat.tab - first, tabs - first);
+
+		if (tab != MENU_NAV_NONE)
+			tab += first;
 
 		if (modifiers & MENU_NAV_ALT)
 			continue;
@@ -1533,7 +1645,11 @@ static void goat_cell(short index, char const *column, int focused, struct menu_
 	cell->edited = (short)goat_row_edited(listed);
 	cell->disabled = (short)goat_row_dimmed(listed);
 	if (!strcmp(column, "label"))
+	{
 		snprintf(text, sizeof(text), "%s", settings_spec_rows[listed->spec].label);
+		/* (its pin mark, items 16 and 17) */
+		cell->pin = (short)(goat_pins_has(listed->spec) ? 2 : 1);
+	}
 	else if (!strcmp(column, "value"))
 	{
 		goat_value_text(listed, text, sizeof(text));
@@ -1591,6 +1707,10 @@ static void goat_opened(void)
 	goat_notice_clear();
 	goat.refocus = TRUE;
 	goat_nav.restore = TRUE;
+	goat_pins.held = FALSE;
+	goat_pins_list();
+	if (goat.tab == 0 && !goat_pins.pinned_count)
+		goat.tab = 1;
 }
 
 /* port: a list pop-up's scroll (screens/goat_choices.xml, M5; and
@@ -1914,6 +2034,17 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 			goat_help_add(value, size, reason);
 		}
 	}
+	else if (!strcmp(name, "goat.pins"))
+	{
+		/* (PINNED shown: items 16 and 17) */
+		if (goat_pins_shown())
+			snprintf(value, size, "1");
+	}
+	else if (!strcmp(name, "goat.can_pin"))
+	{
+		if (listed && !goat_link(listed))
+			snprintf(value, size, "1");
+	}
 	else if (!strcmp(name, "goat.edited"))
 	{
 		/* (the chosen row has a change waiting: its RESET shown) */
@@ -2190,6 +2321,16 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		return FALSE;
 	if (goat_link(listed))
 		return goat_link_action(listed, name);
+	if (!strcmp(name, "goat pin"))
+	{
+		/* (items 16 and 17: R3, /, or a click on its mark, pins the row or
+		unpins it) */
+		goat_pin_switch(listed->spec);
+		platform_log("menus: GOAT settings: %s %s", settings_spec_rows[listed->spec].id,
+			goat_pins_has(listed->spec) ? "pinned" : "unpinned");
+		ui_play_audio_feedback_sound(SOUND_CURSOR);
+		return TRUE;
+	}
 	if (!strcmp(name, "goat reset"))
 	{
 		/* (C15: X lets go of the row's change waiting) */

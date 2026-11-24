@@ -80,6 +80,13 @@ it by its width and a gap (user 2026-11-24 item 10) */
 #define TALL_SWATCH_SIZE (TALL_SYMBOL_BOTTOM - TALL_SYMBOL_TOP - 4)
 #define TALL_SWATCH_RADIUS 4.0f
 #define TALL_SWATCH_ROOM (TALL_SWATCH_SIZE + 6)
+/* port: a row's pin mark (menu_table_cell's pin, a table's pin): a map pin
+(menu_shape_pin) its head's radius, in the plate's left indent before its
+label, PIN_ROOM before the label's words; a row under no heading takes that
+room before its words (user 2026-11-24 item 17) */
+#define TALL_PLATE_PIN_RADIUS 3.0f
+#define TALL_PLATE_PIN_ROOM 14
+#define TALL_PLATE_PIN_HOLLOW 0xB0FFFFFFUL
 #define TALL_ROWS_BOTTOM 436
 /* a group's heading among the rows (the server browser's, the co-op list's):
 the blocks' dim blue (blocks.xml's card subtitle's), 0xRRGGBBAA */
@@ -563,6 +570,9 @@ struct screen_row_widgets
 	/* port: (a plate's row under a heading: its label in by
 	TALL_PLATE_INDENT; this frame's) */
 	boolean plate_under;
+	/* port: (its pin mark, menu_table_cell's pin: 0 none, 1 hollow while
+	focused, 2 filled; this frame's) */
+	short plate_pin;
 };
 
 struct screen_search
@@ -666,6 +676,10 @@ struct screen_tall
 	frame's) */
 	boolean folders;
 	boolean tab_marked[TALL_MAXIMUM_TABS];
+	/* port: (each tab hidden, its if's binding empty: no room in the strip,
+	never stepped to; this frame's. GOAT H1's Settings' PINNED, while
+	nothing is pinned: user 2026-11-24 item 16) */
+	boolean tab_hidden[TALL_MAXIMUM_TABS];
 	short tab_words[TALL_MAXIMUM_TABS];
 	/* port: (M7 item 5: each folder's span, its dot's room in it, and its
 	place along the strip from the first's) */
@@ -2814,22 +2828,31 @@ static void tall_folders_layout(struct screen_tall *tall, short keep)
 	real spread = 0.0f, along = 0.0f, offset;
 	short count = tall->tab_count;
 
+	long shown_count = 0;
+
 	if (count <= 0)
 		return;
+	/* (a hidden tab: no room, no gap, at the next one's place) */
 	for (index = 0; index < count; index++)
 	{
-		tall->tab_span[index] = goat_tab_width(tall->tab_words[index], tall->tab_marked[index], TALL_FOLDER_PAD,
-			TALL_FOLDER_DOT_ROOM);
-		total += tall->tab_span[index] + (index ? TALL_FOLDER_TAB_GAP : 0);
+		tall->tab_span[index] = tall->tab_hidden[index] ? 0 : goat_tab_width(tall->tab_words[index],
+			tall->tab_marked[index], TALL_FOLDER_PAD, TALL_FOLDER_DOT_ROOM);
+		if (tall->tab_hidden[index])
+			continue;
+		total += tall->tab_span[index] + (shown_count ? TALL_FOLDER_TAB_GAP : 0);
+		shown_count++;
 	}
-	if (total <= room && count > 1)
-		spread = (real)(room - total) / (real)(count - 1);
+	if (total <= room && shown_count > 1)
+		spread = (real)(room - total) / (real)(shown_count - 1);
+	total = 0;
 	for (index = 0; index < count; index++)
 	{
 		tall->tab_along[index] = (long)(along + 0.5f);
+		if (tall->tab_hidden[index])
+			continue;
+		total = tall->tab_along[index] + tall->tab_span[index];
 		along += (real)(tall->tab_span[index] + TALL_FOLDER_TAB_GAP) + spread;
 	}
-	total = tall->tab_along[count - 1] + tall->tab_span[count - 1];
 	for (last_first = 0; last_first < count - 1 && total - tall->tab_along[last_first] > room; last_first++)
 		;
 	tall->tab_fit = (short)(count - last_first);
@@ -2868,7 +2891,7 @@ static void tall_folders_layout(struct screen_tall *tall, short keep)
 		boolean in = tall->scrolls ? x + (real)tall->tab_span[index] > 0.0f && x < (real)room :
 			x > -0.5f && x + (real)tall->tab_span[index] < (real)room + 0.5f;
 
-		tall->tab_widgets[index]->visible = in;
+		tall->tab_widgets[index]->visible = in && !tall->tab_hidden[index];
 		if (!box)
 			continue;
 		box->x = (short)(TALL_TABS_X + (x < 0 ? -(long)(-x + 0.5f) : (long)(x + 0.5f)));
@@ -2893,6 +2916,7 @@ static void tall_tabs_frame(struct screen_tall *tall)
 	tall_binding(tall, tall->tabs->value, current, sizeof(current));
 	for (index = 0; index < tall->tab_count; index++)
 	{
+		tall->tab_hidden[index] = !tall_shown(tall, tall->tab_blocks[index]);
 		if (tall->tab_blocks[index]->id && !strcmp(tall->tab_blocks[index]->id, current))
 			shown = (short)index;
 	}
@@ -3006,6 +3030,8 @@ static void tall_tabs_frame(struct screen_tall *tall)
 		a controller's prompts, its words white alone, as the column sorted
 		by, so that its outline is not taken for the focus on another
 		block) */
+		if (tall->tab_hidden[index])
+			tab->visible = FALSE;
 		tab->animation.current_frame_index = (short)((index == shown && (strip_focused || halo_keyboard_prompts() ||
 			ui_widget_port_pointer_focused()) ? 2 : 0) + (strip_focused && tab == tall->strip->focused_child ? 1 : 0));
 		/* (M6 items 2 and 11: every tab's words a colour of their own, so
@@ -3629,6 +3655,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		row->plate_under = !heading && headed != NONE && row_index > headed;
 		row->plate_edited = FALSE;
 		row->plate_disabled = FALSE;
+		row->plate_pin = 0;
 		/* (the game chosen marked while the focus is on the rows, the
 		pointer's or the keyboard's; with a controller's prompts not while
 		it is on another block, which alone looks focused then) */
@@ -3672,6 +3699,8 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 				tall->source->cell(row_index, column->block->id, row_focused, &cell);
 			row->plate_edited |= cell.edited != 0;
 			row->plate_disabled |= cell.disabled != 0;
+			if (tall->table && tall->table->pin_action)
+				row->plate_pin = (short)MAX(row->plate_pin, cell.pin);
 			if (row->picture[column_index])
 			{
 				row->picture[column_index]->visible = cell.frame != NONE;
@@ -3821,7 +3850,8 @@ TALL_PLATE_INDENT */
 static void tall_rows_offsets(struct screen_tall *tall)
 {
 	long index, column_index;
-	boolean under = FALSE;
+	boolean under = FALSE, pinned = FALSE;
+	short in;
 
 	for (index = 0; index < tall->row_count; index++)
 	{
@@ -3837,26 +3867,40 @@ static void tall_rows_offsets(struct screen_tall *tall)
 				row->text[column_index]->horizontal_offset = (short)(row->text[column_index]->horizontal_offset +
 					TALL_SWATCH_ROOM);
 		}
-		if (!tall->plates || !row->plate_under)
+		if (!tall->plates || (!row->plate_under && !row->plate_pin))
 			continue;
-		under = TRUE;
+		in = row->plate_under ? TALL_PLATE_INDENT : TALL_PLATE_PIN_ROOM;
+		if (row->plate_under)
+			under = TRUE;
+		else
+			pinned = TRUE;
 		for (column_index = 0; column_index < tall->column_count; column_index++)
 		{
 			if (tall->columns[column_index].block->cell != MENU_SCREEN_CELL_STRONG)
 				continue;
 			if (row->text[column_index])
-				row->text[column_index]->horizontal_offset = (short)(row->text[column_index]->horizontal_offset + TALL_PLATE_INDENT);
+				row->text[column_index]->horizontal_offset = (short)(row->text[column_index]->horizontal_offset + in);
 			if (row->badge[column_index])
-				row->badge[column_index]->horizontal_offset = (short)(row->badge[column_index]->horizontal_offset + TALL_PLATE_INDENT);
+				row->badge[column_index]->horizontal_offset = (short)(row->badge[column_index]->horizontal_offset + in);
 			if (row->lock[column_index])
-				row->lock[column_index]->horizontal_offset = (short)(row->lock[column_index]->horizontal_offset + TALL_PLATE_INDENT);
+				row->lock[column_index]->horizontal_offset = (short)(row->lock[column_index]->horizontal_offset + in);
 		}
 	}
 	/* port: (a table of plates' title, placed this frame in line with the
 	plates' words (TALL_PLATE_TITLE_SHIFT), in line with the labels under
-	its headings instead while the page has any; user 2026-11-24 item 21) */
-	if (tall->plates && tall->title && under)
-		tall->title->horizontal_offset = (short)(tall->title->horizontal_offset + TALL_PLATE_INDENT);
+	its headings instead while the page has any, else with those in past
+	their pin marks; user 2026-11-24 items 17 and 21) */
+	if (tall->plates && tall->title && (under || pinned))
+		tall->title->horizontal_offset = (short)(tall->title->horizontal_offset + (under ? TALL_PLATE_INDENT :
+			TALL_PLATE_PIN_ROOM));
+}
+
+/* port: a plate's pin mark's left, from the plate's (PIN_ROOM before its
+label's words, as tall_rows_offsets puts them) */
+static real tall_pin_left(struct screen_row_widgets const *row)
+{
+	return (real)(TALL_PLATE_CELLS_X + (row->plate_under ? TALL_PLATE_INDENT : TALL_PLATE_PIN_ROOM) -
+		TALL_PLATE_PIN_ROOM);
 }
 
 /* port: whether a place (the screen's units) is over a table's rows
@@ -4848,6 +4892,7 @@ void menu_shape_rounded_box(real x0, real y0, real x1, real y1, real radius, rea
 	pixel32 color);
 void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, pixel32 color);
 void menu_shape_revert(real cx, real cy, real radius, real line, pixel32 color);
+void menu_shape_pin(real cx, real cy, real radius, real line, pixel32 fill, pixel32 color);
 void menu_shape_cut_set(real const *cut);
 boolean menu_shape_cut_get(real *cut);
 void menu_shape_cut_across_set(real const *cut);
@@ -5445,6 +5490,16 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 			menu_shape_rounded_box(x0 + TALL_PLATE_BAR_X, y0 + TALL_PLATE_BAR_INSET, x0 + TALL_PLATE_BAR_X + 2.0f,
 				y1 - TALL_PLATE_BAR_INSET, 1.0f, 0.0f, (pixel32)((row->plate_disabled ? 0x55UL : 0xFFUL) << 24 |
 				TALL_CONTROL_BLUE), 0);
+		/* port: (its pin mark: filled pinned; hollow on the row focused,
+		which a click on it, R3 or / pins; item 17) */
+		if (tall->plates && (row->plate_pin == 2 || (row->plate_pin == 1 && widget->animation.current_frame_index > 0)))
+		{
+			real radius = TALL_PLATE_PIN_RADIUS;
+			pixel32 ink = (pixel32)((row->plate_disabled ? 0x55UL : 0xFFUL) << 24 | 0xFFFFFFUL);
+
+			menu_shape_pin(x0 + tall_pin_left(row) + radius, 0.5f * (y0 + y1) - 0.5f * radius, radius, 1.0f,
+				row->plate_pin == 2 ? ink : 0, row->plate_pin == 2 ? 0 : (pixel32)TALL_PLATE_PIN_HOLLOW);
+		}
 	}
 }
 
@@ -5695,6 +5750,21 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 			long column_index;
 			short x, y;
 
+			/* port: (a click on its pin mark: the table's pin, item 17) */
+			if (tall->table && tall->table->pin_action && tall->plates && tall->rows[target->index].plate_pin &&
+				ui_widget_port_take_click(&x, &y))
+			{
+				struct screen_box const *box = tall_box_of(tall, tall->rows[target->index].row);
+				real left = box ? (real)box->at_x + tall_pin_left(&tall->rows[target->index]) : 0.0f;
+
+				if (box && (real)x >= left - 3.0f && (real)x < left + 2.0f * TALL_PLATE_PIN_RADIUS + 4.0f)
+				{
+					screen_action_row = target->index;
+					result = screen_action_run(widget, event, tall->table->pin_action, deleted);
+					screen_action_row = NONE;
+					return result;
+				}
+			}
 			/* (a click on a cell of a column of its own do: that) */
 			for (column_index = 0; column_index < tall->column_count; column_index++)
 			{
@@ -5847,9 +5917,15 @@ static boolean tall_key(struct screen_open *open, struct widget_instance *screen
 		(button == _gamepad_analog_button_white || button == _gamepad_analog_button_black))
 	{
 		short step = button == _gamepad_analog_button_black ? 1 : -1;
-		short at = (short)((tall->tab_shown == NONE ? 0 : tall->tab_shown) + step);
+		short at = (short)(tall->tab_shown == NONE ? 0 : tall->tab_shown), tries;
 
-		at = (short)((at + tall->tab_count) % tall->tab_count);
+		/* (past a hidden tab, tab_hidden) */
+		for (tries = 0; tries < tall->tab_count; tries++)
+		{
+			at = (short)((at + step + tall->tab_count) % tall->tab_count);
+			if (!tall->tab_hidden[at])
+				break;
+		}
 		return screen_action_run(screen, event, tall->tab_blocks[at]->action, deleted);
 	}
 	{

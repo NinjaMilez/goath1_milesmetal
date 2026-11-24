@@ -69,6 +69,7 @@ void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bo
 void menu_shape_caret(real x, real y0, real y1, real width, pixel32 color);
 void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, pixel32 color);
 void menu_shape_revert(real cx, real cy, real radius, real line, pixel32 color);
+void menu_shape_pin(real cx, real cy, real radius, real line, pixel32 fill, pixel32 color);
 real menu_shape_pixels(void);
 void menu_shape_cut_set(real const *cut);
 boolean menu_shape_cut_get(real *cut);
@@ -1164,6 +1165,39 @@ void menu_shape_revert(
 	menu_shape_outline_point(&outline, x - 1.5f * wing, y - r);
 	menu_shape_outline_point(&outline, x, y - (r + wing));
 	menu_shape_outline_draw(white, NULL, pixels, &outline, 0.0f, color, 0);
+}
+
+/* port: a pin mark (GOAT H1's Settings' pins, user 2026-11-24 item 17): a
+map pin, one path, its round head about cx and cy, radius units, its point
+twice as far below; filled with fill, edged line units wide in color (none
+for 0, or a colour of no alpha): filled pinned, edged alone not */
+void menu_shape_pin(
+	real cx,
+	real cy,
+	real radius,
+	real line,
+	pixel32 fill,
+	pixel32 color)
+{
+	static struct menu_shape_outline outline;
+	struct bitmap_data *white = menu_shape_white();
+	real pixels = menu_shape_pixels();
+	real quarter = MENU_SHAPE_QUARTER_TURN;
+	real x = (cx - MENU_SHAPE_PIXEL_ORIGIN) * pixels, y = (cy - MENU_SHAPE_PIXEL_ORIGIN) * pixels;
+	real r = radius * pixels;
+	/* (the point's lines tangent to the head: a sixth of a turn either side
+	of straight down, as the point is twice the radius from its middle) */
+	real side = 2.0f * quarter / 3.0f;
+
+	if (!white || r <= 0.0f || (!(fill >> 24) && (!(color >> 24) || line <= 0.0f)))
+		return;
+	outline.count = 0;
+	/* (from the head's lower left, round by the top to its lower right, then
+	the point) */
+	menu_shape_outline_arc(&outline, x, y, r, quarter + side, 5.0f * quarter - side);
+	menu_shape_outline_point(&outline, x, y + 2.0f * r);
+	menu_shape_outline_draw(white, NULL, pixels, &outline, line > 0.0f ? MAX(floorf(line * pixels + 0.5f), 1.0f) : 0.0f,
+		fill, color);
 }
 
 /* a text field's caret: a bar from x, width units wide (a pixel at least),

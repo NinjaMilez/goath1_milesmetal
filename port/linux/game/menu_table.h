@@ -113,6 +113,10 @@ struct menu_table_cell
 	0xRRGGBBAA (0: none; GOAT H1's Settings' shield colors, user 2026-11-24
 	item 10) */
 	unsigned long swatch;
+	/* port: its row's pin mark, before its words (a table's pin, a click on
+	it): 0 none; 1 unpinned, the mark hollow while the row is focused; 2
+	pinned, the mark filled (GOAT H1's Settings, user 2026-11-24 item 17) */
+	short pin;
 };
 
 /* what a control cell's value opens (menu_table_cell's opens) */

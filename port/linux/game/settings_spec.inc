@@ -1342,7 +1342,7 @@ struct settings_spec_row const settings_spec_rows[] =
 
 char const *const settings_spec_tabs[] =
 {
-	"QUICK",
+	"PINNED",
 	"DISPLAY",
 	"GRAPHICS",
 	"AUDIO",
@@ -1356,18 +1356,9 @@ char const *const settings_spec_tabs[] =
 /* (QUICK's rows, of settings_spec_rows) */
 short const settings_spec_quick[] =
 {
-	0,
-	1,
-	144,
-	9,
-	57,
-	197,
-	72,
-	78,
-	80,
-	19,
+	-1
 };
 
 short const settings_spec_tab_count = 9;
 short const settings_spec_row_count = 267;
-short const settings_spec_quick_count = 10;
+short const settings_spec_quick_count = 0;

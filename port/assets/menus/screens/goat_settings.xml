@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- GOAT H1's Settings (display.goat_menus; docs/menu_screens.md, "GOAT H1's Settings"), in the place of Settings'
-first tab (video_settings_screen) as SETTINGS opens it. The tall layout: the tabs (QUICK first, then DISPLAY to VR, VR's
-only in the headset), the
+first tab (video_settings_screen) as SETTINGS opens it. The tall layout: the tabs (PINNED first, only while a row is
+pinned (goat.pins), then DISPLAY to VR, VR's only in the headset), the
 tab's rows in the table at the left (the row source settings.rows, port/linux/game/goat_settings.inc: each row a row of
 the settings pages' own, as tools/settings_spec.py lists them in port/linux/game/settings_spec.inc), and in the panel the
 chosen row's help. Left and right step a row's value, A steps it on or opens its page; the values wait until OK (Y),
@@ -17,7 +17,7 @@ Up and Down a page of rows, Home and End the first and last; a tab's row is chos
 <screen name="goat_settings" back="goat cancel" background="ce">
 	<header title="SETTINGS" detail="{goat.pending}"/>
 	<tabs current="goat.tab" style="folder" marked="goat.tab_edited">
-		<tab id="quick" label="QUICK" do="goat tab quick"/>
+		<tab id="pinned" label="PINNED" do="goat tab pinned" if="goat.pins"/>
 		<tab id="display" label="DISPLAY" do="goat tab display"/>
 		<tab id="graphics" label="GRAPHICS" do="goat tab graphics"/>
 		<tab id="audio" label="AUDIO" do="goat tab audio"/>
@@ -27,7 +27,7 @@ Up and Down a page of rows, Home and End the first and last; a tab's row is chos
 		<tab id="system" label="SYSTEM" do="goat tab system"/>
 		<tab id="vr" label="VR" do="goat tab vr" when="vr"/>
 	</tabs>
-	<table source="settings.rows" do="goat row" left="goat left" right="goat right" style="plate" empty="No settings here on this computer.">
+	<table source="settings.rows" do="goat row" left="goat left" right="goat right" pin="goat pin" style="plate" empty="No settings here on this computer.">
 		<column id="label" label="SETTING" kind="strong" width="200" grow="72" title-width="96" touch="12 7 200 0 72"/>
 		<column id="value" label="VALUE" kind="control" width="160" gap="16" grow="72" align="right" touch="212 7 140 72 72"/>
 	</table>
@@ -40,6 +40,7 @@ Up and Down a page of rows, Home and End the first and last; a tab's row is chos
 		<button key="y" label="SAVE &amp; BACK" side="right" do="goat ok" if="goat.changed"/>
 		<button key="back" label="BACK" side="right"/>
 		<button key="x" label="RESET" side="right" do="goat reset" if="goat.edited" key-only="true"/>
+		<button key="r3" label="PIN" side="right" do="goat pin" if="goat.can_pin" key-only="true"/>
 		<button key="y" label="OK" side="right" do="goat ok" key-only="true"/>
 		<button key="view" label="CHANGES" side="right" do="goat changes" if="goat.changed" key-only="true"/>
 	</buttons>
