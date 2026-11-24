@@ -17,6 +17,7 @@ a link open that page. */
 #include "settings_spec.h"
 #include "settings_spec.inc"
 #include "menu_scroll.h" /* port: port/linux/game/menu_scroll.c */
+#include "menu_nav.h" /* port: port/linux/game/menu_nav.c */
 
 /* (menu_tags.c's: a screen opened from a widget as a handler's open opens
 one, and back to the screen before) */
@@ -1110,6 +1111,146 @@ static int goat_hover_takes(void *data, short row)
 	return listed && !goat_row_dimmed(listed);
 }
 
+/* port: the keyboard's own keys on Settings (B5, menu_nav.c, which the
+harness tests): the tabs' and the rows'. The row a key moves the focus to
+this frame (goat_scroll_update); the row a tab had last, by its spec's id
+(a page's link by its words), which Settings opening again chooses; and the
+tab whose rows were checked all reachable by the keys, + 1 */
+enum
+{
+	GOAT_NAV_NONE,
+	GOAT_NAV_GROUP_ON,
+	GOAT_NAV_GROUP_BACK,
+	GOAT_NAV_PAGE_ON,
+	GOAT_NAV_PAGE_BACK,
+	GOAT_NAV_FIRST,
+	GOAT_NAV_LAST
+};
+
+static struct
+{
+	short move;
+	boolean restore;
+	struct menu_nav_memory memory;
+	short reached;
+	struct menu_nav_row rows[GOAT_ROWS];
+} goat_nav;
+
+/* (the tab's rows as menu_nav.c reads them: a heading begins a group) */
+static short goat_nav_list(void)
+{
+	short index, group = 0;
+
+	for (index = 0; index < goat.count; index++)
+	{
+		struct goat_row const *listed = &goat.rows[index];
+
+		if (listed->spec == NONE && index)
+			group++;
+		goat_nav.rows[index].kind = listed->spec == NONE ? MENU_NAV_HEADING : MENU_NAV_ROW;
+		goat_nav.rows[index].group = group;
+		goat_nav.rows[index].id = listed->heading ? listed->heading : settings_spec_rows[listed->spec].id;
+	}
+	return goat.count;
+}
+
+/* (a tab shown: the tab's "goat tab <name>", a shoulder's and the
+keyboard's; a number being typed in the field let go of, its row the
+tab's) */
+static void goat_tab_show(short tab)
+{
+	if (goat.tab == tab)
+		return;
+	if (goat.typing && !goat.keyboard_up)
+	{
+		if (text_field_editing(NULL))
+			text_field_end(FALSE);
+		goat.typing = 0;
+	}
+	goat.tab = tab;
+	goat.refocus = TRUE;
+}
+
+/* (a key's code as menu_nav.c names it) */
+static int goat_nav_key(short key_code)
+{
+	if (key_code == _key_tab)
+		return MENU_NAV_KEY_TAB;
+	if (key_code == _key_page_up)
+		return MENU_NAV_KEY_PAGE_UP;
+	if (key_code == _key_page_down)
+		return MENU_NAV_KEY_PAGE_DOWN;
+	if (key_code >= _key_1 && key_code <= _key_9)
+		return MENU_NAV_KEY_DIGIT_1 + (key_code - _key_1);
+	return MENU_NAV_KEY_OTHER;
+}
+
+/* each frame, while Settings is the top screen and no number is typed (its
+keys passed to it then: halo_keyboard_menu_tabs): Ctrl+Tab and
+Ctrl+Shift+Tab, Ctrl+Page Up and Page Down, and Ctrl+1 to 9 (9 the last) the
+tabs shown, as a shoulder steps them; Tab and Shift+Tab a heading's group of
+rows on or back, Page Up and Page Down a page of rows, Home and End the
+first row and the last (goat_scroll_update moves the focus) */
+static void goat_keys(struct menu_table_view *view)
+{
+	struct key_stroke key;
+	short tabs = (short)(settings_spec_tab_count - (halo_menus_platform("vr", 2) > 0 ? 0 : 1));
+
+	if (!view->screen || ui_widget_port_active_screen(view->screen->local_player_index) != view->screen ||
+		(goat.typing && (goat.keyboard_up || text_field_editing(NULL))))
+	{
+		return;
+	}
+	halo_keyboard_menu_tabs();
+	while (input_get_key(&key))
+	{
+		int modifiers = (TEST_FLAG(key.modifier_flags, 0) ? MENU_NAV_SHIFT : 0) |
+			(TEST_FLAG(key.modifier_flags, KEY_MODIFIER_CONTROL_BIT) ? MENU_NAV_CTRL : 0) |
+			(TEST_FLAG(key.modifier_flags, 2) ? MENU_NAV_ALT : 0);
+		int nav = goat_nav_key(key.key_code);
+		int tab = menu_nav_tab_key(nav, modifiers, goat.tab, tabs);
+
+		if (modifiers & MENU_NAV_ALT)
+			continue;
+		if (tab != MENU_NAV_NONE)
+		{
+			if (tab != goat.tab)
+			{
+				platform_log("menus: GOAT settings: tab %s by the keyboard", settings_spec_tabs[tab]);
+				goat_tab_show((short)tab);
+				goat_list();
+				ui_play_audio_feedback_sound(SOUND_CURSOR);
+			}
+			continue;
+		}
+		if (modifiers & MENU_NAV_CTRL)
+			continue;
+		if (nav == MENU_NAV_KEY_TAB)
+			goat_nav.move = (short)(modifiers & MENU_NAV_SHIFT ? GOAT_NAV_GROUP_BACK : GOAT_NAV_GROUP_ON);
+		else if (nav == MENU_NAV_KEY_PAGE_UP || nav == MENU_NAV_KEY_PAGE_DOWN)
+			goat_nav.move = (short)(nav == MENU_NAV_KEY_PAGE_UP ? GOAT_NAV_PAGE_BACK : GOAT_NAV_PAGE_ON);
+		else if (key.key_code == _key_home || key.key_code == _key_end)
+			goat_nav.move = (short)(key.key_code == _key_home ? GOAT_NAV_FIRST : GOAT_NAV_LAST);
+	}
+}
+
+/* (the row a key moves the focus to, from the row chosen: NONE, none) */
+static short goat_nav_target(short move, short from, short fit)
+{
+	short count = goat_nav_list();
+
+	switch (move)
+	{
+	case GOAT_NAV_GROUP_ON: return (short)menu_nav_group(goat_nav.rows, count, from, 1, 0);
+	case GOAT_NAV_GROUP_BACK: return (short)menu_nav_group(goat_nav.rows, count, from, -1, 0);
+	case GOAT_NAV_PAGE_ON: return (short)menu_nav_page(goat_nav.rows, count, from, 1, fit);
+	case GOAT_NAV_PAGE_BACK: return (short)menu_nav_page(goat_nav.rows, count, from, -1, fit);
+	case GOAT_NAV_FIRST: return (short)menu_nav_first(goat_nav.rows, count);
+	case GOAT_NAV_LAST: return (short)menu_nav_last(goat_nav.rows, count);
+	}
+	return NONE;
+}
+
 /* port: each frame of a table scrolling by the pixel (M5): the view eased
 toward where the wheel or a step put it, never moved by the focus but to
 reveal it; the row chosen the one under the pointer while the pointer is the
@@ -1120,6 +1261,7 @@ static void goat_scroll_update(struct menu_table_view *view)
 	short shown = view->shown;
 	short fit = (short)MAX(1, (short)(view->window / view->step));
 	short index, focused;
+	boolean centre;
 
 	if (scroll->step != view->step)
 		menu_scroll_init(scroll, goat.count, view->step, view->window);
@@ -1136,9 +1278,38 @@ static void goat_scroll_update(struct menu_table_view *view)
 			if (goat.rows[index].spec == goat.jump - 1)
 				scroll->chosen = index;
 		}
-		menu_scroll_to(scroll, goat.jump ? (float)(scroll->chosen - fit / 2) * scroll->step : 0.0f);
+		/* (B5: Settings opened again, the tab's row it had last, in the
+		middle as a jump's) */
+		centre = goat.jump != 0;
+		if (goat_nav.restore && !goat.jump && goat_nav.memory.known && goat_nav.memory.tab == goat.tab &&
+			!goat_in_submenu())
+		{
+			index = (short)menu_nav_restore(&goat_nav.memory, goat_nav.rows, goat_nav_list());
+			if (index != NONE && index != scroll->chosen)
+			{
+				scroll->chosen = index;
+				centre = TRUE;
+			}
+		}
+		goat_nav.restore = FALSE;
+		menu_scroll_to(scroll, centre ? (float)(scroll->chosen - fit / 2) * scroll->step : 0.0f);
 		scroll->offset = scroll->target;
 		goat.jump = 0;
+		goat_nav.move = GOAT_NAV_NONE;
+	}
+	/* (B5: a key's move, revealed as a step's) */
+	else if (goat_nav.move != GOAT_NAV_NONE)
+	{
+		index = goat_nav_target(goat_nav.move, scroll->chosen, fit);
+		goat_nav.move = GOAT_NAV_NONE;
+		if (index != NONE)
+		{
+			menu_scroll_device(scroll);
+			if (index != scroll->chosen)
+				ui_play_audio_feedback_sound(SOUND_CURSOR);
+			scroll->chosen = index;
+			menu_scroll_reveal(scroll, index);
+		}
 	}
 	/* (the engine's focus moved by a click or the pointer passing over a
 	row: that row) */
@@ -1178,6 +1349,25 @@ static void goat_scroll_update(struct menu_table_view *view)
 	view->shift = menu_scroll_shift(scroll);
 	view->offset = scroll->offset;
 	view->content = scroll->content;
+	/* (B5: the row the tab has, for Settings opening again; each tab's rows
+	once checked all reachable by the keys, and said if not) */
+	if (goat.count && !goat_in_submenu() && goat_row_at(goat.chosen))
+	{
+		struct goat_row const *listed = &goat.rows[goat.chosen];
+
+		menu_nav_remember(&goat_nav.memory, goat.tab, listed->heading ? listed->heading :
+			settings_spec_rows[listed->spec].id, goat.chosen);
+	}
+	if (goat.count && goat_nav.reached != goat.tab + 1 && !goat_in_submenu())
+	{
+		short count = goat_nav_list();
+		int missing = menu_nav_unreachable(goat_nav.rows, count, fit, NULL, 0);
+
+		goat_nav.reached = (short)(goat.tab + 1);
+		if (missing)
+			platform_log("menus: GOAT settings: tab %s has %d rows the keys do not reach", settings_spec_tabs[goat.tab],
+				missing);
+	}
 	goat_type_frame();
 }
 
@@ -1226,6 +1416,7 @@ static void goat_update(struct menu_table_view *view)
 
 	goat_submenu_frame();
 	goat_list();
+	goat_keys(view);
 	if (view->step > 0.0f)
 	{
 		goat_scroll_update(view);
@@ -1355,6 +1546,7 @@ static void goat_opened(void)
 	}
 	goat_notice_clear();
 	goat.refocus = TRUE;
+	goat_nav.restore = TRUE;
 }
 
 /* port: a list pop-up's scroll (screens/goat_choices.xml, M5; and
@@ -1829,30 +2021,61 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		{
 			if (!_stricmp(settings_spec_tabs[tab], name + 9))
 			{
-				if (goat.tab != tab)
-				{
-					/* (a number being typed in the field let go of: its row
-					is the tab's) */
-					if (goat.typing && !goat.keyboard_up)
-					{
-						if (text_field_editing(NULL))
-							text_field_end(FALSE);
-						goat.typing = 0;
-					}
-					goat.tab = tab;
-					goat.refocus = TRUE;
-				}
+				goat_tab_show(tab);
 				return TRUE;
 			}
 		}
 		return FALSE;
 	}
-	/* (CANCEL, and B: the changes waiting let go of, then back, as BACK;
-	while a number is typed, only it; M6 item 8) */
+	/* port: (B5: the question as B leaves, screens/goat_leave.xml: SAVE saves
+	the changes as SAVE & BACK does, DISCARD lets go of them, then back from
+	Settings, the question closed first) */
+	if (!strcmp(name, "goat leave save") || !strcmp(name, "goat leave discard"))
+	{
+		short local_player_index = widget->local_player_index;
+		struct widget_instance *settings;
+
+		menu_tags_back(widget, event, &widget_deleted);
+		*deleted = widget_deleted;
+		settings = ui_widget_port_active_screen(local_player_index);
+		if (!settings)
+			return TRUE;
+		goat.away = FALSE;
+		goat.kept_count = 0;
+		if (!strcmp(name, "goat leave save"))
+		{
+			boolean editing = player_ui_get_edit_player_profile() != NULL;
+			long profile_index = player_ui_get_edit_profile_index();
+			short restart = goat_restart_pending();
+
+			platform_log("menus: GOAT settings: leaving, %d changes saved", (int)settings_pending.count);
+			settings_pending_write(TRUE);
+			if (goat_not_saved_stay(editing, profile_index) || goat_restart_stay(restart, editing, profile_index))
+				return TRUE;
+		}
+		else
+		{
+			platform_log("menus: GOAT settings: leaving, %d changes let go of", (int)settings_pending.count);
+			settings_pending_clear();
+			player_ui_end_editing_profile();
+		}
+		menu_tags_back(settings, event, &widget_deleted);
+		return TRUE;
+	}
+	/* (B: back; at a tab's list with changes waiting, the question first,
+	B5; in a page, back to the tab's list, the changes kept; while a number
+	is typed, only it, M6 item 8) */
 	if (!strcmp(name, "goat cancel"))
 	{
-		if (!(goat.typing && !goat.keyboard_up && text_field_editing(NULL)))
-			settings_pending_clear();
+		if (!(goat.typing && !goat.keyboard_up && text_field_editing(NULL)) && !goat_in_submenu() &&
+			settings_pending.count)
+		{
+			platform_log("menus: GOAT settings: leaving with %d changes: asked", (int)settings_pending.count);
+			if (!menu_tags_open(widget, event, "screens/goat_leave", &widget_deleted))
+				platform_log("menus: GOAT settings: there is no screen screens/goat_leave");
+			*deleted = widget_deleted;
+			return TRUE;
+		}
 		name = "goat back";
 	}
 	/* (B while a number is typed: let go of, on the screen still; OK: kept

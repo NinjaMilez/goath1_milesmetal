@@ -463,6 +463,8 @@ picture, the line, the words for no rows) -->
 	<widget name="screens/goat_changes" width="640" height="480" flags="pass_unhandled_to_focused_child"/>
 	<widget name="screens/goat_revert_all" width="640" height="480" flags="pass_unhandled_to_focused_child"/>
 	<widget name="screens/goat_save_all" width="640" height="480" flags="pass_unhandled_to_focused_child"/>
+	<!-- port: the question as B leaves GOAT H1 Settings with changes waiting (screens/goat_leave.xml, B5), a pop-up -->
+	<widget name="screens/goat_leave" width="640" height="480" flags="pass_unhandled_to_focused_child"/>
 	<!-- a <stick>'s (Stick Test's): its label, its circle's anchor (the engine draws the circle there, as large as
 	its radius: menu_screen.c), its reading, its detail and its hint, each about its middle -->
 	<widget name="screens/stick_label" type="text" width="240" height="24" font="ui\large_ui" color="#FF8DB6E6" align="center" text_flags="no_focus_test"/>

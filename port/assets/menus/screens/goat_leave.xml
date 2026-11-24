@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The question as B leaves GOAT H1's Settings with changes waiting (goat_settings.xml's back, "goat cancel", at a tab's
+list; B5): SAVE saves them as SAVE and BACK does, DISCARD lets go of them, each then back from Settings; CANCEL and B
+close the question, Settings and its changes as they were. -->
+<screen name="goat_leave">
+	<dialog title="SAVE CHANGES?" text="Save your changes before leaving Settings?">
+		<list focus="cancel">
+			<item id="save" label="SAVE" do="goat leave save"/>
+			<item id="discard" label="DISCARD" do="goat leave discard"/>
+			<item id="cancel" label="CANCEL" do="back"/>
+		</list>
+	</dialog>
+</screen>

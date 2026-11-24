@@ -811,9 +811,20 @@ so the value, choices, slider stops and conditions are the page's own (`when=` h
 
 Left and right (`goat left`, `goat right`) step a choice or a slider; A (`goat row`) steps a choice and opens the
 page of any other row (a binding, a status row, a link). Changes wait in `settings_pending`, as the stock pages'
-do: OK (`goat ok`) writes them, BACK (`goat back`) forgets them. Still to come: the Quality preset does not change
-the rows it sets until OK (nor does a row of a preset's make it CUSTOM), BACK with
-changes asks nothing.
+do: OK (`goat ok`) writes them. B (`goat cancel`) goes back; while changes wait at a tab's list it asks first
+(`screens/goat_leave`, "SAVE CHANGES?": SAVE, `goat leave save`, writes them as OK does and goes back; DISCARD, `goat
+leave discard`, forgets them and goes back; CANCEL, focused first, and B stay), and in a page it goes back to the tab's
+list, the changes kept. Still to come: the Quality preset does not change the rows it sets until OK (nor does a row of
+a preset's make it CUSTOM).
+
+The keyboard has keys of its own here (`menu_nav.c`, which the harness tests; `goat_keys`): Ctrl+Tab and
+Ctrl+Shift+Tab, Ctrl+Page Up and Page Down step the tabs shown (wrapping), Ctrl+1 to Ctrl+8 open a tab by its place
+and Ctrl+9 the last; Tab and Shift+Tab move to the first row of the next or this (else the previous) heading's group,
+Page Up and Page Down a view's rows, Home and End the first and last rows (no wrap). While Settings is the top screen
+and no number is typed, xinput_sdl.c passes those keys to the game as keystrokes (`halo_keyboard_menu_tabs`) and Tab
+is not Y there. Q and E (LB and RB) still step the tabs. Each tab's rows are checked once reachable by these keys (a
+log line names a tab where some are not), and Settings opened again chooses the row its tab had last (by the sheet
+row's id, else its place).
 
 The tabs are folders (`style="folder"`, `goat.tab_edited` marking the tabs with a change waiting) and the table
 plates (`style="plate"`). Choices of 3 (`GOAT_SEGMENTS_LEAST` in `goat_settings.inc`, the one place) to `MENU_TABLE_CHOICES` (4) are

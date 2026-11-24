@@ -552,6 +552,10 @@ static struct screen_action const screen_actions[] =
 	{ "goat changes save", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat changes revert ok", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat changes save ok", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	/* port: (B leaving with changes waiting: screens/goat_leave.xml's SAVE
+	and DISCARD, B5) */
+	{ "goat leave save", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat leave discard", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 };
 
 static char const *const screen_action_names[] =
@@ -577,7 +581,7 @@ static char const *const screen_action_names[] =
 	"goat tab audio", "goat tab controls", "goat tab gameplay", "goat tab accessibility", "goat tab system",
 	"goat tab vr", "goat left", "goat right", "goat row", "goat ok", "goat reset", "goat back",
 	"goat choose", "goat restart", "goat cancel", "goat changes", "goat changes row", "goat changes revert",
-	"goat changes save", "goat changes revert ok", "goat changes save ok",
+	"goat changes save", "goat changes revert ok", "goat changes save ok", "goat leave save", "goat leave discard",
 };
 
 /* a binding's value: the saved game's mission and difficulty (player 1's
@@ -864,6 +868,7 @@ static struct screen_place const screen_places[] =
 	{ "goat_changes", "screens\\goat_changes", NULL, NULL },
 	{ "goat_revert_all", "screens\\goat_revert_all", NULL, NULL },
 	{ "goat_save_all", "screens\\goat_save_all", NULL, NULL },
+	{ "goat_leave", "screens\\goat_leave", NULL, NULL },
 	/* (the NVIDIA DLSS add-on, as Frame Rate & Sync's NVIDIA DLSS rows open
 	it: NVIDIA's license, the download, the removal: dlss_addon.c) */
 	{ "dlss_addon", "screens\\dlss_addon", NULL, NULL },

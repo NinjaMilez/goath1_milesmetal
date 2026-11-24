@@ -56,6 +56,12 @@ static int halo_keyboard_settings_keys_active(void)
 	return settings_shown;
 }
 
+/* (GOAT H1's Settings' tabs' and rows' keys: not taken) */
+static int halo_keyboard_menu_tabs_active(void)
+{
+	return 0;
+}
+
 /* (keys_held_over_switch's other contexts: none open) */
 static unsigned char console_is_active(void)
 {

@@ -2908,8 +2908,9 @@ static void queue_text(const char *text)
 	}
 }
 
-/* (input_lock) a key pressed and let go of, as its events queue it */
-static void queue_test_keystroke(BYTE virtual_key, CHAR ascii)
+/* (input_lock) a key pressed and let go of, as its events queue it, with
+the keystroke flags of the keys held with it (Ctrl, Shift, Alt) */
+static void queue_test_keystroke(BYTE virtual_key, CHAR ascii, BYTE flags)
 {
 	int up;
 
@@ -2923,7 +2924,7 @@ static void queue_test_keystroke(BYTE virtual_key, CHAR ascii)
 		keystroke->virtual_key = virtual_key;
 		keystroke->ascii = up ? 0 : ascii;
 		keystroke->character = up ? 0 : keystroke_character(0, ascii);
-		keystroke->flags = up ? 0x40 : 0;
+		keystroke->flags = (BYTE)(up ? 0x40 | flags : flags);
 		keystroke_count++;
 	}
 }
@@ -2949,12 +2950,19 @@ static void test_menu_keys(void)
 			char character = typed[index];
 
 			if (character >= 'a' && character <= 'z')
-				queue_test_keystroke((BYTE)(character - 'a' + 'A'), character);
+				queue_test_keystroke((BYTE)(character - 'a' + 'A'), character, 0);
 			else if ((character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9'))
-				queue_test_keystroke((BYTE)character, character);
+				queue_test_keystroke((BYTE)character, character, 0);
 		}
 		if (enter)
-			queue_test_keystroke(0x0d, '\r');
+			queue_test_keystroke(0x0d, '\r', 0);
+	}
+	/* (and its "key:" chords: platform_test_menu_chord) */
+	{
+		unsigned char chord_key, chord_flags;
+
+		if (platform_test_menu_chord(&chord_key, &chord_flags))
+			queue_test_keystroke(chord_key, 0, chord_flags);
 	}
 	if (enter != test_enter_held)
 	{

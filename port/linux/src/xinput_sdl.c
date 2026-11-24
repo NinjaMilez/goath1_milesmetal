@@ -1170,6 +1170,33 @@ int halo_keyboard_settings_keys_active(void)
 	return settings_keys_time && SDL_GetTicks() + 1 - settings_keys_time < BROWSER_KEYS_MILLISECONDS;
 }
 
+/* port: when GOAT H1's Settings took its tabs' and rows' keys last
+(halo_keyboard_menu_tabs, B5), within a quarter of a second */
+static Uint64 menu_tabs_time;
+
+void halo_keyboard_menu_tabs(void)
+{
+	menu_tabs_time = SDL_GetTicks() + 1;
+}
+
+int halo_keyboard_menu_tabs_active(void)
+{
+	return menu_tabs_time && SDL_GetTicks() + 1 - menu_tabs_time < BROWSER_KEYS_MILLISECONDS;
+}
+
+/* (a keystroke of those keys: Tab, Page Up, Page Down, End and Home, and a
+digit with Ctrl; none with Alt, whose Tab is the system's) */
+static BOOL menu_tabs_keystroke(const struct platform_keystroke *keystroke)
+{
+	BYTE key = keystroke->virtual_key;
+
+	if (keystroke->flags & XINPUT_DEBUG_KEYSTROKE_FLAG_ALT)
+		return FALSE;
+	if (key == 0x09 || (key >= 0x21 && key <= 0x24))
+		return TRUE;
+	return key >= '1' && key <= '9' && (keystroke->flags & XINPUT_DEBUG_KEYSTROKE_FLAG_CTRL) != 0;
+}
+
 static void keyboard_gamepad(const struct platform_input_state *input, XINPUT_GAMEPAD *pad)
 {
 	const unsigned char *k = input->keys;
@@ -1233,9 +1260,10 @@ static void keyboard_gamepad(const struct platform_input_state *input, XINPUT_GA
 	pad->bAnalogButtons[XINPUT_GAMEPAD_WHITE] |= analog(k[SDL_SCANCODE_Q]);
 	pad->bAnalogButtons[XINPUT_GAMEPAD_BLACK] |= analog(k[SDL_SCANCODE_E]);
 	/* (F as Y: the server browsers' favorite, drawn as F; Tab too but in a
-	server browser: the Profiles screen's new profile) */
+	server browser: the Profiles screen's new profile; and but on GOAT H1's
+	Settings, whose Tab moves through its rows: halo_keyboard_menu_tabs) */
 	pad->bAnalogButtons[XINPUT_GAMEPAD_Y] |= analog((!settings && k[SDL_SCANCODE_F]) ||
-		(!browser && k[SDL_SCANCODE_TAB]));
+		(!browser && !halo_keyboard_menu_tabs_active() && k[SDL_SCANCODE_TAB]));
 	/* (R as the right trigger: Multiplayer's and the server browser's
 	refresh, drawn as R) */
 	pad->bAnalogButtons[XINPUT_GAMEPAD_RIGHT_TRIGGER] |= analog(!settings && k[SDL_SCANCODE_R]);
@@ -2345,6 +2373,66 @@ int platform_test_menu_keys(char *typed, int size, int *enter)
 	memcpy(typed, token + 5, length);
 	typed[length] = 0;
 	return 1;
+}
+
+/* debug.test_input "menu:...": its "key:[ctrl+][shift+][alt+]<key>", the key
+tab, pgup, pgdn, home, end or a digit 1 to 9, pressed once in its second
+through the keyboard's own path (sdl_platform.c's keystroke queue): 1 with
+its virtual key and keystroke flags when it is to be queued now (B5) */
+int platform_test_menu_chord(unsigned char *virtual_key, unsigned char *flags)
+{
+	static Uint64 chord_step = (Uint64)-1;
+	static const struct
+	{
+		const char *name;
+		unsigned char key;
+	} names[] = { { "tab", 0x09 }, { "pgup", 0x21 }, { "pgdn", 0x22 }, { "end", 0x23 }, { "home", 0x24 } };
+	Uint64 elapsed, step;
+	const char *token = test_input_menu;
+	size_t length = 0, index;
+
+	*virtual_key = 0;
+	*flags = 0;
+	if (!test_input_menu_elapsed(&elapsed))
+		return 0;
+	for (step = elapsed / 1000;; step--)
+	{
+		token += strspn(token, " ,");
+		length = strcspn(token, " ,");
+		if (!length || !step)
+			break;
+		token += length;
+	}
+	if (length <= 4 || strncmp(token, "key:", 4) || chord_step == elapsed / 1000)
+		return 0;
+	chord_step = elapsed / 1000;
+	token += 4;
+	length -= 4;
+	for (;;)
+	{
+		if (length > 5 && !strncmp(token, "ctrl+", 5))
+			*flags |= XINPUT_DEBUG_KEYSTROKE_FLAG_CTRL, token += 5, length -= 5;
+		else if (length > 6 && !strncmp(token, "shift+", 6))
+			*flags |= XINPUT_DEBUG_KEYSTROKE_FLAG_SHIFT, token += 6, length -= 6;
+		else if (length > 4 && !strncmp(token, "alt+", 4))
+			*flags |= XINPUT_DEBUG_KEYSTROKE_FLAG_ALT, token += 4, length -= 4;
+		else
+			break;
+	}
+	if (length == 1 && token[0] >= '1' && token[0] <= '9')
+	{
+		*virtual_key = (unsigned char)token[0];
+		return 1;
+	}
+	for (index = 0; index < sizeof(names) / sizeof(names[0]); index++)
+	{
+		if (strlen(names[index].name) == length && !strncmp(token, names[index].name, length))
+		{
+			*virtual_key = names[index].key;
+			return 1;
+		}
+	}
+	return 0;
 }
 
 /* debug.test_input "script:<event>;<event>...": the controller played on
@@ -4539,9 +4627,11 @@ DWORD WINAPI XInputDebugGetKeystroke(PXINPUT_DEBUG_KEYSTROKE keystroke)
 			continue;
 		}
 		/* (and on a Settings screen of the menu engine's, whose letters start
-		its search: halo_keyboard_settings_keys) */
+		its search: halo_keyboard_settings_keys; and GOAT H1's Settings' tabs'
+		and rows' keys: halo_keyboard_menu_tabs) */
 		if (key_up || next.virtual_key == VK_OEM_3_BACKQUOTE || console_is_active() || network_chat_typing() ||
-			((text_typing || halo_keyboard_settings_keys_active()) && next.virtual_key != 0x1B /* escape */))
+			((text_typing || halo_keyboard_settings_keys_active()) && next.virtual_key != 0x1B /* escape */) ||
+			(halo_keyboard_menu_tabs_active() && menu_tabs_keystroke(&next)))
 		{
 			keystroke->VirtualKey = next.virtual_key;
 			keystroke->Ascii = next.ascii;

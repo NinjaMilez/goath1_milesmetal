@@ -238,6 +238,9 @@ click ("point:<x>:<y>") */
 int platform_test_menu_click(float *x, float *y);
 /* its typing and Enter ("type:<letters and digits>", "enter", xinput_sdl.c) */
 int platform_test_menu_keys(char *typed, int size, int *enter);
+/* its keys pressed ("key:[ctrl+][shift+][alt+]<tab|pgup|pgdn|home|end|1-9>",
+xinput_sdl.c): 1 once in its second, with the key and its keystroke flags */
+int platform_test_menu_chord(unsigned char *virtual_key, unsigned char *flags);
 /* its mouse's ("mouse:<button>", "wheel:<notches>[*<events>]", xinput_sdl.c):
 1 once in its second, with the button to click (SDL's numbering, 0 for
 none), or the wheel's turn and in how many events it comes */

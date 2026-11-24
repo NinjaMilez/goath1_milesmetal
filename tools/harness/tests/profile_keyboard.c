@@ -21,6 +21,7 @@ static int halo_keyboard_browser_keys_active(void) { return browser_shown; }
 /* (a Settings screen of the menu engine's: none, its search's keys not: xinput_sdl.c's halo_keyboard_settings_keys) */
 static BOOL settings_keys_search;
 static int halo_keyboard_settings_keys_active(void) { return 0; }
+static int halo_keyboard_menu_tabs_active(void) { return 0; }
 /* (the port's title and caption, virtual_keyboard_port_launch's: none here) */
 wchar_t const *virtual_keyboard_port_title, *virtual_keyboard_port_caption;
 static struct { boolean active, shift_active, caps_active, symbols_active;
