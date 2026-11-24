@@ -125,7 +125,7 @@ VR_SCREENS = {
             ("AIM ASSIST:", "vr.aim_assist", [("OFF", "0"), ("WEAK", "0.5"), ("ON", "1"), ("STRONG", "1.5")],
              "Near an enemy your aim is slow to leave it, and\nzoomed, it is drawn gently toward it.", None),
             ("SWING TO MELEE:", "vr.melee_gesture", ON_OFF,
-             "A hard swing of the right controller melees, as\nB does; with its grip held, a softer one will do.", None),
+             "A hard swing of the right controller melees, as\nB does; with its grip held, a softer one does.", None),
             ("HOLSTERS:", "vr.holsters", ON_OFF,
              "Reach over your right shoulder for a long gun, or\nto your right hip for a pistol, and grip to draw it.",
              None),
@@ -1681,8 +1681,8 @@ PAGES = {
         "rows": [
             (SECTION, "ALL WEAPONS"),
             ("HORIZONTAL", "display.viewmodel_offset_x", VIEWMODEL_OFFSETS,
-             "Moves your weapon and hands right, or left below 0, in centimeters, for every weapon, as far on "
-             "the screen at any weapon field of view. 0 keeps them where the game puts them. In a game, Settings from the pause menu also sets the weapon you hold on its own.|Click "
+             "Moves your weapon and hands right, or left below 0, in centimeters, for every weapon, the same at "
+             "any weapon field of view. 0 keeps them where the game puts them. In a game, Settings from the pause menu sets the held weapon's alone.|Click "
              "the number (or press A) to type any from -20 to 20.", None),
             ("VERTICAL", "display.viewmodel_offset_y", VIEWMODEL_OFFSETS,
              "Moves your weapon and hands up, or down below 0, in centimeters. Lower it to see more of the "
@@ -1987,7 +1987,7 @@ PAGES = {
             ("PICTURE POSITION", "display.picture_position",
              [("CENTER", "center"), ("TOP", "top"), ("BOTTOM", "bottom")],
              "Where the picture sits on a screen taller than it, such as a folding phone's inner screen or a "
-             "tablet. Top puts all the black space below it, where the touch controls are; Bottom puts it all "
+             "tablet. Top puts the black space below it, where the touch controls are; Bottom puts it "
              "above. Portrait always has it "
              "near the top, under the strip of buttons.", "android"),
             ("PICTURE SHAPE", "display.picture_shape", [("4:3", "4:3"), ("16:9", "16:9")],

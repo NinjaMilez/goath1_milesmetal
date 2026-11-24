@@ -45,6 +45,11 @@ MODEL_SETTINGS = re.compile(r"(profile|weapon)\.\w+|display\.render_resolution")
 SLIDER_KINDS = ("slider", "stepped")
 # (C89's least string literal a compiler has to take, after escaping)
 LITERAL_BYTES = 509
+# (a row's help, the panel's (B20: R202, R539, conflict 111): under this many
+# words, present tense, a sentence's capital and full stop; its label capitals)
+HELP_WORDS = 50
+HELP_FUTURE = re.compile(r"\bwill\b|\w'll\b", re.IGNORECASE)
+HELP_END = (".", "!", "?", ")")
 
 
 def words(text: str) -> str:
@@ -77,7 +82,7 @@ def model_rows(path: Path) -> list:
         for row in screen.iter("row"):
             rows.append({"screen": screen.get("name", ""), "names": names, "key": row.get("key", ""),
                 "kind": row.get("kind", ""), "setting": row.get("setting", ""),
-                "label": row.get("label", "")})
+                "label": row.get("label", ""), "help": (row.findtext("help") or "").strip()})
     return rows
 
 
@@ -158,6 +163,23 @@ def prefer(candidates: list, item: dict, report: Report) -> list:
     return chosen
 
 
+def wording(item: dict, found: list, report: Report):
+    """a row's label and its help as the panel shows them (B20): its label in
+    capitals; its help (the part before a "|" note) under HELP_WORDS words, in
+    the present tense, a sentence's capital and stop; an ERROR each"""
+    if item["label"] != item["label"].upper():
+        report.add("ERROR", item["id"], "label %r not in capitals" % item["label"])
+    for help_text in {row["help"].partition("|")[0].strip() for row in found if row["help"]}:
+        if len(help_text.split()) >= HELP_WORDS:
+            report.add("ERROR", item["id"], "help of %d words, not under %d" % (len(help_text.split()), HELP_WORDS))
+        if HELP_FUTURE.search(help_text):
+            report.add("ERROR", item["id"], "help not in the present tense: %r" % HELP_FUTURE.search(help_text).group())
+        if not help_text[0].isupper() and not help_text[0].isdigit():
+            report.add("ERROR", item["id"], "help not starting a sentence")
+        if not help_text.endswith(HELP_END):
+            report.add("ERROR", item["id"], "help not ending a sentence")
+
+
 def match(item: dict, model: list, config: dict, report: Report):
     """the model's rows a spec row shows (a row and its variants), or None
     (and why, in the report)"""
@@ -229,6 +251,7 @@ def build(spec_path: Path = SPEC, model_path: Path = MODEL, config_path: Path = 
         found = match(item, model, config, report)
         if found is None or not all(checked(item, row, config, report) for row in found):
             continue
+        wording(item, found, report)
         search = search_words(item)
         if search != literal_cut(search):
             search = literal_cut(search)

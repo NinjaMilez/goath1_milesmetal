@@ -169,3 +169,18 @@ def test_c_source_order_and_flags(tmp_path):
     assert "SETTINGS_SPEC_RESTART | SETTINGS_SPEC_TYPED_NUMBER" in source
     assert r'"say \"hi\""' in source
     assert "settings_spec_quick[] =\n{\n\t1,\n};" in source
+
+def test_wording():
+    """B20: a label in capitals; a help under 50 words, in the present tense,
+    a sentence (the part before a "|" note)"""
+    report = settings_spec.Report()
+    settings_spec.wording(row("A", label="Mode"), [{"help": "shows it"}, {"help": "It will show. |a note"}], report)
+    settings_spec.wording(row("B", label="MODE"), [{"help": " ".join(["Word"] * 50) + "."}], report)
+    settings_spec.wording(row("C", label="MODE"), [{"help": "Shows it. 2 is less.|note"}, {"help": ""}], report)
+    lines = report.lines
+    assert "ERROR A: label 'Mode' not in capitals" in lines
+    assert "ERROR A: help not starting a sentence" in lines
+    assert "ERROR A: help not ending a sentence" in lines
+    assert "ERROR A: help not in the present tense: 'will'" in lines
+    assert "ERROR B: help of 50 words, not under 50" in lines
+    assert not [line for line in lines if line.startswith("ERROR C")]

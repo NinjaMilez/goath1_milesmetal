@@ -1032,7 +1032,7 @@
 	<screen name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/first_person/weapon_position/weapon_position_screen" kind="settings" layout="page" geometry="tall" title="WEAPON POSITION">
 		<section key="section_0" title="ALL WEAPONS"/>
 		<row key="viewmodel_offset_x" kind="slider" setting="display.viewmodel_offset_x" label="HORIZONTAL" crumb="VIDEO › … › WEAPON POSITION" least="-20" most="20" step="0.5" typed_least="-20" typed_most="20">
-			<help>Moves your weapon and hands right, or left below 0, in centimeters, for every weapon, as far on the screen at any weapon field of view. 0 keeps them where the game puts them. In a game, Settings from the pause menu also sets the weapon you hold on its own.</help>
+			<help>Moves your weapon and hands right, or left below 0, in centimeters, for every weapon, the same at any weapon field of view. 0 keeps them where the game puts them. In a game, Settings from the pause menu sets the held weapon's alone.</help>
 			<note>Click the number (or press A) to type any from -20 to 20.</note>
 		</row>
 		<row key="viewmodel_offset_y" kind="slider" setting="display.viewmodel_offset_y" label="VERTICAL" crumb="VIDEO › … › WEAPON POSITION" least="-20" most="20" step="0.5" typed_least="-20" typed_most="20">
@@ -1603,7 +1603,7 @@
 	<screen name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/screen_layout/screen_layout_screen" kind="settings" layout="page" geometry="tall" title="SCREEN LAYOUT">
 		<section key="section_0" title="PICTURE" when="android"/>
 		<row key="picture_position" kind="choice" setting="display.picture_position" label="PICTURE POSITION" crumb="VIDEO › SCREEN LAYOUT" search_choices="center top bottom" when="android">
-			<help>Where the picture sits on a screen taller than it, such as a folding phone's inner screen or a tablet. Top puts all the black space below it, where the touch controls are; Bottom puts it all above. Portrait always has it near the top, under the strip of buttons.</help>
+			<help>Where the picture sits on a screen taller than it, such as a folding phone's inner screen or a tablet. Top puts the black space below it, where the touch controls are; Bottom puts it above. Portrait always has it near the top, under the strip of buttons.</help>
 			<choice shown="CENTER" value="center"/>
 			<choice shown="TOP" value="top"/>
 			<choice shown="BOTTOM" value="bottom"/>
@@ -1940,7 +1940,7 @@ zoomed, it is drawn gently toward it.</help>
 		</row>
 		<row key="melee_gesture" kind="choice" setting="vr.melee_gesture" label="SWING TO MELEE:">
 			<help>A hard swing of the right controller melees, as
-B does; with its grip held, a softer one will do.</help>
+B does; with its grip held, a softer one does.</help>
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
