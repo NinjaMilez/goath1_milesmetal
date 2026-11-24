@@ -691,6 +691,11 @@ struct screen_tall
 	for a double click) */
 	short drag_index;
 	boolean drag_held;
+	/* port: (where the press was, and whether the pointer has moved from it
+	past a double click's slop since: only then is it a drag, which moves
+	the bar; a click alone is the action's, user 2026-11-24 item 12) */
+	short drag_x0;
+	boolean drag_moved;
 	struct menu_slider_drag slider_clicks;
 	/* (a table of plates' panel text's scale: 1, or TALL_PANEL_TEXT_STEP where
 	its words still run past the panel's foot: tall_panel_frame,
@@ -3480,6 +3485,8 @@ static void tall_slider_drag(struct screen_tall *tall, struct menu_table_view co
 	{
 		tall->drag_held = TRUE;
 		tall->drag_index = NONE;
+		tall->drag_x0 = x;
+		tall->drag_moved = FALSE;
 		for (slot = 0; tall_rows_over(tall, x, y) && slot < tall->row_count; slot++)
 		{
 			struct screen_row_widgets const *row = &tall->rows[slot];
@@ -3496,6 +3503,9 @@ static void tall_slider_drag(struct screen_tall *tall, struct menu_table_view co
 	slot = (short)(tall->drag_index - view->first);
 	if (tall->drag_index == NONE || slot < 0 || slot >= tall->row_count)
 		return;
+	if (!tall->drag_moved && (real)ABS(x - tall->drag_x0) < MENU_SLIDER_DOUBLE_SLOP)
+		return;
+	tall->drag_moved = TRUE;
 	pick = tall_control_bar(&tall->rows[slot], x, TRUE);
 	if (pick != NONE)
 		tall->source->drag(tall->drag_index, pick);

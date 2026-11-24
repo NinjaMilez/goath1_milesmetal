@@ -96,6 +96,13 @@ static struct
 	/* the row under the cursor (NONE: none), whichever device moved the
 	focus last */
 	short cursor_row;
+	/* port: a click on a slider's bar not yet taken (user 2026-11-24 item
+	12): its row + 1 (0: none), where along it and when; it moves the bar
+	once a double click's time has passed with no second click (that one
+	types the number instead, the bar unmoved), goat_pick_frame */
+	short pick_row;
+	short pick;
+	unsigned long pick_at;
 } goat;
 
 static struct halo_menu_model_screen const *goat_model_screen(char const *name)
@@ -1387,13 +1394,31 @@ static int goat_step(short vertical)
 	return TRUE;
 }
 
-/* port: a slider's bar held (M5): its value where the pointer is along it */
+/* port: a slider's bar held (M5) and moved along: its value where the
+pointer is along it, at once (a click waiting is the drag's) */
 static void goat_drag(short index, short pick)
 {
 	struct goat_row const *listed = goat_row_at(index);
 
 	if (listed && !goat.typing && !goat_row_dimmed(listed) && !strcmp(listed->row->kind, "slider"))
+	{
+		goat.pick_row = 0;
 		goat_pick(listed, pick);
+	}
+}
+
+/* port: each frame: a click on a slider's bar waiting (goat.pick_row) moves
+it once a double click's time has passed (user 2026-11-24 item 12) */
+static void goat_pick_frame(void)
+{
+	struct goat_row const *listed;
+
+	if (!goat.pick_row || ui_widget_port_milliseconds() - goat.pick_at <= MENU_SLIDER_DOUBLE_MS)
+		return;
+	listed = goat_row_at((short)(goat.pick_row - 1));
+	goat.pick_row = 0;
+	if (listed && listed->row && !goat.typing && !strcmp(listed->row->kind, "slider") && goat_pick(listed, goat.pick))
+		ui_play_audio_feedback_sound(SOUND_CURSOR);
 }
 
 /* port: the rows a list scrolls a notch of the wheel: Menu Scroll Speed's,
@@ -1433,6 +1458,7 @@ static void goat_update(struct menu_table_view *view)
 	goat_submenu_frame();
 	goat_list();
 	goat_keys(view);
+	goat_pick_frame();
 	if (view->step > 0.0f)
 	{
 		goat_scroll_update(view);
@@ -2201,6 +2227,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		slider's, M5) */
 		if (menu_table_control_pick == MENU_TABLE_CONTROL_TYPED)
 		{
+			goat.pick_row = 0;
 			if (!goat.typing && !strcmp(listed->row->kind, "slider"))
 				goat_type_begin(widget, listed);
 			return TRUE;
@@ -2210,6 +2237,17 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			goat_step_scale() == MENU_READOUT_FINE)
 		{
 			goat_type_begin(widget, listed);
+			return TRUE;
+		}
+		/* port: (a click on a slider's bar: the bar moved there once a
+		double click's time has passed with no second click, goat_pick_frame;
+		user 2026-11-24 item 12) */
+		if (menu_table_control_pick != NONE && !goat.typing && !strcmp(listed->row->kind, "slider"))
+		{
+			goat.pick_row = (short)(listed - goat.rows + 1);
+			goat.pick = menu_table_control_pick;
+			goat.pick_at = ui_widget_port_milliseconds();
+			goat.engaged = goat.pick_row;
 			return TRUE;
 		}
 		if (menu_table_control_pick != NONE && !goat.typing)
