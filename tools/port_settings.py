@@ -944,8 +944,8 @@ PAGES = {
             (SECTION, "DISPLAY"),
             ("WINDOW", "display.mode", DISPLAY_MODES,
              "How the game takes the screen. Fullscreen sets the display to the game's resolution. Borderless "
-             "covers it with a window that others open over. Windowed is a window to move and resize. F11 "
-             "switches between the two.", "computer"),
+             "is a window as big as the screen that other windows can open over. Windowed is a window you move "
+             "and resize. F11 switches between the window and the fullscreen kind set here.", "computer"),
             # (in Window Size's place, the one the display mode shown uses:
             # SETTINGS_ROW_WHEN; port/linux/game/menu_tags.c
             # adds the display's resolutions, and puts the sizes that fit the
@@ -1508,8 +1508,9 @@ PAGES = {
         "screen": FRAME_RATE[1], "title": "FRAME RATE & SYNC",
         "rows": [
             ("VSYNC", "display.vsync", ON_OFF,
-             "Shows each frame at a refresh of the display: even motion that never tears. With Low Latency it adds "
-             "almost no input lag. It is on in the Steam Deck's Game Mode.", None),
+             "Waits for the display's next refresh before showing each frame. The picture never tears, and the "
+             "frame rate stays at or under the refresh rate. With Low Latency it adds almost no input lag. It is on "
+             "in the Steam Deck's Game Mode.", None),
             # (display.vrr: sdl_platform.c's platform_vrr; on every build, its
             # AUTO and its words what the system says, dimmed on the Mac:
             # menu_tags.c's spinner_split, SETTINGS_ROW_ENABLED and
@@ -1527,9 +1528,9 @@ PAGES = {
              "desktop"),
             # (shown while VSync shows OFF: SETTINGS_ROW_WHEN)
             ("MAX FPS", "display.max_fps", FRAME_RATE_LIMITS,
-             "The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels "
-             "smoother and uses more power; Unlimited draws as fast as it can.|Click the number (or press A) to type 10 "
-             "to 1000.", "desktop"),
+             "The most frames the game draws each second while VSync is off. Auto is twice the display's refresh "
+             "rate. More frames feel smoother and use more power; Unlimited draws as fast as it can.|Click the "
+             "number (or press A) to type 10 to 1000.", "desktop"),
             # (display.menu_max_fps: sdl_platform.c's frame_interval_ns, while
             # the main menu's map is up; with VSync on too)
             ("MENU MAX FPS", "display.menu_max_fps", MENU_FRAME_RATE_LIMITS,

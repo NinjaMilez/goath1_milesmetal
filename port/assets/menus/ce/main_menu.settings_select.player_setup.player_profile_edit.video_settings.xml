@@ -396,7 +396,7 @@
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/help_strings">
 		<string text="The window, the frame rate and the graphics."/>
 		<string text=""/>
-		<string text="How the game takes the screen. Fullscreen sets the display to the game's resolution. Borderless covers it with a window that others open over. Windowed is a window to move and resize. F11 switches between the two."/>
+		<string text="How the game takes the screen. Fullscreen sets the display to the game's resolution. Borderless is a window as big as the screen that other windows can open over. Windowed is a window you move and resize. F11 switches between the window and the fullscreen kind set here."/>
 		<string text="What fullscreen and borderless draw at. Native is the display's own, the sharpest; a lower one is lighter on a slow computer, and softer. Fullscreen sets the display to it; borderless scales it."/>
 		<string text="The window's size: 4:3 first, then 16:10, 16:9 and 21:9. Its edges can also be dragged."/>
 		<string text="How many times a second the display shows a picture while the game is fullscreen. Auto keeps the display's own. VSync and Max FPS's Auto follow it."/>

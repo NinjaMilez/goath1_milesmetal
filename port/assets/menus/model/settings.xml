@@ -7,7 +7,7 @@
 		<about>The window, the frame rate and the graphics.</about>
 		<section key="section_0" title="DISPLAY"/>
 		<row key="mode" kind="choice" setting="display.mode" label="WINDOW" crumb="VIDEO › DISPLAY" search="monitor" search_choices="fullscreen borderless windowed" when="computer">
-			<help>How the game takes the screen. Fullscreen sets the display to the game's resolution. Borderless covers it with a window that others open over. Windowed is a window to move and resize. F11 switches between the two.</help>
+			<help>How the game takes the screen. Fullscreen sets the display to the game's resolution. Borderless is a window as big as the screen that other windows can open over. Windowed is a window you move and resize. F11 switches between the window and the fullscreen kind set here.</help>
 			<choice shown="FULLSCREEN" value="fullscreen"/>
 			<choice shown="BORDERLESS" value="borderless"/>
 			<choice shown="WINDOWED" value="windowed"/>
@@ -808,7 +808,7 @@
 	</screen>
 	<screen name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen" kind="settings" layout="page" geometry="tall" title="FRAME RATE &amp; SYNC">
 		<row key="vsync" kind="choice" setting="display.vsync" label="VSYNC" crumb="VIDEO › FRAME RATE &amp; SYNC">
-			<help>Shows each frame at a refresh of the display: even motion that never tears. With Low Latency it adds almost no input lag. It is on in the Steam Deck's Game Mode.</help>
+			<help>Waits for the display's next refresh before showing each frame. The picture never tears, and the frame rate stays at or under the refresh rate. With Low Latency it adds almost no input lag. It is on in the Steam Deck's Game Mode.</help>
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
@@ -833,7 +833,7 @@
 			<choice shown="10" value="10"/>
 		</row>
 		<row key="max_fps" kind="slider" setting="display.max_fps" label="MAX FPS" crumb="VIDEO › FRAME RATE &amp; SYNC" search="fps framerate" search_choices="unlimited" when="desktop+vsync=false" least="30" most="540" step="1" typed_least="10" typed_most="1000" whole="true">
-			<help>The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels smoother and uses more power; Unlimited draws as fast as it can.</help>
+			<help>The most frames the game draws each second while VSync is off. Auto is twice the display's refresh rate. More frames feel smoother and use more power; Unlimited draws as fast as it can.</help>
 			<note>Click the number (or press A) to type 10 to 1000.</note>
 			<stop shown="AUTO" value="0"/>
 			<stop shown="30" value="30"/>
