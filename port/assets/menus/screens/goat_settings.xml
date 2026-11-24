@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- GOAT H1's Settings (display.goat_menus; docs/menu_screens.md, "GOAT H1's Settings"), in the place of Settings'
-first tab (video_settings_screen) as SETTINGS opens it. The tall layout: the tabs (QUICK first, then DISPLAY to VR), the
+first tab (video_settings_screen) as SETTINGS opens it. The tall layout: the tabs (QUICK first, then DISPLAY to VR, VR's
+only in the headset), the
 tab's rows in the table at the left (the row source settings.rows, port/linux/game/goat_settings.inc: each row a row of
 the settings pages' own, as tools/settings_spec.py lists them in port/linux/game/settings_spec.inc), and in the panel the
 chosen row's help. Left and right step a row's value, A steps it on or opens its page; the values wait until OK (Y),
@@ -19,7 +20,7 @@ pill, and the band counts them. A on a dimmed row chooses the row that dims it. 
 		<tab id="gameplay" label="GAMEPLAY" do="goat tab gameplay"/>
 		<tab id="accessibility" label="ACCESSIBILITY" do="goat tab accessibility"/>
 		<tab id="system" label="SYSTEM" do="goat tab system"/>
-		<tab id="vr" label="VR" do="goat tab vr"/>
+		<tab id="vr" label="VR" do="goat tab vr" when="vr"/>
 	</tabs>
 	<table source="settings.rows" do="goat row" left="goat left" right="goat right" style="plate" empty="No settings here on this computer.">
 		<column id="label" label="SETTING" kind="strong" width="200" grow="72" title-width="96" touch="12 7 200 0 72"/>

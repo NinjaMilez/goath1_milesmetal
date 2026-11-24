@@ -1409,8 +1409,10 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	{
 		short by = goat_dimmed_by(listed);
 
-		/* (C16: A on a dimmed row chooses the row that dims it, on its tab) */
-		if (!strcmp(name, "goat row") && by != NONE)
+		/* (C16: A on a dimmed row chooses the row that dims it, on its tab;
+		not the VR tab's while the headset is not running, the tab hidden) */
+		if (!strcmp(name, "goat row") && by != NONE &&
+			(_stricmp(settings_spec_tabs[settings_spec_rows[by].tab], "vr") || halo_menus_platform("vr", 2) > 0))
 		{
 			goat.tab = settings_spec_rows[by].tab;
 			goat.jump = (short)(by + 1);
