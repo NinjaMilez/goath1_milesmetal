@@ -217,8 +217,8 @@ alone, as they were */
 #define TALL_PILL_FILL 0xFF002244UL
 #define TALL_PILL_RING 0xFF2288FFUL
 #define TALL_PILL_TEXT_X 5
-/* (the room before a key's cap, tall_prompt_end's 4: as much after the words) */
-#define TALL_PILL_KEY_LEAD 4
+/* (the pill's room either side of its words, as the button frame's) */
+#define TALL_PILL_PAD 7.0f
 #define TALL_TITLE_GLOW_LEFT 24.0f
 #define TALL_TITLE_GLOW_TOP 14.0f
 #define TALL_TITLE_GLOW_FOOT 33.0f
@@ -4114,6 +4114,10 @@ static void tall_bar_frame(struct screen_tall *tall)
 		prompt->widget->visible = tall_shown(tall, prompt->block);
 		tall_text(tall, prompt->block->label, label, sizeof(label));
 		snprintf(text, sizeof(text), touch ? "%s%s" : "%s %s", touch ? "" : tall_key_picture(prompt->key), label);
+		/* (a table of plates' with the keyboard's prompts: its words alone, in
+		its pill, as CE's; the key stays bound: tall_pill_draw) */
+		if (tall->plates && !touch && halo_keyboard_prompts())
+			snprintf(text, sizeof(text), "%s", label);
 		tall_text_set(prompt->widget, text);
 	}
 	tall_focus_off_hidden(tall->bar);
@@ -4660,16 +4664,20 @@ static void tall_plate_panel_draw(struct screen_tall *tall, struct widget_instan
 }
 
 /* a table of plates' footer prompt's button frame, with the keyboard's
-prompts (TALL_PILL_HEIGHT): about its key and words, in its box's middle */
+prompts (TALL_PILL_HEIGHT): about its words alone, in its box's middle */
 static void tall_pill_draw(struct screen_tall *tall, struct screen_prompt const *prompt, point2d offset)
 {
 	char label[MENU_SCREEN_MAXIMUM_TEXT];
+	unsigned short wide[MENU_SCREEN_MAXIMUM_TEXT];
 	struct widget_instance const *widget = prompt->widget;
 	real x0 = (real)(offset.x + widget->horizontal_offset), y0 = (real)(offset.y + widget->vertical_offset);
 	real width, top;
 
 	tall_text(tall, prompt->block->label, label, sizeof(label));
-	width = (real)(2 * TALL_PILL_TEXT_X + TALL_PILL_KEY_LEAD + tall_prompt_end(prompt->key, label, FALSE));
+	tall_utf16(label, wide, NUMBEROF(wide));
+	/* (about its words as its own font sets them, from where they start) */
+	width = (real)pc_menu_text_width(prompt->widget, wide) + 2.0f * TALL_PILL_PAD;
+	x0 += (real)TALL_PILL_TEXT_X - TALL_PILL_PAD;
 	top = y0 + ((real)TALL_PROMPT_HEIGHT - TALL_PILL_HEIGHT) * 0.5f;
 	menu_shape_rounded_box(x0, top, x0 + width, top + TALL_PILL_HEIGHT, TALL_PILL_RADIUS, 0.0f,
 		(pixel32)TALL_PILL_GLOW, 0);
