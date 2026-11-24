@@ -518,7 +518,12 @@ static const struct config_setting config_settings[] =
 	{ "display.menu_galaxy", _config_string, "\"auto\"", "HALO_MENU_GALAXY", _environment_value, _platform_all,
 		"The Vulkan main menu's galaxy: \"auto\" draws it live on a discrete GPU\n"
 		"and amortises it on an integrated GPU; \"live\" or \"stored\" chooses\n"
-		"one; \"off\" keeps ui.map's original bitmap. Other renderers keep it." },
+		"one; \"off\" keeps ui.map's original bitmap. Other renderers keep it.\n"
+		"With it, the sky's nebula, stars and star mask are our own baked tiles." },
+	{ "display.menu_galaxy_contrast", _config_string, "\"game\"", "HALO_MENU_GALAXY_CONTRAST", _environment_value, _platform_all,
+		"With display.menu_galaxy: \"game\" keeps the sky's haze under the galaxy\n"
+		"as the game shows it; \"raw\" bakes no nebula, so the galaxy shows\n"
+		"against the black sky of the original painting." },
 	{ "display.goat_menus", _config_boolean, "false", "HALO_GOAT_MENUS", _environment_value, _platform_all,
 		"GOAT H1's Settings screen (screens/goat_settings.xml, with\n"
 		"display.menu_engine = \"new\"): one screen of tabs in a new order,\n"

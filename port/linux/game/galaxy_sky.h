@@ -15,5 +15,7 @@ void galaxy_sky_camera(const struct render_camera *camera);
 /* the texture-cache address the galaxy bitmap's pixels are loaded at (its
 texture header's data word), or 0 while it is not resident */
 unsigned long galaxy_sky_data(void);
+/* the same for a sky layer under it (sky_layers.h's SKY_LAYER_*), or 0 */
+unsigned long sky_layer_data(int which);
 
 #endif
