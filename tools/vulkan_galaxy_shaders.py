@@ -37,7 +37,14 @@ void main() {
     float cr = cos(uCam1.x), sr = sin(uCam1.x);
     float u = cr * Xi + sr * Yi, v = -sr * Xi + cr * Yi;
     vec2 centre = vec2(uCam0.x + u * uCam0.z, uCam0.y - v * uCam0.z * uCam0.w);
-    float sp = clamp(iA.w * uCam0.z, uSig.x, uSig.y);
+    // uCam1.w: the detail.  The mid-size particles, of 1 to 2 1x texels
+    // (2.5 to 5 times the 0.4-texel floor uSig.x), are drawn this many times
+    // as wide, easing back to full width over that band; each keeps its
+    // light (the colour below is divided by the drawn area).  0: none.
+    float sp = iA.w * uCam0.z;
+    if (uCam1.w > 0.0)
+        sp *= mix(uCam1.w, 1.0, smoothstep(2.5 * uSig.x, 5.0 * uSig.x, sp));
+    sp = clamp(sp, uSig.x, uSig.y);
     // uTone.z, uTone.w: this pass's particles, those with sp at most uTone.z
     // (uTone.w 1: the full image) or past it (uTone.w -1: the coarse image)
     bool other = uTone.w > 0.5 ? sp > uTone.z : (uTone.w < -0.5 ? sp <= uTone.z : false);

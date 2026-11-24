@@ -33,7 +33,12 @@ only when a change would show */
 /* The p6 fit for the 1024 by 256 reference strip.  cx, cy, scale and the
 pixel sigmas are multiplied by the chosen strip scale below. */
 static float const galaxy_cam0[4] = { 494.1357f, 122.0043f, 482.6781f, 1.48227f };
-static float const galaxy_cam1[4] = { -0.003646f, 0.026180f, 0.0f, 0.0f };
+/* cam1[3], the detail: the mid-size particles (1 to 2 1x texels wide) are
+drawn half as wide, each keeping its light.  Their soft blobs, magnified
+about 3 times on a 1080p screen, become the separate stars of the fit; the
+colour at 3 screen pixels and broader moves under 1/255 (offline, the
+strip at 2x).  A finer strip or star floor changed nothing visible. */
+static float const galaxy_cam1[4] = { -0.003646f, 0.026180f, 0.0f, 0.5f };
 static float const galaxy_fit[4] = { GALAXY_WIDTH, GALAXY_HEIGHT, 0.0060192f, 2.5f };
 static float const galaxy_sig[4] = { 0.4f, 12.0f, 0.05f, 1.0f };
 static float const galaxy_tone[4] = { 1.07f, 0.75f, 0.0f, 0.0f };
