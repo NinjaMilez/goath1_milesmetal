@@ -348,6 +348,7 @@ static boolean goat_not_saved_stay(boolean editing, long profile_index);
 static boolean goat_notice_value(char const *name, char *value, unsigned long size);
 static void goat_help_more(struct goat_row const *listed, char const *name, char *value, unsigned long size);
 static void goat_help_add(char *value, unsigned long size, char const *line);
+static void goat_help_lit(char *value, unsigned long size);
 static boolean goat_restart_stay(short restart, boolean editing, long profile_index);
 static boolean goat_restart_value(char *value, unsigned long size);
 static boolean goat_restart_now(void);
@@ -1944,6 +1945,8 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 	else
 		return FALSE;
 	goat_help_more(listed, name, value, size);
+	if (!strcmp(name, "goat.help"))
+		goat_help_lit(value, size);
 	return value[0] != 0;
 }
 
@@ -2573,6 +2576,37 @@ static boolean goat_notice_value(char const *name, char *value, unsigned long si
 	return TRUE;
 }
 
+/* port: the help's *words* lit white (user 2026-11-24 item 9: a few that
+matter, its default and the player's value among them): each pair of stars
+about them, the first before a letter and the second after one, made the
+mark that lights words (U+E000, draw_string.c's DRAW_STRING_PORT_LIT); a
+star alone, or one with a space after it, stays a star */
+static void goat_help_lit(char *value, unsigned long size)
+{
+	char lit[1024];
+	unsigned long at = 0, index, close;
+
+	for (index = 0; value[index] && at + 4 < sizeof(lit); index++)
+	{
+		if (value[index] == '*' && value[index + 1] && value[index + 1] != ' ' && value[index + 1] != '*' &&
+			(close = (unsigned long)(strchr(value + index + 1, '*') ? strchr(value + index + 1, '*') - value : 0)) &&
+			value[close - 1] != ' ')
+		{
+			unsigned long letter;
+
+			lit[at++] = '\xEE'; lit[at++] = '\x80'; lit[at++] = '\x80';
+			for (letter = index + 1; letter < close && at + 4 < sizeof(lit); letter++)
+				lit[at++] = value[letter];
+			lit[at++] = '\xEE'; lit[at++] = '\x80'; lit[at++] = '\x80';
+			index = close;
+			continue;
+		}
+		lit[at++] = value[index];
+	}
+	lit[at] = 0;
+	snprintf(value, size, "%s", lit);
+}
+
 /* a line added to the help (after a space) */
 static void goat_help_add(char *value, unsigned long size, char const *line)
 {
@@ -2637,7 +2671,17 @@ static void goat_help_more(struct goat_row const *listed, char const *name, char
 		set_by_you = config_is_set(key) != 0;
 	else
 		set_by_you = goat_stored_text(key, stored, sizeof(stored)) && !settings_values_same(stored, fallback);
-	/* (a value the row cannot show: its line says what was set) */
+	/* (a value the row cannot show: its line says what was set; the
+	default's and the player's value's words lit, goat_help_lit) */
+	if (word[0])
+	{
+		char marked[100];
+
+		snprintf(marked, sizeof(marked), "*%s*", word);
+		snprintf(word, sizeof(word), "%s", marked);
+		snprintf(marked, sizeof(marked), "*%s*", shown);
+		snprintf(shown, sizeof(shown), "%s", marked);
+	}
 	goat_notice_default(word, shown, set_by_you && !more[0], line, sizeof(line));
 	goat_help_add(more, sizeof(more), line);
 	if (more[0])
