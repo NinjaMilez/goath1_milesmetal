@@ -1045,7 +1045,7 @@ int main(int argc, char **argv)
 		right = block_of(&screen, "right");
 		CHECK(left && right && left->kind == MENU_SCREEN_STICK && right->kind == MENU_SCREEN_STICK &&
 			kind_total(&screen, MENU_SCREEN_STICK, -1) == 2, "Stick Test's two sticks");
-		CHECK(!strcmp(left->text, "{stick.left}") && !strcmp(right->detail, "DRIFT AT REST {stick.right.drift}") &&
+		CHECK(!strcmp(left->text, "{stick.left}") && !strcmp(right->detail, "DRIFT AT REST {stick.right.drift} | {stick.right.centre}") &&
 			left->box_width == 88 && left->box_x < right->box_x, "Stick Test's sticks' words and places");
 		menu_screen_free(&screen);
 		CHECK(read_text("<screen name=\"s\"><stick id=\"left\" label=\"L\" x=\"100\" y=\"60\"/></screen>", &screen,

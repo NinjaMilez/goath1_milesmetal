@@ -107,6 +107,8 @@ static struct goat_help_line const goat_help_pages[] =
 	{ "ROWS WITH AN ARROW", "A row ending in an arrow opens a page of its own. B comes back, your changes kept.",
 		NULL },
 	{ "GROUPS OF ROWS", "Some groups of rows have a page of their own, one row on the tab opening it.", NULL },
+	{ "STICK TEST", "Turn a stick round its edge: the circle shows how far its middle is off, and suggests a dead zone past 3%.",
+		NULL },
 	{ "CHANGES & SAVING", "How a change is marked, kept and saved.", "changes" },
 };
 
