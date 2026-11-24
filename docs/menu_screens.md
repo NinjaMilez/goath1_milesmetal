@@ -801,10 +801,10 @@ port/linux/src/game_data_page.c's.
 
 With `display.goat_menus` `screens/goat_main.xml` takes the place of the main menu (`screens/main.xml`, a
 `screen_places` entry before main's whose `takes` is `pc_menu_goat_takes`); off, the main menu is unchanged. It has
-main's items exactly (ids, labels, actions, `when`, the focus on CAMPAIGN), restyled: their words in place of the
-lettered pictures, and the list `style="plate"`, which draws the focused item on the plasma plate of the tables' rows
-(`TALL_PLATE_*`, padded by its edge round the item's box) under its white words; the other items are words alone, as
-CE's lists. `style` (`stock`, the default, or `plate`) is a screen's own `<list>`'s, not a `<box>`'s or `<dialog>`'s.
+main's items exactly (ids, labels, their lettered pictures with the glow, actions, `when`, the focus on CAMPAIGN), as
+OG has them. A list's `style="plate"` (`stock`, the default, or `plate`; a screen's own `<list>`'s, not a `<box>`'s or
+`<dialog>`'s) draws the focused item on the plasma plate of the tables' rows (`TALL_PLATE_*`, padded by its edge round
+the item's box) under its white words, the other items words alone; the main menu does not use it.
 
 ## GOAT H1's Settings
 

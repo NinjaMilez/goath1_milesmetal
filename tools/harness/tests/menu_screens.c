@@ -1083,7 +1083,8 @@ int main(int argc, char **argv)
 		int index, items = 0, matched = 0;
 
 		/* (GOAT H1's main menu: main's items exactly, in order (ids, labels,
-		actions, when), its focus, no pictures, its list's focus a plate) */
+		lettered pictures, actions, when), its focus, its list stock's, as OG
+		has them (user, 2026-11-24)) */
 		CHECK(read_text(main_xml, &stock, problem), "the main menu's file is refused: %s", problem);
 		CHECK(read_text(goat_main_xml, &screen, problem), "GOAT H1's main menu's file is refused: %s", problem);
 		CHECK(!strcmp(screen.name, "goat_main") && screen.back && !strcmp(screen.back, "quit"), "its name or back");
@@ -1107,9 +1108,10 @@ int main(int argc, char **argv)
 				CHECK(!strcmp(now->label, was->label) && !strcmp(now->action, was->action), "%s's label or action",
 					was->id);
 				CHECK(!now->when == !was->when && (!now->when || !strcmp(now->when, was->when)), "%s's when", was->id);
-				CHECK(!now->picture && !now->backdrop, "%s has a picture", was->id);
+				CHECK(now->picture && was->picture && !strcmp(now->picture, was->picture) && !now->backdrop,
+					"%s's picture is not main's", was->id);
 				CHECK(screen.blocks[now->parent].kind == MENU_SCREEN_LIST &&
-					screen.blocks[now->parent].style == MENU_SCREEN_STYLE_PLATE, "%s's list is not plates", was->id);
+					screen.blocks[now->parent].style == MENU_SCREEN_STYLE_STOCK, "%s's list is not stock", was->id);
 			}
 		}
 		CHECK(items == 5 && kind_total(&screen, MENU_SCREEN_ITEM, -2) == items, "%d items", items);
