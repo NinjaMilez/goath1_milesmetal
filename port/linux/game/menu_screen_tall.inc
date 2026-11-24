@@ -2779,7 +2779,8 @@ static void tall_folders_layout(struct screen_tall *tall, short keep)
 			continue;
 		box->x = (short)(TALL_TABS_X + (x < 0 ? -(long)(-x + 0.5f) : (long)(x + 0.5f)));
 		box->dx = -106;
-		box->width = (short)(tall->tab_words[index] + 2 * TALL_FOLDER_PAD);
+		/* (its dot's room in its box too: a click on the dot is on the tab) */
+		box->width = tall->tab_span[index];
 	}
 }
 
@@ -5338,8 +5339,8 @@ static void tall_tabs_draw(struct screen_tall *tall, struct widget_instance cons
 
 		if (tall->tab_widgets[index] != widget || !tall->tab_marked[index])
 			continue;
-		x = (real)(offset.x + widget->horizontal_offset) + ((real)tall_width(tall, tall->tab_widgets[index]) +
-			(real)tall->tab_words[index]) * 0.5f + TALL_FOLDER_DOT_GAP;
+		x = (real)(offset.x + widget->horizontal_offset) + (real)(TALL_FOLDER_PAD + tall->tab_words[index]) +
+			TALL_FOLDER_DOT_GAP;
 		y = (real)(offset.y + widget->vertical_offset) + middle;
 		/* (gliding: a dot past the keys not drawn, as its tab's words are cut
 		there) */
