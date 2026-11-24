@@ -129,9 +129,8 @@ outer corners 9.75), running into the panel (list-detail-panel: corners
 #define TALL_PLATE_TAB_RADIUS 10.0f
 #define TALL_PLATE_PANEL_RADIUS 9.0f
 /* (where the focused plate's tab meets the panel: a concave curve between
-its top or foot edge and the panel's left edge, and its pieces; M7 item 2) */
+its top or foot edge and the panel's left edge; M7 item 2) */
 #define TALL_PLATE_JOIN_RADIUS 4.0f
-#define TALL_PLATE_JOIN_PIECES 8
 /* port: a table scrolling by the pixel (M5): its rows' cut past its window
 (the focused plate's ring), and its thumb: its gap from the rows, width,
 least height and colour (ARGB) */
@@ -676,9 +675,6 @@ struct screen_tall
 	short drag_index;
 	boolean drag_held;
 	struct menu_slider_drag slider_clicks;
-	/* (the focused plate's tab as drawn, its right and its top and foot,
-	for its panel's to meet it: tall_plate_panel_draw) */
-	boolean plate_tab_drawn;
 	/* (a table of plates' panel text's scale: 1, or TALL_PANEL_TEXT_STEP where
 	its words still run past the panel's foot: tall_panel_frame,
 	menu_screen_text_scale) */
@@ -687,7 +683,6 @@ struct screen_tall
 	/* (the title a table of plates' glow is drawn behind: tall_title_glow) */
 	struct widget_instance *title;
 	char title_text[MENU_SCREEN_MAXIMUM_TEXT];
-	real plate_tab[3];
 	struct widget_instance *table_bar;
 	struct screen_prompt table_button;
 	struct menu_table_view view;
@@ -4716,9 +4711,16 @@ void menu_shape_cut_set(real const *cut);
 boolean menu_shape_cut_get(real *cut);
 void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bottom);
 void menu_shape_open_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill, pixel32 color,
-	unsigned short round, unsigned short sides);
+	unsigned short round);
 void menu_shape_plasma_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill, pixel32 color,
-	unsigned short round, unsigned short sides);
+	unsigned short round);
+struct menu_shape_arc
+{
+	real x, y, radius, from, to;
+};
+void menu_shape_plasma_path(struct menu_shape_arc const *arcs, short count, real edge, pixel32 fill, pixel32 color);
+real menu_shape_pixel_at(real units);
+real menu_shape_pixel_length(real units);
 void menu_shape_glow(real x0, real y0, real x1, real y1, pixel32 color, real const *outset, real const *alpha,
 	short count);
 void menu_shape_open_picture(struct bitmap_data *bitmap, real x0, real y0, real x1, real y1, real u0, real v0,
@@ -4846,9 +4848,9 @@ static void tall_control_draw(struct screen_tall *tall, struct widget_instance c
 					real corner = goat_slider_corner((float)value, 0.0f, 1000.0f, TALL_CONTROL_RADIUS);
 					real end = MAX(filled, x0 + 2.0f * TALL_CONTROL_RADIUS), joint = end - 2.0f * corner;
 
-					menu_shape_open_box(x0, y0, joint, y1, TALL_CONTROL_RADIUS, 0.0f, fill, 0, 1 | 8, 0);
+					menu_shape_open_box(x0, y0, joint, y1, TALL_CONTROL_RADIUS, 0.0f, fill, 0, 1 | 8);
 					if (corner > 0.0f)
-						menu_shape_open_box(joint, y0, end, y1, corner, 0.0f, fill, 0, 2 | 4, 0);
+						menu_shape_open_box(joint, y0, end, y1, corner, 0.0f, fill, 0, 2 | 4);
 				}
 				/* (its track ringed; M7 item 13: a plate's too, its border at
 				the ring's own strength) */
@@ -4998,118 +5000,95 @@ of plates (a touchscreen's), not of lanes, has its rows' bars alone */
 fill and ring, rounded; where the focused plate's tab meets it, open, the
 tab's ring and fill run on across its edge (CE-E6702BA8's list-detail-panel
 and list-selection-tab) */
-/* the panel's left edge's x at a height: x0 along its straight side, further
-in within a corner's sweep (TALL_PLATE_PANEL_RADIUS) */
-static real tall_panel_curve_x(real x0, real y0, real y1, real y)
+/* port: the focused plate's tab and the panel it runs into drawn as one
+path (GOAT H1's rule: one continuous outline for each shape, nothing
+pieced; the join's seams, M7 item 2): the tab's left corners round
+(TALL_PLATE_TAB_RADIUS), its top and foot curving into the panel's left
+edge (TALL_PLATE_JOIN_RADIUS, concave; into a corner's curve where they
+meet the panel within its sweep, tangent to it), the panel's corners round
+(TALL_PLATE_PANEL_RADIUS); in the display's pixels, so that each curve
+meets the next exactly (draw FALSE: nothing drawn, only whether it would
+be). FALSE, nothing drawn, where the tab is not within the panel's height */
+static boolean tall_plate_union_draw(real tab_x0, real tab_y0, real tab_y1, real x0, real y0, real x1, real y1,
+	boolean draw)
 {
-	real r = TALL_PLATE_PANEL_RADIUS;
-	real in = y < y0 + r ? y0 + r - MAX(y, y0) : y > y1 - r ? MIN(y, y1) - (y1 - r) : 0.0f;
+	real quarter = 1.57079633f;
+	real rt = menu_shape_pixel_length(TALL_PLATE_TAB_RADIUS), rp = menu_shape_pixel_length(TALL_PLATE_PANEL_RADIUS);
+	real f = menu_shape_pixel_length(TALL_PLATE_JOIN_RADIUS);
+	real tx = menu_shape_pixel_at(tab_x0), ty0 = menu_shape_pixel_at(tab_y0), ty1 = menu_shape_pixel_at(tab_y1);
+	real px0 = menu_shape_pixel_at(x0), py0 = menu_shape_pixel_at(y0);
+	real px1 = menu_shape_pixel_at(x1), py1 = menu_shape_pixel_at(y1);
+	real cx = px0 + rp, cy, fy;
+	struct menu_shape_arc arcs[8];
+	short count = 0;
 
-	return x0 + r - (real)sqrt((double)(r * r - in * in));
-}
-
-/* the panel's outer edge's y at an x (its top's, sign -1; its foot's, sign
-1), in a corner's sweep or along its straight side past it; beyond its left
-the line's own */
-static real tall_panel_edge_y(real x0, real y0, real y1, real sign, real x)
-{
-	real r = TALL_PLATE_PANEL_RADIUS, cx = x0 + r, in;
-
-	if (x >= cx)
-		return sign < 0.0f ? y0 : y1;
-	in = cx - x;
-	if (in >= r)
-		return sign < 0.0f ? y1 : y0;
-	in = r - (real)sqrt((double)(r * r - in * in));
-	return sign < 0.0f ? y0 + in : y1 - in;
-}
-
-/* port: where a tab's edge, a line at a y, meets the panel's left edge: a
-concave curve (TALL_PLATE_JOIN_RADIUS) on the line's outer side (above it
-for the tab's top, sign -1; below for its foot, sign 1), the tab's fill
-under it and its ring along it, the panel's ring under it covered; to the
-panel's corner, or its straight side under it. The x where the line's ring
-gives way to the curve (M7 item 2) */
-static real tall_panel_join(real x0, real y0, real y1, real line, real sign)
-{
-	real r = TALL_PLATE_PANEL_RADIUS, f = TALL_PLATE_JOIN_RADIUS, edge = TALL_PLATE_EDGE;
-	real cx = x0 + r, cy = sign < 0.0f ? y0 + r : y1 - r, fy = line + sign * f;
-	real fx, px, py, a0, a1;
-	long piece;
-
-	if (sign < 0.0f ? fy < cy : fy > cy)
+	if (ty0 < py0 || ty1 > py1 || ty1 - ty0 < 2.0f * rt || tx + rt > px0 || px1 - px0 < 2.0f * rp ||
+		py1 - py0 < 2.0f * rp)
 	{
-		real d = r + f, dy = fy - cy, across = d * d - dy * dy;
-
-		fx = cx - (real)sqrt((double)MAX(across, 0.0f));
-		px = cx + (fx - cx) * r / d;
-		py = cy + dy * r / d;
+		return FALSE;
+	}
+	if (!draw)
+		return TRUE;
+#define TALL_ARC(cx_, cy_, r_, from_, to_) \
+	(arcs[count].x = (cx_), arcs[count].y = (cy_), arcs[count].radius = (r_), arcs[count].from = (from_), \
+		arcs[count].to = (to_), count++)
+	TALL_ARC(tx + rt, ty0 + rt, rt, 2.0f * quarter, 3.0f * quarter);
+	/* (the tab's top into the panel: along its side, or into its corner) */
+	fy = ty0 - f;
+	cy = py0 + rp;
+	if (fy >= cy)
+	{
+		TALL_ARC(px0 - f, fy, f, quarter, 0.0f);
+		TALL_ARC(cx, cy, rp, 2.0f * quarter, 3.0f * quarter);
 	}
 	else
 	{
-		fx = x0 - f;
-		px = x0;
-		py = fy;
-	}
-	a0 = (real)atan2((double)(line - fy), 0.0);
-	a1 = (real)atan2((double)(py - fy), (double)(px - fx));
-	for (piece = 0; piece < TALL_PLATE_JOIN_PIECES; piece++)
-	{
-		real b0 = a0 + (a1 - a0) * (real)piece / (real)TALL_PLATE_JOIN_PIECES;
-		real b1 = a0 + (a1 - a0) * (real)(piece + 1) / (real)TALL_PLATE_JOIN_PIECES;
-		real c0 = (real)cos((double)b0), s0 = (real)sin((double)b0);
-		real c1 = (real)cos((double)b1), s1 = (real)sin((double)b1);
-		real ix0 = fx + f * c0, iy0 = fy + f * s0, ix1 = fx + f * c1, iy1 = fy + f * s1;
-		real ox0 = fx + (f + edge) * c0, oy0 = fy + (f + edge) * s0;
-		real ox1 = fx + (f + edge) * c1, oy1 = fy + (f + edge) * s1;
-		real by0 = tall_panel_edge_y(x0, y0, y1, sign, ox0) - sign * edge;
-		real by1 = tall_panel_edge_y(x0, y0, y1, sign, ox1) - sign * edge;
+		real dy = fy - cy, fx = cx - (real)sqrt((double)MAX((rp + f) * (rp + f) - dy * dy, 0.0f));
+		real at = (real)atan2((double)(cy - fy), (double)(cx - fx));
 
-		/* (the fill from the ring to the line, or to the panel's ring's
-		inner side where the panel is past the line) */
-		by0 = sign < 0.0f ? MAX(MIN(by0, line + edge), oy0) : MIN(MAX(by0, line - edge), oy0);
-		by1 = sign < 0.0f ? MAX(MIN(by1, line + edge), oy1) : MIN(MAX(by1, line - edge), oy1);
-		menu_shape_triangle(ox0, oy0, ox1, oy1, ox0, by0, (pixel32)TALL_PLATE_FOCUSED);
-		menu_shape_triangle(ox1, oy1, ox1, by1, ox0, by0, (pixel32)TALL_PLATE_FOCUSED);
-		menu_shape_triangle(ix0, iy0, ix1, iy1, ox0, oy0, (pixel32)TALL_PLATE_RING);
-		menu_shape_triangle(ix1, iy1, ox1, oy1, ox0, oy0, (pixel32)TALL_PLATE_RING);
+		TALL_ARC(fx, fy, f, quarter, at);
+		TALL_ARC(cx, cy, rp, at + 2.0f * quarter, 3.0f * quarter);
 	}
-	return fx;
+	TALL_ARC(px1 - rp, py0 + rp, rp, 3.0f * quarter, 4.0f * quarter);
+	TALL_ARC(px1 - rp, py1 - rp, rp, 0.0f, quarter);
+	/* (the panel's foot into the tab's) */
+	fy = ty1 + f;
+	cy = py1 - rp;
+	if (fy <= cy)
+	{
+		TALL_ARC(cx, cy, rp, quarter, 2.0f * quarter);
+		TALL_ARC(px0 - f, fy, f, 0.0f, -quarter);
+	}
+	else
+	{
+		real dy = fy - cy, fx = cx - (real)sqrt((double)MAX((rp + f) * (rp + f) - dy * dy, 0.0f));
+		real at = (real)atan2((double)(cy - fy), (double)(cx - fx));
+
+		TALL_ARC(cx, cy, rp, quarter, at + 2.0f * quarter);
+		TALL_ARC(fx, fy, f, at, -quarter);
+	}
+	TALL_ARC(tx + rt, ty1 - rt, rt, quarter, 2.0f * quarter);
+#undef TALL_ARC
+	menu_shape_plasma_path(arcs, count, TALL_PLATE_EDGE, (pixel32)TALL_PLATE_FOCUSED, (pixel32)TALL_PLATE_RING);
+	return TRUE;
 }
+
+static boolean tall_plate_join(struct screen_tall *tall, struct widget_instance const *widget, real x, real y,
+	boolean draw);
 
 static void tall_plate_panel_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
 {
 	real x0 = (real)(offset.x + widget->horizontal_offset), y0 = (real)(offset.y + widget->vertical_offset);
 	real x1 = x0 + (real)tall_width(tall, tall->panel_widget);
 	real y1 = y0 + (real)tall_box_of(tall, tall->panel_widget)->height;
-	boolean joined = tall->plate_tab_drawn && tall->plate_tab[0] < x0 + TALL_PLATE_EDGE && tall->plate_tab[1] >= y0 &&
-		tall->plate_tab[2] <= y1;
 
-	/* (the panel's corners always round (M6 item 1): a tab that meets it
-	within a corner's sweep runs its band out to the curve, which goes on
-	into the tab's edge) */
-	menu_shape_plasma_box(x0, y0, x1, y1, TALL_PLATE_PANEL_RADIUS, TALL_PLATE_EDGE, (pixel32)TALL_PLATE_FOCUSED,
-		(pixel32)TALL_PLATE_RING, 15, 15);
-	if (joined)
+	/* (with the focused plate's tab, one path, where they meet: drawn here,
+	under the panel's words and the rows' alike; tall_plate_join) */
+	if (!tall_plate_join(tall, widget, x0, y0, TRUE))
 	{
-		real tab_x0 = tall->plate_tab[0], tab_y0 = tall->plate_tab[1], tab_y1 = tall->plate_tab[2];
-		real top_x = tall_panel_curve_x(x0, y0, y1, tab_y0 + TALL_PLATE_EDGE);
-		real foot_x = tall_panel_curve_x(x0, y0, y1, tab_y1 - TALL_PLATE_EDGE);
-
-		real top_join, foot_join;
-
-		menu_shape_plasma_box(tab_x0, tab_y0 + TALL_PLATE_EDGE, MAX(top_x, foot_x) + TALL_PLATE_EDGE,
-			tab_y1 - TALL_PLATE_EDGE, 0.0f, 0.0f, (pixel32)TALL_PLATE_FOCUSED, 0, 0, 0);
-		/* (its edges' rings straight to where each curves into the panel's
-		edge: no step where they meet; M7 item 2) */
-		top_join = tall_panel_join(x0, y0, y1, tab_y0, -1.0f);
-		foot_join = tall_panel_join(x0, y0, y1, tab_y1, 1.0f);
-		menu_shape_band(tab_x0, tab_y0, MAX(tab_x0, top_join), tab_y0 + TALL_PLATE_EDGE, (pixel32)TALL_PLATE_RING,
-			(pixel32)TALL_PLATE_RING);
-		menu_shape_band(tab_x0, tab_y1 - TALL_PLATE_EDGE, MAX(tab_x0, foot_join), tab_y1, (pixel32)TALL_PLATE_RING,
-			(pixel32)TALL_PLATE_RING);
+		menu_shape_plasma_box(x0, y0, x1, y1, TALL_PLATE_PANEL_RADIUS, TALL_PLATE_EDGE, (pixel32)TALL_PLATE_FOCUSED,
+			(pixel32)TALL_PLATE_RING, 15);
 	}
-	tall->plate_tab_drawn = FALSE;
 }
 
 /* a table of plates' footer prompt's button frame (TALL_FRAME_HEIGHT): its
@@ -5162,6 +5141,55 @@ static void tall_title_glow(struct screen_tall *tall, struct widget_instance con
 		(pixel32)TALL_TITLE_GLOW, tall_title_glow_outset, tall_title_glow_alpha, TALL_TITLE_GLOW_STEPS);
 }
 
+/* port: whether the focused plate's tab is drawn with the panel as one path
+(tall_plate_union_draw), and drawn so if draw: from either's place (widget,
+the panel or a row, at x, y), the other's where its own draw puts it (the
+rows scrolled by tall->shift, the panel not), so that whichever is drawn
+first, both agree; while the tab is wholly inside the rows' window (one
+scrolled part out is drawn cut, not joined) and its right meets the panel */
+static boolean tall_plate_join(struct screen_tall *tall, struct widget_instance const *widget, real x, real y,
+	boolean draw)
+{
+	struct screen_box *box = tall_box_of(tall, widget), *panel_box = tall_box_of(tall, tall->panel_widget);
+	real base_x, base_y, cut[2], tab_x0, tab_y0, tab_x1, tab_y1, x0, y0;
+	struct screen_box *row_box = NULL;
+	short index;
+	boolean was_cut, drawn;
+
+	if (!tall->plates || !box || !panel_box || !tall->panel_widget->visible || tall->lanes >= 2)
+		return FALSE;
+	base_x = x - (real)box->at_x;
+	base_y = y - (real)box->at_y + (widget == tall->panel_widget ? 0.0f : (real)tall->shift);
+	for (index = 0; index < tall->row_count && !row_box; index++)
+	{
+		struct screen_row_widgets const *row = &tall->rows[index];
+
+		if (row->row && row->row->visible && !row->plate_heading && row->row->animation.current_frame_index > 0)
+			row_box = tall_box_of(tall, row->row);
+	}
+	if (!row_box)
+		return FALSE;
+	tab_x0 = base_x + (real)row_box->at_x - TALL_PLATE_EDGE;
+	tab_x1 = base_x + (real)row_box->at_x + (real)tall_width(tall, row_box->widget);
+	tab_y0 = base_y + (real)(row_box->at_y - tall->shift) - TALL_PLATE_EDGE;
+	tab_y1 = tab_y0 + (real)tall->row_height + 2.0f * TALL_PLATE_EDGE;
+	x0 = base_x + (real)panel_box->at_x;
+	y0 = base_y + (real)panel_box->at_y;
+	if (tab_x1 >= x0 + TALL_PLATE_EDGE)
+		return FALSE;
+	if (tall->scrolls && (tab_y0 < base_y + (real)(tall->rows_y - TALL_ROWS_CUT_OVER) ||
+		tab_y1 > base_y + (real)(tall_rows_bottom(tall) + TALL_ROWS_CUT_OVER)))
+	{
+		return FALSE;
+	}
+	was_cut = menu_shape_cut_get(cut);
+	menu_shape_cut_set(NULL);
+	drawn = tall_plate_union_draw(tab_x0, tab_y0, tab_y1, x0, y0, x0 + (real)tall_width(tall, tall->panel_widget),
+		y0 + (real)panel_box->height, draw);
+	menu_shape_cut_set(was_cut ? cut : NULL);
+	return drawn;
+}
+
 static void tall_plate_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
 {
 	short row_index;
@@ -5200,17 +5228,10 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 		y1 = y0 + (real)tall->row_height;
 		if (!tall->plates)
 			;
-		else if (widget->animation.current_frame_index > 0 && tall->panel_widget && tall->panel_widget->visible)
-		{
-			/* (its tab open at its right, the panel's joint meeting it) */
-			menu_shape_plasma_box(x0 - TALL_PLATE_EDGE, y0 - TALL_PLATE_EDGE, x1, y1 + TALL_PLATE_EDGE,
-				TALL_PLATE_TAB_RADIUS, TALL_PLATE_EDGE, (pixel32)TALL_PLATE_FOCUSED, (pixel32)TALL_PLATE_RING, 1 | 8,
-				1 | 4 | 8);
-			tall->plate_tab_drawn = TRUE;
-			tall->plate_tab[0] = x1;
-			tall->plate_tab[1] = y0 - TALL_PLATE_EDGE;
-			tall->plate_tab[2] = y1 + TALL_PLATE_EDGE;
-		}
+		else if (widget->animation.current_frame_index > 0 && tall->panel_widget &&
+			tall_plate_join(tall, widget, x0, y0, FALSE))
+			/* (its tab and the panel it runs into, one path: the panel's draw) */
+			;
 		else if (widget->animation.current_frame_index > 0 && tall->listing)
 		{
 			/* (a list pop-up's: its selection tab plain, no plasma; M7 item
@@ -5222,7 +5243,7 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 		else if (widget->animation.current_frame_index > 0)
 			menu_shape_plasma_box(x0 - TALL_PLATE_EDGE, y0 - TALL_PLATE_EDGE, x1 + TALL_PLATE_EDGE,
 				y1 + TALL_PLATE_EDGE, TALL_PLATE_TAB_RADIUS, TALL_PLATE_EDGE, (pixel32)TALL_PLATE_FOCUSED,
-				(pixel32)TALL_PLATE_RING, 15, 15);
+				(pixel32)TALL_PLATE_RING, 15);
 		/* (an unfocused row: its words alone, no plate behind them, as CE's
 		lists; M6 item 4) */
 		if (row->plate_edited)
