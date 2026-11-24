@@ -45,7 +45,7 @@ struct settings_spec_row const settings_spec_rows[] =
 		"border theme bezel vertical phone skin portrait frame style plain halo xbox", "" },
 	{ "P103", 1, "SCREEN", "SAFE AREA",
 		"main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen",
-		"safe_area", SETTINGS_SPEC_CYCLER, 0,
+		"safe_area", SETTINGS_SPEC_SLIDER, 0,
 		"", "", "", "",
 		"safe area zone overscan cut off edges border tv hud margin black screen", "" },
 	{ "S075", 1, "PICTURE", "BRIGHTNESS",

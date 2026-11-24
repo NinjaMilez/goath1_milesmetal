@@ -434,7 +434,7 @@
    "type": "real",
    "default": "100",
    "values": [],
-   "control": "cycler",
+   "control": "slider",
    "range": [
     85.0,
     100.0,

@@ -710,8 +710,9 @@ FIELDS_OF_VIEW = Slider(80, 160, 5, 20, 160,
 # display.viewmodel_fov's: to 150, the widest rectilinear view (menu_functions.c's
 # settings_viewmodel_fov_stops)
 # display.safe_area's: 85% to 100% of the screen, a monitor's whole screen and a TV's usual 90% named
-# (CE-STYLE C30)
-SAFE_AREAS = [(f"{n}%" + {90: " TV", 100: " MONITOR"}.get(n, ""), str(n)) for n in range(85, 101)]
+# (CE-STYLE C30); a slider along them (user 2026-11-24 item 6), 85 to 100 typed
+SAFE_AREAS = Slider(85, 100, 1, 85, 100, whole=True,
+                    stops=tuple((f"{n}%" + {90: " TV", 100: " MONITOR"}.get(n, ""), str(n)) for n in range(85, 101)))
 WEAPON_FIELDS_OF_VIEW = Slider(80, 150, 5, 20, 150, stops=FIELDS_OF_VIEW.stops[:-2])
 # display.viewmodel_offset_x's, _y's and _z's: centimeters, 0 the game's own
 # place; the track goes the whole range (the depth's closer end is about
