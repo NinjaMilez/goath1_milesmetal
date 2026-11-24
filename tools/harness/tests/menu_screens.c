@@ -842,6 +842,16 @@ int main(int argc, char **argv)
 		menu_screen_free(&screen);
 		refused("<screen name=\"t\"><header title=\"T\"><button key=\"view\" label=\"{nothing.here}\"/></header>"
 			"</screen>", "no binding {nothing.here}");
+		/* (M6 item 7: a key-only button read as one, a button without it
+		drawn, any word but true refused) */
+		CHECK(read_text("<screen name=\"t\"><buttons><button key=\"x\" label=\"A\" key-only=\"true\"/><button key=\"y\" "
+			"label=\"B\"/></buttons></screen>", &screen, problem) &&
+			screen.blocks[kind_first(&screen, MENU_SCREEN_BUTTON)].key_only &&
+			!screen.blocks[kind_first(&screen, MENU_SCREEN_BUTTON) + 1].key_only, "a button's key-only is not read: %s",
+			problem);
+		menu_screen_free(&screen);
+		refused("<screen name=\"t\"><buttons><button key=\"x\" label=\"A\" key-only=\"yes\"/></buttons></screen>",
+			"key-only is true");
 	}
 	else if (!strcmp(name, "box"))
 	{
@@ -1080,6 +1090,20 @@ int main(int argc, char **argv)
 		value = block_of(&screen, "value");
 		CHECK(value && value->kind == MENU_SCREEN_COLUMN && value->cell == MENU_SCREEN_CELL_CONTROL,
 			"its value column a control's");
+		/* (M6 items 7 and 8: its footer BACK, or CANCEL and SAVE & BACK
+		after a change; RESET and OK keys alone, drawn as no button) */
+		{
+			int index, drawn = 0, key_only = 0;
+
+			for (index = 0; index < screen.block_count; index++)
+			{
+				if (screen.blocks[index].kind != MENU_SCREEN_BUTTON)
+					continue;
+				key_only += screen.blocks[index].key_only != 0;
+				drawn += !screen.blocks[index].key_only;
+			}
+			CHECK(key_only == 2 && drawn == 4, "its buttons: %d drawn, %d keys alone", drawn, key_only);
+		}
 		menu_screen_free(&screen);
 		CHECK(read_text(TABLE("<column id=\"a\" width=\"10\" kind=\"control\"/>"), &screen, problem),
 			"a control column refused: %s", problem);

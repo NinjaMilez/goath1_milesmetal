@@ -59,6 +59,7 @@ void menu_shape_caret(real x, real y0, real y1, real width, pixel32 color);
 void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, pixel32 color);
 real menu_shape_pixels(void);
 void menu_shape_cut_set(real const *cut);
+boolean menu_shape_cut_get(real *cut);
 
 /* ---------- constants */
 
@@ -181,6 +182,18 @@ void menu_shape_cut_set(real const *cut)
 		menu_shape_cut[0] = cut[0];
 		menu_shape_cut[1] = cut[1];
 	}
+}
+
+/* the band the shapes are cut to now, if any (for a caller that cuts
+within it and puts it back) */
+boolean menu_shape_cut_get(real *cut)
+{
+	if (menu_shape_cut_known)
+	{
+		cut[0] = menu_shape_cut[0];
+		cut[1] = menu_shape_cut[1];
+	}
+	return menu_shape_cut_known;
 }
 
 static void menu_shape_quad_drawn(struct bitmap_data *white, struct menu_shape_texture const *texture,

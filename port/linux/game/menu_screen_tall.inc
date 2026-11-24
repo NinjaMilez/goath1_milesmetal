@@ -103,6 +103,8 @@ cells' pill's width at least */
 #define TALL_CONTROL_CHOSEN_RING 0x2299FFUL
 #define TALL_CONTROL_WORDS 0xCCCCCCFFUL
 #define TALL_CONTROL_WORDS_BLUE 0x2895FFFFUL
+/* a tab's words, as blocks.xml's folder_tab (#FF2896FF) */
+#define TALL_TAB_WORDS_BLUE 0x2896FFFFUL
 /* a table of plates (style="plate", GOAT H1's Settings as ce10 draws it):
 each row a rounded plate with no picture, a step apart, its cells from in
 its left; its fill, the focused or chosen one's fill and ring, a row with
@@ -111,13 +113,15 @@ not enabled's words a third of the way from it, C16); a value's arrows,
 the room each takes and their alpha */
 #define TALL_PLATE_STEP 30
 #define TALL_PLATE_CELLS_X 14
+/* a table of plates' screen title moved right, in line with its rows' words
+(M6 item 6) */
+#define TALL_PLATE_TITLE_SHIFT 17
 /* (a plate as the CE's option rows (option-row, Box-Styles: radius 10 at
 24 tall, #000021 at 0.6); the focused one as its selection tab
 (list-selection-tab: 2 tall again, a 2 ring of #2896FF round #000C21, its
 outer corners 9.75), running into the panel (list-detail-panel: corners
 8.75, the same ring and fill, open where the tab meets it) */
 #define TALL_PLATE_RADIUS 10.0f
-#define TALL_PLATE_FILL 0x99000021UL
 #define TALL_PLATE_FOCUSED 0xFF000C21UL
 #define TALL_PLATE_RING 0xFF2896FFUL
 #define TALL_PLATE_EDGE 2.0f
@@ -158,7 +162,8 @@ arrow_sm_up (2), turned down for a list: the element library's SVGs) */
 top corners rounded, open at its foot into a line across the strip; its
 fill (the brighter while the tabs have the focus); a marked tab's dot */
 #define TALL_TAB_HEIGHT 22
-#define TALL_FOLDER_RADIUS 4.0f
+/* (M6 item 9: the description panel's corners) */
+#define TALL_FOLDER_RADIUS TALL_PLATE_PANEL_RADIUS
 #define TALL_FOLDER_LINE 2.0f
 #define TALL_FOLDER_REACH 8.0f
 /* (a folder: ce10's, the taller than its words' tab, about them; the rows
@@ -598,6 +603,11 @@ struct screen_tall
 	once, and the first shown, which keeps the current one and the one
 	focused among them) */
 	short tab_fit, tab_first;
+	/* port: (M6 item 10: where the strip is drawn, gliding by the pixel to
+	its first shown (offset, in tabs, toward target), and the time of its
+	last frame) */
+	struct menu_scroll tab_glide;
+	unsigned long tab_glide_at;
 	/* (drawn as folders, style="folder", not on a touchscreen: each tab
 	marked (its id in the tabs' marked binding) and its words' width, this
 	frame's) */
@@ -2147,7 +2157,8 @@ static void tall_bar_arrange(struct screen_tall *tall)
 
 	for (index = 0; tall->bar && index < tall->prompt_count; index++)
 	{
-		if (tall->prompts[index].widget && tall_shown(tall, tall->prompts[index].block))
+		if (tall->prompts[index].widget && !tall->prompts[index].block->key_only &&
+			tall_shown(tall, tall->prompts[index].block))
 			shown |= 1UL << index;
 	}
 	if (tall->bar && shown != tall->bar_shown)
@@ -2208,7 +2219,7 @@ static void tall_build_bar(struct screen_tall *tall, struct menu_screen const *f
 			"main_menu/parts/item_%dx%d", width, touch ? TOUCH_TAP : TALL_PROMPT_HEIGHT);
 		if (button->action)
 			tall_target(tall, prompt->widget, _target_button, NONE, button->action);
-		if (tall_prompt_right(button))
+		if (tall_prompt_right(button) && !button->key_only)
 			last_right = count;
 		count++;
 	}
@@ -2545,6 +2556,8 @@ static boolean tall_word_in(char const *words, char const *word)
 /* port: the wheel's notches (+ down) at a place: over the tabs of a table
 scrolling by the pixel, the strip moved along by a tab a notch, the tab
 shown as it was (TRUE: taken) */
+static boolean tall_tabs_window(struct screen_tall *tall, short *from, short *to);
+
 static boolean tall_tabs_wheel(struct screen_tall *tall, long notches, short x, short y)
 {
 	short left = 0, right = 0, top = 0;
@@ -2565,6 +2578,16 @@ static boolean tall_tabs_wheel(struct screen_tall *tall, long notches, short x, 
 			right = (short)(box->at_x + tall_width(tall, tall->tab_widgets[index]));
 		top = box->at_y;
 		any = TRUE;
+	}
+	/* (gliding: no further than the keys, where the tabs are cut) */
+	{
+		short from, to;
+
+		if (any && tall_tabs_window(tall, &from, &to))
+		{
+			left = MAX(left, from);
+			right = MIN(right, to);
+		}
 	}
 	if (!any || x < left || x >= right || y < top || y >= top + TALL_TAB_HEIGHT)
 		return FALSE;
@@ -2647,25 +2670,40 @@ static void tall_tabs_frame(struct screen_tall *tall)
 		if (keep != NONE)
 			tall->tab_first = (short)PIN(tall->tab_first, keep - tall->tab_fit + 1 + beside, keep - beside);
 		tall->tab_first = (short)PIN(tall->tab_first, 0, tall->tab_count - tall->tab_fit);
+		/* port: (M6 item 10: a table scrolling by the pixel glides its tabs
+		there, eased as its rows are (instant with reduced motion); the tabs
+		part in sight are cut between the keys, tall_tabs_cut) */
+		{
+			unsigned long now = ui_widget_port_milliseconds();
+			boolean glides = tall->scrolls && !touch && tall->tab_glide_at;
+
+			tall->tab_glide.target = (float)tall->tab_first;
+			if (!glides)
+				tall->tab_glide.offset = tall->tab_glide.target;
+			menu_scroll_tick(&tall->tab_glide, glides ? (long)MIN(now - tall->tab_glide_at, 1000UL) : 0,
+				!glides || !config_boolean("display.menu_smooth_scroll"));
+			tall->tab_glide_at = now;
+		}
 		for (index = 0; index < tall->tab_count; index++)
 		{
 			struct screen_box *box = tall_box_of(tall, tall->tab_widgets[index]);
-			short slot = (short)(index - tall->tab_first);
-			boolean in = slot >= 0 && slot < tall->tab_fit;
+			double slot = (double)index - (double)tall->tab_glide.offset;
+			boolean in = slot > -1.0 && slot < (double)tall->tab_fit;
 
 			tall->tab_widgets[index]->visible = in;
 			if (!box || !in)
 				continue;
 			if (touch)
 			{
-				box->x = (short)(TOUCH_MARGIN + slot * TOUCH_CHIP_STEP);
-				box->dx = (short)(-106 + slot * TOUCH_CHIP_GROW);
+				box->x = (short)(TOUCH_MARGIN + (index - tall->tab_first) * TOUCH_CHIP_STEP);
+				box->dx = (short)(-106 + (index - tall->tab_first) * TOUCH_CHIP_GROW);
 			}
 			else
 			{
-				double exact = -106.0 + 212.0 * (double)slot / (double)(tall->tab_fit > 1 ? tall->tab_fit - 1 : 1);
+				double exact = -106.0 + 212.0 * slot / (double)(tall->tab_fit > 1 ? tall->tab_fit - 1 : 1);
+				double at = (double)TALL_TABS_X + slot * (double)TALL_TAB_STEP;
 
-				box->x = (short)(TALL_TABS_X + slot * TALL_TAB_STEP);
+				box->x = (short)(at < 0 ? -(long)(-at + 0.5) : (long)(at + 0.5));
 				box->dx = (short)(exact < 0 ? -(long)(-exact + 0.5) : (long)(exact + 0.5));
 			}
 		}
@@ -2680,8 +2718,11 @@ static void tall_tabs_frame(struct screen_tall *tall)
 		block) */
 		tab->animation.current_frame_index = (short)((index == shown && (strip_focused || halo_keyboard_prompts() ||
 			ui_widget_port_pointer_focused()) ? 2 : 0) + (strip_focused && tab == tall->strip->focused_child ? 1 : 0));
-		tall_color(tall, tab, index == shown || (tall->folders && strip_focused && tab == tall->strip->focused_child) ?
-			0xFFFFFFFFUL : 0);
+		/* (M6 items 2 and 11: every tab's words a colour of their own, so
+		that the engine's focus colour, kept by the last tab the pointer
+		touched, never greys one; a tab the pointer is over is not lit) */
+		tall_color(tall, tab, index == shown || (tall->folders && strip_focused && tab == tall->strip->focused_child &&
+			!ui_widget_port_pointer_focused()) ? 0xFFFFFFFFUL : tall->folders ? TALL_TAB_WORDS_BLUE : 0);
 	}
 }
 
@@ -3505,6 +3546,39 @@ static boolean tall_rows_over(struct screen_tall *tall, short x, short y)
 
 /* port: a widget's cut, where its table scrolls by the pixel: a row's, to
 the rows window (a little over, for the focused plate's ring) */
+/* port: (M6 item 10: a tab of a strip of more than fit, gliding: cut
+between the keys that step them, from the right of the first to the left of
+the last; FALSE: none) */
+static boolean tall_tabs_window(struct screen_tall *tall, short *from, short *to)
+{
+	struct screen_box *left, *right;
+
+	if (!tall->scrolls || !tall->strip || tall->tab_count <= tall->tab_fit || !tall->tab_keys[0] || !tall->tab_keys[1] ||
+		!(left = tall_box_of(tall, tall->tab_keys[0])) || !(right = tall_box_of(tall, tall->tab_keys[1])))
+		return FALSE;
+	*from = (short)(left->at_x + tall_width(tall, tall->tab_keys[0]));
+	*to = right->at_x;
+	return *to > *from;
+}
+
+static boolean tall_tabs_cut(struct screen_tall *tall, struct widget_instance const *widget, point2d offset,
+	rectangle2d *cut)
+{
+	struct screen_box *box, *parent;
+	short index, from, to;
+
+	for (index = 0; index < tall->tab_count && tall->tab_widgets[index] != widget; index++)
+		;
+	if (index >= tall->tab_count || !(box = tall_box_of(tall, widget)) || !tall_tabs_window(tall, &from, &to))
+		return FALSE;
+	parent = box->parent != NONE ? &tall->boxes[box->parent] : NULL;
+	cut->x0 = (short)(offset.x + from - (parent ? parent->at_x : 0));
+	cut->x1 = (short)(offset.x + to - (parent ? parent->at_x : 0));
+	cut->y0 = -16000;
+	cut->y1 = 16000;
+	return TRUE;
+}
+
 static boolean tall_rows_cut(struct screen_tall *tall, struct widget_instance const *widget, point2d offset,
 	rectangle2d *cut)
 {
@@ -3513,6 +3587,8 @@ static boolean tall_rows_cut(struct screen_tall *tall, struct widget_instance co
 
 	if (!tall->scrolls || !widget)
 		return FALSE;
+	if (tall_tabs_cut(tall, widget, offset, cut))
+		return TRUE;
 	for (index = 0; index < tall->row_count && tall->rows[index].row != widget; index++)
 		;
 	if (index >= tall->row_count || !(box = tall_box_of(tall, widget)))
@@ -4126,7 +4202,8 @@ static void tall_bar_frame(struct screen_tall *tall)
 
 		if (!prompt->widget)
 			continue;
-		prompt->widget->visible = tall_shown(tall, prompt->block);
+		/* (a key-only button's key works, but it is never drawn: M6 item 7) */
+		prompt->widget->visible = !prompt->block->key_only && tall_shown(tall, prompt->block);
 		tall_text(tall, prompt->block->label, label, sizeof(label));
 		snprintf(text, sizeof(text), touch ? "%s%s" : "%s %s", touch ? "" : tall_key_picture(prompt->key), label);
 		/* (a table of plates' with the keyboard's prompts: its words alone, in
@@ -4304,7 +4381,8 @@ static void tall_frame(struct screen_open *open)
 
 		tall_text(tall, tall->header->label, text, sizeof(text));
 		tall_text_set(open->header, text);
-		open->header->horizontal_offset = (short)(screen->horizontal_offset - ui_widget_port_past_move() / 2);
+		open->header->horizontal_offset = (short)(screen->horizontal_offset - ui_widget_port_past_move() / 2 +
+			(tall->plates ? TALL_PLATE_TITLE_SHIFT : 0));
 	}
 	tall_tabs_frame(tall);
 	tall_searches_frame(tall);
@@ -4405,6 +4483,8 @@ long halo_screen_width(void);
 void menu_shape_rounded_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill,
 	pixel32 color);
 void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, pixel32 color);
+void menu_shape_cut_set(real const *cut);
+boolean menu_shape_cut_get(real *cut);
 void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bottom);
 void menu_shape_open_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill, pixel32 color,
 	unsigned short round, unsigned short sides);
@@ -4646,6 +4726,16 @@ of plates (a touchscreen's), not of lanes, has its rows' bars alone */
 fill and ring, rounded; where the focused plate's tab meets it, open, the
 tab's ring and fill run on across its edge (CE-E6702BA8's list-detail-panel
 and list-selection-tab) */
+/* the panel's left edge's x at a height: x0 along its straight side, further
+in within a corner's sweep (TALL_PLATE_PANEL_RADIUS) */
+static real tall_panel_curve_x(real x0, real y0, real y1, real y)
+{
+	real r = TALL_PLATE_PANEL_RADIUS;
+	real in = y < y0 + r ? y0 + r - MAX(y, y0) : y > y1 - r ? MIN(y, y1) - (y1 - r) : 0.0f;
+
+	return x0 + r - (real)sqrt((double)(r * r - in * in));
+}
+
 static void tall_plate_panel_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
 {
 	real x0 = (real)(offset.x + widget->horizontal_offset), y0 = (real)(offset.y + widget->vertical_offset);
@@ -4653,26 +4743,23 @@ static void tall_plate_panel_draw(struct screen_tall *tall, struct widget_instan
 	real y1 = y0 + (real)tall_box_of(tall, tall->panel_widget)->height;
 	boolean joined = tall->plate_tab_drawn && tall->plate_tab[0] < x0 + TALL_PLATE_EDGE && tall->plate_tab[1] >= y0 &&
 		tall->plate_tab[2] <= y1;
-	unsigned short round = 15;
 
-	/* (a tab that meets the panel within a corner's sweep squares that
-	corner, as CE's joined row and panel do: the tab's band runs into a
-	straight edge, never a notch in the curve) */
-	if (joined && tall->plate_tab[1] < y0 + TALL_PLATE_PANEL_RADIUS + TALL_PLATE_EDGE)
-		round &= (unsigned short)~1;
-	if (joined && tall->plate_tab[2] > y1 - TALL_PLATE_PANEL_RADIUS - TALL_PLATE_EDGE)
-		round &= (unsigned short)~8;
+	/* (the panel's corners always round (M6 item 1): a tab that meets it
+	within a corner's sweep runs its band out to the curve, which goes on
+	into the tab's edge) */
 	menu_shape_plasma_box(x0, y0, x1, y1, TALL_PLATE_PANEL_RADIUS, TALL_PLATE_EDGE, (pixel32)TALL_PLATE_FOCUSED,
-		(pixel32)TALL_PLATE_RING, round, 15);
+		(pixel32)TALL_PLATE_RING, 15, 15);
 	if (joined)
 	{
 		real tab_x0 = tall->plate_tab[0], tab_y0 = tall->plate_tab[1], tab_y1 = tall->plate_tab[2];
+		real top_x = tall_panel_curve_x(x0, y0, y1, tab_y0 + TALL_PLATE_EDGE);
+		real foot_x = tall_panel_curve_x(x0, y0, y1, tab_y1 - TALL_PLATE_EDGE);
 
-		menu_shape_plasma_box(tab_x0, tab_y0 + TALL_PLATE_EDGE, x0 + TALL_PLATE_EDGE, tab_y1 - TALL_PLATE_EDGE, 0.0f,
-			0.0f, (pixel32)TALL_PLATE_FOCUSED, 0, 0, 0);
-		menu_shape_band(tab_x0, tab_y0, x0, tab_y0 + TALL_PLATE_EDGE, (pixel32)TALL_PLATE_RING,
+		menu_shape_plasma_box(tab_x0, tab_y0 + TALL_PLATE_EDGE, MAX(top_x, foot_x) + TALL_PLATE_EDGE,
+			tab_y1 - TALL_PLATE_EDGE, 0.0f, 0.0f, (pixel32)TALL_PLATE_FOCUSED, 0, 0, 0);
+		menu_shape_band(tab_x0, tab_y0, top_x + TALL_PLATE_EDGE, tab_y0 + TALL_PLATE_EDGE, (pixel32)TALL_PLATE_RING,
 			(pixel32)TALL_PLATE_RING);
-		menu_shape_band(tab_x0, tab_y1 - TALL_PLATE_EDGE, x0, tab_y1, (pixel32)TALL_PLATE_RING,
+		menu_shape_band(tab_x0, tab_y1 - TALL_PLATE_EDGE, foot_x + TALL_PLATE_EDGE, tab_y1, (pixel32)TALL_PLATE_RING,
 			(pixel32)TALL_PLATE_RING);
 	}
 	tall->plate_tab_drawn = FALSE;
@@ -4777,8 +4864,8 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 			menu_shape_plasma_box(x0 - TALL_PLATE_EDGE, y0 - TALL_PLATE_EDGE, x1 + TALL_PLATE_EDGE,
 				y1 + TALL_PLATE_EDGE, TALL_PLATE_TAB_RADIUS, TALL_PLATE_EDGE, (pixel32)TALL_PLATE_FOCUSED,
 				(pixel32)TALL_PLATE_RING, 15, 15);
-		else
-			menu_shape_rounded_box(x0, y0, x1, y1, TALL_PLATE_RADIUS, 0.0f, (pixel32)TALL_PLATE_FILL, 0);
+		/* (an unfocused row: its words alone, no plate behind them, as CE's
+		lists; M6 item 4) */
 		if (row->plate_edited)
 			menu_shape_rounded_box(x0 + TALL_PLATE_BAR_X, y0 + TALL_PLATE_BAR_INSET, x0 + TALL_PLATE_BAR_X + 2.0f,
 				y1 - TALL_PLATE_BAR_INSET, 1.0f, 0.0f, (pixel32)((row->plate_disabled ? 0x55UL : 0xFFUL) << 24 |
@@ -4801,17 +4888,21 @@ static void tall_tabs_draw(struct screen_tall *tall, struct widget_instance cons
 	if (widget == tall->strip)
 	{
 		real sx = (real)(offset.x + widget->horizontal_offset), sy = (real)(offset.y + widget->vertical_offset);
-		real left = 0.0f, right = 0.0f, foot = 0.0f, from = 0.0f, to = 0.0f;
+		real left = 0.0f, right = 0.0f, foot = 0.0f, from = 0.0f, to = 0.0f, shift = 0.0f;
 		boolean any = FALSE, current = FALSE;
 		pixel32 line = (pixel32)TALL_PLATE_RING;
+		short window_from, window_to;
 
 		for (index = 0; index < tall->tab_count; index++)
 		{
 			struct widget_instance const *tab = tall->tab_widgets[index];
+			struct screen_box const *box = tall_box_of(tall, tall->tab_widgets[index]);
 			real x0 = sx + (real)tab->horizontal_offset, x1 = x0 + (real)tall_width(tall, tall->tab_widgets[index]);
 
 			if (!tab->visible)
 				continue;
+			if (box)
+				shift = x0 - (real)box->at_x;
 			left = any ? MIN(left, x0) : x0;
 			right = any ? MAX(right, x1) : x1;
 			foot = sy + (real)tab->vertical_offset + (real)(TALL_TAB_HEIGHT + TALL_FOLDER_HEIGHT) * 0.5f;
@@ -4825,17 +4916,33 @@ static void tall_tabs_draw(struct screen_tall *tall, struct widget_instance cons
 		}
 		if (!any)
 			return;
+		/* (M6 item 10: gliding, the line and the current folder stay
+		between the keys, where the tabs are cut) */
+		if (tall_tabs_window(tall, &window_from, &window_to))
+		{
+			left = MAX(left, shift + (real)window_from + 2.0f);
+			right = MIN(right, shift + (real)window_to - 4.0f);
+			from = MAX(from, left);
+			to = MIN(to, right);
+			current = current && to > from;
+		}
 		left -= TALL_FOLDER_REACH;
 		right += TALL_FOLDER_REACH;
 		if (current)
 		{
-			pixel32 fill = (pixel32)(tall->body->focused_child == tall->strip ? TALL_FOLDER_FOCUSED : TALL_FOLDER_FILL);
+			/* (M6 item 3: no fill under its words but while the tabs have
+			the focus; open at its foot: drawn past it, its foot's line and
+			corners cut off) */
+			pixel32 fill = (pixel32)(tall->body->focused_child == tall->strip ? TALL_FOLDER_FOCUSED : 0);
+			real cut[2], before[2];
+			boolean was_cut = menu_shape_cut_get(before);
 
-			menu_shape_rounded_box(from, foot - (real)TALL_FOLDER_HEIGHT, to, foot, TALL_FOLDER_RADIUS, TALL_FOLDER_LINE,
-				fill, line);
-			/* (open at its foot: its foot's line and corners filled over) */
-			menu_shape_rounded_box(from + TALL_FOLDER_LINE, foot - TALL_FOLDER_RADIUS - TALL_FOLDER_LINE,
-				to - TALL_FOLDER_LINE, foot, 0.0f, 0.0f, fill, 0);
+			cut[0] = was_cut ? before[0] : foot - (real)TALL_FOLDER_HEIGHT - 4.0f;
+			cut[1] = was_cut ? MIN(before[1], foot) : foot;
+			menu_shape_cut_set(cut);
+			menu_shape_rounded_box(from, foot - (real)TALL_FOLDER_HEIGHT, to,
+				foot + TALL_FOLDER_RADIUS + TALL_FOLDER_LINE, TALL_FOLDER_RADIUS, TALL_FOLDER_LINE, fill, line);
+			menu_shape_cut_set(was_cut ? before : NULL);
 			menu_shape_rounded_box(left, foot - TALL_FOLDER_LINE, from + TALL_FOLDER_LINE, foot, 0.0f, 0.0f, line, 0);
 			menu_shape_rounded_box(to - TALL_FOLDER_LINE, foot - TALL_FOLDER_LINE, right, foot, 0.0f, 0.0f, line, 0);
 		}
@@ -4846,12 +4953,23 @@ static void tall_tabs_draw(struct screen_tall *tall, struct widget_instance cons
 	for (index = 0; index < tall->tab_count; index++)
 	{
 		real x, y;
+		struct screen_box const *box;
+		short window_from, window_to;
 
 		if (tall->tab_widgets[index] != widget || !tall->tab_marked[index])
 			continue;
 		x = (real)(offset.x + widget->horizontal_offset) + ((real)tall_width(tall, tall->tab_widgets[index]) +
 			(real)tall->tab_words[index]) * 0.5f + TALL_FOLDER_DOT_GAP;
 		y = (real)(offset.y + widget->vertical_offset) + middle;
+		/* (gliding: a dot past the keys not drawn, as its tab's words are cut
+		there) */
+		if ((box = tall_box_of(tall, tall->tab_widgets[index])) != NULL && tall_tabs_window(tall, &window_from, &window_to))
+		{
+			real shift = (real)(offset.x + widget->horizontal_offset) - (real)box->at_x;
+
+			if (x < shift + (real)window_from || x + 2.0f * TALL_FOLDER_DOT > shift + (real)window_to)
+				continue;
+		}
 		menu_shape_rounded_box(x, y - TALL_FOLDER_DOT, x + 2.0f * TALL_FOLDER_DOT, y + TALL_FOLDER_DOT, TALL_FOLDER_DOT,
 			0.0f, (pixel32)(0xFFUL << 24 | TALL_CONTROL_BLUE), 0);
 	}
@@ -5157,7 +5275,8 @@ static boolean tall_key(struct screen_open *open, struct widget_instance *screen
 		{
 			struct screen_prompt *prompt = prompts[index];
 
-			if (!prompt->widget || !prompt->block || !prompt->block->action || !prompt->widget->visible ||
+			if (!prompt->widget || !prompt->block || !prompt->block->action ||
+				!(prompt->widget->visible || (prompt->block->key_only && tall_shown(tall, prompt->block))) ||
 				(prompt->widget->parent && !prompt->widget->parent->visible) ||
 				tall_key_button(prompt->key) != button || !strcmp(prompt->key, "accept"))
 			{

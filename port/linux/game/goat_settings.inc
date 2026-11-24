@@ -282,6 +282,7 @@ static void goat_link_cell(struct goat_row const *listed, char const *column, st
 static boolean goat_link_value(struct goat_row const *listed, char const *name, char *value, unsigned long size);
 static boolean goat_link_action(struct goat_row const *listed, char const *name);
 static boolean goat_submenu_back(void);
+static boolean goat_in_submenu(void);
 
 /* (notices and config honesty: goat_notice.inc's, the hooks at this file's end) */
 #include "goat_notice.inc"
@@ -1357,6 +1358,14 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 		return value[0] != 0;
 	if (!strcmp(name, "goat.can_restart"))
 		return goat_restart_value(value, size);
+	/* (M6 item 8: BACK alone while nothing waits; SAVE & BACK and CANCEL
+	once a change does) */
+	if (!strcmp(name, "goat.changed") || !strcmp(name, "goat.unchanged"))
+	{
+		if ((settings_pending.count > 0) == !strcmp(name, "goat.changed"))
+			snprintf(value, size, "1");
+		return value[0] != 0;
+	}
 	if (!strcmp(name, "goat.tab"))
 	{
 		char const *tab = settings_spec_tabs[PIN(goat.tab, 0, settings_spec_tab_count - 1)];
@@ -1498,6 +1507,14 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		}
 		return FALSE;
 	}
+	/* (CANCEL, and B: the changes waiting let go of, then back, as BACK;
+	while a number is typed, only it; M6 item 8) */
+	if (!strcmp(name, "goat cancel"))
+	{
+		if (!(goat.typing && !goat.keyboard_up && text_field_editing(NULL)))
+			settings_pending_clear();
+		name = "goat back";
+	}
 	/* (B while a number is typed: let go of, on the screen still; OK: kept
 	first) */
 	if (goat.typing && !goat.keyboard_up && text_field_editing(NULL) && strncmp(name, "goat tab ", 9))
@@ -1531,6 +1548,14 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			settings_pending_write(TRUE);
 			if (goat_not_saved_stay(editing, profile_index) || goat_restart_stay(restart, editing, profile_index))
 				return TRUE;
+			/* (SAVE & BACK in a page: back to the tab's list, the profile
+			still being edited, M6 item 8) */
+			if (goat_in_submenu())
+			{
+				if (editing && !player_ui_get_edit_player_profile())
+					player_ui_begin_editing_profile(profile_index);
+				return goat_submenu_back();
+			}
 		}
 		else
 		{
@@ -1831,11 +1856,17 @@ static boolean goat_link_action(struct goat_row const *listed, char const *name)
 
 /* B on a submenu's page: back to its tab's page, on its link (FALSE on a
 tab's page: B leaves the screen) */
+/* whether a tab's page is open (B goes back to the tab's list) */
+static boolean goat_in_submenu(void)
+{
+	return goat.tab != 0 && goat_sub.name && goat_sub.name[0];
+}
+
 static boolean goat_submenu_back(void)
 {
 	short jump;
 
-	if (goat.tab == 0 || !goat_sub.name || !goat_sub.name[0])
+	if (!goat_in_submenu())
 		return FALSE;
 	jump = goat_submenu_leave(&goat_sub, goat_sub_rows, goat_submenu_rows(TRUE), goat.tab);
 	goat.jump = jump;
