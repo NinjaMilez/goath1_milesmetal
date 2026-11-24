@@ -3646,19 +3646,8 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 			/* (its shorter words where its own would be cut short) */
 			if (cell.fallback[0] && pc_menu_text_width(row->text[column_index], cell.text) > width - room)
 				csmemcpy(cell.text, cell.fallback, sizeof(cell.text));
-			/* (a plate's label ending in a colon; a list's choices take none) */
-			if (tall->plates && !tall->listing && column->block->cell == MENU_SCREEN_CELL_STRONG)
-			{
-				short end;
-
-				for (end = 0; end < MENU_TABLE_TEXT_LENGTH - 2 && cell.text[end]; end++)
-					;
-				if (end)
-				{
-					cell.text[end] = ':';
-					cell.text[end + 1] = 0;
-				}
-			}
+			/* (a plate's label as it is, no colon after it: user 2026-11-24
+			item 19) */
 			if (row->plate_under && column->block->cell == MENU_SCREEN_CELL_STRONG)
 				room = (short)(room + TALL_PLATE_INDENT);
 			drawn = pc_menu_text_fit(row->text[column_index], cell.text, (short)(width - room));
