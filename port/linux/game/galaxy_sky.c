@@ -35,16 +35,22 @@ static char const *const layer_tags[SKY_LAYER_COUNT] =
 	"sky\\planets\\threshold space",
 };
 
-static struct bitmap_data *galaxy_bitmap;
-static struct bitmap_data *layer_bitmaps[SKY_LAYER_COUNT];
+/* the tags (NONE: not in the map), their bitmaps looked up as drawn: a mod's
+bitmap file is plugged in after the tags are loaded (mod_bitmaps.c), so the
+group's bitmap then is the mod's, whose pixels are the ones drawn */
+static long galaxy_group = NONE;
+static long layer_groups[SKY_LAYER_COUNT];
 /* the main view's heading, kept from its last frame (galaxy_sky_camera) */
 static float galaxy_yaw;
 static int galaxy_yaw_seen;
 
 void galaxy_sky_tags_unloaded(void)
 {
-	galaxy_bitmap = NULL;
-	memset(layer_bitmaps, 0, sizeof(layer_bitmaps));
+	long which;
+
+	galaxy_group = NONE;
+	for (which = 0; which < SKY_LAYER_COUNT; which++)
+		layer_groups[which] = NONE;
 	galaxy_yaw_seen = 0;
 	galaxy_image_forget();
 	sky_layers_forget();
@@ -59,13 +65,10 @@ void galaxy_sky_tags_loaded(void)
 
 	galaxy_image_forget();
 	sky_layers_forget();
-	galaxy_bitmap = NULL;
+	galaxy_group = NONE;
 	galaxy_yaw_seen = 0;
 	for (which = 0; which < SKY_LAYER_COUNT; which++)
-	{
-		group = tag_loaded(BITMAP_GROUP_TAG, layer_tags[which]);
-		layer_bitmaps[which] = group == NONE ? NULL : bitmap_group_try_and_get_bitmap(group, 0);
-	}
+		layer_groups[which] = tag_loaded(BITMAP_GROUP_TAG, layer_tags[which]);
 	/* (the layers are replaced only with the galaxy: the menu's sky) */
 	group = tag_loaded(BITMAP_GROUP_TAG, GALAXY_TAG);
 	bitmap = group == NONE ? NULL : bitmap_group_try_and_get_bitmap(group, 0);
@@ -74,7 +77,7 @@ void galaxy_sky_tags_loaded(void)
 	/* (map bitmaps have no header of their own: the texture cache loads
 	the pixels when first drawn, and its header's data word is their
 	base_address, as hud_hires_tags.c reads it) */
-	galaxy_bitmap = bitmap;
+	galaxy_group = group;
 	/* (the display's lines: the camera's window is in the game's 480) */
 	galaxy_image_register((long)(480.0f * halo_screen_pixel_scale() + 0.5f));
 	sky_layers_register();
@@ -82,13 +85,15 @@ void galaxy_sky_tags_loaded(void)
 
 unsigned long galaxy_sky_data(void)
 {
-	return galaxy_bitmap && galaxy_bitmap->cache_block_index != NONE ?
-		(unsigned long)galaxy_bitmap->base_address : 0;
+	struct bitmap_data *bitmap = galaxy_group == NONE ? NULL : bitmap_group_try_and_get_bitmap(galaxy_group, 0);
+
+	return bitmap && bitmap->cache_block_index != NONE ? (unsigned long)bitmap->base_address : 0;
 }
 
 unsigned long sky_layer_data(int which)
 {
-	struct bitmap_data *bitmap = which >= 0 && which < SKY_LAYER_COUNT && galaxy_bitmap ? layer_bitmaps[which] : NULL;
+	struct bitmap_data *bitmap = which >= 0 && which < SKY_LAYER_COUNT && galaxy_group != NONE &&
+		layer_groups[which] != NONE ? bitmap_group_try_and_get_bitmap(layer_groups[which], 0) : NULL;
 
 	return bitmap && bitmap->cache_block_index != NONE ? (unsigned long)bitmap->base_address : 0;
 }
