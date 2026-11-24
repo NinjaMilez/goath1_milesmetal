@@ -1238,6 +1238,64 @@ static boolean goat_segmented(struct goat_row const *listed, struct pc_menu_sett
 		(!_stricmp(first, "OFF") && !_stricmp(second, "ON")));
 }
 
+/* port: whether a choice row is drawn as a slider's bar, its values its
+stops (feedback 2026-11-24-b: "Some items don't have sliders that should"):
+GOAT_LIST_LEAST values or more, not segments, each a number shown as one
+(its word starting with a digit), rising, but a word at either end (OFF,
+DEFAULT, AUTO); not Quality's (its CUSTOM) nor a stick's dead zone (its
+TEST). A click or a drag on the bar picks the nearest value (goat_pick),
+left and right step it, and A or a double click opens its list */
+static boolean goat_choice_bar(struct goat_row const *listed, struct pc_menu_setting const *setting)
+{
+	char word[96];
+	double last = 0.0;
+	short index, numbers = 0;
+
+	if (!listed || !listed->row || !setting || strcmp(listed->row->kind, "choice") ||
+		setting->value_count < GOAT_LIST_LEAST || goat_segmented(listed, setting) ||
+		goat_stick_dead_zone(setting->setting) || !strcmp(setting->setting, "display.graphics"))
+	{
+		return FALSE;
+	}
+	for (index = 0; index < setting->value_count; index++)
+	{
+		char *after;
+		double number = strtod(setting->values[index], &after);
+
+		goat_choice_word(listed, setting, index, word, sizeof(word));
+		if (!setting->values[index][0] || *after || word[0] < '0' || word[0] > '9')
+		{
+			if (index == 0 || index == setting->value_count - 1)
+				continue;
+			return FALSE;
+		}
+		if (numbers && number <= last)
+			return FALSE;
+		last = number;
+		numbers++;
+	}
+	return numbers >= GOAT_LIST_LEAST - 2;
+}
+
+/* port: a choice row's goat_choice_bar, its setting found */
+static boolean goat_row_bar(struct goat_row const *listed)
+{
+	struct pc_menu_setting *setting;
+
+	if (!listed || !listed->row || strcmp(listed->row->kind, "choice"))
+		return FALSE;
+	goat_choice_index(listed, &setting);
+	return goat_choice_bar(listed, setting);
+}
+
+/* port: a choice bar's value's place along it, thousandths */
+static short goat_choice_thousandths(struct pc_menu_setting const *setting, short index)
+{
+	if (index == NONE || setting->value_count < 2)
+		return 0;
+	return (short)((long)index * 1000 / (setting->value_count - 1));
+}
+
 /* port: whether a choice row's A (or a click on it) opens its values in a
 list pop-up (screens/goat_choices.xml, M5): a list's (DROPDOWN), or a
 choice of GOAT_LIST_LEAST values or more not shown as segments; its arrows
@@ -1416,6 +1474,17 @@ static void goat_control(struct goat_row const *listed, struct menu_table_cell *
 				halo_menus_utf16(word, cell->choices[choice], MENU_TABLE_CHOICE_LENGTH);
 			}
 		}
+		else if (goat_choice_bar(listed, setting))
+		{
+			short fallback = goat_choice_default(setting);
+
+			/* (a choice of numbers: a bar, its default marked) */
+			cell->control = MENU_TABLE_CONTROL_BAR;
+			cell->control_value = goat_choice_thousandths(setting, index);
+			cell->control_limit = (short)(index == 0 ? -1 : index == setting->value_count - 1 ? 1 : 0);
+			if (fallback != NONE)
+				cell->control_mark = goat_choice_thousandths(setting, fallback);
+		}
 		else if (goat_choice_listed(listed))
 			cell->opens = MENU_TABLE_OPENS_LIST;
 		else
@@ -1451,11 +1520,14 @@ static boolean goat_pick(struct goat_row const *listed, short pick)
 	if (!strcmp(listed->row->kind, "choice"))
 	{
 		short index = goat_choice_index(listed, &setting);
+		boolean bar = goat_choice_bar(listed, setting);
 		short next;
 
-		if (!setting || setting->value_count < 2 || setting->value_count > MENU_TABLE_CHOICES)
+		if (!setting || setting->value_count < 2 || (!bar && setting->value_count > MENU_TABLE_CHOICES))
 			return FALSE;
-		next = (short)PIN((long)pick * setting->value_count / 1000, 0, setting->value_count - 1);
+		/* (a bar's: its nearest value; segments': the one under it) */
+		next = (short)(bar ? PIN(((long)pick * (setting->value_count - 1) + 500) / 1000, 0, setting->value_count - 1) :
+			PIN((long)pick * setting->value_count / 1000, 0, setting->value_count - 1));
 		/* (Quality's CUSTOM is not one to choose: goat_choice_step's) */
 		if (next == index || (!strcmp(setting->setting, "display.graphics") && !strcmp(setting->values[next], "custom")))
 			return FALSE;
@@ -1923,7 +1995,8 @@ static void goat_drag(short index, short pick)
 {
 	struct goat_row const *listed = goat_row_at(index);
 
-	if (listed && !goat.typing && !goat_row_dimmed(listed) && !strcmp(listed->row->kind, "slider"))
+	if (listed && !goat.typing && !goat_row_dimmed(listed) && (!strcmp(listed->row->kind, "slider") ||
+		goat_row_bar(listed)))
 	{
 		goat.pick_row = 0;
 		goat_pick(listed, pick);
@@ -1940,7 +2013,8 @@ static void goat_pick_frame(void)
 		return;
 	listed = goat_row_at((short)(goat.pick_row - 1));
 	goat.pick_row = 0;
-	if (listed && listed->row && !goat.typing && !strcmp(listed->row->kind, "slider") && goat_pick(listed, goat.pick))
+	if (listed && listed->row && !goat.typing && (!strcmp(listed->row->kind, "slider") || goat_row_bar(listed)) &&
+		goat_pick(listed, goat.pick))
 		ui_play_audio_feedback_sound(SOUND_CURSOR);
 }
 
@@ -2877,7 +2951,11 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			goat.pick_row = 0;
 			if (!goat.typing && !strcmp(listed->row->kind, "slider"))
 				goat_type_begin(widget, listed);
-			return TRUE;
+			/* (a choice bar's: its values' list, below, as its A) */
+			else if (!goat.typing && goat_row_bar(listed))
+				menu_table_control_pick = NONE;
+			if (menu_table_control_pick != NONE)
+				return TRUE;
 		}
 		/* (Ctrl and a click on a slider's bar: its number typed, R581) */
 		if (menu_table_control_pick != NONE && !goat.typing && !strcmp(listed->row->kind, "slider") &&
@@ -2889,7 +2967,8 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		/* port: (a click on a slider's bar: the bar moved there once a
 		double click's time has passed with no second click, goat_pick_frame;
 		user 2026-11-24 item 12) */
-		if (menu_table_control_pick != NONE && !goat.typing && !strcmp(listed->row->kind, "slider"))
+		if (menu_table_control_pick != NONE && !goat.typing && (!strcmp(listed->row->kind, "slider") ||
+			goat_row_bar(listed)))
 		{
 			goat.pick_row = (short)(listed - goat.rows + 1);
 			goat.pick = menu_table_control_pick;
