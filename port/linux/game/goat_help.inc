@@ -99,6 +99,8 @@ static struct goat_help_line const goat_help_sliders[] =
 	{ "TYPING A NUMBER", "On a slider that takes a number, A or a double-click types it. Enter keeps it, Esc forgets it.",
 		NULL },
 	{ "ON A CONTROLLER", "A opens the on-screen keyboard to type the number.", NULL },
+	{ "CHOICES", "Left, right or a click on an arrow steps a choice and stops at its ends. A steps on; only on/off goes round.",
+		NULL },
 	{ "LISTS", "A row of many values opens them in a list. Choose one with A.", NULL },
 	{ "MOVING AROUND", "Tabs, rows and going back.", "moving" },
 };

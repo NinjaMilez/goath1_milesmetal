@@ -3454,6 +3454,37 @@ static short tall_control_at(struct screen_row_widgets const *row, short x)
 	return NONE;
 }
 
+/* port: which of a row's value's arrows x (the screen's) is on: -1 its left,
+1 its right, 0 neither (feedback 2026-11-24-b): each as wide as the room the
+drawing keeps for it at its place's ends (a plate's TALL_PLATE_ARROW_ROOM, a
+bar's TALL_CONTROL_ARROW), none on a value opening a list, a page or the
+changes, on segments or on one with no arrows (tall_control_at, the draw) */
+static short tall_control_arrow(struct screen_row_widgets const *row, short x)
+{
+	short column_index;
+
+	for (column_index = 0; column_index < TALL_MAXIMUM_COLUMNS; column_index++)
+	{
+		short control = row->control[column_index];
+		short left, width, arrow;
+
+		if (!row->text[column_index] || (!row->control_spin[column_index] && control != MENU_TABLE_CONTROL_BAR))
+			continue;
+		if (row->control_opens[column_index] != MENU_TABLE_OPENS_NONE)
+			return 0;
+		arrow = (short)(row->control_spin[column_index] ? TALL_PLATE_ARROW_ROOM : TALL_CONTROL_ARROW);
+		tall_control_span(row, column_index, &left, &width);
+		if (width < 2 * arrow)
+			return 0;
+		if (x >= left && x < left + arrow)
+			return -1;
+		if (x >= left + width - arrow && x < left + width)
+			return 1;
+		return 0;
+	}
+	return 0;
+}
+
 static boolean tall_rows_over(struct screen_tall *tall, short x, short y);
 
 /* port: a row's value's place as its action runs, where a list pop-up it
@@ -5756,11 +5787,14 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 		case _target_row:
 		{
 			long column_index;
-			short x, y;
+			short x = 0, y = 0;
+			/* (its click read once, for each place along the row below:
+			feedback 2026-11-24-b, the pin's check took it before) */
+			boolean clicked = screen_take_click(&x, &y);
 
 			/* port: (a click on its pin mark: the table's pin, item 17) */
 			if (tall->table && tall->table->pin_action && tall->plates && tall->rows[target->index].plate_pin &&
-				screen_take_click(&x, &y))
+				clicked)
 			{
 				struct screen_box const *box = tall_box_of(tall, tall->rows[target->index].row);
 				real left = box ? (real)box->at_x + tall_pin_left(&tall->rows[target->index]) : 0.0f;
@@ -5780,7 +5814,7 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 
 				if (!tall->columns[column_index].block->action || !cell || !cell->visible)
 					continue;
-				if (screen_take_click(&x, &y))
+				if (clicked)
 				{
 					short left = tall_box_of(tall, cell)->at_x;
 
@@ -5794,6 +5828,23 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 				}
 				break;
 			}
+			/* port: (a click on its value's left or right arrow: its table's
+			left or right, as the keys, stopping at its ends; A, or a click on
+			the value, steps on: feedback 2026-11-24-b, a left arrow's click
+			stepped right) */
+			if (clicked && tall->table)
+			{
+				short side = tall_control_arrow(&tall->rows[target->index], x);
+				char const *step = side < 0 ? tall->table->left_action : side > 0 ? tall->table->right_action : NULL;
+
+				if (step)
+				{
+					screen_action_row = target->index;
+					result = screen_action_run(widget, event, step, deleted);
+					screen_action_row = NONE;
+					return result;
+				}
+			}
 			if (!target->action)
 				return FALSE;
 			/* (a click or a tap on a control cell's segments or bar: where
@@ -5806,14 +5857,14 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 					if (row->control[column_index] == MENU_TABLE_CONTROL_SEGMENTS ||
 						row->control[column_index] == MENU_TABLE_CONTROL_BAR)
 					{
-						if (screen_take_click(&x, &y))
+						if (clicked)
 							menu_table_control_pick = tall_control_at(row, x);
 						/* port: (a second click on a slider's bar of a table
 						scrolling by the pixel, soon and close by: its number
 						typed, M5) */
 						if (tall->scrolls && menu_table_control_pick != NONE &&
 							row->control[column_index] == MENU_TABLE_CONTROL_BAR &&
-							menu_slider_press(&tall->slider_clicks, (float)x, (float)y, 0.0f, 1.0f,
+							clicked && menu_slider_press(&tall->slider_clicks, (float)x, (float)y, 0.0f, 1.0f,
 								(long)ui_widget_port_milliseconds()) == MENU_SLIDER_DOUBLE)
 						{
 							menu_table_control_pick = MENU_TABLE_CONTROL_TYPED;

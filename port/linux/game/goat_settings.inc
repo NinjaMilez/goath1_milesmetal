@@ -1275,16 +1275,16 @@ static short goat_choice_default(struct pc_menu_setting const *setting)
 	return NONE;
 }
 
-/* port: whether A wraps a choice row past its last value to its first:
-only where the first is plainly next, a pair (a toggle), a cycler's loop or
-a segmented row's peers (shown as arrows when their words do not fit as
-segments: DISPLAY MODE's, user 2026-11-24 item 5); an ordered list (a list,
-a quality or a count) stops at its end, as its arrows do (R385, B4) */
+/* port: whether A wraps a choice row past its last value to its first: a
+toggle's alone (two values, on and off: A flips it); every other choice (a
+list, a cycler, segments shown as arrows) stops at its last value, as left,
+right and its arrows (a click on them, tall_control_arrow) stop at its ends,
+the arrow dimmed (feedback 2026-11-24-b: "loop back around to the first
+option"; before, cyclers and segments wrapped on A, R385, B4) */
 static boolean goat_choice_wraps(struct goat_row const *listed, struct pc_menu_setting const *setting)
 {
-	return setting && (setting->value_count == 2 ||
-		(listed->spec != NONE && (settings_spec_rows[listed->spec].control == SETTINGS_SPEC_CYCLER ||
-		settings_spec_rows[listed->spec].control == SETTINGS_SPEC_SEGMENTED)));
+	(void)listed;
+	return setting && setting->value_count == 2;
 }
 
 /* a choice's value kept as a change, unless it is the setting's own */

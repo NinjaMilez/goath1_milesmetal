@@ -819,8 +819,10 @@ from `tools/settings_spec.json` (GOAT H1's settings sheet): each sheet row point
 so the value, choices, slider stops and conditions are the page's own (`when=` hides a row, `enabled=` dims it).
 `python tools/settings_spec.py --check` fails if the table is not the sheet's or a row is no longer a page's.
 
-Left and right (`goat left`, `goat right`) step a choice or a slider; A (`goat row`) steps a choice and opens the
-page of any other row (a binding, a status row, a link). Changes wait in `settings_pending`, as the stock pages'
+Left and right (`goat left`, `goat right`) step a choice or a slider, as a click on the value's left or right
+arrow does (`tall_control_arrow`), stopping at its ends (the arrow dimmed); A (`goat row`), or a click on the value,
+steps a choice on, wrapping only a toggle's two values (every other choice stops at its last; feedback 2026-11-24-b),
+and opens the page of any other row (a binding, a status row, a link). Changes wait in `settings_pending`, as the stock pages'
 do: APPLY (Y or F, `goat apply`; drawn once a change waits) writes them, Settings staying up on the page or the
 tab's list (feedback 2026-11-24-b). B (`goat cancel`) goes back; while changes wait at a tab's list it asks first
 (`screens/goat_leave`, "SAVE CHANGES?": SAVE, `goat leave save`, writes them as OK does and goes back; DISCARD, `goat
