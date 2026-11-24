@@ -338,6 +338,11 @@ struct settings_spec_row const settings_spec_rows[] =
 		"output_device", SETTINGS_SPEC_DROPDOWN, 0,
 		"", "", "", "the computer version",
 		"speakers headphones headset sound card playback output device audio no wrong", "" },
+	{ "C007", 3, "OUTPUT", "SPEAKERS",
+		"main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_test/audio_test_screen",
+		"channels", SETTINGS_SPEC_SEGMENTED, 0,
+		"", "", "", "",
+		"surround speakers 7.1 dolby home theatre stereo channels speaker 5.1 setup theater", "" },
 	{ "S012", 3, "OUTPUT", "3D AUDIO",
 		"main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_settings_screen",
 		"spatial", SETTINGS_SPEC_SEGMENTED, 0,
@@ -1376,5 +1381,5 @@ short const settings_spec_quick[] =
 };
 
 short const settings_spec_tab_count = 10;
-short const settings_spec_row_count = 270;
+short const settings_spec_row_count = 271;
 short const settings_spec_quick_count = 0;
