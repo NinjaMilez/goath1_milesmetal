@@ -62,6 +62,7 @@ static struct goat_help_line const goat_help_keyboard[] =
 	{ "ENTER, ESC", "Enter is A, Esc is B.", NULL },
 	{ "F", "Saves the changes and goes back (SAVE & BACK).", NULL },
 	{ "F1", "Lists the changes waiting.", NULL },
+	{ "DELETE", "Lets go of the change to the row chosen (RESET, X). E turns the tab, as RB does.", NULL },
 	{ "/", "Pins the row chosen, or unpins it.", "pins" },
 };
 
@@ -70,7 +71,7 @@ static struct goat_help_line const goat_help_changes[] =
 	{ "CHANGED ROWS", "A changed row has a blue bar at its left, and its tab a dot, until the change is saved.",
 		NULL },
 	{ "CHANGES WAITING", "The count at the top right. A click on it, F1 or View lists them.", NULL },
-	{ "RESET", "X lets go of the change to the row chosen.", NULL },
+	{ "RESET", "X or Delete lets go of the change to the row chosen.", NULL },
 	{ "SAVE & BACK", "Y or F saves every change and goes back.", NULL },
 	{ "LEAVING", "B with changes waiting asks first: SAVE, DISCARD or CANCEL.", NULL },
 	{ "DISPLAY CHANGES", "A saved display change asks KEEP or REVERT. It reverts by itself after 20 seconds, and any other key gives it 20 more.",

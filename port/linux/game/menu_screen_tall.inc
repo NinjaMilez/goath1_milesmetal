@@ -1027,8 +1027,9 @@ static short tall_key_button(char const *key)
 	return NONE;
 }
 
-/* the keyboard's key a prompt's button is drawn as (tools/port_settings.py's
-BROWSER_KEYS: a screen with a table has the browsers' keys), for its width */
+/* the keyboard's key a prompt's button is drawn as, for its width: the
+names ui_widget_port_menu_key gives, by xinput_sdl.c's keys (X is Tab in a
+server browser, Del on GOAT H1's Settings, E elsewhere) */
 static char const *tall_keyboard_key(char const *key)
 {
 	static struct
@@ -1037,11 +1038,13 @@ static char const *tall_keyboard_key(char const *key)
 		char const *name;
 	} const names[] =
 	{
-		{ "accept", "Enter" }, { "back", "Esc" }, { "x", "Tab" }, { "y", "F" }, { "lb", "Q" }, { "rb", "E" },
+		{ "accept", "Enter" }, { "back", "Esc" }, { "y", "F" }, { "lb", "Q" }, { "rb", "E" },
 		{ "lt", "L" }, { "rt", "R" }, { "r3", "/" }, { "view", "F1" },
 	};
 	long index;
 
+	if (!strcmp(key, "x"))
+		return halo_keyboard_browser_keys_active() ? "Tab" : halo_keyboard_menu_tabs_active() ? "Del" : "E";
 	for (index = 0; index < NUMBEROF(names); index++)
 	{
 		if (!strcmp(names[index].key, key))

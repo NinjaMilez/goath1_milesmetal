@@ -12,7 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run  # noqa: E402
 
-CASES = ["keys", "scores", "unnamed", "browser", "settings", "mouse-back", "back-buttons", "back-held-over-switch"]
+CASES = ["keys", "scores", "unnamed", "browser", "goat-settings", "settings", "mouse-back", "back-buttons", "back-held-over-switch"]
 
 # a fault in the code, and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -22,8 +22,13 @@ NEGATIVE_CONTROLS = {
     "a-unnamed": ("menu", ('\tcase _icon_a_button:\n\t\treturn "Enter";\n', ""), "scores"),
     # the keyboard's B without Escape
     # Tab as X (delete) in the Profiles screen, as the browsers'
-    "tab-deletes": ("keyboard", ("(browser ? k[SDL_SCANCODE_TAB] : k[SDL_SCANCODE_E])", "k[SDL_SCANCODE_TAB]"),
-                    "browser"),
+    "tab-deletes": ("keyboard", ("(browser ? k[SDL_SCANCODE_TAB] : !halo_keyboard_menu_tabs_active() && k[SDL_SCANCODE_E])",
+                                 "k[SDL_SCANCODE_TAB]"), "browser"),
+    # GOAT H1's Settings' E as X too: turning the tab lets go of the row's change (its RESET)
+    "e-resets-on-settings": ("keyboard", ("!halo_keyboard_menu_tabs_active() && k[SDL_SCANCODE_E]", "k[SDL_SCANCODE_E]"),
+                             "goat-settings"),
+    # Settings' X drawn as E, which turns the tab (the X prompt read "Tab" or "E", not its key)
+    "settings-x-drawn-e": ("menu", ('halo_keyboard_menu_tabs_active() ? "Del" : "E"', '"E"'), "goat-settings"),
     # the browsers' Filters (the left trigger) drawn as L, which presses nothing
     "l-not-left-trigger": ("keyboard", ("analog(!settings && k[SDL_SCANCODE_L])", "analog(0)"), "keys"),
     # the D-pad's left drawn as the right arrow (the lobby's CHANGE TEAM)

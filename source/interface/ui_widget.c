@@ -1464,6 +1464,9 @@ struct bitmap_data const *hud_hires_sprite_bitmap(
 and whether a server browser's are the menus' (port/linux/src/xinput_sdl.c) */
 int halo_keyboard_browser_keys_active(
 	void);
+/* (and whether GOAT H1's Settings' are: its X is Delete, E its next tab) */
+int halo_keyboard_menu_tabs_active(
+	void);
 boolean hud_key_prompt_draw(
 	short local_player_index,
 	short game_control,
@@ -4823,11 +4826,12 @@ static void render_state_bitmap(
 with (port/linux/src/xinput_sdl.c's keyboard_gamepad, the controller the
 keyboard is in the menus): A as Enter (or Space), B as Esc (or Backspace),
 X as E (the delete of Load Game, Profiles and the gametypes), or in a server
-browser as Tab (its sort: halo_keyboard_browser_keys_active), Y as F (their
+browser as Tab (its sort: halo_keyboard_browser_keys_active), or on GOAT H1's
+Settings as Del (its RESET: E is its next tab, halo_keyboard_menu_tabs_active), Y as F (their
 favorite), LB and RB (the white and black buttons, Settings' and the
 browsers' tabs) as Q and E, the right trigger (Multiplayer's and the
 browsers' refresh) as R, the left trigger (the browsers' Filters) as L, back
-as F1, in a server browser R3 (its SEARCH) as /, the D-pad's left and right
+as F1, in a server browser R3 (its SEARCH) as /, and on Settings (its PIN), the D-pad's left and right
 as the arrow keys that press them, < and > (the lobby's CHANGE TEAM: the
 menus' fonts have no arrows); NULL for the others (the D-pad's up and down,
 Start and the sticks), drawn as the controller's */
@@ -4841,7 +4845,7 @@ static char const *ui_widget_port_menu_key(
 	case _icon_b_button:
 		return "Esc";
 	case _icon_x_button:
-		return halo_keyboard_browser_keys_active() ? "Tab" : "E";
+		return halo_keyboard_browser_keys_active() ? "Tab" : halo_keyboard_menu_tabs_active() ? "Del" : "E";
 	case _icon_black_button:
 		return "E";
 	case _icon_right_trigger:
@@ -4855,7 +4859,7 @@ static char const *ui_widget_port_menu_key(
 	case _icon_back_button:
 		return "F1";
 	case _icon_right_thumb:
-		return halo_keyboard_browser_keys_active() ? "/" : NULL;
+		return halo_keyboard_browser_keys_active() || halo_keyboard_menu_tabs_active() ? "/" : NULL;
 	case _icon_dpad_left:
 		return "<";
 	case _icon_dpad_right:

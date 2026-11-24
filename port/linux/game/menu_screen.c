@@ -62,6 +62,9 @@ long menu_tags_flags(long tag_index);
 short menu_tags_legend_growth(long legends_tag);
 unsigned long menu_tags_pause_rows(short local_player_index);
 int halo_keyboard_prompts(void);
+/* (xinput_sdl.c: whose keys the menus' prompts name, the tall layout's widths) */
+int halo_keyboard_browser_keys_active(void);
+int halo_keyboard_menu_tabs_active(void);
 boolean config_boolean(char const *name);
 struct widget_instance *ui_widget_port_add_child(struct widget_instance *parent, long tag_index,
 	struct widget_instance *before);

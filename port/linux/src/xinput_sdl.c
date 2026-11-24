@@ -1252,9 +1252,10 @@ static void keyboard_gamepad(const struct platform_input_state *input, XINPUT_GA
 #endif
 	/* (Delete and E as X: Load Game's, Profiles' and the gametypes' delete;
 	in a server browser Tab instead, its sort, drawn as Tab in the menus'
-	prompts while the keyboard and mouse play: ui_widget.c) */
+	prompts while the keyboard and mouse play: ui_widget.c; on GOAT H1's
+	Settings Delete alone, its RESET, drawn as Del: E is its next tab, RB) */
 	pad->bAnalogButtons[XINPUT_GAMEPAD_X] |= analog(k[SDL_SCANCODE_DELETE] ||
-		(browser ? k[SDL_SCANCODE_TAB] : k[SDL_SCANCODE_E]));
+		(browser ? k[SDL_SCANCODE_TAB] : !halo_keyboard_menu_tabs_active() && k[SDL_SCANCODE_E]));
 	/* (Q and E as LB and RB, the white and black buttons: Settings' and the
 	server browsers' tabs) */
 	pad->bAnalogButtons[XINPUT_GAMEPAD_WHITE] |= analog(k[SDL_SCANCODE_Q]);
