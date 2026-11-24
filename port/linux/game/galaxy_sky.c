@@ -24,10 +24,14 @@ float halo_screen_pixel_scale(void);
 #define GALAXY_TAG "sky\\sky_x10\\bitmaps\\galaxy"
 
 static struct bitmap_data *galaxy_bitmap;
+/* the main view's heading, kept from its last frame (galaxy_sky_camera) */
+static float galaxy_yaw;
+static int galaxy_yaw_seen;
 
 void galaxy_sky_tags_unloaded(void)
 {
 	galaxy_bitmap = NULL;
+	galaxy_yaw_seen = 0;
 	galaxy_image_forget();
 }
 
@@ -38,6 +42,7 @@ void galaxy_sky_tags_loaded(void)
 
 	galaxy_image_forget();
 	galaxy_bitmap = NULL;
+	galaxy_yaw_seen = 0;
 	group = tag_loaded(BITMAP_GROUP_TAG, GALAXY_TAG);
 	bitmap = group == NONE ? NULL : bitmap_group_try_and_get_bitmap(group, 0);
 	if (!bitmap)
@@ -56,7 +61,15 @@ unsigned long galaxy_sky_data(void)
 		(unsigned long)galaxy_bitmap->base_address : 0;
 }
 
+void galaxy_sky_camera(const struct render_camera *camera)
+{
+	galaxy_yaw = atan2f(camera->forward.j, camera->forward.i);
+	galaxy_yaw_seen = 1;
+}
+
 void galaxy_sky_begin_frame(void)
 {
-	galaxy_image_frame(atan2f(render.camera.forward.j, render.camera.forward.i));
+	/* (from the first view drawn, so the turn starts at the menu's first heading) */
+	if (galaxy_yaw_seen)
+		galaxy_image_frame(galaxy_yaw);
 }
