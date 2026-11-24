@@ -2585,6 +2585,17 @@ static struct screen_tall *menu_screen_scrolling(struct widget_instance const *w
 }
 
 
+/* port: whether the pointer at a place is over the rows of a table
+scrolling by the pixel (ui_widget.c's hover): they choose their row by the
+pointer and sound the row it enters themselves (menu_scroll's entered), so
+the engine's hover sounds none there (feedback 24-26) */
+boolean menu_screen_rows_sound_hover(struct widget_instance *screen, short x, short y)
+{
+	struct screen_tall *tall = menu_screen_scrolling(screen);
+
+	return tall && tall_rows_over(tall, x, y);
+}
+
 /* port: a click on nothing (ui_widget.c's ui_mouse_update) on a list
 pop-up's screen outside its box: the pop-up closed as B closes it (M7 item
 19; TRUE: so) */

@@ -1857,6 +1857,12 @@ static void goat_scroll_update(struct menu_table_view *view)
 
 		scroll->pointer_y = view->pointer;
 		menu_scroll_after_scroll(scroll, goat_hover_takes, NULL);
+		/* (feedback 24-26: a row the pointer moved onto that takes the
+		highlight sounds once, up or down, again only after it left; a
+		heading or a dimmed row none, nor a row the wheel brought under it) */
+		if (scroll->entered != MENU_SCROLL_NONE && view->pointer != goat.pointer_was)
+			ui_play_audio_feedback_sound(SOUND_CURSOR);
+		scroll->entered = MENU_SCROLL_NONE;
 		/* (M7 item 12: a row only part in sight that the pointer moved onto
 		scrolled whole into sight; not one the wheel brought under it) */
 		if (scroll->chosen != was && scroll->chosen == scroll->hover && view->pointer != goat.pointer_was)

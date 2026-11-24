@@ -24,6 +24,10 @@ struct menu_scroll
 	short count;
 	short chosen;
 	short hover;
+	/* port: the row the pointer last came onto and took (MENU_SCROLL_NONE:
+	none since its reader cleared it; never a heading or a dimmed row), and
+	the row it was over before (NONE: off the rows, or the device took over) */
+	short entered, hover_was;
 	int pointer_active;
 	float pointer_x, pointer_y, device_x, device_y;
 	/* port: Pointer motion has no eligibility callback, so retain the latest table callback. */

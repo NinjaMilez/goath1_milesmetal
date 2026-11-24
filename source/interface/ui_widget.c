@@ -7268,6 +7268,11 @@ a click (or the d-pad): the server browser's game stays chosen
 (menu_functions.c) */
 static boolean ui_mouse_hovered_last = FALSE;
 static short ui_mouse_hover_x, ui_mouse_hover_y;
+/* port: the widget the pointer passing over last took the focus to (NULL:
+over none since): its sound once, until the pointer leaves it (feedback 26:
+a widget whose screen takes the focus back each frame, as GOAT H1's tabs,
+sounded at every move); compared, never followed */
+static struct widget_instance const *ui_mouse_hover_entered = NULL;
 /* port: the wheel steps a row its own left and right step through
 (ui_widget_port_wheel_sideways: Choose Mission's cards) a card a notch, but
 no sooner than this after its last step, the notches between dropped
@@ -8659,22 +8664,32 @@ static boolean ui_mouse_tap_chooses_first(
 }
 
 /* moves the focus to the widget as the d-pad would, with the selection of
-the column lists on the way (widget_event_function_list_widget_goto_next_item) */
-static void ui_mouse_give_focus(
+the column lists on the way (widget_event_function_list_widget_goto_next_item);
+port: without its sound (TRUE: the focus moved) */
+static boolean ui_mouse_take_focus(
 	struct widget_instance *widget)
 {
 	struct widget_instance *ancestor;
 
 	ui_mouse_focused_last = TRUE;
 	if (ui_mouse_widget_has_focus(widget))
-		return;
+		return FALSE;
 	widget_instance_give_focus_directly(widget_instance_get_topmost_parent(widget), widget);
 	for (ancestor = widget; ancestor->parent; ancestor = ancestor->parent)
 	{
 		if (ancestor->parent->type == _ui_widget_type_column_list)
 			ancestor->parent->parameters.list.selected_index = (short)ui_mouse_child_index(ancestor);
 	}
-	ui_play_audio_feedback_sound(_ui_audio_feedback_cursor);
+
+	return TRUE;
+}
+
+/* moves the focus to the widget, its sound if it moved */
+static void ui_mouse_give_focus(
+	struct widget_instance *widget)
+{
+	if (ui_mouse_take_focus(widget))
+		ui_play_audio_feedback_sound(_ui_audio_feedback_cursor);
 
 	return;
 }
@@ -9007,6 +9022,8 @@ port/linux/game/menu_screen.c): the wheel scrolls its view, not its focus,
 and a resting pointer's jitter takes no focus from the d-pad */
 boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x, short y);
 boolean menu_screen_pointer_rests(struct widget_instance *screen, short x, short y, boolean moved);
+/* port: (its rows sound the row the pointer enters themselves) */
+boolean menu_screen_rows_sound_hover(struct widget_instance *screen, short x, short y);
 /* port: a click on nothing outside a list pop-up's box closes it (M7 item
 19) */
 boolean menu_screen_click_outside(struct widget_instance *screen, short x, short y);
@@ -9291,6 +9308,8 @@ static void ui_widgets_process_mouse(
 		}
 		if (!ui_mouse_press_count && ui_mouse_hover_pending)
 		{
+			struct widget_instance const *entered = NULL;
+
 			ui_mouse_hover_pending = FALSE;
 			target = ui_mouse_target_at(ui_mouse_hover_x, ui_mouse_hover_y);
 			if (target)
@@ -9306,7 +9325,14 @@ static void ui_widgets_process_mouse(
 					if (!ui_mouse_selection_row(target->widget) &&
 						!(target->kind == _ui_mouse_target_item && ui_mouse_pointer_is_touch))
 					{
-						ui_mouse_give_focus(target->widget);
+						/* port: (feedback 24-26: its sound once as the
+						pointer enters it, up or down, again only after it
+						left; none over a pixel-scrolling table's rows,
+						which sound their own: menu_screen_rows_sound_hover) */
+						if (ui_mouse_take_focus(target->widget) && target->widget != ui_mouse_hover_entered &&
+							!menu_screen_rows_sound_hover(ui_mouse_menu(), ui_mouse_hover_x, ui_mouse_hover_y))
+							ui_play_audio_feedback_sound(_ui_audio_feedback_cursor);
+						entered = target->widget;
 						/* port: (ui_mouse_hovered_last) */
 						ui_mouse_hovered_last = TRUE;
 						/* port: (ui_widget_port_take_point) */
@@ -9325,6 +9351,7 @@ static void ui_widgets_process_mouse(
 					break;
 				}
 			}
+			ui_mouse_hover_entered = entered;
 		}
 		if (!ui_mouse_press_count && ui_mouse_click_pending)
 		{

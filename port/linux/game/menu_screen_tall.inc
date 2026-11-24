@@ -3597,7 +3597,10 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 
 		if (!tall_under_listing(tall) && tall_rows_over(tall, pointer_x, pointer_y))
 		{
-			view->cursor = (float)(pointer_y - tall->rows_y);
+			/* (feedback 23: a row's band centred on its drawn box, half the
+			gap between plates above it and half below; not the box's top
+			and all the gap under it, where the row above kept the pointer) */
+			view->cursor = (float)(pointer_y - tall->rows_y) + (float)(tall->row_step - tall->row_height) / 2.0f;
 			/* (not while the pointer rests where the click that put this
 			screen on top left it: tall_pointer_moved_since_top) */
 			tall_pointer_top_seen(widget_instance_get_topmost_parent(screen));

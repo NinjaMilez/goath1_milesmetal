@@ -105,6 +105,33 @@ int main(int argc, char **argv)
 		menu_scroll_thumb_drag(&s, 100.0f, top, 1000.0f);
 		CHECK(CLOSE(s.offset, menu_scroll_most(&s)) && CLOSE(s.target, s.offset), "thumb drag did not snap to end");
 	}
+	CASE("entered")
+	{
+		/* a row the pointer comes onto is entered once, either way; a heading
+		none; off the rows and back, again */
+		menu_scroll_init(&s, 6, 10.0f, 60.0f);
+		s.chosen = 1;
+		menu_scroll_after_scroll(&s, takes, (void *)headings);
+		menu_scroll_pointer(&s, 20.0f, 25.0f, 0);
+		CHECK(s.entered == 2, "pointer onto row 2 entered %d", s.entered);
+		s.entered = MENU_SCROLL_NONE;
+		menu_scroll_pointer(&s, 20.0f, 27.0f, 0);
+		menu_scroll_after_scroll(&s, takes, (void *)headings);
+		CHECK(s.entered == MENU_SCROLL_NONE, "moving within row 2 entered %d", s.entered);
+		menu_scroll_pointer(&s, 20.0f, 15.0f, 0);
+		CHECK(s.entered == 1, "moving up onto row 1 entered %d", s.entered);
+		s.entered = MENU_SCROLL_NONE;
+		menu_scroll_pointer(&s, 20.0f, 5.0f, 0);
+		CHECK(s.entered == MENU_SCROLL_NONE && s.chosen == 1, "heading entered %d, chosen %d", s.entered, s.chosen);
+		menu_scroll_pointer(&s, 20.0f, 15.0f, 0);
+		CHECK(s.entered == 1, "back from the heading onto row 1 entered %d", s.entered);
+		s.entered = MENU_SCROLL_NONE;
+		s.pointer_active = 0;
+		menu_scroll_after_scroll(&s, takes, (void *)headings);
+		s.pointer_active = 1;
+		menu_scroll_after_scroll(&s, takes, (void *)headings);
+		CHECK(s.entered == 1, "off the rows and back onto row 1 entered %d", s.entered);
+	}
 	CASE("repeat")
 	{
 		memset(&repeat, 0, sizeof(repeat));

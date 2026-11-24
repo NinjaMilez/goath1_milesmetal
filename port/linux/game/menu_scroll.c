@@ -35,7 +35,14 @@ static int menu_scroll_can_take(struct menu_scroll const *s, short row)
 static void menu_scroll_focus_hover(struct menu_scroll *s)
 {
 	if (s->pointer_active && s->hover != MENU_SCROLL_NONE && menu_scroll_can_take(s, s->hover))
+	{
+		/* (a row it came onto, from either side: entered once, until it
+		leaves) */
+		if (s->hover != s->hover_was)
+			s->entered = s->hover;
 		s->chosen = s->hover;
+	}
+	s->hover_was = s->pointer_active ? s->hover : MENU_SCROLL_NONE;
 }
 
 void menu_scroll_init(struct menu_scroll *s, short count, float step, float view)
@@ -47,6 +54,8 @@ void menu_scroll_init(struct menu_scroll *s, short count, float step, float view
 	s->content = s->count * s->step;
 	s->chosen = MENU_SCROLL_NONE;
 	s->hover = MENU_SCROLL_NONE;
+	s->entered = MENU_SCROLL_NONE;
+	s->hover_was = MENU_SCROLL_NONE;
 }
 
 float menu_scroll_most(struct menu_scroll const *s)
@@ -196,6 +205,8 @@ void menu_scroll_after_scroll(struct menu_scroll *s, menu_scroll_takes takes, vo
 		s->hover = menu_scroll_row_at(s, s->pointer_y);
 		menu_scroll_focus_hover(s);
 	}
+	else
+		s->hover_was = MENU_SCROLL_NONE;
 }
 
 void menu_scroll_thumb(struct menu_scroll const *s, float track, float *top, float *height)

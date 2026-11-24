@@ -11,7 +11,7 @@ from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E
 
 SOURCE = "port/linux/game/menu_scroll.c"
 HEADER = "port/linux/game/menu_scroll.h"
-CASES = ["nowrap", "disabled", "wheel", "hover", "slop", "reveal", "ease", "thumb", "repeat", "slider", "typed"]
+CASES = ["nowrap", "disabled", "wheel", "hover", "entered", "slop", "reveal", "ease", "thumb", "repeat", "slider", "typed"]
 FUNCTIONS = ("menu_scroll_clamp", "menu_scroll_can_take", "menu_scroll_focus_hover", "menu_scroll_init",
              "menu_scroll_most", "menu_scroll_to", "menu_scroll_resize", "menu_scroll_wheel", "menu_scroll_tick",
              "menu_scroll_reveal", "menu_scroll_step", "menu_scroll_row_at", "menu_scroll_first", "menu_scroll_shift",
@@ -23,6 +23,8 @@ NEGATIVE_CONTROLS = {
     "wrap": (("row = direction > 0 ? (short)(s->count - 1) : 0;", "row = direction > 0 ? 0 : (short)(s->count - 1);"), "nowrap"),
     "wheel-focus": (("menu_scroll_to(s, s->target + notches * rows_per_notch * s->step);", "s->chosen = 0;\n\tmenu_scroll_to(s, s->target + notches * rows_per_notch * s->step);"), "wheel"),
     "no-hover-refresh": (("s->hover = menu_scroll_row_at(s, s->pointer_y);", "s->hover = MENU_SCROLL_NONE;"), "hover"),
+    # entered on every pointer move over a row (the hover's sound repeating, feedback 26)
+    "entered-every-move": (("if (s->hover != s->hover_was)", "if (1)"), "entered"),
     "no-slop": (("dx * dx + dy * dy < MENU_SCROLL_POINTER_SLOP * MENU_SCROLL_POINTER_SLOP", "dx * dx + dy * dy < 0"), "slop"),
     "no-ease": (("amount = 1.0f - (float)exp(-(double)elapsed_ms / (double)MENU_SCROLL_EASE_MS);", "amount = 2.0f;"), "ease"),
     "reveal-top": (("menu_scroll_to(s, bottom - s->view);", "menu_scroll_to(s, top);"), "reveal"),
