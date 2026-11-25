@@ -1631,6 +1631,21 @@ static void report_processor(char *text, size_t size)
 		snprintf(text, size, "unknown");
 }
 
+/* the build and system details Settings' ABOUT copies (R646): the lines a
+report's System section starts with, for a problem report written by hand
+(nothing is sent) */
+void report_about_text(char *text, size_t size)
+{
+	char build[160], processor[256];
+
+	if (!text || !size)
+		return;
+	updater_build_text(build, sizeof(build));
+	report_processor(processor, sizeof(processor));
+	snprintf(text, size, "GOAT H1\nBuild: %s\nPlatform: %s\nGPU: %s\nProcessor: %s\n", build, report_platform(),
+		xgpu_backend_device()[0] ? xgpu_backend_device() : "unknown (no renderer)", processor);
+}
+
 /* whether a file of a maps folder is a map counted (a cache file, not a
 resource map nor a download unfinished) */
 int report_map_counted(const char *name)

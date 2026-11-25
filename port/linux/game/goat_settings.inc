@@ -350,6 +350,8 @@ static void goat_notice_clear(void);
 static void goat_notice_set(char const *text);
 static boolean goat_not_saved_stay(boolean editing, long profile_index);
 static boolean goat_notice_value(char const *name, char *value, unsigned long size);
+static void goat_notice_help_first(char *value, unsigned long size);
+static void goat_about_copy(void);
 static void goat_help_more(struct goat_row const *listed, char const *name, char *value, unsigned long size);
 static void goat_help_add(char *value, unsigned long size, char const *line);
 static void goat_help_lit(char *value, unsigned long size);
@@ -2540,6 +2542,10 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 		/* (and its note after, as the stock panel has it: menu_engine_row_help) */
 		if (listed && listed->row->note)
 			snprintf(value + strlen(value), size - strlen(value), "%s%s", value[0] ? " " : "", listed->row->note);
+		/* (ABOUT's copy, R646: GOAT's alone, stock Settings' row unchanged) */
+		if (listed && listed->row->key && !strcmp(listed->row->key, "about"))
+			snprintf(value + strlen(value), size - strlen(value), "%sSelect it to copy this build's and your "
+				"computer's details, to paste into a problem report.", value[0] ? " " : "");
 		if (listed && goat_row_dimmed(listed) && settings_spec_rows[listed->spec].greyed_state[0])
 		{
 			snprintf(value + strlen(value), size - strlen(value), "%sOnly with %s.", value[0] ? " " : "",
@@ -2605,6 +2611,9 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 	else
 		return FALSE;
 	goat_help_more(listed, name, value, size);
+	/* (OK's NOT SAVED: its cause and fix before the row's help, R630) */
+	if (!strcmp(name, "goat.help"))
+		goat_notice_help_first(value, size);
 	if (!strcmp(name, "goat.help"))
 		goat_help_lit(value, size);
 	return value[0] != 0;
@@ -3017,6 +3026,12 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 				goat_type_begin(widget, listed);
 			return TRUE;
 		}
+		/* (ABOUT: its details copied, R646) */
+		if (listed->row->key && !strcmp(listed->row->key, "about"))
+		{
+			goat_about_copy();
+			return TRUE;
+		}
 		page = goat_row_page(listed);
 		if (!page)
 			return FALSE;
@@ -3236,23 +3251,45 @@ the band says which. The help gives the row's default and whether the player
 set it, and a value hand-set in config.toml that the row cannot show. ---- */
 
 int config_is_set(char const *name);
+int config_write_error(void);
+void report_about_text(char *text, size_t size);
+void platform_clipboard_set(char const *text);
 
 /* the band's notice, in the place of the changes' count (empty: none),
 and the changes waiting as it was made */
 static char goat_notice[96];
 static short goat_notice_changes;
+/* while OK's NOT SAVED notice stands: its cause and fix, first in the help
+panel (R630) */
+static char goat_notice_help[192];
 
 /* the screen opened: no notice */
 static void goat_notice_clear(void)
 {
 	goat_notice[0] = 0;
+	goat_notice_help[0] = 0;
 }
 
 /* a notice for the band, the changes waiting now its own */
 static void goat_notice_set(char const *text)
 {
 	snprintf(goat_notice, sizeof(goat_notice), "%s", text);
+	goat_notice_help[0] = 0;
 	goat_notice_changes = settings_pending.count;
+}
+
+/* A on ABOUT: the build and system details copied, for a problem report
+(R646, V246; report.c's report_about_text; nothing is sent, and a test run
+leaves the clipboard alone: sdl_platform.c's platform_clipboard_left_alone) */
+static void goat_about_copy(void)
+{
+	char text[640];
+
+	report_about_text(text, sizeof(text));
+	platform_clipboard_set(text);
+	platform_log("menus: GOAT settings ABOUT: build and system details copied");
+	goat_notice_set("COPIED: BUILD AND SYSTEM DETAILS");
+	ui_play_audio_feedback_sound(SOUND_CURSOR);
 }
 
 /* after OK's writes: the settings not written kept waiting, the profile
@@ -3278,8 +3315,9 @@ static boolean goat_not_saved_stay(boolean editing, long profile_index)
 			label = settings_spec_rows[index].label;
 	}
 	goat_notice_not_saved(settings_write_failed.count, label, goat_notice, sizeof(goat_notice));
+	goat_notice_not_saved_help(config_write_error(), goat_notice_help, sizeof(goat_notice_help));
 	goat_notice_changes = settings_pending.count;
-	platform_log("menus: GOAT settings OK: %s", goat_notice);
+	platform_log("menus: GOAT settings OK: %s (%s)", goat_notice, goat_notice_help);
 	if (editing && !player_ui_get_edit_player_profile())
 		player_ui_begin_editing_profile(profile_index);
 	goat.refocus = TRUE;
@@ -3297,6 +3335,18 @@ static boolean goat_notice_value(char const *name, char *value, unsigned long si
 		return FALSE;
 	snprintf(value, size, "%s", goat_notice);
 	return TRUE;
+}
+
+/* the help panel's text with OK's NOT SAVED cause and fix before it, while
+that notice stands (R630) */
+static void goat_notice_help_first(char *value, unsigned long size)
+{
+	char row_help[1024];
+
+	if (!goat_notice[0] || !goat_notice_help[0])
+		return;
+	snprintf(row_help, sizeof(row_help), "%s", value);
+	snprintf(value, size, "%s%s%s", goat_notice_help, row_help[0] ? " " : "", row_help);
 }
 
 /* port: the help's *words* lit white (user 2026-11-24 item 9: a few that
