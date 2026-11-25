@@ -1368,13 +1368,16 @@
    "value_tags": [],
    "typed_entry": "",
    "restart_required": false,
-   "greyed_by": [],
+   "greyed_by": [
+    "S086"
+   ],
    "greyed_state": "",
    "hidden_by": [],
    "hidden_state": "not with variable refresh set by the system",
    "preset": {},
    "preset_note": "",
-   "submenu": ""
+   "submenu": "",
+   "enabled": "vsync=true"
   },
   {
    "id": "S008",

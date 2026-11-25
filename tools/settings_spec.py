@@ -263,7 +263,7 @@ def build(spec_path: Path = SPEC, model_path: Path = MODEL, config_path: Path = 
             "typed": item.get("typed_entry", ""), "risky": bool(item.get("risky")),
             "greyed_by": list(item.get("greyed_by") or []), "greyed_state": item.get("greyed_state", ""),
             "hidden_by": list(item.get("hidden_by") or []), "hidden_state": item.get("hidden_state", ""),
-            "search": search, "submenu": item.get("submenu", "")})
+            "search": search, "submenu": item.get("submenu", ""), "enabled": item.get("enabled", "")})
     rows.sort(key=lambda row: spec["tabs"].index(row["tab"]))
     shown = {row["id"] for row in rows}
     for row in rows:
@@ -302,7 +302,8 @@ def c_source(rows: list, tabs: list, quick: list) -> str:
         lines.append("\t\t%s, %s, %s, %s," % (c_string(" ".join(row["greyed_by"])),
             c_string(row["greyed_state"]), c_string(" ".join(row["hidden_by"])),
             c_string(row["hidden_state"])))
-        lines.append("\t\t%s, %s }," % (c_string(row["search"]), c_string(row["submenu"])))
+        lines.append("\t\t%s, %s%s }," % (c_string(row["search"]), c_string(row["submenu"]),
+            ", " + c_string(row["enabled"]) if row.get("enabled") else ""))
     lines += ["};", "", "char const *const settings_spec_tabs[] =", "{"]
     lines += ["\t%s," % c_string(tab) for tab in tabs]
     index = {row["id"]: number for number, row in enumerate(rows)}

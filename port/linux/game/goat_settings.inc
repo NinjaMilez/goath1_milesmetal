@@ -895,7 +895,9 @@ static boolean goat_row_dimmed(struct goat_row const *listed)
 	if (goat_link(listed))
 		return FALSE;
 	return (listed->row->enabled && !goat_model_condition(listed->screen, listed->row->enabled)) ||
-		(listed->row->when && !goat_model_condition(listed->screen, listed->row->when));
+		(listed->row->when && !goat_model_condition(listed->screen, listed->row->when)) ||
+		(settings_spec_rows[listed->spec].enabled &&
+			!goat_model_condition(listed->screen, settings_spec_rows[listed->spec].enabled));
 }
 
 /* whether a row listed has a change waiting (C15's marker) */
@@ -1009,8 +1011,10 @@ ON."), else the row that dims it ("Depends on UPSCALER."); "" if neither */
 static void goat_dimmed_reason(struct goat_row const *listed, char *text, unsigned long size)
 {
 	struct halo_menu_model const *model = menu_engine_model();
+	char const *spec = settings_spec_rows[listed->spec].enabled;
+	/* (the failing one of the model's enabled, GOAT's own, the model's when) */
 	char const *condition = listed->row->enabled && !goat_model_condition(listed->screen, listed->row->enabled) ?
-		listed->row->enabled : listed->row->when;
+		listed->row->enabled : spec && !goat_model_condition(listed->screen, spec) ? spec : listed->row->when;
 	char const *label;
 	short by;
 

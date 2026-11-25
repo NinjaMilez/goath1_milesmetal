@@ -95,6 +95,15 @@ def built(tmp_path: Path, rows: list, quick=()):
     return {item["id"]: item for item in found}, report
 
 
+def test_enabled(tmp_path):
+    # (GOAT's own condition, BACKLOG B3: written only where a row has one)
+    found, _report = built(tmp_path, [row("A", "display.mode", enabled="vsync=true"), row("B", "display.mode")])
+    assert found["A"]["enabled"] == "vsync=true" and found["B"]["enabled"] == ""
+    source = settings_spec.c_source(list(found.values()), ["QUICK", "VIDEO"], [])
+    assert source.count('"vsync=true" },') == 1
+    assert source.count('"", "" },') == 1
+
+
 def test_left_out(tmp_path):
     found, report = built(tmp_path, [row("A", "display.mode", origin="config"), row("B", origin="proposed")])
     assert found == {}

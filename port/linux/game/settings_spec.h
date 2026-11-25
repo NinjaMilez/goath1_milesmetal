@@ -60,6 +60,9 @@ struct settings_spec_row
 	char const *hidden_state;
 	char const *search;
 	char const *submenu;
+	/* GOAT's own condition for the row (the model's terms, on its screen;
+	NULL: none), a dimming the stock screen does not have (BACKLOG B3) */
+	char const *enabled;
 };
 
 extern struct settings_spec_row const settings_spec_rows[];
