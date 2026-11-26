@@ -898,6 +898,11 @@ struct settings_spec_row const settings_spec_rows[] =
 		"lowered_reticle_amount", SETTINGS_SPEC_SLIDER, SETTINGS_SPEC_TYPED_NUMBER,
 		"", "", "", "",
 		"crosshair height offset position reticle lowered by how low drop lower amount", "" },
+	{ "S280", 5, "HUD", "HEADSHOT INDICATOR",
+		"main_menu/settings_select/player_setup/player_profile_edit/video_settings/first_person/first_person_screen",
+		"headshot_indicator", SETTINGS_SPEC_SWITCH, 0,
+		"S048", "HIGH-RES HUD off", "", "",
+		"crosshair headshot indicator dot red head marker reticle", "" },
 	{ "S143", 5, "HUD", "IN-GAME HELP",
 		"main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gamepad_setup_screen",
 		"ingame_help", SETTINGS_SPEC_SWITCH, 0,
@@ -1416,5 +1421,5 @@ short const settings_spec_quick[] =
 };
 
 short const settings_spec_tab_count = 10;
-short const settings_spec_row_count = 278;
+short const settings_spec_row_count = 279;
 short const settings_spec_quick_count = 0;

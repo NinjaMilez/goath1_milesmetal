@@ -9505,6 +9505,53 @@
    "submenu": ""
   },
   {
+   "id": "S280",
+   "origin": "menu",
+   "tab": "GAMEPLAY",
+   "section": "HUD",
+   "old_screen": "FIRST PERSON",
+   "label": "HEADSHOT INDICATOR",
+   "key": "display.headshot_indicator",
+   "type": "boolean",
+   "default": "false",
+   "values": [
+    "ON (true)",
+    "OFF (false)"
+   ],
+   "control": "switch",
+   "range": null,
+   "feedback": "no preview; takes effect when saved",
+   "layperson": "A red dot in the pistol's and sniper rifle's reticle when the shot would hit the head. Needs the High-Res HUD; online, only where the host allows it.",
+   "vis_kind": "none",
+   "vis_idea": "The pistol reticle with and without the red dot over a head.",
+   "keywords": "crosshair headshot",
+   "dependencies": "enabled when high_res_hud_on",
+   "risky": false,
+   "keep_revert": false,
+   "screen": "FIRST PERSON",
+   "tags": [
+    "headshot indicator",
+    "headshot dot",
+    "red dot",
+    "head dot",
+    "crosshair dot",
+    "headshot marker",
+    "reticle dot"
+   ],
+   "value_tags": [],
+   "typed_entry": "",
+   "restart_required": false,
+   "greyed_by": [
+    "S048"
+   ],
+   "greyed_state": "HIGH-RES HUD off",
+   "hidden_by": [],
+   "hidden_state": "",
+   "preset": {},
+   "preset_note": "",
+   "submenu": ""
+  },
+  {
    "id": "S143",
    "origin": "menu",
    "tab": "GAMEPLAY",
