@@ -226,6 +226,25 @@ XBOX_BITMAPS = {
 VECTOR_BITMAPS = {
     "ui\\shell\\main_menu\\halo_logo": [("vector/elements/halo-logo-3bb24336857b.svg", 640, 256, None)],
 }
+# the PC bitmaps shown as one of the port's own finished pictures until the
+# menus draw their vector element (these come before VECTOR_BITMAPS): each
+# frame's PNG (under ce/port/, committed as it is, not drawn here), width and
+# height (in the menus' units); NON_HANDDRAWN.md says where each came from
+PICTURE_BITMAPS = {
+    "ui\\shell\\main_menu\\halo_logo": [("ce/port/main_menu/halo_logo__0.png", 640, 256)],
+}
+# what NON_HANDDRAWN.md says of PICTURE_BITMAPS' pictures
+PICTURE_BITMAPS_MADE = [
+    "## The port's own pictures",
+    '',
+    'These stand in for a picture the menus will draw from a vector element (`tools/ce_menus.py`',
+    'PICTURE_BITMAPS).',
+    '',
+    '| File | Size | What it is |',
+    '| --- | --- | --- |',
+    "| `ce/port/main_menu/halo_logo__0.png` | 1280x512 | The main menu's HALO logo (640x256 at 2x), in place of the vector logo element. A Photoshop 6 render of the port's own layered rebuild of the logo: vector paths, masks and fitted layer effects. Its metal texture tiles (the CE's `ext_door`, `int_floor_1` and `int_gold`) are vector traces made for the port, so no retail pixel is in it. The original logo was used only as the target its effects were fitted to |",
+    '',
+]
 # the port's own bitmaps of vector elements, by name: each frame's SVGs
 # (one, or two separated by a space, the second over the first), width,
 # height and slice (four edges for each SVG, its element's sizing), for the
@@ -547,9 +566,23 @@ class Art:
         lines.append("\t</bitmap>")
         return "\n".join(lines)
 
+    def picture_bitmap(self, name: str, frames: list) -> str:
+        """a <bitmap> of the port's own finished pictures (PICTURE_BITMAPS)"""
+        lines = [f"\t<bitmap{attributes([('name', name)])}>"]
+        for png, width, height in frames:
+            if not (MENUS / png).is_file():
+                sys.exit(f"{name}: {png} is missing")
+            self.pngs.append(png)
+            lines.append(f"\t\t<frame{attributes([('png', png), ('width', width), ('height', height)])}/>")
+        lines.append("\t</bitmap>")
+        return "\n".join(lines)
+
     def bitmap(self, tag: str) -> str:
-        """a <bitmap> for the bitmap tag, its frames drawn (or a vector
-        element's SVGs, drawn by the game: VECTOR_BITMAPS)"""
+        """a <bitmap> for the bitmap tag, its frames drawn (or the port's own
+        picture: PICTURE_BITMAPS; or a vector element's SVGs, drawn by the
+        game: VECTOR_BITMAPS)"""
+        if tag in PICTURE_BITMAPS:
+            return self.picture_bitmap(our_name(tag), PICTURE_BITMAPS[tag])
         if tag in VECTOR_BITMAPS:
             return self.vector_bitmap(our_name(tag), VECTOR_BITMAPS[tag])
         group = self.tags.load(tag, "bitmap")
@@ -1023,8 +1056,8 @@ def main() -> None:
     report += [f"| `{png}` | {width}x{height} | {what} |" for _, png, width, height, what in port_settings.SETTINGS_STILLS]
     report += [f"| `{png}` | {port_settings.SETTINGS_PICTURE_WIDTH}x{port_settings.SETTINGS_PICTURE_HEIGHT} | {what} |"
                for png, what in port_settings.SETTINGS_PICTURE_FILES.items()]
+    report += ["", *PICTURE_BITMAPS_MADE]
     report += [
-        "",
         "## Not redrawn yet: drawn empty",
         "",
         "The Xbox's map has none of these (or other pictures under the name), so each frame is drawn empty",

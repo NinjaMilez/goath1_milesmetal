@@ -406,6 +406,7 @@
   "ce/port/main_menu/campaign/header_missions.png",
   "ce/port/main_menu/campaign/panel__0.png",
   "ce/port/main_menu/doubles/header_doubles.png",
+  "ce/port/main_menu/halo_logo__0.png",
   "ce/port/main_menu/host_controls/header_host_controls.png",
   "ce/port/main_menu/menu_coop__0.png",
   "ce/port/main_menu/menu_coop__1.png",
@@ -917,7 +918,6 @@
   "ce/shell/main_menu/solo_level_select/header_load_level__0.png",
   "vector/elements/arrow_sm-67e06c8fe412.svg",
   "vector/elements/arrow_sm-9d4efade3f69.svg",
-  "vector/elements/arrow_sm_up-a0364724a858.svg",
-  "vector/elements/halo-logo-3bb24336857b.svg"
+  "vector/elements/arrow_sm_up-a0364724a858.svg"
  ]
 }

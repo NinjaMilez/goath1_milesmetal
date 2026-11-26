@@ -71,6 +71,15 @@ framed (`ce/port/stills`, tools/ce_menus.py's `rounded_still`).
 | `stills/buttons_gems.png` | 160x100 | Button style GEMS, the same |
 | `stills/buttons_dark_gems.png` | 160x100 | Button style DARK GEMS, the same |
 
+## The port's own pictures
+
+These stand in for a picture the menus will draw from a vector element (`tools/ce_menus.py`
+PICTURE_BITMAPS).
+
+| File | Size | What it is |
+| --- | --- | --- |
+| `ce/port/main_menu/halo_logo__0.png` | 1280x512 | The main menu's HALO logo (640x256 at 2x), in place of the vector logo element. A Photoshop 6 render of the port's own layered rebuild of the logo: vector paths, masks and fitted layer effects. Its metal texture tiles (the CE's `ext_door`, `int_floor_1` and `int_gold`) are vector traces made for the port, so no retail pixel is in it. The original logo was used only as the target its effects were fitted to |
+
 ## Not redrawn yet: drawn empty
 
 The Xbox's map has none of these (or other pictures under the name), so each frame is drawn empty
@@ -92,7 +101,7 @@ The Xbox's map has none of these (or other pictures under the name), so each fra
 | `ce/shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options__6.png` | 512x256 | `shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options__6.png` |
 | `ce/shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options__8.png` | 512x256 | `shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options__8.png` |
 
-13 of 549 frames are drawn empty.
+13 of 550 frames are drawn empty.
 
 The PC version's `ui\gamespy` and `ui\ticker` fonts are drawn with `ui\small_ui`, which
 the Xbox's map has.

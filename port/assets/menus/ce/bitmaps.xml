@@ -159,7 +159,7 @@
 		<frame svg="vector/elements/arrow_sm_up-a0364724a858.svg" width="11" height="6"/>
 	</bitmap>
 	<bitmap name="main_menu/halo_logo">
-		<frame svg="vector/elements/halo-logo-3bb24336857b.svg" width="640" height="256"/>
+		<frame png="ce/port/main_menu/halo_logo__0.png" width="640" height="256"/>
 	</bitmap>
 	<bitmap name="main_menu/menu_load_campaign">
 		<frame png="ce/shell/main_menu/menu_load_campaign__0.png" width="256" height="64"/>
