@@ -7053,12 +7053,12 @@ static short settings_slider_word(struct settings_slider const *slider, double v
 
 /* a slider typed only as a number, for the on-screen keyboard's number
 keys (BACKLOG B4 R661): no stop of a word (DEFAULT, AUTO) to type, and
-nothing below 0 (no minus sign on every number keyboard) */
+nothing below 0 (no minus sign on every number keyboard: menu_readout_keypad) */
 static boolean settings_slider_numbers_only(struct settings_slider const *slider)
 {
 	short stop;
 
-	if (slider->typed_least < 0.0)
+	if (!menu_readout_keypad(slider->typed_least))
 		return FALSE;
 	for (stop = 0; stop < slider->stop_count; stop++)
 	{
