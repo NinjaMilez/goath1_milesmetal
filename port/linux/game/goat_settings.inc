@@ -152,8 +152,10 @@ another row's value hides one: its reason where the term must hold, and
 where it must not. R638 (user 2026-11-26): the renderer's and the graphics
 card's terms too, an upscaler or effect this machine cannot draw shown
 greyed out with why (goat_state_reason: the support check's own reason,
-where it knows one). A platform's terms, the headset's and a device's
-(gyro, touch) still hide theirs */
+where it knows one). B16 (user): a device's terms too, the gyro's, the
+touchscreen's and the headset's, their rows greyed out with why; the VR tab
+stays hidden without a headset (goat_keys). Other platforms' terms still
+hide theirs */
 static struct
 {
 	char const *term, *with, *without;
@@ -174,6 +176,9 @@ static struct
 		"Not with ray tracing." },
 	{ "refresh_rates", "The system sets this display's refresh rate.", "Not where the refresh rate can be set." },
 	{ "displays", "Only one display is connected.", "Not with more than one display." },
+	{ "gyro", "Needs a controller with a gyro (motion sensor), connected.", "Not with a gyro controller." },
+	{ "touch", "Only on a touchscreen.", "Not on a touchscreen." },
+	{ "vr", "Only while playing in VR.", "Not while playing in VR." },
 };
 
 int halo_dlss_gpu(void); /* port/linux/src/d3d8_device.c */
