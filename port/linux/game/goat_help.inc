@@ -80,6 +80,8 @@ static struct goat_help_line const goat_help_changes[] =
 	{ "LEAVING", "B with changes waiting asks first: SAVE, DISCARD or CANCEL.", NULL },
 	{ "DISPLAY CHANGES", "A saved display change asks KEEP or REVERT. It reverts by itself after 20 seconds, and any other key gives it 20 more.",
 		NULL },
+	{ "SAFE GRAPHICS", "After a graphics driver crash, the next session plays with safe graphics, and the start after "
+		"it asks KEEP SAFE or RESTORE. SAFE GRAPHICS OFFER on SYSTEM turns it off.", NULL },
 	{ "RESTART", "A RESTART badge marks a change the game takes when it restarts. RESTART NOW (RT) restarts it.",
 		NULL },
 	{ "KEYBOARD", "The keyboard's own keys.", "keyboard" },

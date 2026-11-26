@@ -676,6 +676,13 @@ static const struct config_setting config_settings[] =
 		"size on the display's, so that more detail is kept at a distance at high\n"
 		"resolutions; \"highest\" draws the models \"native\" does, each at its most\n"
 		"detailed level; \"auto\" is \"native\" in VR and \"stock\" on a display." GRAPHICS_CHOOSES },
+	{ "display.safe_graphics_offer", _config_string, "\"ask\"", "HALO_SAFE_GRAPHICS_OFFER", _environment_value,
+		_platform_desktop,
+		"After the graphics device was lost (a GPU driver crash, safe_graphics.c):\n"
+		"\"ask\" plays the next session windowed at the default size on the main\n"
+		"display, at native resolution, with HDR, the upscaler and anti-aliasing\n"
+		"off and 60 FPS, for that session alone, and the clean start after it asks\n"
+		"whether to keep them; \"off\" never does." },
 	{ "display.hdr", _config_string, "\"auto\"", "HALO_HDR", _environment_value, _platform_all,
 		"High dynamic range: \"auto\" draws in HDR while the window's display shows\n"
 		"it (an XDR or HDR display: macOS's EDR), \"on\" always (on an SDR display\n"
@@ -2926,6 +2933,12 @@ static const struct config_setting config_settings[] =
 	{ "debug.update_answer", _config_string, "\"\"", "HALO_UPDATE_ANSWER", _environment_value, _platform_desktop,
 		"The answer to the new version question, for automated tests: \"yes\",\n"
 		"\"no\" or \"never\" (do not ask again, confirmed); empty asks." },
+	{ "debug.safe_graphics_answer", _config_string, "\"\"", "HALO_SAFE_GRAPHICS_ANSWER", _environment_value,
+		_platform_desktop,
+		"The answer to the safe graphics question (after a lost graphics device),\n"
+		"for automated tests: \"keep\" keeps the safe graphics, \"restore\" gives\n"
+		"the player's own back, \"ask\" asks even in a run nobody watches; empty\n"
+		"asks (a run nobody watches leaves it asked again at the next start)." },
 	{ "debug.crash_answer", _config_string, "\"\"", "HALO_CRASH_ANSWER", _environment_value, _platform_all,
 		"The answer to the crash question (the last run closed unexpectedly),\n"
 		"for automated tests: \"yes\" saves its report, \"no\" lets it go, \"ask\"\n"
@@ -5232,6 +5245,7 @@ static const struct
 	{ "display.anti_aliasing", { "off", "fxaa", "smaa", "ssaa2x", "msaa2x", "msaa4x", "msaa8x", NULL }, NULL },
 	{ "display.ambient_occlusion", { "off", "world", "ray_traced", NULL }, "off" },
 	{ "display.temporal_aa", { "off", "fsr", "dlss", "metalfx", NULL }, "off" },
+	{ "display.safe_graphics_offer", { "ask", "off", NULL }, "ask" },
 	{ "display.shadows", { "classic", "ray_traced", NULL }, "classic" },
 	{ "display.astc_textures", { "auto", "always", "off", NULL }, NULL },
 	{ "display.picture_position", { "center", "top", "bottom", NULL }, NULL },

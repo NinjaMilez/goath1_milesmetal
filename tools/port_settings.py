@@ -60,6 +60,9 @@ UPDATE = "main_menu/update"
 # the crash question (the last run closed unexpectedly: report.c), over the
 # main menu (_crash)
 CRASH = "main_menu/crash"
+# the safe graphics question (the last run lost the graphics device, the one
+# after it played safe: port/linux/src/safe_graphics.c), over the main menu (_safe)
+SAFE = "main_menu/safe"
 YES_NO = [("YES", "true"), ("NO", "false")]
 ON_OFF = [("ON", "true"), ("OFF", "false")]
 # audio.propagation's: the audio modes (the audio branch's acoustic_game.c)
@@ -1347,6 +1350,12 @@ PAGES = {
              "Saves a report (the log, your settings and GPU, the frame rate and a screenshot) and opens a "
              "GitHub issue filled in with it: say what happened, drag in the report's file, submit. F8 does the "
              "same in a game, its screenshot that moment.", None, "report", "port settings report"),
+            # (port/linux/src/safe_graphics.c: after a lost graphics device, one
+            # safe session and the KEEP SAFE / RESTORE question; B10)
+            ("SAFE GRAPHICS OFFER", "display.safe_graphics_offer", [("ASK", "ask"), ("OFF", "off")],
+             "After a graphics driver crash, the next session plays windowed on the main display at native "
+             "resolution, with HDR, upscaling and anti-aliasing off at 60 FPS; the start after it asks whether to "
+             "keep them.|Off never changes your graphics.", "computer"),
             (SECTION, "ABOUT"),
             ("GOAT H1", None, None,
              "Halo: Combat Evolved, the Xbox game, on this computer, played from your own copy of its maps. GOAT H1 "
@@ -2868,7 +2877,7 @@ SETTINGS_ROW_WHEN = {
     "render_resolution": "!temporal_metalfx", "render_resolution_metalfx": "temporal_metalfx",
     "refresh_rate": "mode=fullscreen+refresh_rates",
     # (GOAT H1's menus' own rows: settings_condition_term's goat)
-    "safe_area": "goat", "menu_scroll_speed": "goat",
+    "safe_area": "goat", "menu_scroll_speed": "goat", "safe_graphics_offer": "goat",
     "hud_button_style": "high_res_hud=true",
     # (with vsync on the display paces the frames)
     "max_fps": "vsync=false",
@@ -9850,6 +9859,10 @@ def multiplayer_files() -> dict:
                                            "the style of the PC version's Quit (tools/port_settings.py) -->",
                                            head[2]]
         + _crash() + ["</menus>", ""],
+        SAFE.replace("/", ".") + ".xml": [head[0], "<!-- The safe graphics question (KEEP SAFE / RESTORE, after a "
+                                          "lost graphics device), in the style of the PC version's Quit "
+                                          "(tools/port_settings.py) -->", head[2]]
+        + _safe() + ["</menus>", ""],
     }
 
 
@@ -10182,6 +10195,42 @@ def _crash() -> list:
     lines += _strings(f"{base}/crash_prompt",
                       ["GOAT H1 closed unexpectedly last time. Report it? A report is saved, and its GitHub issue "
                        "opens for you to send."])
+    return lines
+
+
+def _safe() -> list:
+    """the safe graphics question (port/linux/src/safe_graphics.c: the run
+    before the last lost the graphics device, the last one played with safe
+    graphics and ended well), laid out as the crash question is (_crash), over
+    the main menu (menu_functions.c's pc_menu_safe_question_open): KEEP SAFE
+    ("port safe keep": the safe graphics saved as the player's settings) and
+    RESTORE ("port safe restore": the player's own back); B keeps them, the
+    safer answer (B10, approved by the user 2026-11-26)"""
+    base = SAFE
+    keep = 'run="port safe keep" back="true"'
+    lines = _widget(f"{base}/safe_screen",
+                    [("controller", 1), ("left", DIALOG_LEFT), ("top", DIALOG_TOP), ("width", DIALOG_WIDTH),
+                     ("height", DIALOG_HEIGHT), ("flags", "pass_unhandled_to_focused_child"),
+                     ("bitmap", "bitmaps/alert_bkd")],
+                    [f'<on event="b" {keep}/>', f'<on event="back" {keep}/>',
+                     f'<child widget="{base}/safe_message"/>',
+                     f'<child widget="{base}/button_bar" x="182" y="293"/>',
+                     f'<child widget="{base}/header_safe" x="182" y="164"/>'])
+    lines += _dialog_message(f"{base}/safe_message", [("string_list", f"{base}/safe_prompt")])
+    lines += _widget(f"{base}/header_safe",
+                     [("type", "text"), ("controller", 1), ("width", 200), ("height", 20), ("text", "SAFE GRAPHICS"),
+                      ("font", "ui\\large_ui"), ("color", "#FF2896FF")], [])
+    lines += _widget(f"{base}/button_bar",
+                     [("type", "column_list"), ("width", 256), ("height", 20),
+                      ("flags", "pass_unhandled_to_focused_child up_down_tabs_items left_right_tabs_items")],
+                     [f'<child widget="{base}/button_keep"/>', f'<child widget="{base}/button_restore" x="128"/>'])
+    lines += _text_button(f"{base}/button_keep", "KEEP SAFE", [f'<on event="a" {keep}/>', f'<on event="start" {keep}/>'])
+    lines += _text_button(f"{base}/button_restore", "RESTORE",
+                          ['<on event="a" run="port safe restore" back="true"/>',
+                           '<on event="start" run="port safe restore" back="true"/>'])
+    lines += _strings(f"{base}/safe_prompt",
+                      ["The graphics driver crashed, so GOAT H1 last played with safe graphics. Keep them, or restore "
+                       "your own settings?"])
     return lines
 
 

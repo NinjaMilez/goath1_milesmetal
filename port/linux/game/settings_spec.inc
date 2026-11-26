@@ -1193,6 +1193,11 @@ struct settings_spec_row const settings_spec_rows[] =
 		"report", SETTINGS_SPEC_ACTION, 0,
 		"", "", "", "",
 		"report problem bug crash issue", "" },
+	{ "S279", 7, "ABOUT", "SAFE GRAPHICS OFFER",
+		"main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen",
+		"safe_graphics_offer", SETTINGS_SPEC_SEGMENTED, 0,
+		"", "", "", "a computer (not a phone); GOAT H1's Settings",
+		"safe mode graphics driver crash gpu device lost recovery", "" },
 	{ "S251", 8, "HEADSET", "HEADSET RESOLUTION",
 		"main_menu/settings_select/player_setup/player_profile_edit/vr_display/vr_display_screen",
 		"resolution_scale", SETTINGS_SPEC_DROPDOWN, SETTINGS_SPEC_RESTART,
@@ -1411,5 +1416,5 @@ short const settings_spec_quick[] =
 };
 
 short const settings_spec_tab_count = 10;
-short const settings_spec_row_count = 277;
+short const settings_spec_row_count = 278;
 short const settings_spec_quick_count = 0;
