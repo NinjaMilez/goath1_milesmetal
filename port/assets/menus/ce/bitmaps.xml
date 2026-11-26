@@ -153,6 +153,11 @@
 	<bitmap name="main_menu/gametype_select/header_select_gametype">
 		<frame png="ce/shell/main_menu/gametype_select/header_select_gametype__0.png" width="512" height="64"/>
 	</bitmap>
+	<bitmap name="goat/arrow_sm">
+		<frame svg="vector/elements/arrow_sm-67e06c8fe412.svg" width="6" height="11"/>
+		<frame svg="vector/elements/arrow_sm-9d4efade3f69.svg" width="6" height="11"/>
+		<frame svg="vector/elements/arrow_sm_up-a0364724a858.svg" width="11" height="6"/>
+	</bitmap>
 	<bitmap name="main_menu/halo_logo">
 		<frame svg="vector/elements/halo-logo-3bb24336857b.svg" width="640" height="256"/>
 	</bitmap>
@@ -364,6 +369,9 @@
 	</bitmap>
 	<bitmap name="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/header_advanced_audio">
 		<frame png="ce/port/main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/header_advanced_audio.png" width="512" height="64"/>
+	</bitmap>
+	<bitmap name="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_test/header_audio_test">
+		<frame png="ce/port/main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_test/header_audio_test.png" width="512" height="64"/>
 	</bitmap>
 	<bitmap name="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/voice_chat/header_voice_chat">
 		<frame png="ce/port/main_menu/settings_select/player_setup/player_profile_edit/audio_settings/voice_chat/header_voice_chat.png" width="512" height="64"/>
@@ -790,6 +798,9 @@
 	</bitmap>
 	<bitmap name="main_menu/parts/background_tall_touch">
 		<frame png="ce/port/main_menu/parts/background_tall_touch__0.png" width="4" height="512"/>
+	</bitmap>
+	<bitmap name="main_menu/parts/background_tall_ce">
+		<frame png="ce/port/main_menu/parts/background_tall_ce__0.png" width="4" height="512"/>
 	</bitmap>
 	<bitmap name="main_menu/parts/panel_296x320">
 		<frame png="ce/port/main_menu/parts/panel_296x320__0.png" width="296" height="320"/>

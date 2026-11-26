@@ -13,16 +13,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
 
 SOURCE = "port/linux/game/menu_view.c"
-CASES = ["full", "half", "quarter", "tall", "xbox", "pointer", "over"]
-FUNCTIONS = ("menu_view_design", "menu_view_begin", "menu_view_end", "menu_view_side", "menu_view_canvas",
+CASES = ["full", "safe", "half", "quarter", "tall", "xbox", "pointer", "over"]
+FUNCTIONS = ("menu_view_design", "menu_view_safe_area", "menu_view_begin", "menu_view_end", "menu_view_side", "menu_view_canvas",
              "menu_view_scale", "menu_view_over_views")
 
 # a fault in the code, and the case that must catch it
 NEGATIVE_CONTROLS = {
     # issue 887: the screen laid out for the whole screen in a half, its foot cut off
-    "not-scaled": (("\tscale = MIN(scale, 1.0f);\n", "\tscale = 1.0f;\n"), "half"),
+    "not-scaled": (("fit->scale = scale < 1.0f ? scale : 1.0f;", "fit->scale = 1.0f;"), "half"),
     # the Xbox's split screen menus made larger than they were made
-    "enlarged": (("\tscale = MIN(scale, 1.0f);\n", ""), "xbox"),
+    "enlarged": (("fit->scale = scale < 1.0f ? scale : 1.0f;", "fit->scale = scale;"), "xbox"),
     # the dim left on the centred 640 (issue 887's third)
     "dim-centred": (("\tcanvas->x0 = (short)MIN(bounds->x0, -menu_view.left);",
                      "\tcanvas->x0 = bounds->x0;"), "half"),
@@ -33,14 +33,19 @@ NEGATIVE_CONTROLS = {
                     "return name != NULL;"), "over"),
     # the screen not centred down a view taller than it needs
     "not-centred": (("\toffset->y = menu_view.top;\n", ""), "tall"),
+    # P103: the whole screen drawn as before at 90%, past a TV's safe area
+    "safe-ignored": (("view_height >= MENU_VIEW_HEIGHT && !safe_smaller", "view_height >= MENU_VIEW_HEIGHT"), "safe"),
+    # the wide layout as wide as the canvas, past the safe rectangle's sides
+    "layout-canvas": (("ui_widget_port_wide_layout(fit.layout);", "ui_widget_port_wide_layout(fit.width);"), "safe"),
 }
 
 
 def generated(fault=None):
     source = read(SOURCE)
     defines = "\n".join(re.findall(r"^#define MENU_VIEW_\w+ .+$", source, re.M))
+    safe = read("port/linux/game/safe_area.inc")
     state = re.search(r"^static struct\n\{.*?^\} menu_view;", source, re.M | re.S).group(0)
-    code = "\n\n".join([defines, state] + [function(source, name) for name in FUNCTIONS])
+    code = "\n\n".join([safe, defines, state] + [function(source, name) for name in FUNCTIONS])
     if fault:
         code = mutated(code, *fault)
     return (("under_test.inc", code + "\n"),)

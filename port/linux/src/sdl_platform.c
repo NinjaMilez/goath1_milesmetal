@@ -2908,8 +2908,9 @@ static void queue_text(const char *text)
 	}
 }
 
-/* (input_lock) a key pressed and let go of, as its events queue it */
-static void queue_test_keystroke(BYTE virtual_key, CHAR ascii)
+/* (input_lock) a key pressed and let go of, as its events queue it, with
+the keystroke flags of the keys held with it (Ctrl, Shift, Alt) */
+static void queue_test_keystroke(BYTE virtual_key, CHAR ascii, BYTE flags)
 {
 	int up;
 
@@ -2923,7 +2924,7 @@ static void queue_test_keystroke(BYTE virtual_key, CHAR ascii)
 		keystroke->virtual_key = virtual_key;
 		keystroke->ascii = up ? 0 : ascii;
 		keystroke->character = up ? 0 : keystroke_character(0, ascii);
-		keystroke->flags = up ? 0x40 : 0;
+		keystroke->flags = (BYTE)(up ? 0x40 | flags : flags);
 		keystroke_count++;
 	}
 }
@@ -2949,12 +2950,19 @@ static void test_menu_keys(void)
 			char character = typed[index];
 
 			if (character >= 'a' && character <= 'z')
-				queue_test_keystroke((BYTE)(character - 'a' + 'A'), character);
+				queue_test_keystroke((BYTE)(character - 'a' + 'A'), character, 0);
 			else if ((character >= 'A' && character <= 'Z') || (character >= '0' && character <= '9'))
-				queue_test_keystroke((BYTE)character, character);
+				queue_test_keystroke((BYTE)character, character, 0);
 		}
 		if (enter)
-			queue_test_keystroke(0x0d, '\r');
+			queue_test_keystroke(0x0d, '\r', 0);
+	}
+	/* (and its "key:" chords: platform_test_menu_chord) */
+	{
+		unsigned char chord_key, chord_flags;
+
+		if (platform_test_menu_chord(&chord_key, &chord_flags))
+			queue_test_keystroke(chord_key, 0, chord_flags);
 	}
 	if (enter != test_enter_held)
 	{
@@ -3809,6 +3817,20 @@ void platform_pump_events(void)
 				menu_studio_keys |= 1 << (event.key.scancode - SDL_SCANCODE_F3);
 			}
 
+			/* F8 switches audio.propagation for the run, with
+			debug.audio_propagation_key (listening tests: port/linux/game/acoustic_game.c) */
+			if (event.key.down && !event.key.repeat && event.key.scancode == SDL_SCANCODE_F8 &&
+				config_boolean("debug.audio_propagation_key"))
+			{
+				const char *propagation = config_string("audio.propagation");
+				/* (xbox, enhanced, inhouse, steam, and round again) */
+				const char *next = !propagation || !strcmp(propagation, "xbox") ? "enhanced" :
+					!strcmp(propagation, "enhanced") ? "inhouse" : !strcmp(propagation, "inhouse") ? "steam" : "xbox";
+
+				config_set_for_run("audio.propagation", next);
+				platform_log("audio.propagation: %s (F8)", next);
+			}
+
 			/* F12 releases or recaptures the mouse */
 			if (event.key.down && !event.key.repeat && event.key.scancode == SDL_SCANCODE_F12)
 			{
@@ -4390,6 +4412,8 @@ BOOL platform_ui_pointer_read(struct platform_ui_pointer *pointer)
 		platform_test_menu_click;
 		and its own mouse's wheel, the others' events left out:
 		test_menu_mouse_ignored) */
+		/* (the wheel turned where the run last clicked or pointed) */
+		static float last_x = -1.0f, last_y = -1.0f;
 		float x, y;
 		int width, height;
 		int wheel_steps = pointer->wheel_steps;
@@ -4399,9 +4423,18 @@ BOOL platform_ui_pointer_read(struct platform_ui_pointer *pointer)
 			return FALSE;
 		memset(pointer, 0, sizeof(*pointer));
 		pointer->wheel_steps = wheel_steps;
-		if (!clicked)
-			return TRUE;
 		SDL_GetWindowSize(platform_window, &width, &height);
+		if (!clicked)
+		{
+			if (last_x >= 0.0f)
+			{
+				pointer->x = pointer->click_x = last_x * width;
+				pointer->y = pointer->click_y = last_y * height;
+			}
+			return TRUE;
+		}
+		last_x = x;
+		last_y = y;
 		pointer->x = pointer->click_x = x * width;
 		pointer->y = pointer->click_y = y * height;
 		pointer->moved = TRUE;

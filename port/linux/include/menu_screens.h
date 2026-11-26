@@ -9,9 +9,9 @@ types, for both.
 
 A screen file holds <screen> (name, back), and in it, from the top of the
 screen down: <title-art/>, <header> (title, picture, detail, a <button>),
-<list> (focus) holding <item>s (id, label, hint or <hint>s, do, when, picture, backdrop),
-<cards> holding <card>s, <tabs> (current) holding <tab>s, <table> (source,
-sorted, do, empty, lanes, left, right) holding <lane>s, <column>s (each a <search> in its title) and a
+<list> (focus, style) holding <item>s (id, label, hint or <hint>s, do, when, picture, backdrop),
+<cards> holding <card>s, <tabs> (current, style, marked) holding <tab>s, <table> (source,
+sorted, do, empty, lanes, left, right, style) holding <lane>s, <column>s (each a <search> in its title) and a
 <button>, <search>, <panel>s (each its if) holding <heading>, <text>, <pills> of <pill>s,
 <pair>, <choice>, <picture>, <spartan> and <button>s, <chat> (source, lines, do, if), <space/>, <box> (x, y, width, align) holding a
 <list> and a <legend> (x), <objectives> (title), <dialog> (title, text) holding a <list> of its
@@ -26,11 +26,12 @@ checked as the file is read against the names the game gave
 #ifndef MENU_SCREENS_H
 #define MENU_SCREENS_H
 
-/* the most a screen has of each, and the longest of its texts */
+/* the most a screen has of each, and the longest of its texts (a GOAT
+Settings help with B1's default and notice lines before it runs past 256) */
 #define MENU_SCREEN_MAXIMUM_BLOCKS 96
 #define MENU_SCREEN_MAXIMUM_HINTS 4
 #define MENU_SCREEN_MAXIMUM_STRINGS 640
-#define MENU_SCREEN_MAXIMUM_TEXT 256
+#define MENU_SCREEN_MAXIMUM_TEXT 512
 #define MENU_SCREEN_MAXIMUM_SCREENS 32
 /* a screen's <panel>s (each its if: the first whose if has a value shown),
 and its <spartan>s (one of its own, one in each panel) */
@@ -112,6 +113,33 @@ enum menu_screen_block_kind
 /* a <dialog>'s choices, at most */
 #define MENU_SCREEN_MAXIMUM_CHOICES 4
 
+/* a <table>'s, <tabs>' or <list>'s style: stock's (its rows' and tabs' and
+items' pictures), or drawn as shapes: a table's rows as plates (a value
+between arrows, no column titles), a list's focused item on a plate, the
+tabs as a folder (the current one's outline open into
+the panel, the others words, marked ones with a dot) */
+enum menu_screen_style
+{
+	MENU_SCREEN_STYLE_STOCK,
+	MENU_SCREEN_STYLE_PLATE,
+	MENU_SCREEN_STYLE_FOLDER,
+	/* port: (a table's: a list of plates in a box of its own, a pop-up's,
+	under the row that opened it: GOAT H1's choices, M5) */
+	MENU_SCREEN_STYLE_LIST,
+	/* port: (a <dialog>'s: the stock alert's, PC/CE-5362E74A: its box 262
+	by 159 at least, growing for more words; user 2026-11-24 item 3) */
+	MENU_SCREEN_STYLE_ALERT
+};
+
+/* a tall screen's background (<screen background="own|tall|ce">):
+menu_screen_tall.inc's */
+enum menu_screen_background
+{
+	MENU_SCREEN_BACKGROUND_OWN,
+	MENU_SCREEN_BACKGROUND_TALL,
+	MENU_SCREEN_BACKGROUND_CE
+};
+
 /* a <spartan>'s color: the focused <colors> item's, the profile's, or a
 binding's (its value, the block's value: a color's number, random, or none
 for no Spartan) */
@@ -138,7 +166,10 @@ enum menu_screen_cell_kind
 	/* (a controller layout's symbol: its legend, the cell's words, in a
 	cap of the cell's fill, round or square by its frame; Controller
 	Layout's) */
-	MENU_SCREEN_CELL_SYMBOL
+	MENU_SCREEN_CELL_SYMBOL,
+	/* (its words, or a control in their place as its row's source says:
+	segments, a bar, a pip; menu_table.h's MENU_TABLE_CONTROL_*) */
+	MENU_SCREEN_CELL_CONTROL
 };
 
 /* a building block: its kind, the block it is in (-1: the screen), and what
@@ -204,6 +235,9 @@ struct menu_screen_block
 	short title_width;
 	int right;
 	short touch_x, touch_y, touch_width, touch_move, touch_grow;
+	/* (a <button>'s key-only="true": its key works while its if holds, but
+	it is never drawn) */
+	int key_only;
 	/* (a panel's text: the lines it wraps to, and on a touchscreen) */
 	short lines, touch_lines;
 	/* (a pill's frame, a number, or a binding's name giving one; a lane's) */
@@ -214,8 +248,19 @@ struct menu_screen_block
 	short lanes;
 	char const *left_action;
 	char const *right_action;
+	/* (a table's pin: the action of a click on a row's pin mark,
+	menu_table_cell's pin; NULL, none) */
+	char const *pin_action;
 	char const *dim;
-	/* (a <dialog>'s words, under its title; a <stick>'s reading) */
+	/* (a table's or tabs' style, menu_screen_style; a tabs' marked: the
+	binding naming its marked tabs, their ids split by spaces) */
+	short style;
+	char const *marked;
+	/* (a <dialog>'s words, under its title, read again each frame if they
+	bind a value, as its choices' labels are; its bar's binding is its value:
+	a bar 2 pixels tall over its foot, as long as the binding's thousandths
+	of its width (a countdown's: GOAT H1's KEEP or REVERT, B7), none for
+	0; a <stick>'s reading) */
 	char const *text;
 	/* (a <stick>'s line under its reading) */
 	char const *detail;
@@ -229,9 +274,10 @@ struct menu_screen
 	the screen: an action, NULL for its widgets') */
 	char const *back;
 	char const *start;
-	/* (a tall screen's background: the tall layout's over the generated
-	screen's own, background="tall"; else the generated screen's, the tall
-	layout's where it has none) */
+	/* (a tall screen's background, a MENU_SCREEN_BACKGROUND: the tall
+	layout's over the generated screen's own, background="tall"; CE's band,
+	its line at 70, and the tall layout under it, background="ce"; else
+	the generated screen's, the tall layout's where it has none) */
 	int tall_background;
 	char const *file;
 	struct menu_screen_block blocks[MENU_SCREEN_MAXIMUM_BLOCKS];

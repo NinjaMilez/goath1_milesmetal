@@ -19,6 +19,9 @@ struct event_record;
 
 #define MENU_TABLE_TEXT_LENGTH 64
 #define MENU_TABLE_BADGE_LENGTH 8
+/* a control's choices (segments) at most, and each one's words' length */
+#define MENU_TABLE_CHOICES 4
+#define MENU_TABLE_CHOICE_LENGTH 24
 
 /* a frame's look of the table, which the source reads and answers */
 struct menu_table_view
@@ -44,6 +47,22 @@ struct menu_table_view
 	short chosen;
 	short focus;
 	short focus_titles;
+	/* port: (in) a table that scrolls by pixels (the GOAT rows, M5): its
+	row pitch and rows window height (0: it scrolls by rows, as above), the
+	milliseconds since the last frame, and the pointer's y in the rows
+	window (-1: not over it, or the pointer is not the device last used) */
+	float step;
+	float window;
+	long elapsed;
+	float pointer;
+	/* port: (in) the cursor's y in the rows window whichever device moved
+	the focus last (-1: not over it), for the wheel's rule (R581) */
+	float cursor;
+	/* port: (out) how far up the slots are drawn (0 to step), the drawn
+	offset from the top, and the rows' whole height (for the thumb) */
+	float shift;
+	float offset;
+	float content;
 };
 
 /* a row's cell, as the source says it is */
@@ -67,7 +86,83 @@ struct menu_table_cell
 	/* a symbol cell's (kind="symbol") cap's fill, 0xRRGGBBAA (0: none, its
 	words alone); its frame its shape, 0 round, 1 square */
 	unsigned long fill;
+	/* a control cell's (kind="control", GOAT H1's Settings) control, drawn
+	in the place of its words (MENU_TABLE_CONTROL_*: none, its words alone);
+	for segments, how many (2 to MENU_TABLE_CHOICES) and the one chosen
+	(NONE: none), each one's words in choices; for a bar, its fill and its
+	mark (its default: NONE for none) in thousandths along it, and at a
+	limit which (-1 at its least, 1 at its most); for a pip, on (1) or off
+	(0). The table draws its words alone where the control does not fit */
+	short control;
+	short control_count;
+	short control_value;
+	short control_mark;
+	short control_limit;
+	unsigned short choices[MENU_TABLE_CHOICES][MENU_TABLE_CHOICE_LENGTH];
+	/* the control drawn as a row not enabled is (C16) */
+	short disabled;
+	/* its words the text field being typed into (pc_menu_text_field_show
+	shows them, its caret blinking), in the place of its control */
+	short editing;
+	/* (a table of plates', style="plate") its row has a change waiting: a
+	bar at its plate's left (C15); and what its value opens
+	(MENU_TABLE_OPENS_*) */
+	short edited;
+	short opens;
+	/* a swatch before its words, a rounded square filled with it,
+	0xRRGGBBAA (0: none; GOAT H1's Settings' shield colors, user 2026-11-24
+	item 10) */
+	unsigned long swatch;
+	/* port: its row's pin mark, before its words (a table's pin, a click on
+	it): 0 none; 1 unpinned, the mark hollow while the row is focused; 2
+	pinned, the mark filled (GOAT H1's Settings, user 2026-11-24 item 17) */
+	short pin;
 };
+
+/* what a control cell's value opens (menu_table_cell's opens) */
+enum
+{
+	MENU_TABLE_OPENS_NONE,
+	/* (a list: a down arrow in the place of its right one) */
+	MENU_TABLE_OPENS_LIST,
+	/* (a page: no words, a right arrow alone) */
+	MENU_TABLE_OPENS_PAGE,
+	/* (a change waiting, A lets go of it: no arrows, an open-loop arrow at
+	its right; M7 item 4) */
+	MENU_TABLE_OPENS_REVERT,
+};
+
+/* a control cell's controls (menu_table_cell's control) */
+enum
+{
+	MENU_TABLE_CONTROL_NONE,
+	/* (2 to 4 choices side by side, the chosen one filled: C13) */
+	MENU_TABLE_CONTROL_SEGMENTS,
+	/* (a bar filled to the value, between its arrows, the value's words
+	centred on it, a notch at the default: D1c) */
+	MENU_TABLE_CONTROL_BAR,
+	/* (an on/off spinner's words with a pip before them, filled when on:
+	C12) */
+	MENU_TABLE_CONTROL_PIP
+};
+
+/* (menu_screen.c's) while a table's row's action runs from a click or a tap
+on its control cell's segments or bar: where along them, in thousandths
+(NONE: not on one, or no click) */
+extern short menu_table_control_pick;
+/* port: menu_table_control_pick's for a double click on a slider's bar, on
+a table scrolling by the pixel (M5): its number typed */
+#define MENU_TABLE_CONTROL_TYPED (-2)
+
+/* port: where a list pop-up (a table of style="list", M5) opens: the
+value's place on the screen as its row's action ran (the tall table's), and
+how many rows the source will list; the pop-up under it, else over it */
+struct menu_table_anchor
+{
+	short x, y, width, height;
+	short rows;
+};
+extern struct menu_table_anchor menu_table_popup_anchor;
 
 /* a row's state (a table's source's state): not shown (a lane's place
 with no row), a row, or a row marked as its own (framed: this machine's
@@ -95,6 +190,15 @@ struct menu_table_source
 	/* the row's state (MENU_TABLE_ROW_*): NULL, every row up to the count
 	a row */
 	int (*state)(short index);
+	/* port: a table that scrolls by pixels (M5): a d-pad step of the
+	focus (+1 down) taken by the source (nonzero: taken, never wrapping),
+	and the wheel's notches (+ down) scrolling the view only; NULL: the
+	engine's steps and the wheel's d-pad presses */
+	int (*step)(short vertical);
+	void (*wheel)(float notches);
+	/* port: a slider's bar pressed and held (M5): the row's value at pick
+	thousandths along it, each frame the pointer is held; NULL, none */
+	void (*drag)(short index, short pick);
 };
 
 /* a chat's line, as its source says it is */
@@ -148,6 +252,29 @@ int pc_menu_color_value(char const *name, char *value, unsigned long size);
 /* the row's color (NONE: the chosen one's) made the edited profile's:
 zero with no profile being edited */
 int pc_menu_color_choose(short row);
+
+/* ---------- GOAT H1's Settings (menu_functions.c's goat_settings.inc), with
+display.goat_menus: one screen of tabs in the place of Settings' first page */
+
+/* its rows ("settings.rows"): the tab's, from settings_spec.inc */
+extern struct menu_table_source const pc_menu_goat_source;
+extern struct menu_table_source const pc_menu_goat_choices_source;
+/* its changes waiting ("settings.changes"), each its label and new value
+(M7 item 4) */
+extern struct menu_table_source const pc_menu_goat_changes_source;
+/* a binding's value, UTF-8 ("goat.<name>": nonzero if it has one) */
+int pc_menu_goat_value(char const *name, char *value, unsigned long size);
+/* whether it takes Settings' first page's place (display.goat_menus) */
+int pc_menu_goat_takes(void);
+/* GOAT H1 Settings' KEEP or REVERT (screens/goat_keep.xml, B7): its
+countdown, each frame it is drawn; a controller's key (MENU_SCREEN_KEY_*),
+any but A and B giving it more time */
+void pc_menu_goat_keep_frame(struct widget_instance *screen);
+int pc_menu_goat_keep_key(short controller, int key);
+/* an action of its own ("goat <what>"; row: the table's row it is for, NONE
+for none): FALSE if it did nothing */
+int pc_menu_goat_action(struct widget_instance *widget, struct event_record *event, char const *name, short row,
+	int *deleted);
 
 /* ---------- the lobby's (menu_functions.c's lobby_menu.inc) */
 

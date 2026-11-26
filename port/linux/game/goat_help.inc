@@ -1,0 +1,129 @@
+/*
+GOAT_HELP.INC
+
+GOAT H1's Settings' HELP tab (user 2026-11-24 item 15), included by
+goat_settings.inc: its pages, linked as a web page's are. Each page is a few
+short rows under its title; the panel says what the row chosen is about, and
+a row with a link (its value an arrow) opens that page, B going back a page.
+
+The standing rule (Alpha/RESUME-backlog.md): a change to what a feature of
+Settings does changes its page here in the same commit, a feature added
+gets its rows (and a page of its own, linked from TOPICS, if it is more than
+a row), and a feature taken away takes its rows with it.
+*/
+
+/* a page's row: its words, what the panel says of it, and the page it
+opens (its id; NULL: none) */
+struct goat_help_line
+{
+	char const *label;
+	char const *text;
+	char const *link;
+};
+
+/* a page: its id (as links name it), its title (the heading over its rows,
+and the crumb's) and its rows */
+struct goat_help_page
+{
+	char const *id;
+	char const *title;
+	struct goat_help_line const *lines;
+	short count;
+};
+
+static struct goat_help_line const goat_help_topics[] =
+{
+	{ "MOVING AROUND", "Tabs, rows, headings, dimmed rows and going back.", "moving" },
+	{ "KEYBOARD", "The keyboard's own keys on Settings.", "keyboard" },
+	{ "CHANGES & SAVING", "How a change is marked, kept, undone and saved.", "changes" },
+	{ "PINS", "Keeping the settings you use most on a tab of their own.", "pins" },
+	{ "SLIDERS & TYPING", "Sliders, typing a number, and lists of values.", "sliders" },
+	{ "PAGES", "Rows that open a page of their own.", "pages" },
+};
+
+static struct goat_help_line const goat_help_moving[] =
+{
+	{ "TABS", "LB and RB, or Q and E, step through the tabs. A click on a tab opens it.", NULL },
+	{ "ROWS", "Up and down, the mouse wheel or the pointer choose a row. Left and right change its value.", NULL },
+	{ "HEADINGS", "Rows are grouped under headings. The focus steps past a heading.", NULL },
+	{ "DIMMED ROWS", "A dimmed row needs another setting first. Its panel says which, and A on it goes there.",
+		NULL },
+	{ "GOING BACK", "B or Esc goes back: from a page to its tab, from a tab out of Settings.", NULL },
+	{ "KEYBOARD", "The keyboard's own keys.", "keyboard" },
+};
+
+static struct goat_help_line const goat_help_keyboard[] =
+{
+	{ "CTRL+TAB", "Ctrl+Tab and Ctrl+Shift+Tab step through the tabs, as Ctrl+Page Up and Page Down do.", NULL },
+	{ "CTRL+1 TO 9", "Ctrl+1 to 9 open a tab by its place. Ctrl+9 opens the last.", NULL },
+	{ "TAB", "Tab and Shift+Tab go to the next group of rows or back to the last.", NULL },
+	{ "PAGE UP, PAGE DOWN", "A page of rows up or down.", NULL },
+	{ "HOME, END", "The first row or the last.", NULL },
+	{ "ENTER, ESC", "Enter is A, Esc is B.", NULL },
+	{ "F", "Saves the changes and goes back (SAVE & BACK).", NULL },
+	{ "F1", "Lists the changes waiting.", NULL },
+	{ "DELETE", "Lets go of the change to the row chosen (RESET, X). E turns the tab, as RB does.", NULL },
+	{ "/", "Pins the row chosen, or unpins it.", "pins" },
+};
+
+static struct goat_help_line const goat_help_changes[] =
+{
+	{ "CHANGED ROWS", "A changed row has a blue bar at its left, and its tab a dot, until the change is saved.",
+		NULL },
+	{ "CHANGES WAITING", "The count at the top right. A click on it, F1 or View lists them.", NULL },
+	{ "RESET", "X or Delete lets go of the change to the row chosen.", NULL },
+	{ "SAVE & BACK", "Y or F saves every change and goes back.", NULL },
+	{ "LEAVING", "B with changes waiting asks first: SAVE, DISCARD or CANCEL.", NULL },
+	{ "DISPLAY CHANGES", "A saved display change asks KEEP or REVERT. It reverts by itself after 20 seconds, and any other key gives it 20 more.",
+		NULL },
+	{ "RESTART", "A RESTART badge marks a change the game takes when it restarts. RESTART NOW (RT) restarts it.",
+		NULL },
+	{ "KEYBOARD", "The keyboard's own keys.", "keyboard" },
+};
+
+static struct goat_help_line const goat_help_pins[] =
+{
+	{ "PIN A ROW", "Click the pin at a row's left, or press R3 or /, to pin it. Its pin fills in.", NULL },
+	{ "PINNED TAB", "Pinned rows gather on PINNED, the first tab. It is there only while a row is pinned.", NULL },
+	{ "UNPIN", "The same again unpins it. On PINNED the row stays, its pin hollow, until another tab opens.",
+		NULL },
+	{ "KEPT", "Pins are kept as they change, with your other settings.", NULL },
+	{ "CHANGES & SAVING", "How a change is marked, kept and saved.", "changes" },
+};
+
+static struct goat_help_line const goat_help_sliders[] =
+{
+	{ "STEPPING", "Left and right step a slider. After you change one with the pointer, the wheel steps it.",
+		NULL },
+	{ "THE BAR", "Drag the bar, or click along it, to set it.", NULL },
+	{ "TYPING A NUMBER", "On a slider that takes a number, A or a double-click types it. Enter keeps it, Esc forgets it.",
+		NULL },
+	{ "ON A CONTROLLER", "A opens the on-screen keyboard to type the number.", NULL },
+	{ "LISTS", "A row of many values opens them in a list. Choose one with A.", NULL },
+	{ "MOVING AROUND", "Tabs, rows and going back.", "moving" },
+};
+
+static struct goat_help_line const goat_help_pages[] =
+{
+	{ "ROWS WITH AN ARROW", "A row ending in an arrow opens a page of its own. B comes back, your changes kept.",
+		NULL },
+	{ "GROUPS OF ROWS", "Some groups of rows have a page of their own, one row on the tab opening it.", NULL },
+	{ "STICK TEST", "Turn a stick round its edge: the circle shows how far its middle is off, and suggests a dead zone past 3%.",
+		NULL },
+	{ "CHANGES & SAVING", "How a change is marked, kept and saved.", "changes" },
+};
+
+#define GOAT_HELP_PAGE(id, title, lines) { id, title, lines, (short)NUMBEROF(lines) }
+
+static struct goat_help_page const goat_help_pages_all[] =
+{
+	GOAT_HELP_PAGE("topics", "TOPICS", goat_help_topics),
+	GOAT_HELP_PAGE("moving", "MOVING AROUND", goat_help_moving),
+	GOAT_HELP_PAGE("keyboard", "KEYBOARD", goat_help_keyboard),
+	GOAT_HELP_PAGE("changes", "CHANGES & SAVING", goat_help_changes),
+	GOAT_HELP_PAGE("pins", "PINS", goat_help_pins),
+	GOAT_HELP_PAGE("sliders", "SLIDERS & TYPING", goat_help_sliders),
+	GOAT_HELP_PAGE("pages", "PAGES", goat_help_pages),
+};
+
+#undef GOAT_HELP_PAGE

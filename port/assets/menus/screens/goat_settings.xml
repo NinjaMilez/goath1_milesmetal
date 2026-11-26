@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- GOAT H1's Settings (display.goat_menus; docs/menu_screens.md, "GOAT H1's Settings"), in the place of Settings'
+first tab (video_settings_screen) as SETTINGS opens it. The tall layout: the tabs (PINNED first, only while a row is
+pinned (goat.pins), then DISPLAY to VR, VR's only in the headset, and HELP last: linked pages of how Settings works, goat_help.inc), the
+tab's rows in the table at the left (the row source settings.rows, port/linux/game/goat_settings.inc: each row a row of
+the settings pages' own, as tools/settings_spec.py lists them in port/linux/game/settings_spec.inc), and in the panel the
+chosen row's help. Left and right step a row's value, A steps it on or opens its page; the values wait until OK (Y),
+which writes and applies them as the pages' OK does; B goes back, asking first while changes wait at a tab's list
+(screens/goat_leave.xml: SAVE, DISCARD or CANCEL; in a page, B goes back to the tab's list, the changes kept). The rows are plates (style="plate",
+as ce10 draws them): a label, its value centred between arrows. A row with a change waiting has a bar at its plate's
+left, its tab a dot (marked="goat.tab_edited"), and RESET (X) lets go of it; one that applies at restart has a RESTART
+pill, and the band counts them; OK that saved such a change stays, says so, and offers RESTART NOW (RT) at the menus.
+A on a dimmed row chooses the row that dims it. The footer (M6): BACK (B) at its right; once a change waits, SAVE &amp;
+BACK (Y: OK, then back; in a page, back to the tab's list) at its left. The keyboard (B5): Ctrl+Tab, Ctrl+Shift+Tab,
+Ctrl+Page Up and Down and Ctrl+1 to 9 (9 the last) the tabs; Tab and Shift+Tab a heading's group of rows on or back, Page
+Up and Down a page of rows, Home and End the first and last; a tab's row is chosen again as Settings opens again. RESET (X) and OK (Y) are key-only: their keys work, no button is drawn. -->
+<screen name="goat_settings" back="goat cancel" background="ce">
+	<header title="SETTINGS" detail="{goat.pending}"/>
+	<tabs current="goat.tab" style="folder" marked="goat.tab_edited">
+		<tab id="pinned" label="PINNED" do="goat tab pinned" if="goat.pins"/>
+		<tab id="display" label="DISPLAY" do="goat tab display"/>
+		<tab id="graphics" label="GRAPHICS" do="goat tab graphics"/>
+		<tab id="audio" label="AUDIO" do="goat tab audio"/>
+		<tab id="controls" label="CONTROLS" do="goat tab controls"/>
+		<tab id="gameplay" label="GAMEPLAY" do="goat tab gameplay"/>
+		<tab id="access" label="ACCESS" do="goat tab access"/>
+		<tab id="system" label="SYSTEM" do="goat tab system"/>
+		<tab id="vr" label="VR" do="goat tab vr" when="vr"/>
+		<tab id="help" label="HELP" do="goat tab help"/>
+	</tabs>
+	<table source="settings.rows" do="goat row" left="goat left" right="goat right" pin="goat pin" style="plate" empty="No settings here on this computer.">
+		<column id="label" label="SETTING" kind="strong" width="200" grow="72" title-width="96" touch="12 7 200 0 72"/>
+		<column id="value" label="VALUE" kind="control" width="160" gap="16" grow="72" align="right" touch="212 7 140 72 72"/>
+	</table>
+	<panel>
+		<heading text="{goat.title}" lines="2"/>
+		<text text="{goat.help}" lines="8" touch-lines="5"/>
+	</panel>
+	<buttons>
+		<button key="rt" label="RESTART NOW" side="right" do="goat restart" if="goat.can_restart" when="computer"/>
+		<button key="y" label="SAVE &amp; BACK" side="right" do="goat ok" if="goat.changed"/>
+		<button key="back" label="BACK" side="right"/>
+		<button key="x" label="RESET" side="right" do="goat reset" if="goat.edited" key-only="true"/>
+		<button key="r3" label="PIN" side="right" do="goat pin" if="goat.can_pin" key-only="true"/>
+		<button key="y" label="OK" side="right" do="goat ok" key-only="true"/>
+		<button key="view" label="CHANGES" side="right" do="goat changes" if="goat.changed" key-only="true"/>
+	</buttons>
+</screen>

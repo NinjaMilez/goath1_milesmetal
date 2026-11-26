@@ -34,6 +34,11 @@ static short wide_extra, past_extra;
 static struct { int set; float x0, y0, scale, left; } pointer;
 
 static long halo_screen_width(void) { return screen_width; }
+/* display.safe_area and display.goat_menus (port_config.c's) */
+static long safe_percent = 100;
+static int goat_menus;
+static long config_integer(char const *name) { (void)name; return safe_percent; }
+static int config_boolean(char const *name) { (void)name; return goat_menus; }
 static void halo_screen_ui_offset_to(long offset) { ui_offset = offset; }
 static void halo_screen_ui_pointer_view(int set, float x0, float y0, float scale, float left)
 {
@@ -102,6 +107,43 @@ int main(int argc, char **argv)
 		CHECK(menu_view_side() == 106, "full screen's side %d", menu_view_side());
 		menu_view_end();
 		CHECK(ui_offset == 106, "full screen's centring changed after");
+	}
+	CASE("safe")
+	{
+		/* display.safe_area 90 (P103): the whole screen's view fitted into the
+		screen inset 5% each side (43, 24 to 810, 456): scaled 0.9, the design's
+		0 at 43 + 0.9 x 106; without GOAT H1's menus, as at 100% */
+		rectangle2d window = box(0, 0, 853, 480), safe;
+
+		safe_percent = 90;
+		view_cameras(&window);
+		ui_widget_port_wide_layout(853);
+		menu_view_begin(&player1, &design, &window, &clip, &offset);
+		CHECK(clip.x0 == -107 && clip.y1 == 480 && ui_offset == 106 && !pointer.set,
+			"the gate off: the safe area applied (clip %d %d %d %d, centring %ld)", clip.x0, clip.y0, clip.x1, clip.y1,
+			ui_offset);
+		menu_view_end();
+		goat_menus = 1;
+		CHECK(menu_view_safe_area(&window, &safe) && safe.x0 == 43 && safe.y0 == 24 && safe.x1 == 810 &&
+			safe.y1 == 456, "safe rectangle %d %d %d %d", safe.x0, safe.y0, safe.x1, safe.y1);
+		view_cameras(&window);
+		menu_view_begin(&player1, &design, &window, &clip, &offset);
+		CHECK(menu_view_scale() > 0.899f && menu_view_scale() < 0.901f, "scale %f", menu_view_scale());
+		CHECK(clip.x0 == -154 && clip.y0 == -27 && clip.x1 == 794 && clip.y1 == 506, "safe clip %d %d %d %d",
+			clip.x0, clip.y0, clip.x1, clip.y1);
+		CHECK(ui_offset == 139, "safe centring %ld", ui_offset);
+		CHECK(wide_extra == 212 && past_extra == 0, "wide layout %d %d, not the safe width's", wide_extra, past_extra);
+		CHECK(pointer.set && pointer.scale > 0.899f && pointer.scale < 0.901f && pointer.left == 154.0f,
+			"pointer view %d %f %f", pointer.set, pointer.scale, pointer.left);
+		menu_view_end();
+		CHECK(render.camera.viewport_bounds.x1 == 853 && ui_offset == 106, "not given back");
+		safe_percent = 100;
+		view_cameras(&window);
+		ui_widget_port_wide_layout(853);
+		menu_view_begin(&player1, &design, &window, &clip, &offset);
+		CHECK(!menu_view_safe_area(&window, &safe) && clip.x0 == -107 && ui_offset == 106, "100%%: changed");
+		menu_view_end();
+		goat_menus = 0;
 	}
 	CASE("half")
 	{

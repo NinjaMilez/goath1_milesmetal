@@ -61,6 +61,7 @@ CONTROLLER_LIST = CONTROLLER_ASSETS / "buttons.json"
 FONT_ASSETS = Path("port/assets/fonts")
 FONT_LIST = FONT_ASSETS / "fonts.json"
 MSDF_ATLAS = FONT_ASSETS / "msdf_atlas.zlib"
+GALAXY_PARTICLES = Path("port/assets/galaxy/particles.zlib")
 MENU_ASSETS = Path("port/assets/menus")
 MENU_LIST = MENU_ASSETS / "menus.json"
 # the desktop windows' icon (tools/app_icon.py; port/linux/src/sdl_platform.c)
@@ -117,27 +118,47 @@ def menu_files() -> List[str]:
     return json.loads((ROOT / MENU_LIST).read_text())["files"]
 
 
-# the menus' heavy vector art (port/linux/src/menu_vector.h): an SVG a frame
-# names alone that has filters or this many paths is drawn here, when the
-# game is built, at the size a 2160-line display shows it, by
-# tools/menu_vector_bake.c (menu_vector.c and plutosvg, so it draws as the
-# game does), and embedded as "<svg>.<its CRC-32>.png" in the SVG's place
-# (a menus folder's own SVG is drawn by the game, as it starts); the game draws
-# that PNG with its mip levels (the host makes them), scaled down. The
-# picture is the build's, never the repository's.
+# the menus' vector art (port/linux/src/menu_vector.h): the game draws GVP,
+# never SVG, so each SVG of the menus' files is embedded as the GVP
+# tools/svg2gvp.py makes of it, under the SVG's name. The heavy ones (that
+# the converter cannot turn into GVP exactly, as a filter other than one
+# Gaussian blur, or of this many paths), of a frame that names one alone,
+# are drawn here, when the game is built, at the size a 2160-line display
+# shows them, by tools/menu_vector_bake.c (menu_vector.c with plutosvg's SVG
+# drawing, tools/menu_vector_svg.c, plugged in, so it draws as the game
+# does), and embedded as "<svg>.<its CRC-32>.png" in the SVG's place; the
+# game draws that PNG with its mip levels (the host makes them), scaled
+# down. The picture is the build's, never the repository's.
 VECTOR_HEAVY_PATHS = 200
 VECTOR_BAKE_SCALE = 2160 / 480
 VECTOR_BAKE_TOOL = Path("tools/menu_vector_bake.c")
-VECTOR_BAKE_SOURCES = [Path("port/linux/src/menu_vector.c"), *sorted(Path("port/third_party/plutovg/src").glob("*.c")),
+VECTOR_BAKE_SOURCES = [Path("port/linux/src/menu_vector.c"), Path("port/linux/src/gvp.c"),
+                       Path("tools/menu_vector_svg.c"), *sorted(Path("port/third_party/plutovg/src").glob("*.c")),
                        Path("port/third_party/plutosvg/plutosvg.c")]
-VECTOR_BAKE_HEADERS = [Path("port/linux/src/menu_vector.h"), Path("port/third_party/plutovg/include/plutovg.h"),
+VECTOR_BAKE_HEADERS = [Path("port/linux/src/menu_vector.h"), Path("port/linux/src/gvp.h"),
+                       Path("port/third_party/plutovg/include/plutovg.h"),
                        Path("port/third_party/plutosvg/plutosvg.h"),
                        *sorted(Path("port/third_party/plutovg/src").glob("*.h"))]
 
 
+def svg2gvp():
+    """tools/svg2gvp.py, as a module"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("svg2gvp", ROOT / "tools/svg2gvp.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def vector_heavy(data: bytes) -> bool:
-    """whether an SVG is drawn when the game is built"""
-    return b"<filter" in data or data.count(b"<path") >= VECTOR_HEAVY_PATHS
+    """whether an SVG is drawn when the game is built (the converter cannot
+    turn it into GVP exactly, or it has hundreds of paths)"""
+    if data.count(b"<path") >= VECTOR_HEAVY_PATHS:
+        return True
+    try:
+        return svg2gvp().convert(data)[1]["needs_bake"]
+    except ValueError:
+        return True
 
 
 def vector_frames() -> dict:
@@ -203,7 +224,8 @@ def vector_bake_tool(folder: Path) -> Path:
 def vector_bakes(folder: Path) -> dict:
     """{svg: its PNG} of the heavy SVGs, drawn (or kept from the last build,
     by the SVG's, the size's and the tool's hash) in folder; any not drawn
-    stays an SVG, which the game draws as it starts (and says so here)"""
+    (said here) is embedded as GVP, which the game cannot draw if the
+    converter said it needs a bake"""
     import hashlib
     import subprocess
     baked = {}
@@ -212,7 +234,7 @@ def vector_bakes(folder: Path) -> dict:
     tool = vector_bake_tool(folder) if heavy else None
     for svg, (width, height) in sorted(heavy.items()):
         if not tool:
-            print(f"embed_assets: {svg} is drawn by the game as it starts (no C compiler to draw it here)",
+            print(f"embed_assets: {svg} cannot be drawn (no C compiler to draw it here; the game draws GVP only)",
                   file=sys.stderr)
             continue
         data = (ROOT / MENU_ASSETS / svg).read_bytes()
@@ -328,6 +350,7 @@ def hud_asset_inputs() -> List[Path]:
             *([LOADING_PICTURE] if (ROOT / LOADING_PICTURE).is_file() else []),
             *([LOADING_SOURCE] if (ROOT / LOADING_SOURCE).is_file() else []),
             *([MENU_CURSOR] if (ROOT / MENU_CURSOR).is_file() else []),
+            *([GALAXY_PARTICLES] if (ROOT / GALAXY_PARTICLES).is_file() else []),
             *([PICTURE_MAPS] if (ROOT / PICTURE_MAPS).is_file() else []), *picture_poses(),
             *(path for path in [VECTOR_BAKE_TOOL, *VECTOR_BAKE_SOURCES, *VECTOR_BAKE_HEADERS] if (ROOT / path).is_file())]
 
@@ -532,16 +555,27 @@ def main() -> None:
     lines.append(f"const unsigned int text_hires_msdf_offset = {assets.add(data) if data else 0}u;")
     lines.append(f"const unsigned int text_hires_msdf_size = {len(data)}u;")
     lines.append("")
+    # the menu galaxy's particle rows (galaxy_sky.c; optional)
+    data = (ROOT / GALAXY_PARTICLES).read_bytes() if (ROOT / GALAXY_PARTICLES).is_file() else b""
+    lines.append(f"const unsigned int galaxy_particles_offset = {assets.add(data) if data else 0}u;")
+    lines.append(f"const unsigned int galaxy_particles_size = {len(data)}u;")
+    lines.append("")
     # the menus' files (menu_files.h)
     lines.append('#include "menu_files.h"')
     lines.append("")
-    # (each heavy SVG as the PNG drawn of it here, named the SVG's, its CRC-32 and .png)
+    # (each heavy SVG as the PNG drawn of it here, named the SVG's, its
+    # CRC-32 and .png; each other SVG as its GVP, under its own name)
     baked = vector_bakes(Path(sys.argv[1]).resolve().parent / "menu_vector")
     menus, blobs = [], []
     for name in menu_files():
         data = baked[name] if name in baked else (ROOT / MENU_ASSETS / name).read_bytes()
         if name in baked:
             name = f"{name}.{zlib.crc32((ROOT / MENU_ASSETS / name).read_bytes()) & 0xFFFFFFFF:08x}.png"
+        elif name.endswith(".svg"):
+            data, report = svg2gvp().convert(data)
+            if report["needs_bake"]:
+                print(f"embed_assets: {name} cannot be drawn by the game (it needs a bake, of a frame that names "
+                      f"it alone and unsliced): {'; '.join(report['unsupported'])}", file=sys.stderr)
         if name.endswith(".png"):
             png_size(data, name)
         menus.append(name)

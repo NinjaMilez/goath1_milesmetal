@@ -254,25 +254,25 @@ OPUS_DIR = Path("port/third_party/opus")
 OPUS_DEFINES = ("-DOPUS_BUILD", "-DVAR_ARRAYS", "-DHAVE_LRINTF", "-DHAVE_LRINT")
 
 
-# the menus' vector art (port/linux/src/menu_vector.c): plutosvg's SVG
-# renderer, with the layers OpenH1 added (port/third_party/plutosvg/README.md),
-# on plutovg's canvas, both plain C, linked in (not a DLL's)
+# the menus' vector art (port/linux/src/menu_vector.c): plutovg's canvas,
+# plain C, linked in (not a DLL's), drawing the GVP pictures tools/svg2gvp.py
+# makes of the SVGs. (plutosvg, port/third_party/plutosvg, draws SVG only
+# when the game is built, in tools/menu_vector_bake.c: never in the game.)
 PLUTOVG_DIR = Path("port/third_party/plutovg")
-PLUTOSVG_DIR = Path("port/third_party/plutosvg")
 # (without plutovg's system font folders' loading, which reads the OS's
 # headers and files; the menus draw no text with it)
-PLUTOSVG_DEFINES = ("-DPLUTOVG_BUILD_STATIC", "-DPLUTOSVG_BUILD_STATIC", "-DPLUTOVG_DISABLE_FONT_FACE_CACHE_LOAD")
-PLUTOSVG_INCLUDES = (f"-I{PLUTOVG_DIR / 'include'}", f"-I{PLUTOSVG_DIR}")
+PLUTOVG_DEFINES = ("-DPLUTOVG_BUILD_STATIC", "-DPLUTOVG_DISABLE_FONT_FACE_CACHE_LOAD")
+PLUTOVG_INCLUDES = (f"-I{PLUTOVG_DIR / 'include'}",)
 
 
-def plutosvg_sources() -> List[Path]:
-    """plutovg's and plutosvg's sources"""
-    return [*sorted((PLUTOVG_DIR / "src").glob("*.c")), PLUTOSVG_DIR / "plutosvg.c"]
+def plutovg_sources() -> List[Path]:
+    """plutovg's sources"""
+    return sorted((PLUTOVG_DIR / "src").glob("*.c"))
 
 
-def plutosvg_cflags(abi: str) -> str:
-    """the flags plutovg's and plutosvg's sources build with, on the platform layer's ABI"""
-    return " ".join([abi, "-std=gnu11", "-O2", *PLUTOSVG_DEFINES, *PLUTOSVG_INCLUDES, "-w"])
+def plutovg_cflags(abi: str) -> str:
+    """the flags plutovg's sources build with, on the platform layer's ABI"""
+    return " ".join([abi, "-std=gnu11", "-O2", *PLUTOVG_DEFINES, *PLUTOVG_INCLUDES, "-w"])
 
 
 def opus_sources() -> List[Path]:

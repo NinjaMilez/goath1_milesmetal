@@ -995,6 +995,22 @@ void rasterizer_text_set_shift(
 	real right,
 	real fade_left,
 	real fade_right);
+/* port: characters drawn faded in from nothing over fade_top units down from
+top and fade_bottom units up from bottom (0: not at that end), until set with
+both 0: a scrolled table's row part past its window's edge (GOAT H1's
+Settings, port/linux/game/menu_engine.c's engine_draw) */
+void rasterizer_text_set_fade(
+	real top,
+	real bottom,
+	real fade_top,
+	real fade_bottom);
+/* port: the same across, fade_left units in from left and fade_right in from
+right (a tab gliding part past the keys that step them) */
+void rasterizer_text_set_fade_across(
+	real left,
+	real right,
+	real fade_left,
+	real fade_right);
 void rasterizer_text_cache_flush(
 	void);
 void rasterizer_text_cache_dispose(

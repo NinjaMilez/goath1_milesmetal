@@ -137,6 +137,12 @@ a key's (plain, held on, focused, not offered), the words' */
 #define KEYBOARD_FOCUS_FILL 0xF0124A96UL
 #define KEYBOARD_FOCUS_EDGE 0xFFFFFFFFUL
 #define KEYBOARD_CARET 0xFFFFFFFFUL
+/* (the count of what is typed against what the text takes, dim; and, a while
+after a key refused at the limit, the box's edge and the count in the
+alert's red: seen, not only heard, B9 R596) */
+#define KEYBOARD_COUNT 0xB0A0C8F0UL
+#define KEYBOARD_FULL 0xFFE04040UL
+#define KEYBOARD_FULL_MS 700
 
 /* ---------- the keyboard */
 
@@ -168,6 +174,9 @@ static struct
 	struct keyboard_box cancel_box, done_box;
 	/* the fonts */
 	long title_font, text_font, small_font;
+	/* when a key was last refused with the text full (its cue, B9) */
+	unsigned long full_at;
+	boolean full_shown;
 } keyboard;
 
 /* ---------- which keyboard (the one place it is decided) */
@@ -566,7 +575,15 @@ static void keyboard_result(int result)
 	{
 	case KEYBOARD_TYPED: ui_play_audio_feedback_sound(KEYBOARD_SOUND_FORWARD); break;
 	case KEYBOARD_CHANGED: ui_play_audio_feedback_sound(KEYBOARD_SOUND_CURSOR); break;
-	case KEYBOARD_REFUSED: ui_play_audio_feedback_sound(KEYBOARD_SOUND_FAILURE); break;
+	case KEYBOARD_REFUSED:
+		ui_play_audio_feedback_sound(KEYBOARD_SOUND_FAILURE);
+		/* (at the limit: the box's edge and its count red a while, B9) */
+		if (keyboard.state.length >= keyboard.state.maximum)
+		{
+			keyboard.full_at = ui_widget_port_milliseconds();
+			keyboard.full_shown = TRUE;
+		}
+		break;
 	case KEYBOARD_DONE: keyboard_finish(TRUE); break;
 	}
 }
@@ -868,7 +885,9 @@ static short keyboard_width(long font_index, wchar_t const *words)
 }
 
 /* the text typed in its box: from its start, or as far along as keeps the
-cursor in it; the cursor a caret, blinking */
+cursor in it; the cursor a caret, blinking; at its right the count typed of
+what it takes ("7/11"), red with the box's edge a while after a key is
+refused at the limit (B9, R596) */
 static void keyboard_draw_text(real x, real y)
 {
 	struct keyboard_geometry const *geometry = &keyboard.geometry;
@@ -880,8 +899,19 @@ static void keyboard_draw_text(real x, real y)
 	rectangle2d bounds, clip;
 	struct font_header *font = font_definition_get(keyboard.text_font);
 	short line = font ? (short)(font->ascending_height + font->descending_height) : 16;
+	wchar_t count[16];
+	short count_width;
+	boolean full = keyboard.full_shown &&
+		ui_widget_port_milliseconds() - keyboard.full_at < KEYBOARD_FULL_MS;
 
-	menu_shape_rounded_box(x0, y0, x1, y1, 6.0f, 2.0f, KEYBOARD_TEXT_FILL, KEYBOARD_EDGE);
+	if (!full)
+		keyboard.full_shown = FALSE;
+	menu_shape_rounded_box(x0, y0, x1, y1, 6.0f, 2.0f, KEYBOARD_TEXT_FILL, full ? KEYBOARD_FULL : KEYBOARD_EDGE);
+	usnprintf(count, NUMBEROF(count), L"%d/%d", (int)keyboard.state.length, (int)keyboard.state.maximum);
+	count_width = keyboard_width(keyboard.small_font, count);
+	keyboard_words(keyboard.small_font, full ? KEYBOARD_FULL : KEYBOARD_COUNT, 0,
+		x1 - 10 - count_width, y0, x1 - 6, y1, count, FALSE);
+	room = (short)(room - count_width - 8);
 	for (index = 0; index < keyboard.state.length; index++)
 		shown[index] = keyboard.request.masked ? L'*' : (wchar_t)keyboard.state.text[index];
 	shown[keyboard.state.length] = 0;
@@ -896,7 +926,7 @@ static void keyboard_draw_text(real x, real y)
 	bounds.y0 = (short)(y0 + (geometry->text_height - line) / 2);
 	bounds.y1 = (short)(bounds.y0 + line + 4);
 	clip.x0 = (short)(x0 + 4);
-	clip.x1 = (short)(x1 - 4);
+	clip.x1 = (short)(x1 - 12 - count_width);
 	clip.y0 = (short)y0;
 	clip.y1 = (short)y1;
 	/* (what is typed shown as it is, not hidden by streamer mode) */

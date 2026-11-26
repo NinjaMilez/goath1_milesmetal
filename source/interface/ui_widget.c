@@ -1464,6 +1464,9 @@ struct bitmap_data const *hud_hires_sprite_bitmap(
 and whether a server browser's are the menus' (port/linux/src/xinput_sdl.c) */
 int halo_keyboard_browser_keys_active(
 	void);
+/* (and whether GOAT H1's Settings' are: its X is Delete, E its next tab) */
+int halo_keyboard_menu_tabs_active(
+	void);
 boolean hud_key_prompt_draw(
 	short local_player_index,
 	short game_control,
@@ -1835,7 +1838,9 @@ static __inline real compute_offset_coordinate(
 
 /* port: draw_bitmap_in_rect, its texture's columns from u0 to u1 (its parts'
 of the bitmap's width) rather than from its left (u1 negative: from its
-left, as the bitmap rectangle has it) */
+left, as the bitmap rectangle has it), and its rows from v0 to v1 (its
+parts of the bitmap's height; v1 negative: from its top, as the bitmap
+rectangle has it) */
 /* port: the menu engine's cut (port/linux/game/menu_engine.c: a settings
 list's rows scrolled), in the screen's units, while it is set: the pictures
 drawn cut to it, their texture with them, not squeezed into it as a clip
@@ -1856,7 +1861,9 @@ static void draw_bitmap_columns_in_rect(
 	struct rasterizer_dynamic_screen_geometry_parameters *multitexture_params,
 	boolean no_plasma,
 	real u0,
-	real u1)
+	real u1,
+	real v0,
+	real v1)
 {
 	if (bitmap && rect)
 	{
@@ -1943,6 +1950,7 @@ static void draw_bitmap_columns_in_rect(
 				u1 >= 0.0f ? ((vertex_index % 3) ? u1 : u0) :
 				(vertex_index % 3) ? texture_width : 0.0f;
 			vertices[vertex_index].texture_coordinates.y =
+				v1 >= 0.0f ? ((vertex_index > 1) ? v1 : v0) :
 				(vertex_index > 1) ? texture_height : 0.0f;
 			vertices[vertex_index].position = points[vertex_index];
 		}
@@ -1955,7 +1963,7 @@ static void draw_bitmap_columns_in_rect(
 			real x0 = MAX(left, (real)ui_widget_port_cut->x0), x1 = MIN(right, (real)ui_widget_port_cut->x1);
 			real y0 = MAX(top, (real)ui_widget_port_cut->y0), y1 = MIN(bottom, (real)ui_widget_port_cut->y1);
 			real ua = vertices[0].texture_coordinates.x, ub = vertices[1].texture_coordinates.x;
-			real va = 0.0f, vb = texture_height;
+			real va = v1 >= 0.0f ? v0 : 0.0f, vb = v1 >= 0.0f ? v1 : texture_height;
 
 			if (x1 <= x0 || y1 <= y0)
 				return;
@@ -2061,9 +2069,56 @@ void draw_bitmap_in_rect(
 	boolean no_plasma)
 {
 	draw_bitmap_columns_in_rect(bitmap, rect, bitmap_rect, clip_rect, argb, multitexture_params, no_plasma,
-		0.0f, -1.0f);
+		0.0f, -1.0f, 0.0f, -1.0f);
 
 	return;
+}
+
+/* port: a flat fill widened to the canvas (menu_view_canvas) past the top
+and foot of the room its screen was made for, in a view the menus are fitted
+into (port/linux/game/menu_view.c: a split screen's, or display.safe_area's):
+its rows kept on the room's (rows: where its top and foot are drawn), so the
+lines a gradient has (the tall layout's band and footer) stay with what is
+laid out on them; its first row drawn on up to the canvas's top, its last on
+down to its foot */
+static void draw_bitmap_rows_kept_in_rect(
+	struct bitmap_data *bitmap,
+	rectangle2d *rect,
+	rectangle2d const *rows,
+	rectangle2d *bitmap_rect,
+	rectangle2d *clip_rect,
+	pixel32 argb,
+	struct rasterizer_dynamic_screen_geometry_parameters *multitexture_params,
+	boolean no_plasma)
+{
+	rectangle2d part = *rect;
+	rectangle2d texels = *bitmap_rect;
+	real height = MAX(1.0f, (real)bitmap->height);
+	real row;
+
+	/* (the room's rows as draw_bitmap_in_rect has them in it) */
+	part.y0 = rows->y0;
+	part.y1 = rows->y1;
+	texels.y0 = 0;
+	texels.y1 = (short)(rows->y1 - rows->y0);
+	draw_bitmap_columns_in_rect(bitmap, &part, &texels, clip_rect, argb, multitexture_params, no_plasma,
+		0.0f, -1.0f, 0.0f, -1.0f);
+	if (rect->y0 < rows->y0)
+	{
+		row = 0.5f / height;
+		part.y0 = rect->y0;
+		part.y1 = rows->y0;
+		draw_bitmap_columns_in_rect(bitmap, &part, &texels, clip_rect, argb, multitexture_params, no_plasma,
+			0.0f, -1.0f, row, row);
+	}
+	if (rect->y1 > rows->y1)
+	{
+		row = (MIN((real)(rows->y1 - rows->y0), height) - 0.5f) / height;
+		part.y0 = rows->y1;
+		part.y1 = rect->y1;
+		draw_bitmap_columns_in_rect(bitmap, &part, &texels, clip_rect, argb, multitexture_params, no_plasma,
+			0.0f, -1.0f, row, row);
+	}
 }
 
 /* port: a picture drawn wider than it is (the wide layout of the port's
@@ -2115,11 +2170,11 @@ void draw_bitmap_widened_in_rect(
 
 		part.x1 = (short)(rect->x0 + half);
 		draw_bitmap_columns_in_rect(bitmap, &part, &texels, clip_rect, argb, multitexture_params, no_plasma,
-			0.0f, used * half / picture_width);
+			0.0f, used * half / picture_width, 0.0f, -1.0f);
 		part.x0 = part.x1;
 		part.x1 = rect->x1;
 		draw_bitmap_columns_in_rect(bitmap, &part, &texels, clip_rect, argb, multitexture_params, no_plasma,
-			used * (picture_width - (rect->x1 - part.x0)) / picture_width, used);
+			used * (picture_width - (rect->x1 - part.x0)) / picture_width, used, 0.0f, -1.0f);
 		return;
 	}
 	end = used * edge / picture_width;
@@ -2142,7 +2197,7 @@ void draw_bitmap_widened_in_rect(
 		if (part.x1 > part.x0)
 		{
 			draw_bitmap_columns_in_rect(bitmap, &part, &texels, clip_rect, argb, multitexture_params, no_plasma,
-				columns[part_index][0], columns[part_index][1]);
+				columns[part_index][0], columns[part_index][1], 0.0f, -1.0f);
 		}
 		part.x0 = part.x1;
 	}
@@ -3460,6 +3515,8 @@ void main_screen_shell_begin_fade(
 	return;
 }
 
+int config_boolean(char const *name); /* port: port/linux/src/port_config.c */
+
 static void play_sound_tag(
 	long sound_tag_index)
 {
@@ -3475,6 +3532,9 @@ void ui_play_audio_feedback_sound(
 	/* port: debug.latency_log, a press the menus took */
 	if (audio_feedback != _ui_audio_feedback_none)
 		LATENCY_LOG(latency_log_menu_acted());
+	/* port: audio.menu_sounds off, none (B9, R544) */
+	if (!config_boolean("audio.menu_sounds"))
+		return;
 	switch (audio_feedback)
 	{
 	case _ui_audio_feedback_cursor:
@@ -4766,11 +4826,12 @@ static void render_state_bitmap(
 with (port/linux/src/xinput_sdl.c's keyboard_gamepad, the controller the
 keyboard is in the menus): A as Enter (or Space), B as Esc (or Backspace),
 X as E (the delete of Load Game, Profiles and the gametypes), or in a server
-browser as Tab (its sort: halo_keyboard_browser_keys_active), Y as F (their
+browser as Tab (its sort: halo_keyboard_browser_keys_active), or on GOAT H1's
+Settings as Del (its RESET: E is its next tab, halo_keyboard_menu_tabs_active), Y as F (their
 favorite), LB and RB (the white and black buttons, Settings' and the
 browsers' tabs) as Q and E, the right trigger (Multiplayer's and the
 browsers' refresh) as R, the left trigger (the browsers' Filters) as L, back
-as F1, in a server browser R3 (its SEARCH) as /, the D-pad's left and right
+as F1, in a server browser R3 (its SEARCH) as /, and on Settings (its PIN), the D-pad's left and right
 as the arrow keys that press them, < and > (the lobby's CHANGE TEAM: the
 menus' fonts have no arrows); NULL for the others (the D-pad's up and down,
 Start and the sticks), drawn as the controller's */
@@ -4784,7 +4845,7 @@ static char const *ui_widget_port_menu_key(
 	case _icon_b_button:
 		return "Esc";
 	case _icon_x_button:
-		return halo_keyboard_browser_keys_active() ? "Tab" : "E";
+		return halo_keyboard_browser_keys_active() ? "Tab" : halo_keyboard_menu_tabs_active() ? "Del" : "E";
 	case _icon_black_button:
 		return "E";
 	case _icon_right_trigger:
@@ -4798,7 +4859,7 @@ static char const *ui_widget_port_menu_key(
 	case _icon_back_button:
 		return "F1";
 	case _icon_right_thumb:
-		return halo_keyboard_browser_keys_active() ? "/" : NULL;
+		return halo_keyboard_browser_keys_active() || halo_keyboard_menu_tabs_active() ? "/" : NULL;
 	case _icon_dpad_left:
 		return "<";
 	case _icon_dpad_right:
@@ -7215,6 +7276,11 @@ a click (or the d-pad): the server browser's game stays chosen
 (menu_functions.c) */
 static boolean ui_mouse_hovered_last = FALSE;
 static short ui_mouse_hover_x, ui_mouse_hover_y;
+/* port: the widget the pointer passing over last took the focus to (NULL:
+over none since): its sound once, until the pointer leaves it (feedback 26:
+a widget whose screen takes the focus back each frame, as GOAT H1's tabs,
+sounded at every move); compared, never followed */
+static struct widget_instance const *ui_mouse_hover_entered = NULL;
 /* port: the wheel steps a row its own left and right step through
 (ui_widget_port_wheel_sideways: Choose Mission's cards) a card a notch, but
 no sooner than this after its last step, the notches between dropped
@@ -7292,7 +7358,6 @@ static struct ui_debug_mark ui_debug_down_mark, ui_debug_tap_mark;
 static long ui_debug_frame, ui_debug_click_frame;
 
 void platform_log(char const *format, ...);
-int config_boolean(char const *name);
 
 /* whether debug.touch_targets is on; read once: settings do not change
 while the game runs */
@@ -8607,22 +8672,32 @@ static boolean ui_mouse_tap_chooses_first(
 }
 
 /* moves the focus to the widget as the d-pad would, with the selection of
-the column lists on the way (widget_event_function_list_widget_goto_next_item) */
-static void ui_mouse_give_focus(
+the column lists on the way (widget_event_function_list_widget_goto_next_item);
+port: without its sound (TRUE: the focus moved) */
+static boolean ui_mouse_take_focus(
 	struct widget_instance *widget)
 {
 	struct widget_instance *ancestor;
 
 	ui_mouse_focused_last = TRUE;
 	if (ui_mouse_widget_has_focus(widget))
-		return;
+		return FALSE;
 	widget_instance_give_focus_directly(widget_instance_get_topmost_parent(widget), widget);
 	for (ancestor = widget; ancestor->parent; ancestor = ancestor->parent)
 	{
 		if (ancestor->parent->type == _ui_widget_type_column_list)
 			ancestor->parent->parameters.list.selected_index = (short)ui_mouse_child_index(ancestor);
 	}
-	ui_play_audio_feedback_sound(_ui_audio_feedback_cursor);
+
+	return TRUE;
+}
+
+/* moves the focus to the widget, its sound if it moved */
+static void ui_mouse_give_focus(
+	struct widget_instance *widget)
+{
+	if (ui_mouse_take_focus(widget))
+		ui_play_audio_feedback_sound(_ui_audio_feedback_cursor);
 
 	return;
 }
@@ -8949,6 +9024,17 @@ slider: a click on its track sets it, the mouse held drags it) */
 static boolean ui_widget_port_pointer_active;
 static boolean ui_widget_port_pointer_held;
 static short ui_widget_port_pointer_x;
+static short ui_widget_port_pointer_y;
+/* port: a table scrolling by the pixel (GOAT H1's Settings, M5:
+port/linux/game/menu_screen.c): the wheel scrolls its view, not its focus,
+and a resting pointer's jitter takes no focus from the d-pad */
+boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x, short y);
+boolean menu_screen_pointer_rests(struct widget_instance *screen, short x, short y, boolean moved);
+/* port: (its rows sound the row the pointer enters themselves) */
+boolean menu_screen_rows_sound_hover(struct widget_instance *screen, short x, short y);
+/* port: a click on nothing outside a list pop-up's box closes it (M7 item
+19) */
+boolean menu_screen_click_outside(struct widget_instance *screen, short x, short y);
 static short ui_widget_port_click_x, ui_widget_port_click_y;
 static unsigned long ui_widget_port_click_time;
 static boolean ui_widget_port_click_taken = TRUE;
@@ -8965,6 +9051,18 @@ boolean ui_widget_port_pointer(
 	*x = ui_widget_port_pointer_x;
 
 	return ui_widget_port_pointer_active && ui_widget_port_pointer_held;
+}
+
+/* port: the pointer's place as the menus last read it, and whether it is
+active */
+boolean ui_widget_port_pointer_at(
+	short *x,
+	short *y)
+{
+	*x = ui_widget_port_pointer_x;
+	*y = ui_widget_port_pointer_y;
+
+	return ui_widget_port_pointer_active;
 }
 
 /* the latest click on an item, once, if it was at most a quarter of a
@@ -9079,6 +9177,7 @@ static void ui_widgets_process_mouse(
 	{
 		ui_widget_port_pointer_held = pointer.left_held != 0;
 		ui_widget_port_pointer_x = pointer.x;
+		ui_widget_port_pointer_y = pointer.y;
 	}
 	if (pointer_active && ui_debug_targets_enabled())
 	{
@@ -9113,6 +9212,9 @@ static void ui_widgets_process_mouse(
 	}
 	else
 	{
+		/* port: (menu_screen_pointer_rests) */
+		if (menu_screen_pointer_rests(ui_mouse_menu(), pointer.x, pointer.y, pointer.moved != 0))
+			pointer.moved = FALSE;
 		if (pointer.moved)
 		{
 			ui_mouse_hover_pending = TRUE;
@@ -9150,6 +9252,13 @@ static void ui_widgets_process_mouse(
 		}
 		if (pointer.touch && ui_widget_port_finger_taken)
 			pointer.wheel_steps = 0;
+		/* port: (menu_screen_wheel; its notches down are the wheel's steps
+		back) */
+		if (pointer.wheel_steps && !pointer.touch && ui_mouse_menu() &&
+			menu_screen_wheel(ui_mouse_menu(), -pointer.wheel_steps, pointer.x, pointer.y))
+		{
+			pointer.wheel_steps = 0;
+		}
 		if (pointer.wheel_steps && ui_mouse_menu())
 		{
 			boolean touch = pointer.touch != 0;
@@ -9207,6 +9316,8 @@ static void ui_widgets_process_mouse(
 		}
 		if (!ui_mouse_press_count && ui_mouse_hover_pending)
 		{
+			struct widget_instance const *entered = NULL;
+
 			ui_mouse_hover_pending = FALSE;
 			target = ui_mouse_target_at(ui_mouse_hover_x, ui_mouse_hover_y);
 			if (target)
@@ -9222,7 +9333,14 @@ static void ui_widgets_process_mouse(
 					if (!ui_mouse_selection_row(target->widget) &&
 						!(target->kind == _ui_mouse_target_item && ui_mouse_pointer_is_touch))
 					{
-						ui_mouse_give_focus(target->widget);
+						/* port: (feedback 24-26: its sound once as the
+						pointer enters it, up or down, again only after it
+						left; none over a pixel-scrolling table's rows,
+						which sound their own: menu_screen_rows_sound_hover) */
+						if (ui_mouse_take_focus(target->widget) && target->widget != ui_mouse_hover_entered &&
+							!menu_screen_rows_sound_hover(ui_mouse_menu(), ui_mouse_hover_x, ui_mouse_hover_y))
+							ui_play_audio_feedback_sound(_ui_audio_feedback_cursor);
+						entered = target->widget;
 						/* port: (ui_mouse_hovered_last) */
 						ui_mouse_hovered_last = TRUE;
 						/* port: (ui_widget_port_take_point) */
@@ -9241,6 +9359,7 @@ static void ui_widgets_process_mouse(
 					break;
 				}
 			}
+			ui_mouse_hover_entered = entered;
 		}
 		if (!ui_mouse_press_count && ui_mouse_click_pending)
 		{
@@ -9328,7 +9447,11 @@ static void ui_widgets_process_mouse(
 					if (ui_mouse_targets[index].kind != _ui_mouse_target_button)
 						break;
 				}
-				if (index == ui_mouse_target_count)
+				/* port: (menu_screen_click_outside: a list pop-up's B) */
+				if (!ui_mouse_pointer_is_touch &&
+					menu_screen_click_outside(ui_mouse_menu(), ui_mouse_click_x, ui_mouse_click_y))
+					ui_mouse_press(_gamepad_analog_button_b);
+				else if (index == ui_mouse_target_count)
 					ui_mouse_press(_gamepad_analog_button_a);
 			}
 		}
@@ -9509,6 +9632,8 @@ static void widget_instance_render_recursive(
 		 * drawn texel for texel, so wider bounds would shift it (the
 		 * loading screen). */
 		rectangle2d canvas;
+		/* (where the room's top and foot are drawn) */
+		rectangle2d rows = bounds;
 		boolean widen_to_screen =
 			bitmap->width <= 16 &&
 			menu_view_canvas(&bounds, &canvas);
@@ -9529,6 +9654,8 @@ static void widget_instance_render_recursive(
 		bounds.x1 += offset.x;
 		bounds.y0 += offset.y;
 		bounds.y1 += offset.y;
+		rows.y0 += offset.y;
+		rows.y1 += offset.y;
 		/* port: (the menu engine's cut in place of the clip, which the
 		pictures are cut to: ui_widget_port_cut_set) */
 		if (ui_widget_port_cut)
@@ -9654,6 +9781,11 @@ static void widget_instance_render_recursive(
 					stretched ? 1.0f : MIN((real)(texels.y1 - texels.y0) / MAX((real)bitmap->height, 1.0f), 1.0f),
 					(real)radius,
 					color);
+			}
+			else if (shown && widen_to_screen && !stretched && !placed && (bounds.y0 < rows.y0 || bounds.y1 > rows.y1))
+			{
+				draw_bitmap_rows_kept_in_rect(bitmap, &bounds, &rows, &texels, clip, color, &multitexture_params,
+					FALSE);
 			}
 			else if (shown)
 			{

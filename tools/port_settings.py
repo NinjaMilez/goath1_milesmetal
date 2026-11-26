@@ -62,6 +62,8 @@ UPDATE = "main_menu/update"
 CRASH = "main_menu/crash"
 YES_NO = [("YES", "true"), ("NO", "false")]
 ON_OFF = [("ON", "true"), ("OFF", "false")]
+# audio.propagation's: the audio modes (the audio branch's acoustic_game.c)
+AUDIO_MODES = [("XBOX", "xbox"), ("ENHANCED", "enhanced"), ("IN-HOUSE", "inhouse"), ("STEAM", "steam")]
 # the multiplayer armor colors, in the profile's order (player_profile.c)
 SHIELD_COLORS = ["white", "black", "red", "blue", "gray", "yellow", "green", "pink", "purple", "cyan", "cobalt",
                  "orange", "teal", "sage", "brown", "tan", "maroon", "salmon"]
@@ -125,7 +127,7 @@ VR_SCREENS = {
             ("AIM ASSIST:", "vr.aim_assist", [("OFF", "0"), ("WEAK", "0.5"), ("ON", "1"), ("STRONG", "1.5")],
              "Near an enemy your aim is slow to leave it, and\nzoomed, it is drawn gently toward it.", None),
             ("SWING TO MELEE:", "vr.melee_gesture", ON_OFF,
-             "A hard swing of the right controller melees, as\nB does; with its grip held, a softer one will do.", None),
+             "A hard swing of the right controller melees, as\nB does; with its grip held, a softer one does.", None),
             ("HOLSTERS:", "vr.holsters", ON_OFF,
              "Reach over your right shoulder for a long gun, or\nto your right hip for a pistol, and grip to draw it.",
              None),
@@ -210,31 +212,31 @@ VR_SCREENS["vr_visor"] = {
         ("HUD:", "vr.hud", [("VISOR", "visor"), ("FLAT", "flat")],
          "On your helmet's visor, curved about your eyes,\nor a flat screen before them.", None),
         ("HUD DEPTH:", "vr.hud_depth",
-         [("NONE", "0"), *((f"{depth:g}X", f"{depth:g}") for depth in (0.5, 0.75, 1, 1.25, 1.5, 2))],
+         [("OFF", "0"), *((f"{depth:g}X", f"{depth:g}") for depth in (0.5, 0.75, 1, 1.25, 1.5, 2))],
          "How far apart in depth the HUD's parts are: the\ntracker nearest, the waypoints farthest.", None),
         ("HUD WRAP:", "vr.hud_wrap",
-         [("NONE", "0"), *((f"{round(wrap * 100)}%", f"{wrap:g}") for wrap in (0.5, 1, 1.5, 2))],
+         [("OFF", "0"), *((f"{round(wrap * 100)}%", f"{wrap:g}") for wrap in (0.5, 1, 1.5, 2))],
          "The HUD's corners turned out along the visor's\ncurve, toward the edges of your view.", None),
         ("HUD LAG:", "vr.hud_lag",
-         [("NONE", "0"), *((f"{round(lag * 1000)} MS", f"{lag:g}") for lag in (0.02, 0.03, 0.05, 0.08, 0.12))],
+         [("OFF", "0"), *((f"{round(lag * 1000)} MS", f"{lag:g}") for lag in (0.02, 0.03, 0.05, 0.08, 0.12))],
          "How far the HUD trails your head's turns.", None),
         ("HUD GLOW:", "vr.hud_glow",
-         [("NONE", "0"), *((f"{round(glow * 100)}%", f"{glow:g}") for glow in (0.25, 0.5, 0.75, 1))],
+         [("OFF", "0"), *((f"{round(glow * 100)}%", f"{glow:g}") for glow in (0.25, 0.5, 0.75, 1))],
          "The HUD's glow on the visor's glass.", None),
         ("HUD ON GLASS:", "vr.hud_glass",
-         [("NONE", "0"), *((f"{round(glass * 100)}%", f"{glass:g}") for glass in (0.25, 0.5, 0.75, 1))],
+         [("OFF", "0"), *((f"{round(glass * 100)}%", f"{glass:g}") for glass in (0.25, 0.5, 0.75, 1))],
          "The HUD as light on the glass: the world through\nit, the glass's tint, its bloom and reflection.", None),
         ("HUD REACTS:", "vr.hud_react",
-         [("NONE", "0"), *((f"{round(react * 100)}%", f"{react:g}") for react in (0.25, 0.5, 0.75, 1))],
+         [("OFF", "0"), *((f"{round(react * 100)}%", f"{react:g}") for react in (0.25, 0.5, 0.75, 1))],
          "More contrast in bright light, dimmer in the dark,\na flicker as your shields are hit.", None),
         ("HELMET RIM:", "vr.helmet_rim",
-         [("NONE", "0"), *((f"{round(rim * 100)}%", f"{rim:g}") for rim in (0.25, 0.5, 0.75, 1))],
+         [("OFF", "0"), *((f"{round(rim * 100)}%", f"{rim:g}") for rim in (0.25, 0.5, 0.75, 1))],
          "The helmet's faceplate about the visor, at the\nedges of your view, in depth.", None),
         ("RIM DEPTH:", "vr.helmet_rim_depth",
          [(f"{round(depth * 100)} CM", f"{depth:g}") for depth in (0.06, 0.08, 0.1, 0.12, 0.15, 0.2)],
          "How far before your eyes the helmet's rim is.", None),
         ("VISOR SHADE:", "vr.visor_frame",
-         [("NONE", "0"), *((f"{round(frame * 100)}%", f"{frame:g}") for frame in (0.2, 0.4, 0.6, 0.8, 1))],
+         [("OFF", "0"), *((f"{round(frame * 100)}%", f"{frame:g}") for frame in (0.2, 0.4, 0.6, 0.8, 1))],
          "The helmet's shadow on the glass at the edges of\nyour view, and the glass's faint gold.", None),
         ("SHIELD EFFECTS:", "vr.visor_effects", ON_OFF,
          "The shields on the glass: their energy, the red\nwarning, the HUD's flicker as they break.", None),
@@ -554,6 +556,13 @@ TALL_BAND, TALL_FOOTER = 40, 37
 # TALL_FOOT_LIFT, menu_layout.c's MENU_LAYOUT_PHONE_FOOT)
 TALL_FOOT_LIFT = 16
 TALL_BACKGROUND = "main_menu/parts/background_tall"
+# (CE's band over the tall layout's body, its line at 70 as bitmaps/gradient's: a hand-written screen of
+# background="ce", GOAT H1's Settings as ce10 draws it; menu_screen_tall.inc's TALL_CE_BAND_DROP)
+TALL_CE_BAND = 70
+# (and CE's footer: its line at 409 as bitmaps/gradient's, its band TALL_CE_FOOT_BAND to 443, the scene under it;
+# menu_screen_tall.inc's TALL_CE_FOOT_LIFT, 443 - 409 the tall layout's TALL_FOOTER less)
+TALL_CE_FOOTER, TALL_CE_FOOT_BAND = 71, 34
+TALL_CE_BACKGROUND = "main_menu/parts/background_tall_ce"
 TALL_TITLE_SCALE = 1.4
 # (the words of the titles that are the PC version's pictures, not TITLES')
 TALL_TITLE_WORDS = {"main_menu/multiplayer_type_select/join_game/filters/header_filters": "FILTERS"}
@@ -686,15 +695,17 @@ LOOK_ACCELERATION_STRENGTHS = [("OFF", "0")] + [(f"{value:g}X", f"{value:g}") fo
 LOOK_ACCELERATION_TIMES = [(f"{value:g}X", f"{value:g}") for value in (0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2)]
 MODERN_AIM_THRESHOLDS = [("DEFAULT", "-1")] + [(f"{percent}%", str(percent)) for percent in range(50, 101, 5)]
 # input.keyboard_layout's: the on-screen keyboard's layouts (port/linux/game/keyboard_core.c's keyboard_layouts)
+# display.menu_language's: the maps' Custom Edition's, or English (B9)
+MENU_LANGUAGES = [("CUSTOM EDITION'S", "maps"), ("ENGLISH", "english")]
 KEYBOARD_LAYOUTS = [("AUTO", "auto"), ("QWERTY", "qwerty"), ("AZERTY", "azerty"), ("QWERTZ", "qwertz"),
                     ("SWEDISH/FINNISH", "swedish"), ("NORWEGIAN", "norwegian"), ("DANISH", "danish"),
                     ("SPANISH", "spanish"), ("PORTUGUESE", "portuguese")]
 # input.rumble_strength's: the motors' strength, in percent
-RUMBLE_STRENGTHS = [(f"{percent}%", str(percent)) for percent in range(0, 101, 10)]
+RUMBLE_STRENGTHS = [("OFF", "0")] + [(f"{percent}%", str(percent)) for percent in range(10, 101, 10)]
 STICK_DEAD_ZONES = [("DEFAULT (27%)", "-1")] + [(f"{percent}%", str(percent)) for percent in range(0, 51, 5)]
 # input.left_stick_outer_dead_zone's and right's: the part of the travel at
 # the rim read as full (none, the game's own: full only at the rim)
-STICK_OUTER_DEAD_ZONES = [("NONE", "0")] + [(f"{percent}%", str(percent)) for percent in range(5, 31, 5)]
+STICK_OUTER_DEAD_ZONES = [("OFF", "0")] + [(f"{percent}%", str(percent)) for percent in range(5, 31, 5)]
 # display.fov's stops: the game's own (0), or degrees; any of 20 to 160
 # typed, above 150 drawn only with Panini Projection on (panini_projection.h's
 # PANINI_FIELD_OF_VIEW_MOST: why 160)
@@ -702,6 +713,10 @@ FIELDS_OF_VIEW = Slider(80, 160, 5, 20, 160,
                         stops=(("DEFAULT", "0"),) + tuple((str(n), str(n)) for n in range(80, 161, 5)))
 # display.viewmodel_fov's: to 150, the widest rectilinear view (menu_functions.c's
 # settings_viewmodel_fov_stops)
+# display.safe_area's: 85% to 100% of the screen, a monitor's whole screen and a TV's usual 90% named
+# (CE-STYLE C30); a slider along them (user 2026-11-24 item 6), 85 to 100 typed
+SAFE_AREAS = Slider(85, 100, 1, 85, 100, whole=True,
+                    stops=tuple((f"{n}%" + {90: " TV", 100: " MONITOR"}.get(n, ""), str(n)) for n in range(85, 101)))
 WEAPON_FIELDS_OF_VIEW = Slider(80, 150, 5, 20, 150, stops=FIELDS_OF_VIEW.stops[:-2])
 # display.viewmodel_offset_x's, _y's and _z's: centimeters, 0 the game's own
 # place; the track goes the whole range (the depth's closer end is about
@@ -721,7 +736,7 @@ VEHICLE_FIELDS_OF_VIEW = FIELDS_OF_VIEW._replace(
 # displays' common rates, or no limit (-1); any of 10 to 1000 typed
 FRAME_RATE_LIMITS = Slider(30, 540, 1, 10, 1000, whole=True,
                            stops=(("AUTO", "0"),) + tuple((str(n), str(n)) for n in (
-                               30, 60, 75, 90, 100, 120, 144, 165, 200, 240, 280, 360, 480, 540)) + (("NONE", "-1"),))
+                               30, 60, 75, 90, 100, 120, 144, 165, 200, 240, 280, 360, 480, 540)) + (("UNLIMITED", "-1"),))
 # display.menu_max_fps's: the display's refresh rate (0), common rates, or
 # display.max_fps's alone (-1)
 MENU_FRAME_RATE_LIMITS = [("REFRESH", "0")] + [(str(n), str(n)) for n in (30, 60, 120, 144, 240)] + [("OFF", "-1")]
@@ -966,6 +981,11 @@ PAGES = {
             ("FIRST PERSON ›", None, _page_screen(*FIRST_PERSON),
              "The vehicles' and scopes' fields of view, the Panini projection, how far you see, the reticle, a "
              "passenger's view, and your weapon, body and shields.", None),
+            # (display.safe_area: GOAT H1's menus' alone, SETTINGS_ROW_WHEN; the menus fitted and the HUD's
+            # corners moved into it, port/linux/game/safe_area.inc)
+            ("SAFE AREA", "display.safe_area", SAFE_AREAS,
+             "How much of the screen the menus and the HUD keep inside. Lower it if they are cut off at your "
+             "TV's edges. 100% suits a monitor, about 90% a TV.", None),
             # (port/linux/src/bink_movie.c; the help says where the movies go:
             # MOVIES_HELP)
             ("STARTUP MOVIES", "display.movies", ON_OFF, MOVIES_HELP, None),
@@ -1003,9 +1023,11 @@ PAGES = {
             (SECTION, "SOUND"),
             ("OUTPUT DEVICE", "audio.output_device", [("SYSTEM DEFAULT", "default")],
              "Where the game's sound and the other players' voices play.", "desktop"),
-            ("3D AUDIO", "audio.spatial", [("AUTO", "auto"), ("HEADPHONES", "headphones"), ("SPEAKERS", "speakers")],
+            ("3D AUDIO", "audio.spatial",
+             [("AUTO", "auto"), ("HEADPHONES", "headphones"), ("SPEAKERS", "speakers"), ("TRANSAURAL", "transaural")],
              "Where the sounds around you come from. Auto and Headphones place each ahead, behind, above or below "
-             "you, as the Xbox's 3D audio did on speakers and headphones alike; Speakers pans them left and right.",
+             "you, as the Xbox did; Speakers pans them; Transaural places them from two speakers, you centred "
+             "(stereo and 2.1 only).",
              None),
             ("REVERB", "audio.reverb", ON_OFF,
              "Echoes sounds as the place you are in would, and muffles those behind walls, as the Xbox did. It "
@@ -1033,6 +1055,12 @@ PAGES = {
             ("BACKGROUND VOLUME", "audio.background_volume", VOLUMES,
              "The volume while the game's window is in the background or minimized. 0% mutes it; 100% keeps it "
              "as it is.", "desktop"),
+            # (audio.menu_sounds: source/interface/ui_widget.c's
+            # ui_play_audio_feedback_sound, B9 R544)
+            ("MENU SOUNDS", "audio.menu_sounds", ON_OFF, "The menus' clicks and beeps as you move, choose and go back. Off keeps them quiet; the game's own sounds play as set.", None),
+            # (audio.propagation: the audio modes, read by the audio
+            # branch's acoustic_game.c; stored only until it merges)
+            ("AUDIO MODE", "audio.propagation", AUDIO_MODES, "Xbox plays as the Xbox did. Enhanced follows the level's shape; In-house adds the air and graded blocking. Steam needs phonon.dll, else Enhanced.", None),
             # (port/linux/src/dsound_sdl.c's night_compress)
             ("LISTENING MODE", "audio.listening_mode", [("DEFAULT", "default"), ("NIGHT", "night")],
              "Default plays the sound as it is. Night evens it out for playing quietly: speech and quiet sounds "
@@ -1059,6 +1087,13 @@ PAGES = {
             ("RESAMPLER", "audio.resampler", [("XBOX", "xbox"), ("CLEAN", "sinc"), ("CLASSIC", "linear")],
              "How sounds are converted to your speakers' rate. Xbox sounds as the Xbox did; Clean is clearer; "
              "Classic is brighter but harsher. Xbox and Classic cost a little less.", None),
+            # (port/linux/game/acoustic_game.c's prebake; dimmed unless
+            # audio.propagation is "inhouse": settings_condition_term's
+            # inhouse_heard)
+            ("PRE-BAKE BEFORE PLAY", "audio.inhouse_prebake", ON_OFF,
+             "In-house 3D audio (a test) works out each area's echoes as it loads, so every room sounds right "
+             "from the first second.|The load waits for it the first time: seconds on a fast processor, up to "
+             "two minutes on a slow one. After that it is read from disk.", None),
         ],
     },
     VOICE_CHAT[0]: {
@@ -1120,6 +1155,10 @@ PAGES = {
               ("EXTRA LARGE", "extra_large")],
              "The menus' blue arrow for the mouse, and its size. The sizes keep their share of the screen at any "
              "resolution.|Off shows the system's pointer.", "computer"),
+            # (display.menu_scroll_speed: GOAT H1's menus' alone, SETTINGS_ROW_WHEN;
+            # port/linux/game/goat_settings.inc's goat_wheel_rows)
+            ("MENU SCROLL SPEED", "display.menu_scroll_speed", Slider(1, 5, 1, 1, 5, whole=True),
+             "How many rows the menus' lists move for each notch of the mouse wheel.", "computer"),
             ("KEY BINDINGS ›", None, _page_screen(*KEY_BINDINGS),
              "The keys and mouse buttons for each action, two for each.", None),
             ("BUTTON PROMPTS", "input.button_prompts",
@@ -1264,6 +1303,11 @@ PAGES = {
             ("MANAGE PROFILES ›", None, PROFILE_MANAGER,
              "Switch to another player profile, make a new one or delete one. Your changes so far are kept.", None,
              "profiles", "port settings profiles"),
+            # (display.menu_language: the PC menus' text, read as the menus
+            # load: menu_tags.c's menus_language_maps; B9, R572)
+            ("MENU LANGUAGE", "display.menu_language", MENU_LANGUAGES,
+             "The language of the menus' text: your Custom Edition's, from its loc.map, or English. The port's "
+             "own words are English.|Shows after a restart.", None),
             # (input.keyboard_layout: the on-screen keyboard's letters, keyboard_core.c's layouts)
             ("ON-SCREEN KEYBOARD", "input.keyboard_layout", KEYBOARD_LAYOUTS,
              "The letters of the on-screen keyboard that names and chat are typed with. Auto follows your system's "
@@ -1496,7 +1540,7 @@ PAGES = {
             # (shown while VSync shows OFF: SETTINGS_ROW_WHEN)
             ("MAX FPS", "display.max_fps", FRAME_RATE_LIMITS,
              "The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels "
-             "smoother and uses more power; None draws as fast as it can.|Click the number (or press A) to type 10 "
+             "smoother and uses more power; Unlimited draws as fast as it can.|Click the number (or press A) to type 10 "
              "to 1000.", "desktop"),
             # (display.menu_max_fps: sdl_platform.c's frame_interval_ns, while
             # the main menu's map is up; with VSync on too)
@@ -1677,8 +1721,8 @@ PAGES = {
         "rows": [
             (SECTION, "ALL WEAPONS"),
             ("HORIZONTAL", "display.viewmodel_offset_x", VIEWMODEL_OFFSETS,
-             "Moves your weapon and hands right, or left below 0, in centimeters, for every weapon, as far on "
-             "the screen at any weapon field of view. 0 keeps them where the game puts them. In a game, Settings from the pause menu also sets the weapon you hold on its own.|Click "
+             "Moves your weapon and hands right, or left below 0, in centimeters, for every weapon, the same at "
+             "any weapon field of view. 0 keeps them where the game puts them. In a game, Settings from the pause menu sets the held weapon's alone.|Click "
              "the number (or press A) to type any from -20 to 20.", None),
             ("VERTICAL", "display.viewmodel_offset_y", VIEWMODEL_OFFSETS,
              "Moves your weapon and hands up, or down below 0, in centimeters. Lower it to see more of the "
@@ -1983,7 +2027,7 @@ PAGES = {
             ("PICTURE POSITION", "display.picture_position",
              [("CENTER", "center"), ("TOP", "top"), ("BOTTOM", "bottom")],
              "Where the picture sits on a screen taller than it, such as a folding phone's inner screen or a "
-             "tablet. Top puts all the black space below it, where the touch controls are; Bottom puts it all "
+             "tablet. Top puts the black space below it, where the touch controls are; Bottom puts it "
              "above. Portrait always has it "
              "near the top, under the strip of buttons.", "android"),
             ("PICTURE SHAPE", "display.picture_shape", [("4:3", "4:3"), ("16:9", "16:9")],
@@ -2214,6 +2258,56 @@ PAGES = {
         ],
     },
 }
+
+# ---------- AUDIO (TEST): placeholder, not for the final build. The
+# audio-combined test build's switches for the improved mixer and the speaker
+# 3D (audio.propagation's presentations, audio.listening_mode, the voice bus's
+# volume, audio.spatial "transaural", audio.channels, audio.speaker_render,
+# audio.crossover_hz), on a page that Audio's AUDIO (TEST) row opens. Every one
+# is config.toml's setting as it is. To remove it: delete this block and run
+# python3 tools/port_settings.py (and drop the page's files from menus.json).
+AUDIO_TEST = ("audio_settings/audio_test", "audio_test_screen")
+PAGES[AUDIO_TEST[0]] = {
+    "screen": AUDIO_TEST[1], "title": "AUDIO (TEST)",
+    "rows": [
+        (SECTION, "MIX AND MASTERING (TEST)"),
+        ("AUDIO MODE", "audio.propagation",
+         [("XBOX", "xbox"), ("ENHANCED", "enhanced"), ("IN-HOUSE", "inhouse"), ("STEAM", "steam")],
+         "Xbox plays as the Xbox did. Enhanced, In-house and Steam add the improved mix: a true-peak limiter, "
+         "the dialogue's presence and the effects ducked under it.|Placeholder, not for the final build. The "
+         "3D of each mode follows from the next level's load.", None),
+        ("LISTENING MODE", "audio.listening_mode", [("DEFAULT", "default"), ("NIGHT", "night")],
+         "Night keeps the dialogue clear at a low volume: the dialogue levelled, the effects compressed and "
+         "ducked under it.|Placeholder, not for the final build.", None),
+        ("VOICE CHAT VOLUME", "audio.voice_volume", VOLUMES,
+         "The other players' voices, on their own bus: the game ducks under them, your own microphone never "
+         "ducks it.|Placeholder, not for the final build.", None),
+        (SECTION, "SPEAKERS AND 3D (TEST)"),
+        ("3D AUDIO", "audio.spatial",
+         [("AUTO", "auto"), ("HEADPHONES", "headphones"), ("SPEAKERS", "speakers"), ("TRANSAURAL", "transaural")],
+         "Transaural: the headphones' 3D over two speakers 30 degrees either side, seated centred between "
+         "them; stereo only.|Placeholder, not for the final build.", None),
+        (f"SPEAKERS {RESTART}", "audio.channels",
+         [("AUTO", "auto"), ("STEREO", "stereo"), ("2.1", "2.1"), ("5.1", "5.1"), ("7.1", "7.1")],
+         "The speakers the sound is mixed for. 7.1 needs Render Panned. From the next start.|"
+         "Placeholder, not for the final build.", "desktop"),
+        (f"RENDER {RESTART}", "audio.speaker_render", [("XBOX", "xbox"), ("PANNED", "panned")],
+         "On 5.1 and 7.1: Xbox plays the world from the front and back pairs, as the Xbox did; Panned from each "
+         "sound's direction over every speaker. From the next start.|Placeholder, not for the final build.",
+         "desktop"),
+        (f"CROSSOVER {RESTART}", "audio.crossover_hz",
+         [("OFF", "0"), *((f"{hz} HZ", str(hz)) for hz in (60, 80, 100, 120, 150))],
+         "Panned 5.1 and 7.1: every speaker's bass below this to the subwoofer. Off on 2.1 is 80 Hz. From the "
+         "next start.|Placeholder, not for the final build.", "desktop"),
+    ],
+}
+# (on Subtitles & More: Audio's own page has no room)
+PAGES[ADVANCED_AUDIO[0]]["rows"] += [
+    (SECTION, "AUDIO (TEST)"),
+    ("AUDIO (TEST) ›", None, _page_screen(*AUDIO_TEST),
+     "Placeholder, not for the final build: the test build's mixer and speaker 3D switches.", None)]
+# ---------- (end of AUDIO (TEST))
+
 SETTINGS_TAB_PAGES = [folder for folder, page in PAGES.items() if "tab" in page]
 
 
@@ -2828,6 +2922,8 @@ SETTINGS_ROW_WHEN = {
     # (Render Resolution's AUTO where Metal has MetalFX: settings_condition_term's temporal_metalfx)
     "render_resolution": "!temporal_metalfx", "render_resolution_metalfx": "temporal_metalfx",
     "refresh_rate": "mode=fullscreen+refresh_rates",
+    # (GOAT H1's menus' own rows: settings_condition_term's goat)
+    "safe_area": "goat", "menu_scroll_speed": "goat",
     "hud_button_style": "high_res_hud=true",
     # (with vsync on the display paces the frames)
     "max_fps": "vsync=false",
@@ -2898,6 +2994,8 @@ SETTINGS_ROW_ENABLED = {
     # (the headshot indicator's dot is in the high-res reticles: Interface's
     # HIGH-RES HUD, menu_functions.c's high_res_hud_on)
     "headshot_indicator": "high_res_hud_on",
+    # (audio.inhouse_prebake: only "inhouse" bakes: settings_condition_term's inhouse_heard)
+    "inhouse_prebake": "inhouse_heard",
 }
 
 
@@ -3629,24 +3727,29 @@ def _svg(width: int, height: int, body: list) -> str:
                       f'viewBox="0 0 {width} {height}">', *body, "</svg>", ""])
 
 
-def tall_background_svg(footer_height: int = TALL_FOOTER) -> str:
+def tall_background_svg(footer_height: int = TALL_FOOTER, band: int = TALL_BAND, foot_band: int = 0,
+                        band_as_foot: bool = False) -> str:
     """the tall layout's background (TALL_BACKGROUND), as bitmaps/gradient is drawn (4 wide, repeated across;
     its 512 rows the screen's 480 and room under them): the slim header's band, dark, its line under it, the
     gradient's body to the footer's line, and the footer's band, as bitmaps/gradient's are (footer_height: the
-    footer's, its touch picture's raised by TALL_FOOT_LIFT)"""
+    footer's, its touch picture's raised by TALL_FOOT_LIFT; band: the band's height, its line under it,
+    TALL_CE_BACKGROUND's CE's; foot_band: the footer's band's height under its line, the scene under it, or 0 to
+    the screen's foot; band_as_foot: the header's band in the footer's band's colour, GOAT H1's Settings')"""
     footer = 480 - footer_height
+    band_fill = 'fill="#000000" fill-opacity="0.696"' if band_as_foot else 'fill="#020a16" fill-opacity="0.82"'
+    foot = footer + foot_band if foot_band else 480
     return "\n".join([
         '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="512" viewBox="0 0 4 512">', "<defs>",
-        f'<linearGradient id="g0" gradientUnits="userSpaceOnUse" x1="0" y1="{TALL_BAND + 1}" x2="0" y2="{footer}">',
+        f'<linearGradient id="g0" gradientUnits="userSpaceOnUse" x1="0" y1="{band + 1}" x2="0" y2="{footer}">',
         '  <stop offset="0.00000" stop-color="#072852" stop-opacity="0.69"/>',
         '  <stop offset="0.20562" stop-color="#062247" stop-opacity="0.69"/>',
         '  <stop offset="0.70562" stop-color="#030e1b" stop-opacity="0.69"/>',
         '  <stop offset="1.00000" stop-color="#02060c" stop-opacity="0.689"/>', "</linearGradient>", "</defs>",
-        f'<rect x="0" y="0" width="4" height="{TALL_BAND}" fill="#020a16" fill-opacity="0.82"/>',
-        f'<rect x="0" y="{TALL_BAND}" width="4" height="1" fill="#36afff"/>',
-        f'<rect x="0" y="{TALL_BAND + 1}" width="4" height="{footer - TALL_BAND - 1}" fill="url(#g0)"/>',
+        f'<rect x="0" y="0" width="4" height="{band}" {band_fill}/>',
+        f'<rect x="0" y="{band}" width="4" height="1" fill="#36afff"/>',
+        f'<rect x="0" y="{band + 1}" width="4" height="{footer - band - 1}" fill="url(#g0)"/>',
         f'<rect x="0" y="{footer}" width="4" height="1" fill="#2896ff"/>',
-        f'<rect x="0" y="{footer + 1}" width="4" height="{480 - footer - 1}" fill="#000000" fill-opacity="0.696"/>',
+        f'<rect x="0" y="{footer + 1}" width="4" height="{foot - footer - 1}" fill="#000000" fill-opacity="0.696"/>',
         "</svg>", ""])
 
 
@@ -6357,6 +6460,7 @@ def parts_pictures() -> list:
         # (the tall layout's background: BROWSER_TALL's; and on a touchscreen its footer raised: tall_foot)
         (TALL_BACKGROUND, [(tall_background_svg(), 4, 512)]),
         (touch_picture(TALL_BACKGROUND), [(tall_background_svg(TALL_FOOTER + TALL_FOOT_LIFT), 4, 512)]),
+        (TALL_CE_BACKGROUND, [(tall_background_svg(TALL_CE_FOOTER, TALL_CE_BAND, TALL_CE_FOOT_BAND, True), 4, 512)]),
         (part_panel(*HUB_PANEL[2:]), [(framed(*HUB_PANEL[2:], "#000e23", 0.88, "#2995ff", 9.5), *HUB_PANEL[2:])]),
         *((part_pill(width), pill(width)) for width in (BROWSER_TICK_BADGE, BROWSER_PILL, BROWSER_WIDE_PILL)),
         (part_button(join_w, join_h), [(framed(join_w, join_h, "#1e5fd1", 0.9, "#5aa9ff"), join_w, join_h),

@@ -477,7 +477,8 @@ int main(int argc, char **argv)
 		colors, each its swatch and name; its panel with the focused color's
 		Spartan; BACK at the bar's left, SELECT at its right) */
 		CHECK(read_text(profile_color_xml, &screen, problem), "Profile Color's file is refused: %s", problem);
-		CHECK(!strcmp(screen.name, "profile_color") && !screen.back && screen.tall_background,
+		CHECK(!strcmp(screen.name, "profile_color") && !screen.back &&
+			screen.tall_background == MENU_SCREEN_BACKGROUND_TALL,
 			"its name, back or background");
 		CHECK(kind_total(&screen, MENU_SCREEN_COLORS, -2) == 0, "it still has <colors>");
 		table_index = kind_first(&screen, MENU_SCREEN_TABLE);
@@ -497,10 +498,10 @@ int main(int argc, char **argv)
 		menu_screen_free(&screen);
 		/* (a column of a kind there is none of refused, naming the kinds) */
 		refused("<screen name=\"main\"><table source=\"test.rows\"><column id=\"a\" kind=\"chip\" width=\"9\"/>"
-			"</table></screen>", "text, strong, ping, star, dot, swatch or symbol");
-		/* (a background neither own nor tall refused) */
+			"</table></screen>", "text, strong, ping, star, dot, swatch, symbol or control");
+		/* (a background neither own, tall nor ce refused) */
 		refused("<screen name=\"main\" background=\"blue\"><list><item label=\"A\" do=\"quit\"/></list></screen>",
-			"background is own or tall");
+			"background is own, tall or ce");
 	}
 	else if (!strcmp(name, "browser"))
 	{
@@ -580,7 +581,7 @@ int main(int argc, char **argv)
 		refused(TABLE("<column label=\"A\" width=\"10\"/>"), "<column> has no id");
 		refused(TABLE("<column id=\"a\"/>"), "<column> has no width");
 		refused(TABLE("<column id=\"a\" width=\"wide\"/>"), "width is a number");
-		refused(TABLE("<column id=\"a\" width=\"10\" kind=\"bars\"/>"), "kind is text, strong, ping, star, dot, swatch or symbol");
+		refused(TABLE("<column id=\"a\" width=\"10\" kind=\"bars\"/>"), "kind is text, strong, ping, star, dot, swatch, symbol or control");
 		refused(TABLE("<column id=\"a\" width=\"10\" align=\"center\"/>"), "align is left or right");
 		refused(TABLE("<column id=\"a\" width=\"10\" touch=\"1 2\"/>"), "touch is");
 		refused(TABLE("<column id=\"a\" width=\"10\" sort=\"sort nowhere\"/>"), "no action \"sort nowhere\"");
@@ -841,6 +842,16 @@ int main(int argc, char **argv)
 		menu_screen_free(&screen);
 		refused("<screen name=\"t\"><header title=\"T\"><button key=\"view\" label=\"{nothing.here}\"/></header>"
 			"</screen>", "no binding {nothing.here}");
+		/* (M6 item 7: a key-only button read as one, a button without it
+		drawn, any word but true refused) */
+		CHECK(read_text("<screen name=\"t\"><buttons><button key=\"x\" label=\"A\" key-only=\"true\"/><button key=\"y\" "
+			"label=\"B\"/></buttons></screen>", &screen, problem) &&
+			screen.blocks[kind_first(&screen, MENU_SCREEN_BUTTON)].key_only &&
+			!screen.blocks[kind_first(&screen, MENU_SCREEN_BUTTON) + 1].key_only, "a button's key-only is not read: %s",
+			problem);
+		menu_screen_free(&screen);
+		refused("<screen name=\"t\"><buttons><button key=\"x\" label=\"A\" key-only=\"yes\"/></buttons></screen>",
+			"key-only is true");
 	}
 	else if (!strcmp(name, "box"))
 	{
@@ -1034,7 +1045,7 @@ int main(int argc, char **argv)
 		right = block_of(&screen, "right");
 		CHECK(left && right && left->kind == MENU_SCREEN_STICK && right->kind == MENU_SCREEN_STICK &&
 			kind_total(&screen, MENU_SCREEN_STICK, -1) == 2, "Stick Test's two sticks");
-		CHECK(!strcmp(left->text, "{stick.left}") && !strcmp(right->detail, "DRIFT AT REST {stick.right.drift}") &&
+		CHECK(!strcmp(left->text, "{stick.left}") && !strcmp(right->detail, "DRIFT AT REST {stick.right.drift} | {stick.right.centre}") &&
 			left->box_width == 88 && left->box_x < right->box_x, "Stick Test's sticks' words and places");
 		menu_screen_free(&screen);
 		CHECK(read_text("<screen name=\"s\"><stick id=\"left\" label=\"L\" x=\"100\" y=\"60\"/></screen>", &screen,
@@ -1064,7 +1075,88 @@ int main(int argc, char **argv)
 		CHECK(kind_total(&screen, MENU_SCREEN_COLUMN, -2) == 3 && kind_total(&screen, MENU_SCREEN_CHOICE, -2) == 2,
 			"its columns and choices");
 		menu_screen_free(&screen);
-		refused(TABLE("<column id=\"a\" width=\"10\" kind=\"symbols\"/>"), "swatch or symbol");
+		refused(TABLE("<column id=\"a\" width=\"10\" kind=\"symbols\"/>"), "symbol or control");
+	}
+	else if (!strcmp(name, "goat_main"))
+	{
+		struct menu_screen stock;
+		int index, items = 0, matched = 0;
+
+		/* (GOAT H1's main menu: main's items exactly, in order (ids, labels,
+		lettered pictures, actions, when), its focus, its list stock's, as OG
+		has them (user, 2026-11-24)) */
+		CHECK(read_text(main_xml, &stock, problem), "the main menu's file is refused: %s", problem);
+		CHECK(read_text(goat_main_xml, &screen, problem), "GOAT H1's main menu's file is refused: %s", problem);
+		CHECK(!strcmp(screen.name, "goat_main") && screen.back && !strcmp(screen.back, "quit"), "its name or back");
+		CHECK(kind_total(&screen, MENU_SCREEN_TITLE_ART, -2) == 1, "no title art");
+		for (index = 0; index < stock.block_count; index++)
+		{
+			struct menu_screen_block const *was = &stock.blocks[index];
+
+			if (was->kind == MENU_SCREEN_LIST)
+				CHECK(was->style == MENU_SCREEN_STYLE_STOCK, "main's list is not stock");
+			if (was->kind != MENU_SCREEN_ITEM)
+				continue;
+			items++;
+			for (; matched < screen.block_count && screen.blocks[matched].kind != MENU_SCREEN_ITEM; matched++)
+				;
+			CHECK(matched < screen.block_count, "%s is not there", was->id);
+			{
+				struct menu_screen_block const *now = &screen.blocks[matched++];
+
+				CHECK(now->id && was->id && !strcmp(now->id, was->id), "%s is not in its place", was->id);
+				CHECK(!strcmp(now->label, was->label) && !strcmp(now->action, was->action), "%s's label or action",
+					was->id);
+				CHECK(!now->when == !was->when && (!now->when || !strcmp(now->when, was->when)), "%s's when", was->id);
+				CHECK(now->picture && was->picture && !strcmp(now->picture, was->picture) && !now->backdrop,
+					"%s's picture is not main's", was->id);
+				CHECK(screen.blocks[now->parent].kind == MENU_SCREEN_LIST &&
+					screen.blocks[now->parent].style == MENU_SCREEN_STYLE_STOCK, "%s's list is not stock", was->id);
+			}
+		}
+		CHECK(items == 5 && kind_total(&screen, MENU_SCREEN_ITEM, -2) == items, "%d items", items);
+		CHECK(block_of(&screen, "campaign") && screen.blocks[block_of(&screen, "campaign")->parent].focus &&
+			!strcmp(screen.blocks[block_of(&screen, "campaign")->parent].focus, "campaign"), "its focus");
+		menu_screen_free(&screen);
+		menu_screen_free(&stock);
+		refused("<screen name=\"main\"><list style=\"folder\"><item label=\"A\" do=\"quit\"/></list></screen>",
+			"stock or plate");
+		refused("<screen name=\"main\"><dialog title=\"A\"><list style=\"plate\"><item label=\"A\" do=\"quit\"/>"
+			"</list></dialog></screen>", "a screen's own");
+	}
+	else if (!strcmp(name, "goat_settings"))
+	{
+		struct menu_screen_block const *value;
+
+		/* (GOAT H1's Settings: its ten tabs (B0's regroup, HELP), its value column a control's;
+		a control column read, a kind past it refused) */
+		CHECK(read_text(goat_settings_xml, &screen, problem), "GOAT H1's Settings' file is refused: %s", problem);
+		CHECK(kind_total(&screen, MENU_SCREEN_TAB, -2) == 10, "its ten tabs");
+		/* (CE's band, ce10's: menu_screen_tall.inc's TALL_CE_BAND_DROP) */
+		CHECK(screen.tall_background == MENU_SCREEN_BACKGROUND_CE, "its background not ce");
+		value = block_of(&screen, "value");
+		CHECK(value && value->kind == MENU_SCREEN_COLUMN && value->cell == MENU_SCREEN_CELL_CONTROL,
+			"its value column a control's");
+		/* (M6 items 7 and 8, B5: its footer BACK, and SAVE & BACK after a
+		change, B asking first; RESTART NOW; RESET, R3's PIN (feedback 2026-11-24
+		item 16), OK and View's CHANGES (M7 item 4) keys alone, drawn as no button) */
+		{
+			int index, drawn = 0, key_only = 0;
+
+			for (index = 0; index < screen.block_count; index++)
+			{
+				if (screen.blocks[index].kind != MENU_SCREEN_BUTTON)
+					continue;
+				key_only += screen.blocks[index].key_only != 0;
+				drawn += !screen.blocks[index].key_only;
+			}
+			CHECK(key_only == 4 && drawn == 3, "its buttons: %d drawn, %d keys alone", drawn, key_only);
+		}
+		menu_screen_free(&screen);
+		CHECK(read_text(TABLE("<column id=\"a\" width=\"10\" kind=\"control\"/>"), &screen, problem),
+			"a control column refused: %s", problem);
+		menu_screen_free(&screen);
+		refused(TABLE("<column id=\"a\" width=\"10\" kind=\"controls\"/>"), "symbol or control");
 	}
 	else if (!strcmp(name, "keyboard"))
 	{

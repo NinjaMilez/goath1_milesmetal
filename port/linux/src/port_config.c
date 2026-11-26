@@ -532,6 +532,40 @@ static const struct config_setting config_settings[] =
 		"What runs the PC menus' generated screens: \"classic\" the game's\n"
 		"widgets, built from the menus' files; \"new\" the port's menu engine,\n"
 		"from the menus' model (docs/menu_engine.md), drawn the same way." },
+	{ "display.menu_galaxy", _config_string, "\"auto\"", "HALO_MENU_GALAXY", _environment_value, _platform_all,
+		"The Vulkan main menu's galaxy: \"auto\" draws it live on a discrete GPU\n"
+		"and amortises it on an integrated GPU; \"live\" or \"stored\" chooses\n"
+		"one; \"off\" keeps ui.map's original bitmap. Other renderers keep it.\n"
+		"With it, the sky's nebula, stars and star mask are our own baked tiles." },
+	{ "display.menu_stars_brightness", _config_real, "1.0", "HALO_MENU_STARS_BRIGHTNESS", _environment_value,
+		_platform_all,
+		"With display.menu_galaxy: the menu sky's stars and the galaxy's point\n"
+		"stars this many times as bright, 1.0 (as the original) to 4.0." },
+	{ "display.menu_planet_bump", _config_real, "0.0", "HALO_MENU_PLANET_BUMP", _environment_value,
+		_platform_all,
+		"With display.menu_galaxy: the menu planet's surface relief, from its\n"
+		"own texture's fine detail, 0.0 (none, as the original) to 2.0." },
+	{ "display.goat_menus", _config_boolean, "false", "HALO_GOAT_MENUS", _environment_value, _platform_all,
+		"GOAT H1's Settings screen (screens/goat_settings.xml, with\n"
+		"display.menu_engine = \"new\"): one screen of tabs in a new order,\n"
+		"its rows the settings pages' own; false keeps the stock pages." },
+	{ "display.menu_smooth_scroll", _config_boolean, "true", "HALO_MENU_SMOOTH_SCROLL", _environment_value, _platform_all,
+		"With GOAT H1's menus (display.goat_menus): their lists glide as the\n"
+		"wheel or the d-pad scrolls them; false moves them at once (less\n"
+		"motion)." },
+	{ "display.menu_pins", _config_string, "\"\"", "HALO_MENU_PINS", _environment_value, _platform_all,
+		"With GOAT H1's menus (display.goat_menus): the settings pinned to\n"
+		"Settings' PINNED tab, their ids space-separated (\"S001 S015\"), as\n"
+		"its pin marks set them. Empty: none, the tab hidden." },
+	{ "display.menu_scroll_speed", _config_integer, "1", "HALO_MENU_SCROLL_SPEED", _environment_value, _platform_all,
+		"With GOAT H1's menus (display.goat_menus): the rows their lists\n"
+		"scroll by for each notch of the mouse wheel, 1 to 5." },
+	{ "display.safe_area", _config_integer, "100", "HALO_SAFE_AREA", _environment_value, _platform_all,
+		"With GOAT H1's menus (display.goat_menus): the part of the screen,\n"
+		"in percent of its width and height (85 to 100), that the menus and\n"
+		"the HUD keep inside, for a TV that cuts off its picture's edges\n"
+		"(overscan). 100 is the whole screen; 90 a TV's usual safe area.\n"
+		"Without GOAT H1's menus the whole screen is used." },
 	{ "display.menu_language", _config_string, "\"maps\"", "HALO_MENU_LANGUAGE", _environment_value, _platform_all,
 		"The PC menus' language: \"maps\" for the language of the Custom Edition\n"
 		"whose loc.map is in custom_maps (as that edition shows them; English\n"
@@ -795,9 +829,26 @@ static const struct config_setting config_settings[] =
 		"(512 on Windows), doubled up to 2048 each time the device runs dry,\n"
 		"which the log says." },
 	{ "audio.channels", _config_string, "\"auto\"", "HALO_AUDIO_CHANNELS", _environment_value, _platform_desktop,
-		"\"stereo\", \"5.1\" (surround, as the Xbox's Dolby Digital), or \"auto\"\n"
+		"\"stereo\", \"2.1\" (stereo with a subwoofer: the bass below\n"
+		"audio.crossover_hz, else 80 Hz, on it; never \"auto\"'s choice), \"5.1\"\n"
+		"(surround, as the Xbox's Dolby Digital), \"7.1\"\n"
+		"(with audio.speaker_render \"panned\"; 5.1 with \"xbox\"), or \"auto\"\n"
 		"for 5.1 when the sound device has six or more channels (a 5.1 or 7.1\n"
-		"receiver or headset) and stereo otherwise. Read when the game starts." },
+		"receiver or headset), 7.1 on eight when panned, and stereo otherwise.\n"
+		"Read when the game starts." },
+	{ "audio.speaker_render", _config_string, "\"xbox\"", "HALO_AUDIO_SPEAKER_RENDER", _environment_value,
+		_platform_desktop,
+		"On 5.1 and 7.1: \"xbox\" plays the world's sounds from the front and\n"
+		"back pairs of speakers, as the Xbox's Dolby Digital did (5.1 only);\n"
+		"\"panned\" from each sound's direction over every speaker round you,\n"
+		"the center and the sides too (7.1 as well). Read when the game starts." },
+	{ "audio.crossover_hz", _config_real, "0", "HALO_AUDIO_CROSSOVER_HZ", _environment_value, _platform_desktop,
+		"With audio.speaker_render \"panned\" on 5.1 and 7.1: the bass of every\n"
+		"speaker below this many Hz (40 to 200; 80 suits most small speakers)\n"
+		"played by the subwoofer instead, for speakers too small for it where\n"
+		"the receiver does not do so itself; the subwoofer's own limiter keeps\n"
+		"their summed bass under -3 dBFS. 0: off (on audio.channels \"2.1\": 80).\n"
+		"Read when the game starts." },
 	{ "audio.reverb", _config_boolean, "true", "HALO_REVERB", _environment_value, _platform_all,
 		"Reverberate the world's sounds as the place the player is in does (the\n"
 		"maps' sound environments, as the Xbox's I3DL2 reverb did); false keeps\n"
@@ -818,6 +869,10 @@ static const struct config_setting config_settings[] =
 		"any stereo output, speakers or headphones; \"speakers\" panned left and\n"
 		"right. The menus, music and HUD are not placed. On 5.1 the same, on\n"
 		"the front and back pairs of speakers, as the Xbox's Dolby Digital.\n"
+		"\"transaural\" for two speakers 30 degrees either side of you, with\n"
+		"you seated centred between them: the HRTF with each speaker's sound\n"
+		"to the far ear cancelled, so sounds are heard from beyond and behind\n"
+		"the speakers. Moving off centre loses the effect. Stereo only.\n"
 		"The VR mode keeps vr.hrtf." },
 	{ "audio.hrtf_file", _config_string, "\"\"", "HALO_AUDIO_HRTF_FILE", _environment_value, _platform_all,
 		"A SOFA file of measured head-related impulse responses (AES69,\n"
@@ -831,6 +886,37 @@ static const struct config_setting config_settings[] =
 		"images above a sound's own rate through; \"sinc\" with a band-limited low\n"
 		"pass, which keeps them out; \"linear\" between neighbouring samples,\n"
 		"brighter for the aliasing it lets through." },
+	{ "audio.propagation", _config_string, "\"xbox\"", "HALO_AUDIO_PROPAGATION", _environment_value, _platform_all,
+		"How the world's sounds reach you past walls and doors: \"xbox\" as the\n"
+		"Xbox did, muffled whenever one line from the sound to you is blocked;\n"
+		"\"enhanced\" through the level's shape, heard through a doorway from\n"
+		"the doorway, through a thin wall or glass less muffled than through\n"
+		"rock, and fading smoothly as a corner comes between you; \"steam\"\n"
+		"(Windows, a test) through Valve's Steam Audio (phonon.dll next to the\n"
+		"game): its occlusion, walls' transmission, reverberation and HRTF,\n"
+		"else \"enhanced\"; \"inhouse\" (a test) \"enhanced\" with the in-tree\n"
+		"engine's newer parts: the air's absorption over distance, and what\n"
+		"stands in the way graded by the share of the sound it hides." },
+	{ "audio.inhouse_sound_reach", _config_real, "1.0", "HALO_AUDIO_INHOUSE_SOUND_REACH", _environment_value,
+		_platform_all,
+		"How far the world's loud sounds carry in \"inhouse\" (audio.propagation),\n"
+		"1.0 to 4.0 times their own reach: gunfire, explosions and vehicles\n"
+		"heard that much farther off (voices half as much farther), fading and\n"
+		"dulling with the distance rather than stopping. 1.0 is the Xbox's\n"
+		"reach; other modes always keep it." },
+	{ "audio.inhouse_rain_level", _config_real, "0.25", "HALO_AUDIO_INHOUSE_RAIN_LEVEL", _environment_value,
+		_platform_all,
+		"How loud rain is heard in \"inhouse\" (audio.propagation) where the\n"
+		"game's rain falls on the player, 0.0 (none) to 1.0: a soft hiss, and far\n"
+		"sounds' highs a little masked by it. Not under shelter or indoors, nor in\n"
+		"snow; other modes never hear it." },
+	{ "audio.inhouse_prebake", _config_boolean, "false", "HALO_AUDIO_INHOUSE_PREBAKE", _environment_value,
+		_platform_all,
+		"Whether \"inhouse\" (audio.propagation) works out every room's echoes\n"
+		"and the listening points before play, the level's load and each area\n"
+		"change waiting for it (seconds on many cores, up to two minutes on two;\n"
+		"a few milliseconds once kept on disk), rather than while you play, its\n"
+		"sounds estimated until then. Other modes never bake." },
 	{ "audio.listening_mode", _config_string, "\"default\"", "HALO_AUDIO_LISTENING_MODE", _environment_value,
 		_platform_all,
 		"How wide the sound's range of loudness is: \"default\" plays the mix as\n"
@@ -843,6 +929,20 @@ static const struct config_setting config_settings[] =
 		"voices play whatever this is (audio.voice_volume 0 silences them)." },
 	{ "audio.voice_volume", _config_real, "1.0", "HALO_VOICE_VOLUME", _environment_value, _platform_all,
 		"The volume of the other players' voices (0 to 2)." },
+	{ "audio.propagation", _config_string, "\"xbox\"", "HALO_AUDIO_PROPAGATION", _environment_value, _platform_all,
+		"How the world's sounds reach you past walls and doors: \"xbox\" as the\n"
+		"Xbox did, muffled whenever one line from the sound to you is blocked;\n"
+		"\"enhanced\" through the level's shape, heard through a doorway from\n"
+		"the doorway, through a thin wall or glass less muffled than through\n"
+		"rock, and fading smoothly as a corner comes between you; \"steam\"\n"
+		"(Windows, a test) through Valve's Steam Audio (phonon.dll next to the\n"
+		"game): its occlusion, walls' transmission, reverberation and HRTF,\n"
+		"else \"enhanced\"; \"inhouse\" (a test) \"enhanced\" with the in-tree\n"
+		"engine's newer parts: the air's absorption over distance, and what\n"
+		"stands in the way graded by the share of the sound it hides." },
+	{ "audio.menu_sounds", _config_boolean, "true", "HALO_MENU_SOUNDS", _environment_value, _platform_all,
+		"The menus' sounds as a choice moves, is made or goes back (the\n"
+		"Xbox's cursor, forward, back and failure): false plays none." },
 	{ "audio.hit_sounds", _config_boolean, "false", "HALO_HIT_SOUNDS", _environment_value, _platform_all,
 		"Multiplayer: a short beep each time you damage another player, as Halo\n"
 		"PC played one: only for damage the host dealt (none for hitting\n"
@@ -1357,6 +1457,13 @@ static const struct config_setting config_settings[] =
 	{ "input.right_stick_dead_zone", _config_integer, "-1", "HALO_RIGHT_STICK_DEAD_ZONE", _environment_value, _platform_all,
 		"How far the controller's right stick moves before it turns the view, in\n"
 		"percent of its travel (0 to 50); -1 for the game's own (27%).", _scope_player },
+	{ "input.left_stick_tested_dead_zone", _config_integer, "-1", NULL, _environment_value, _platform_all,
+		"The left stick's own dead zone, in percent (0 to 50), which the Stick\n"
+		"Test keeps from its drift at rest with GOAT H1's menus\n"
+		"(display.goat_menus): input.left_stick_dead_zone's -2, STICK TEST; -1\n"
+		"not tested yet.", _scope_player },
+	{ "input.right_stick_tested_dead_zone", _config_integer, "-1", NULL, _environment_value, _platform_all,
+		"The same for the right stick (input.right_stick_dead_zone's -2).", _scope_player },
 	{ "input.left_stick_outer_dead_zone", _config_integer, "0", "HALO_LEFT_STICK_OUTER_DEAD_ZONE", _environment_value,
 		_platform_all,
 		"How much of the controller's left stick's travel at its rim reads as a\n"
@@ -3075,8 +3182,10 @@ static const struct config_setting config_settings[] =
 	{ "debug.audio_log", _config_boolean, "false", "HALO_AUDIO_LOG", _environment_value, _platform_desktop,
 		"Log the sounds placed in the world playing, five times a second: where\n"
 		"each is from the listener (meters ahead, right and up), its gain in\n"
-		"each ear (and in the VR mode the HRTF's delays and filters), and the\n"
-		"time the mixing takes." },
+		"each ear (and in the VR mode the HRTF's delays and filters), the time\n"
+		"the mixing takes, and the mix's own gains since the last line (the\n"
+		"peak before the limiter, the limiter's lowest gain, the night mix's\n"
+		"and the ducks')." },
 	{ "debug.audio_record", _config_string, "\"\"", "HALO_AUDIO_RECORD", _environment_value, _platform_desktop,
 		"Record the game's sound, as it plays (with or without a device), to\n"
 		"this WAV file (48 kHz), for automated tests; empty none. Written by a\n"
@@ -3418,6 +3527,12 @@ static const struct config_setting config_settings[] =
 	{ "debug.dynamic_lights_log", _config_boolean, "false", "HALO_DYNAMIC_LIGHTS_LOG", _environment_value, _platform_all,
 		"Log where the first projectile's light is drawn each frame (the\n"
 		"enhanced dynamic lights)." },
+	{ "debug.audio_propagation_key", _config_boolean, "false", "HALO_AUDIO_PROPAGATION_KEY", _environment_value,
+		_platform_all,
+		"F8 switches audio.propagation between \"xbox\", \"enhanced\", \"inhouse\"\n"
+		"and \"steam\" "
+		"for the run (not saved), to compare them while playing; the switch is\n"
+		"logged." },
 	{ "debug.doors_pass_light", _config_boolean, "false", "HALO_DOORS_PASS_LIGHT", _environment_value, _platform_all,
 		"Leave the closed doors' portals open to the dynamic lights, as the game\n"
 		"did: a light behind a closed door lights the near side (for comparing)." },
@@ -5217,7 +5332,9 @@ static const struct
 	{ "display.shield_color", { "default", "white", "black", "red", "blue", "gray", "yellow", "green", "pink",
 		"purple", "cyan", "cobalt", "orange", "teal", "sage", "brown", "tan", "maroon", "salmon", NULL }, NULL },
 	{ "audio.resampler", { "xbox", "sinc", "linear", NULL }, NULL },
-	{ "audio.spatial", { "auto", "headphones", "speakers", NULL }, "auto" },
+	{ "audio.propagation", { "xbox", "enhanced", "inhouse", "steam", NULL }, NULL },
+	{ "audio.spatial", { "auto", "headphones", "speakers", "transaural", NULL }, "auto" },
+	{ "audio.speaker_render", { "xbox", "panned", NULL }, "xbox" },
 	{ "audio.listening_mode", { "default", "night", NULL }, "default" },
 	{ "debug.audio_record_format", { "float", "stereo16", NULL }, "float" },
 	{ "audio.voice_chat", { "push_to_talk", "open_mic", "off", NULL }, NULL },
@@ -6956,6 +7073,14 @@ int config_player_has(int local_player, const char *name)
 	config_ensure_loaded();
 	slot = config_player_profiles[local_player];
 	return slot >= 0 && config_profile_find(&config_profiles[slot], index) != NULL;
+}
+
+int config_is_set(const char *name)
+{
+	long index = config_setting_index(name);
+
+	config_ensure_loaded();
+	return index >= 0 && config_set[index];
 }
 
 int config_pinned_by_environment(const char *name)

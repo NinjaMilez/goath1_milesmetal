@@ -64,6 +64,10 @@ long ui_widget_port_targets_noted(void);
 void ui_widget_port_targets_clip(long first, rectangle2d const *clip);
 void menu_shape_caret(real x, real y0, real y1, real width, pixel32 color);
 void ui_widget_port_cut_set(rectangle2d const *cut);
+void menu_shape_cut_set(real const *cut);
+void menu_shape_cut_fade_set(real const *fade);
+void rasterizer_text_set_fade(real top, real bottom, real fade_top, real fade_bottom);
+void rasterizer_text_set_fade_across(real left, real right, real fade_left, real fade_right);
 /* menu_tags.c's: the model's widgets' behaviours made the game's */
 long menu_tags_behaviour_flags(struct halo_menu_model_behaviour const *behaviour);
 void const *menu_tags_behaviour_handlers(struct halo_menu_model const *model,
@@ -108,6 +112,11 @@ struct widget_instance *ui_widget_port_add_child(struct widget_instance *parent,
 /* a held D-pad direction repeats no faster than this (ui_widget.c's
 DPAD_EVENT_REPEAT_MILLISECONDS) */
 #define ENGINE_DPAD_REPEAT_MILLISECONDS 250
+/* port: a table that scrolls itself by the pixel (GOAT H1's Settings,
+menu_screen_widget_steps): a held direction's first repeat after this long,
+the rest after this, as a keyboard's are */
+#define ENGINE_DPAD_FINE_DELAY_MILLISECONDS 400
+#define ENGINE_DPAD_FINE_RATE_MILLISECONDS 70
 
 /* the screens open (one for each player's stack, and room for the screen
 being opened as the one it replaces closes) */
@@ -782,7 +791,59 @@ static void engine_draw_rows(struct engine_screen *screen, struct widget_instanc
 	}
 }
 
+static void engine_draw_widget(struct engine_screen *screen, struct widget_instance *widget, rectangle2d *clip,
+	point2d offset, boolean focus, boolean nifty);
+
+/* port: a widget, cut to its band where its hand-written screen scrolls it
+by the pixel (menu_screen_widget_cut: GOAT H1's Settings' rows, cut to their
+window; its words, its pictures, its shapes and its tap targets) */
 static void engine_draw(struct engine_screen *screen, struct widget_instance *widget, rectangle2d *clip,
+	point2d offset, boolean focus, boolean nifty)
+{
+	rectangle2d cut;
+	real band[2], fade[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+	long first;
+
+	if (!screen->hand_written || !menu_screen_widget_cut(widget, offset, &cut, fade))
+	{
+		engine_draw_widget(screen, widget, clip, offset, focus, nifty);
+		return;
+	}
+	if (clip)
+	{
+		cut.x0 = MAX(cut.x0, clip->x0);
+		cut.x1 = MIN(cut.x1, clip->x1);
+		cut.y0 = MAX(cut.y0, clip->y0);
+		cut.y1 = MIN(cut.y1, clip->y1);
+	}
+	if (cut.y1 <= cut.y0 || cut.x1 <= cut.x0)
+		return;
+	band[0] = (real)cut.y0;
+	band[1] = (real)cut.y1;
+	first = ui_widget_port_targets_noted();
+	ui_widget_port_cut_set(&cut);
+	menu_shape_cut_set(band);
+	/* port: (faded in from its band's ends where it fades: a row scrolled
+	part past its window's edge, user 2026-11-24 item 13) */
+	menu_shape_cut_fade_set(fade);
+	if (fade[0] > 0.0f || fade[1] > 0.0f)
+		rasterizer_text_set_fade(band[0], band[1], fade[0], fade[1]);
+	/* port: (and across: a tab gliding part past the keys that step them,
+	user 2026-11-24) */
+	if (fade[2] > 0.0f || fade[3] > 0.0f)
+		rasterizer_text_set_fade_across((real)cut.x0, (real)cut.x1, fade[2], fade[3]);
+	engine_draw_widget(screen, widget, &cut, offset, focus, nifty);
+	if (fade[0] > 0.0f || fade[1] > 0.0f)
+		rasterizer_text_set_fade(0.0f, 0.0f, 0.0f, 0.0f);
+	if (fade[2] > 0.0f || fade[3] > 0.0f)
+		rasterizer_text_set_fade_across(0.0f, 0.0f, 0.0f, 0.0f);
+	menu_shape_cut_fade_set(NULL);
+	menu_shape_cut_set(NULL);
+	ui_widget_port_cut_set(NULL);
+	ui_widget_port_targets_clip(first, &cut);
+}
+
+static void engine_draw_widget(struct engine_screen *screen, struct widget_instance *widget, rectangle2d *clip,
 	point2d offset, boolean focus, boolean nifty)
 {
 	struct widget_instance *child;
@@ -1044,6 +1105,18 @@ static short engine_dpad_direction(struct event_record const *event)
 	return (short)(event->data.button.index - _gamepad_binary_button_dpad_up);
 }
 
+/* port: a held direction's repeats so far, each player's, each way's; and
+how long the next waits: a self-scrolling table's (menu_screen.c's
+menu_screen_fine_repeat) 400 ms then 70, every other screen's 250 */
+static long engine_dpad_repeats[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS][4];
+
+static unsigned long engine_dpad_wait(struct widget_instance *widget, long repeats)
+{
+	if (!menu_screen_fine_repeat(widget))
+		return ENGINE_DPAD_REPEAT_MILLISECONDS;
+	return repeats ? ENGINE_DPAD_FINE_RATE_MILLISECONDS : ENGINE_DPAD_FINE_DELAY_MILLISECONDS;
+}
+
 /* whether the event is a press (a button's first, or a held one's repeat) */
 static boolean engine_pressed(struct event_record const *event)
 {
@@ -1091,6 +1164,10 @@ static boolean engine_move(struct widget_instance *widget, long flags, struct ev
 	}
 	if (!vertical && !horizontal)
 		return FALSE;
+	/* port: (a table that scrolls itself: its source steps its row, no
+	further than its ends; menu_screen.c) */
+	if (vertical && menu_screen_widget_steps(widget, vertical))
+		return TRUE;
 	if (vertical && TEST_FLAG(flags, ENGINE_UP_DOWN_TABS_CHILDREN_BIT) && widget->focused_child)
 	{
 		engine_tab(widget, vertical > 0);
@@ -1153,11 +1230,16 @@ static void engine_event(struct widget_instance *widget, struct event_record *ev
 	held one repeats, as a press, once it has waited long enough) */
 	if (direction != NONE)
 		ui_widget_port_pointer_not_last();
+	/* port: (a fresh press, at the top of the screen: its repeats from the
+	first again) */
+	if (direction != NONE && player && event->data.button.value == 1 && !widget->parent)
+		engine_dpad_repeats[event->controller_index][direction] = 0;
 	if (direction != NONE && player && event->data.button.value > 1 &&
 		ui_widget_port_milliseconds() - *ui_widget_port_dpad_time(event->controller_index, direction) >=
-			ENGINE_DPAD_REPEAT_MILLISECONDS)
+			engine_dpad_wait(widget, engine_dpad_repeats[event->controller_index][direction]))
 	{
 		event->data.button.value = 1;
+		engine_dpad_repeats[event->controller_index][direction]++;
 	}
 	if (widget->close_if_local_player_controller_present)
 	{

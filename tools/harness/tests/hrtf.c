@@ -509,6 +509,23 @@ int main(int argc, char **argv)
 		print_figures("the Xbox's", &xbox_figures);
 		return 0;
 	}
+	/* our responses as raw floats in "measure"'s layout, to argv[2] (for
+	the localisation metric against other HRTFs) */
+	CASE("export")
+	{
+		float *responses = our_responses();
+		FILE *file = argc > 2 ? fopen(argv[2], "wb") : NULL;
+
+		if (!file || fwrite(responses, sizeof(float), (size_t)FRAMES * 2 * DIRECTIONS, file) !=
+			(size_t)FRAMES * 2 * DIRECTIONS)
+		{
+			fprintf(stderr, "could not write %s\n", argc > 2 ? argv[2] : "(no path)");
+			return 2;
+		}
+		fclose(file);
+		free(responses);
+		return 0;
+	}
 	CASE("measure")
 	{
 		float *responses = read_floats(argv[2], (unsigned long)FRAMES * 2 * DIRECTIONS);

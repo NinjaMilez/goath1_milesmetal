@@ -61,13 +61,32 @@
 		<row key="first_person" kind="link" label="FIRST PERSON ›" crumb="VIDEO › DISPLAY" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/first_person/first_person_screen">
 			<help>The vehicles' and scopes' fields of view, the Panini projection, how far you see, the reticle, a passenger's view, and your weapon, body and shields.</help>
 		</row>
+		<row key="safe_area" kind="slider" setting="display.safe_area" label="SAFE AREA" crumb="VIDEO › DISPLAY" search_choices="tv monitor" when="goat" least="85" most="100" step="1" typed_least="85" typed_most="100" whole="true">
+			<help>How much of the screen the menus and the HUD keep inside. Lower it if they are cut off at your TV's edges. 100% suits a monitor, about 90% a TV.</help>
+			<stop shown="85%" value="85"/>
+			<stop shown="86%" value="86"/>
+			<stop shown="87%" value="87"/>
+			<stop shown="88%" value="88"/>
+			<stop shown="89%" value="89"/>
+			<stop shown="90% TV" value="90"/>
+			<stop shown="91%" value="91"/>
+			<stop shown="92%" value="92"/>
+			<stop shown="93%" value="93"/>
+			<stop shown="94%" value="94"/>
+			<stop shown="95%" value="95"/>
+			<stop shown="96%" value="96"/>
+			<stop shown="97%" value="97"/>
+			<stop shown="98%" value="98"/>
+			<stop shown="99%" value="99"/>
+			<stop shown="100% MONITOR" value="100"/>
+		</row>
 		<row key="movies" kind="choice" setting="display.movies" label="STARTUP MOVIES" crumb="VIDEO › DISPLAY" search="intro">
 			<help>Plays the Xbox's intro movie as the game starts, and its attract movies on an idle main menu. Any button skips the intro.</help>
 			<note>They are the bink folder of your Xbox disc image, copied with the maps. Without them, put the disc's bink folder beside your maps folder.</note>
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
-		<section key="section_11" title="GRAPHICS"/>
+		<section key="section_12" title="GRAPHICS"/>
 		<row key="graphics" kind="choice" setting="display.graphics" label="QUALITY" crumb="VIDEO › GRAPHICS" search="preset" search_choices="custom">
 			<help>Enhanced: smoother edges, sharper textures and shadows, smoother lighting. Classic looks as the Xbox did.</help>
 			<note>Changing one shows CUSTOM.</note>
@@ -103,11 +122,12 @@
 			<help>Where the game's sound and the other players' voices play.</help>
 			<choice shown="SYSTEM DEFAULT" value="default"/>
 		</row>
-		<row key="spatial" kind="choice" setting="audio.spatial" label="3D AUDIO" crumb="AUDIO › SOUND" search_choices="headphones speakers">
-			<help>Where the sounds around you come from. Auto and Headphones place each ahead, behind, above or below you, as the Xbox's 3D audio did on speakers and headphones alike; Speakers pans them left and right.</help>
+		<row key="spatial" kind="choice" setting="audio.spatial" label="3D AUDIO" crumb="AUDIO › SOUND" search_choices="headphones speakers transaural">
+			<help>Where the sounds around you come from. Auto and Headphones place each ahead, behind, above or below you, as the Xbox did; Speakers pans them; Transaural places them from two speakers, you centred (stereo and 2.1 only).</help>
 			<choice shown="AUTO" value="auto"/>
 			<choice shown="HEADPHONES" value="headphones"/>
 			<choice shown="SPEAKERS" value="speakers"/>
+			<choice shown="TRANSAURAL" value="transaural"/>
 		</row>
 		<row key="reverb" kind="choice" setting="audio.reverb" label="REVERB" crumb="AUDIO › SOUND">
 			<help>Echoes sounds as the place you are in would, and muffles those behind walls, as the Xbox did. It costs a little of the processor.</help>
@@ -140,6 +160,18 @@
 		</row>
 		<row key="background_volume" kind="slider" setting="audio.background_volume" label="BACKGROUND VOLUME" crumb="AUDIO › VOLUME" when="desktop" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
 			<help>The volume while the game's window is in the background or minimized. 0% mutes it; 100% keeps it as it is.</help>
+		</row>
+		<row key="menu_sounds" kind="choice" setting="audio.menu_sounds" label="MENU SOUNDS" crumb="AUDIO › VOLUME">
+			<help>The menus' clicks and beeps as you move, choose and go back. Off keeps them quiet; the game's own sounds play as set.</help>
+			<choice shown="ON" value="true"/>
+			<choice shown="OFF" value="false"/>
+		</row>
+		<row key="propagation" kind="choice" setting="audio.propagation" label="AUDIO MODE" crumb="AUDIO › VOLUME" search_choices="xbox in house steam">
+			<help>Xbox plays as the Xbox did. Enhanced follows the level's shape; In-house adds the air and graded blocking. Steam needs phonon.dll, else Enhanced.</help>
+			<choice shown="XBOX" value="xbox"/>
+			<choice shown="ENHANCED" value="enhanced"/>
+			<choice shown="IN-HOUSE" value="inhouse"/>
+			<choice shown="STEAM" value="steam"/>
 		</row>
 		<row key="listening_mode" kind="choice" setting="audio.listening_mode" label="LISTENING MODE" crumb="AUDIO › VOLUME" search_choices="night">
 			<help>Default plays the sound as it is. Night evens it out for playing quietly: speech and quiet sounds come up, explosions and gunfire come down.</help>
@@ -182,6 +214,16 @@
 			<choice shown="XBOX" value="xbox"/>
 			<choice shown="CLEAN" value="sinc"/>
 			<choice shown="CLASSIC" value="linear"/>
+		</row>
+		<row key="inhouse_prebake" kind="choice" setting="audio.inhouse_prebake" label="PRE-BAKE BEFORE PLAY" crumb="AUDIO › SUBTITLES &amp; MORE" enabled="inhouse_heard">
+			<help>In-house 3D audio (a test) works out each area's echoes as it loads, so every room sounds right from the first second.</help>
+			<note>The load waits for it the first time: seconds on a fast processor, up to two minutes on a slow one. After that it is read from disk.</note>
+			<choice shown="ON" value="true"/>
+			<choice shown="OFF" value="false"/>
+		</row>
+		<section key="section_7" title="AUDIO (TEST)"/>
+		<row key="audio_test" kind="link" label="AUDIO (TEST) ›" crumb="AUDIO › SUBTITLES &amp; MORE" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_test/audio_test_screen">
+			<help>Placeholder, not for the final build: the test build's mixer and speaker 3D switches.</help>
 		</row>
 		<button key="button_defaults" kind="defaults" run="port settings defaults" help="Puts this page's settings back to their defaults."/>
 		<button key="button_ok" kind="ok" run="port settings keep" help="Saves your changes, on this page and every tab, and applies them."/>
@@ -272,6 +314,9 @@
 			<choice shown="LARGE" value="large"/>
 			<choice shown="EXTRA LARGE" value="extra_large"/>
 		</row>
+		<row key="menu_scroll_speed" kind="slider" setting="display.menu_scroll_speed" label="MENU SCROLL SPEED" crumb="CONTROLS › MOUSE AND KEYBOARD" when="computer+goat" least="1" most="5" step="1" typed_least="1" typed_most="5" whole="true">
+			<help>How many rows the menus' lists move for each notch of the mouse wheel.</help>
+		</row>
 		<row key="key_bindings" kind="link" label="KEY BINDINGS ›" crumb="CONTROLS › MOUSE AND KEYBOARD" search="keybinds keys" open="main_menu/settings_select/player_setup/player_profile_edit/controls_setup/controls_settings_screen">
 			<help>The keys and mouse buttons for each action, two for each.</help>
 		</row>
@@ -281,7 +326,7 @@
 			<choice shown="CONTROLLER" value="controller"/>
 			<choice shown="KEYBOARD" value="keyboard"/>
 		</row>
-		<section key="section_10" title="CONTROLLER"/>
+		<section key="section_11" title="CONTROLLER"/>
 		<row key="controller" kind="link" label="CONTROLLER ›" crumb="CONTROLS › CONTROLLER" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gamepad_setup_screen">
 			<help>The look sensitivity and inversion, the button and stick layouts, and vibration, kept in your player profile.</help>
 		</row>
@@ -456,6 +501,12 @@
 		<row key="profiles" kind="link" label="MANAGE PROFILES ›" crumb="PROFILES › PLAYER" when="profile+!in_game" open="main_menu/profile_manager/player_profile_manager" run="port settings profiles">
 			<help>Switch to another player profile, make a new one or delete one. Your changes so far are kept.</help>
 		</row>
+		<row key="menu_language" kind="choice" setting="display.menu_language" label="MENU LANGUAGE" crumb="PROFILES › PLAYER" search_choices="custom edition english">
+			<help>The language of the menus' text: your Custom Edition's, from its loc.map, or English. The port's own words are English.</help>
+			<note>Shows after a restart.</note>
+			<choice shown="CUSTOM EDITION'S" value="maps"/>
+			<choice shown="ENGLISH" value="english"/>
+		</row>
 		<row key="keyboard_layout" kind="choice" setting="input.keyboard_layout" label="ON-SCREEN KEYBOARD" crumb="PROFILES › PLAYER" search_choices="qwerty azerty qwertz swedish finnish norwegian danish spanish portuguese">
 			<help>The letters of the on-screen keyboard that names and chat are typed with. Auto follows your system's language.</help>
 			<note>Where a text can't take a letter with a mark (the chat), it types the plain letter.</note>
@@ -469,7 +520,7 @@
 			<choice shown="SPANISH" value="spanish"/>
 			<choice shown="PORTUGUESE" value="portuguese"/>
 		</row>
-		<section key="section_6" title="STORAGE"/>
+		<section key="section_7" title="STORAGE"/>
 		<row key="map_cache_megabytes" kind="choice" setting="game.map_cache_megabytes" label="MAP STORAGE" crumb="PROFILES › STORAGE" search="cache disk" search_choices="instant loading disk space saver">
 			<help>Instant Loading keeps every map unpacked, about 3.0 GB, so loads never wait. Disk Space Saver keeps at most 730 MB, saving 2.3 GB or more, little on most drives. A map it has not kept loads a second or more slower.</help>
 			<note>Switching back unpacks them in the background.</note>
@@ -480,11 +531,11 @@
 			<help>Deletes what the game keeps only to start and load faster: the unpacked maps, their prepared draws, the menus' pictures, the ambient occlusion's volumes and the GPU's pipelines, made again as you play.</help>
 			<note>Select it twice: the first asks, the second clears.</note>
 		</row>
-		<section key="section_9" title="HELP"/>
+		<section key="section_10" title="HELP"/>
 		<row key="report" kind="link" label="REPORT A PROBLEM" crumb="PROFILES › HELP" search="bug crash" run="port settings report">
 			<help>Saves a report (the log, your settings and GPU, the frame rate and a screenshot) and opens a GitHub issue filled in with it: say what happened, drag in the report's file, submit. F8 does the same in a game, its screenshot that moment.</help>
 		</row>
-		<section key="section_11" title="ABOUT"/>
+		<section key="section_12" title="ABOUT"/>
 		<row key="about" kind="link" label="GOAT H1" crumb="PROFILES › ABOUT">
 			<help>Halo: Combat Evolved, the Xbox game, on this computer, played from your own copy of its maps. GOAT H1 is a free fan project.</help>
 		</row>
@@ -789,8 +840,8 @@
 			<choice shown="9" value="9"/>
 			<choice shown="10" value="10"/>
 		</row>
-		<row key="max_fps" kind="slider" setting="display.max_fps" label="MAX FPS" crumb="VIDEO › FRAME RATE &amp; SYNC" search="fps framerate" when="desktop+vsync=false" least="30" most="540" step="1" typed_least="10" typed_most="1000" whole="true">
-			<help>The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels smoother and uses more power; None draws as fast as it can.</help>
+		<row key="max_fps" kind="slider" setting="display.max_fps" label="MAX FPS" crumb="VIDEO › FRAME RATE &amp; SYNC" search="fps framerate" search_choices="unlimited" when="desktop+vsync=false" least="30" most="540" step="1" typed_least="10" typed_most="1000" whole="true">
+			<help>The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels smoother and uses more power; Unlimited draws as fast as it can.</help>
 			<note>Click the number (or press A) to type 10 to 1000.</note>
 			<stop shown="AUTO" value="0"/>
 			<stop shown="30" value="30"/>
@@ -807,7 +858,7 @@
 			<stop shown="360" value="360"/>
 			<stop shown="480" value="480"/>
 			<stop shown="540" value="540"/>
-			<stop shown="NONE" value="-1"/>
+			<stop shown="UNLIMITED" value="-1"/>
 		</row>
 		<row key="menu_max_fps" kind="choice" setting="display.menu_max_fps" label="MENU MAX FPS" crumb="VIDEO › FRAME RATE &amp; SYNC" search="fps framerate" search_choices="refresh" when="desktop">
 			<help>The most frames drawn a second in the main menu and the lobby, so the graphics card rests there instead of drawing hundreds. Refresh is the display's refresh rate; Off keeps Max FPS. Games are not changed.</help>
@@ -1024,7 +1075,7 @@
 	<screen name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/first_person/weapon_position/weapon_position_screen" kind="settings" layout="page" geometry="tall" title="WEAPON POSITION">
 		<section key="section_0" title="ALL WEAPONS"/>
 		<row key="viewmodel_offset_x" kind="slider" setting="display.viewmodel_offset_x" label="HORIZONTAL" crumb="VIDEO › … › WEAPON POSITION" least="-20" most="20" step="0.5" typed_least="-20" typed_most="20">
-			<help>Moves your weapon and hands right, or left below 0, in centimeters, for every weapon, as far on the screen at any weapon field of view. 0 keeps them where the game puts them. In a game, Settings from the pause menu also sets the weapon you hold on its own.</help>
+			<help>Moves your weapon and hands right, or left below 0, in centimeters, for every weapon, the same at any weapon field of view. 0 keeps them where the game puts them. In a game, Settings from the pause menu sets the held weapon's alone.</help>
 			<note>Click the number (or press A) to type any from -20 to 20.</note>
 		</row>
 		<row key="viewmodel_offset_y" kind="slider" setting="display.viewmodel_offset_y" label="VERTICAL" crumb="VIDEO › … › WEAPON POSITION" least="-20" most="20" step="0.5" typed_least="-20" typed_most="20">
@@ -1239,7 +1290,7 @@
 		</row>
 		<row key="rumble_strength" kind="choice" setting="input.rumble_strength" label="RUMBLE STRENGTH" crumb="CONTROLS › CONTROLLER" search="rumble haptics">
 			<help>How strongly the controller rumbles. 100% is the game's own; Vibration Off turns it off.</help>
-			<choice shown="0%" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="10%" value="10"/>
 			<choice shown="20%" value="20"/>
 			<choice shown="30%" value="30"/>
@@ -1497,7 +1548,7 @@
 		<section key="section_4" title="OUTER DEAD ZONES"/>
 		<row key="left_stick_outer_dead_zone" kind="choice" setting="input.left_stick_outer_dead_zone" label="LEFT STICK" crumb="CONTROLS › CONTROLLER › STICK SETTINGS" search="deadzone">
 			<help>How much of the left stick's travel at its edge counts as a full push. Raise it for a worn stick that stops short of its edge and never reaches full speed. None is the game's own.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="5%" value="5"/>
 			<choice shown="10%" value="10"/>
 			<choice shown="15%" value="15"/>
@@ -1507,7 +1558,7 @@
 		</row>
 		<row key="right_stick_outer_dead_zone" kind="choice" setting="input.right_stick_outer_dead_zone" label="RIGHT STICK" crumb="CONTROLS › CONTROLLER › STICK SETTINGS" search="deadzone">
 			<help>How much of the right stick's travel at its edge counts as a full push, so a worn stick still turns at full speed and speeds up the turn. None is the game's own.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="5%" value="5"/>
 			<choice shown="10%" value="10"/>
 			<choice shown="15%" value="15"/>
@@ -1596,7 +1647,7 @@
 	<screen name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/screen_layout/screen_layout_screen" kind="settings" layout="page" geometry="tall" title="SCREEN LAYOUT">
 		<section key="section_0" title="PICTURE" when="android"/>
 		<row key="picture_position" kind="choice" setting="display.picture_position" label="PICTURE POSITION" crumb="VIDEO › SCREEN LAYOUT" search_choices="center top bottom" when="android">
-			<help>Where the picture sits on a screen taller than it, such as a folding phone's inner screen or a tablet. Top puts all the black space below it, where the touch controls are; Bottom puts it all above. Portrait always has it near the top, under the strip of buttons.</help>
+			<help>Where the picture sits on a screen taller than it, such as a folding phone's inner screen or a tablet. Top puts the black space below it, where the touch controls are; Bottom puts it above. Portrait always has it near the top, under the strip of buttons.</help>
 			<choice shown="CENTER" value="center"/>
 			<choice shown="TOP" value="top"/>
 			<choice shown="BOTTOM" value="bottom"/>
@@ -1917,6 +1968,64 @@
 		<button key="button_ok" kind="ok" run="port settings keep" help="Saves your changes, on this page and every tab, and applies them."/>
 		<button key="button_cancel" kind="cancel" run="port settings page cancel" help="Goes back without these changes."/>
 	</screen>
+	<screen name="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_test/audio_test_screen" kind="settings" layout="page" geometry="tall" title="AUDIO (TEST)">
+		<section key="section_0" title="MIX AND MASTERING (TEST)"/>
+		<row key="propagation" kind="choice" setting="audio.propagation" label="AUDIO MODE" crumb="AUDIO › SUBTITLES &amp; MORE › AUDIO (TEST)" search_choices="xbox in house steam">
+			<help>Xbox plays as the Xbox did. Enhanced, In-house and Steam add the improved mix: a true-peak limiter, the dialogue's presence and the effects ducked under it.</help>
+			<note>Placeholder, not for the final build. The 3D of each mode follows from the next level's load.</note>
+			<choice shown="XBOX" value="xbox"/>
+			<choice shown="ENHANCED" value="enhanced"/>
+			<choice shown="IN-HOUSE" value="inhouse"/>
+			<choice shown="STEAM" value="steam"/>
+		</row>
+		<row key="listening_mode" kind="choice" setting="audio.listening_mode" label="LISTENING MODE" crumb="AUDIO › SUBTITLES &amp; MORE › AUDIO (TEST)" search_choices="night">
+			<help>Night keeps the dialogue clear at a low volume: the dialogue levelled, the effects compressed and ducked under it.</help>
+			<note>Placeholder, not for the final build.</note>
+			<choice shown="DEFAULT" value="default"/>
+			<choice shown="NIGHT" value="night"/>
+		</row>
+		<row key="voice_volume" kind="slider" setting="audio.voice_volume" label="VOICE CHAT VOLUME" crumb="AUDIO › SUBTITLES &amp; MORE › AUDIO (TEST)" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
+			<help>The other players' voices, on their own bus: the game ducks under them, your own microphone never ducks it.</help>
+			<note>Placeholder, not for the final build.</note>
+		</row>
+		<section key="section_4" title="SPEAKERS AND 3D (TEST)"/>
+		<row key="spatial" kind="choice" setting="audio.spatial" label="3D AUDIO" crumb="AUDIO › SUBTITLES &amp; MORE › AUDIO (TEST)" search_choices="headphones speakers transaural">
+			<help>Transaural: the headphones' 3D over two speakers 30 degrees either side, seated centred between them; stereo only.</help>
+			<note>Placeholder, not for the final build.</note>
+			<choice shown="AUTO" value="auto"/>
+			<choice shown="HEADPHONES" value="headphones"/>
+			<choice shown="SPEAKERS" value="speakers"/>
+			<choice shown="TRANSAURAL" value="transaural"/>
+		</row>
+		<row key="channels" kind="choice" setting="audio.channels" label="SPEAKERS (RESTART)" crumb="AUDIO › SUBTITLES &amp; MORE › AUDIO (TEST)" search_choices="stereo" when="desktop">
+			<help>The speakers the sound is mixed for. 7.1 needs Render Panned. From the next start.</help>
+			<note>Placeholder, not for the final build.</note>
+			<choice shown="AUTO" value="auto"/>
+			<choice shown="STEREO" value="stereo"/>
+			<choice shown="2.1" value="2.1"/>
+			<choice shown="5.1" value="5.1"/>
+			<choice shown="7.1" value="7.1"/>
+		</row>
+		<row key="speaker_render" kind="choice" setting="audio.speaker_render" label="RENDER (RESTART)" crumb="AUDIO › SUBTITLES &amp; MORE › AUDIO (TEST)" search_choices="xbox panned" when="desktop">
+			<help>On 5.1 and 7.1: Xbox plays the world from the front and back pairs, as the Xbox did; Panned from each sound's direction over every speaker. From the next start.</help>
+			<note>Placeholder, not for the final build.</note>
+			<choice shown="XBOX" value="xbox"/>
+			<choice shown="PANNED" value="panned"/>
+		</row>
+		<row key="crossover_hz" kind="choice" setting="audio.crossover_hz" label="CROSSOVER (RESTART)" crumb="AUDIO › SUBTITLES &amp; MORE › AUDIO (TEST)" search_choices="hz" when="desktop">
+			<help>Panned 5.1 and 7.1: every speaker's bass below this to the subwoofer. Off on 2.1 is 80 Hz. From the next start.</help>
+			<note>Placeholder, not for the final build.</note>
+			<choice shown="OFF" value="0"/>
+			<choice shown="60 HZ" value="60"/>
+			<choice shown="80 HZ" value="80"/>
+			<choice shown="100 HZ" value="100"/>
+			<choice shown="120 HZ" value="120"/>
+			<choice shown="150 HZ" value="150"/>
+		</row>
+		<button key="button_defaults" kind="defaults" run="port settings defaults" help="Puts this page's settings back to their defaults."/>
+		<button key="button_ok" kind="ok" run="port settings keep" help="Saves your changes, on this page and every tab, and applies them."/>
+		<button key="button_cancel" kind="cancel" run="port settings page cancel" help="Goes back without these changes."/>
+	</screen>
 	<screen name="main_menu/settings_select/player_setup/player_profile_edit/vr_controls/vr_controls_screen" kind="settings" layout="options" spacing="18">
 		<row key="hands" kind="choice" setting="vr.hands" label="HANDS:">
 			<help>Aiming with the controller, your hands: with arms
@@ -1955,7 +2064,7 @@ zoomed, it is drawn gently toward it.</help>
 		</row>
 		<row key="melee_gesture" kind="choice" setting="vr.melee_gesture" label="SWING TO MELEE:">
 			<help>A hard swing of the right controller melees, as
-B does; with its grip held, a softer one will do.</help>
+B does; with its grip held, a softer one does.</help>
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
@@ -2154,7 +2263,7 @@ or a flat screen before them.</help>
 		<row key="hud_depth" kind="choice" setting="vr.hud_depth" label="HUD DEPTH:">
 			<help>How far apart in depth the HUD's parts are: the
 tracker nearest, the waypoints farthest.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="0.5X" value="0.5"/>
 			<choice shown="0.75X" value="0.75"/>
 			<choice shown="1X" value="1"/>
@@ -2165,7 +2274,7 @@ tracker nearest, the waypoints farthest.</help>
 		<row key="hud_wrap" kind="choice" setting="vr.hud_wrap" label="HUD WRAP:">
 			<help>The HUD's corners turned out along the visor's
 curve, toward the edges of your view.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="50%" value="0.5"/>
 			<choice shown="100%" value="1"/>
 			<choice shown="150%" value="1.5"/>
@@ -2173,7 +2282,7 @@ curve, toward the edges of your view.</help>
 		</row>
 		<row key="hud_lag" kind="choice" setting="vr.hud_lag" label="HUD LAG:">
 			<help>How far the HUD trails your head's turns.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="20 MS" value="0.02"/>
 			<choice shown="30 MS" value="0.03"/>
 			<choice shown="50 MS" value="0.05"/>
@@ -2182,7 +2291,7 @@ curve, toward the edges of your view.</help>
 		</row>
 		<row key="hud_glow" kind="choice" setting="vr.hud_glow" label="HUD GLOW:">
 			<help>The HUD's glow on the visor's glass.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="25%" value="0.25"/>
 			<choice shown="50%" value="0.5"/>
 			<choice shown="75%" value="0.75"/>
@@ -2191,7 +2300,7 @@ curve, toward the edges of your view.</help>
 		<row key="hud_glass" kind="choice" setting="vr.hud_glass" label="HUD ON GLASS:">
 			<help>The HUD as light on the glass: the world through
 it, the glass's tint, its bloom and reflection.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="25%" value="0.25"/>
 			<choice shown="50%" value="0.5"/>
 			<choice shown="75%" value="0.75"/>
@@ -2200,7 +2309,7 @@ it, the glass's tint, its bloom and reflection.</help>
 		<row key="hud_react" kind="choice" setting="vr.hud_react" label="HUD REACTS:">
 			<help>More contrast in bright light, dimmer in the dark,
 a flicker as your shields are hit.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="25%" value="0.25"/>
 			<choice shown="50%" value="0.5"/>
 			<choice shown="75%" value="0.75"/>
@@ -2209,7 +2318,7 @@ a flicker as your shields are hit.</help>
 		<row key="helmet_rim" kind="choice" setting="vr.helmet_rim" label="HELMET RIM:">
 			<help>The helmet's faceplate about the visor, at the
 edges of your view, in depth.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="25%" value="0.25"/>
 			<choice shown="50%" value="0.5"/>
 			<choice shown="75%" value="0.75"/>
@@ -2227,7 +2336,7 @@ edges of your view, in depth.</help>
 		<row key="visor_frame" kind="choice" setting="vr.visor_frame" label="VISOR SHADE:">
 			<help>The helmet's shadow on the glass at the edges of
 your view, and the glass's faint gold.</help>
-			<choice shown="NONE" value="0"/>
+			<choice shown="OFF" value="0"/>
 			<choice shown="20%" value="0.2"/>
 			<choice shown="40%" value="0.4"/>
 			<choice shown="60%" value="0.6"/>

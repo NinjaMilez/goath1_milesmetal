@@ -56,6 +56,15 @@ static int halo_keyboard_settings_keys_active(void)
 	return settings_shown;
 }
 
+/* whether GOAT H1's Settings' tabs' and rows' keys are taken
+(xinput_sdl.c's halo_keyboard_menu_tabs) */
+static int menu_tabs_shown;
+
+static int halo_keyboard_menu_tabs_active(void)
+{
+	return menu_tabs_shown;
+}
+
 /* (keys_held_over_switch's other contexts: none open) */
 static unsigned char console_is_active(void)
 {
@@ -82,6 +91,7 @@ static int scancode(char const *name)
 		{ "Q", SDL_SCANCODE_Q },
 		{ "F1", SDL_SCANCODE_F1 },
 		{ "Tab", SDL_SCANCODE_TAB },
+		{ "Del", SDL_SCANCODE_DELETE },
 		{ "R", SDL_SCANCODE_R },
 		{ "L", SDL_SCANCODE_L },
 		{ "/", SDL_SCANCODE_SLASH },
@@ -197,6 +207,49 @@ int main(int argc, char **argv)
 		}
 		return 0;
 	}
+	CASE("goat-settings")
+	{
+		/* GOAT H1's Settings: E is RB alone (its next tab), never X too (its
+		RESET, which would let go of the row's change as the tab turns);
+		Delete is X, drawn as Del; / is R3 (its PIN), drawn as / */
+		struct platform_input_state input;
+		XINPUT_GAMEPAD pad;
+
+		menu_tabs_shown = 1;
+		memset(&input, 0, sizeof(input));
+		memset(&pad, 0, sizeof(pad));
+		input.menus = TRUE;
+		input.keys[SDL_SCANCODE_E] = 1;
+		keyboard_gamepad(&input, &pad);
+		CHECK(pressed(&pad, _icon_black_button) && !pressed(&pad, _icon_x_button),
+			"E on Settings presses RB %d, X %d", pressed(&pad, _icon_black_button), pressed(&pad, _icon_x_button));
+		memset(&input, 0, sizeof(input));
+		memset(&pad, 0, sizeof(pad));
+		input.menus = TRUE;
+		input.keys[SDL_SCANCODE_DELETE] = 1;
+		keyboard_gamepad(&input, &pad);
+		CHECK(pressed(&pad, _icon_x_button), "Delete on Settings presses no X");
+		CHECK(!strcmp(ui_widget_port_menu_key(_icon_x_button), "Del"), "Settings' X drawn as %s",
+			ui_widget_port_menu_key(_icon_x_button));
+		CHECK(ui_widget_port_menu_key(_icon_right_thumb) && !strcmp(ui_widget_port_menu_key(_icon_right_thumb), "/"),
+			"Settings' R3 drawn as the controller's");
+		/* (each key a button of Settings is drawn as presses it there) */
+		for (icon = _icon_a_button; icon <= _icon_right_thumb; icon++)
+		{
+			char const *name = ui_widget_port_menu_key(icon);
+
+			if (!name || icon == _icon_y_button || icon == _icon_right_trigger || icon == _icon_left_trigger)
+				continue;
+			memset(&input, 0, sizeof(input));
+			memset(&pad, 0, sizeof(pad));
+			input.menus = TRUE;
+			input.keys[scancode(name)] = 1;
+			keyboard_gamepad(&input, &pad);
+			CHECK(pressed(&pad, icon), "Settings' button %d drawn as %s, which does not press it", icon, name);
+		}
+		menu_tabs_shown = 0;
+		return 0;
+	}
 	CASE("settings")
 	{
 		/* on Settings, the menu engine's, the letters type into its search:
@@ -299,7 +352,7 @@ int main(int argc, char **argv)
 		{
 			boolean backs = button == SDL_BUTTON_X1 || button == 7;
 
-			CHECK(!!platform_mouse_button_backs(button) == backs, "mouse button %d goes back: %d", button,
+			CHECK((platform_mouse_button_backs(button) != 0) == backs, "mouse button %d goes back: %d", button,
 				!!platform_mouse_button_backs(button));
 		}
 		return 0;
