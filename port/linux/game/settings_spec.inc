@@ -901,7 +901,7 @@ struct settings_spec_row const settings_spec_rows[] =
 	{ "S280", 5, "HUD", "HEADSHOT INDICATOR",
 		"main_menu/settings_select/player_setup/player_profile_edit/video_settings/first_person/first_person_screen",
 		"headshot_indicator", SETTINGS_SPEC_SWITCH, 0,
-		"S048", "HIGH-RES HUD off", "", "",
+		"S048", "HIGH-RES HUD ON", "", "",
 		"crosshair headshot indicator dot red head marker reticle", "" },
 	{ "S143", 5, "HUD", "IN-GAME HELP",
 		"main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gamepad_setup_screen",
