@@ -514,6 +514,9 @@ struct screen_box
 	screen: a widget's offsets are from its parent's) */
 	long parent;
 	short at_x, at_y;
+	/* port: (a row's label's room past its box this frame, to the arrow of
+	the page its row opens: tall_label_reach) */
+	short reach;
 };
 
 /* what a widget of the screen does when A, Start, a click or a tap is on it */
@@ -3288,6 +3291,44 @@ static void tall_searches_frame(struct screen_tall *tall)
 
 /* the rows: the source's, from its first, each its cells or a heading;
 each row's picture normal, focused or chosen */
+/* port: how much further than its box a plate's label may run this frame:
+where its row's value is a page's arrow alone (MENU_TABLE_OPENS_PAGE, no
+words or pill), on to that arrow, TALL_BADGE_GAP short of it, as a label
+runs to the words or pill after it; else none. The arrow stands at its
+control's left (tall_plate_arrows), so the label's column past its box is
+empty: one rule for every row that opens a page (b19's BUTTON FOR AN
+ACTION cut short to "ACTI" by its column) */
+static short tall_label_reach(struct screen_tall *tall, struct screen_row_widgets const *row, short row_index,
+	boolean focused, short label_column)
+{
+	struct screen_box const *label = tall_box_of(tall, row->text[label_column]);
+	short column_index;
+
+	if (!tall->plates || !tall->source || !label)
+		return 0;
+	for (column_index = 0; column_index < tall->column_count; column_index++)
+	{
+		struct screen_box const *control;
+		struct menu_table_cell cell;
+		short reach;
+
+		if (tall->columns[column_index].block->cell != MENU_SCREEN_CELL_CONTROL || !row->text[column_index])
+			continue;
+		memset(&cell, 0, sizeof(cell));
+		cell.frame = NONE;
+		cell.speaker = NONE;
+		cell.control_value = NONE;
+		cell.control_mark = NONE;
+		tall->source->cell(row_index, tall->columns[column_index].block->id, focused, &cell);
+		control = tall_box_of(tall, row->text[column_index]);
+		if (cell.opens != MENU_TABLE_OPENS_PAGE || cell.badge[0] || !control || control->at_x <= label->at_x)
+			return 0;
+		reach = (short)(control->at_x - (label->at_x + tall_width(tall, row->text[label_column])) - TALL_BADGE_GAP);
+		return (short)MAX(reach, 0);
+	}
+	return 0;
+}
+
 /* a control cell's place (kind="control") past the room its pill takes, as
 it is on the screen now (tall_place's): its left and its width */
 static void tall_control_span(struct screen_row_widgets const *row, short column_index, short *left, short *width)
@@ -3963,6 +4004,14 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 			}
 			row->text[column_index]->visible = TRUE;
 			width = tall_width(tall, row->text[column_index]);
+			/* (a plate's label: on to its page's arrow, where its row's
+			value is that arrow alone) */
+			if (column->block->cell == MENU_SCREEN_CELL_STRONG)
+			{
+				box = tall_box_of(tall, row->text[column_index]);
+				box->reach = tall_label_reach(tall, row, row_index, row_focused, column_index);
+				width = (short)(width + box->reach);
+			}
 			row->swatch[column_index] = cell.swatch;
 			/* (room after the words for its pill, as wide as its words,
 			and its lock) */
@@ -6381,7 +6430,7 @@ static boolean tall_picture_of(struct widget_instance const *widget, long *bitma
 		*bitmap_tag = box->picture;
 		if (box->width)
 			bounds->x1 = (short)(bounds->x0 + box->width);
-		bounds->x1 = (short)(bounds->x1 + tall_wide(box->dw, TRUE, box->centred));
+		bounds->x1 = (short)(bounds->x1 + tall_wide(box->dw, TRUE, box->centred) + box->reach);
 		if (box->height)
 			bounds->y1 = (short)(bounds->y0 + box->height);
 		return box->width || box->height || box->dw || box->picture != NONE;
