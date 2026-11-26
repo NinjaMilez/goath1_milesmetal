@@ -1330,12 +1330,24 @@
 			<help>Which of the actions to show: movement, combat, general, chat and voice, or the debug camera's.</help>
 		</row>
 		<section key="section_3" title="ACTIONS"/>
-		<row key="pad_1" kind="status" label="" crumb="CONTROLS › CONTROLLER › BUTTON REMAPPING" run="port controller bind" named="true"/>
-		<row key="pad_2" kind="status" label="" crumb="CONTROLS › CONTROLLER › BUTTON REMAPPING" run="port controller bind" named="true"/>
-		<row key="pad_3" kind="status" label="" crumb="CONTROLS › CONTROLLER › BUTTON REMAPPING" run="port controller bind" named="true"/>
-		<row key="pad_4" kind="status" label="" crumb="CONTROLS › CONTROLLER › BUTTON REMAPPING" run="port controller bind" named="true"/>
-		<row key="pad_5" kind="status" label="" crumb="CONTROLS › CONTROLLER › BUTTON REMAPPING" run="port controller bind" named="true"/>
-		<row key="pad_6" kind="status" label="" crumb="CONTROLS › CONTROLLER › BUTTON REMAPPING" run="port controller bind" named="true"/>
+		<row key="pad_1" kind="status" label="" crumb="CONTROLS › CONTROLLER › BUTTON REMAPPING" run="port controller bind" named="true">
+			<help>The button that does each action. Select an action, then press the button for it.</help>
+		</row>
+		<row key="pad_2" kind="status" label="" crumb="CONTROLS › CONTROLLER › BUTTON REMAPPING" run="port controller bind" named="true">
+			<help>The button that does each action. Select an action, then press the button for it.</help>
+		</row>
+		<row key="pad_3" kind="status" label="" crumb="CONTROLS › CONTROLLER › BUTTON REMAPPING" run="port controller bind" named="true">
+			<help>The button that does each action. Select an action, then press the button for it.</help>
+		</row>
+		<row key="pad_4" kind="status" label="" crumb="CONTROLS › CONTROLLER › BUTTON REMAPPING" run="port controller bind" named="true">
+			<help>The button that does each action. Select an action, then press the button for it.</help>
+		</row>
+		<row key="pad_5" kind="status" label="" crumb="CONTROLS › CONTROLLER › BUTTON REMAPPING" run="port controller bind" named="true">
+			<help>The button that does each action. Select an action, then press the button for it.</help>
+		</row>
+		<row key="pad_6" kind="status" label="" crumb="CONTROLS › CONTROLLER › BUTTON REMAPPING" run="port controller bind" named="true">
+			<help>The button that does each action. Select an action, then press the button for it.</help>
+		</row>
 		<section key="section_10" title="BUTTON PICTURES"/>
 		<row key="controller_buttons" kind="link" label="CONTROLLER BUTTONS ›" crumb="CONTROLS › CONTROLLER › BUTTON REMAPPING" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/button_remapping/controller_buttons/controller_buttons_screen">
 			<help>The HUD's buttons drawn as your controller has them, Xbox, PlayStation or Switch, and the style of each.</help>
@@ -1357,15 +1369,33 @@
 			<choice shown="COMMUNICATION" value="3"/>
 		</row>
 		<section key="section_2" title="ACTIONS"/>
-		<row key="command_1" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS"/>
-		<row key="command_2" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS"/>
-		<row key="command_3" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS"/>
-		<row key="command_4" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS"/>
-		<row key="command_5" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS"/>
-		<row key="command_6" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS"/>
-		<row key="command_7" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS"/>
-		<row key="command_8" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS"/>
-		<row key="command_9" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS"/>
+		<row key="command_1" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS">
+			<help>The keys that do each action. Select an action, then press the key or mouse button for it.</help>
+		</row>
+		<row key="command_2" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS">
+			<help>The keys that do each action. Select an action, then press the key or mouse button for it.</help>
+		</row>
+		<row key="command_3" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS">
+			<help>The keys that do each action. Select an action, then press the key or mouse button for it.</help>
+		</row>
+		<row key="command_4" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS">
+			<help>The keys that do each action. Select an action, then press the key or mouse button for it.</help>
+		</row>
+		<row key="command_5" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS">
+			<help>The keys that do each action. Select an action, then press the key or mouse button for it.</help>
+		</row>
+		<row key="command_6" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS">
+			<help>The keys that do each action. Select an action, then press the key or mouse button for it.</help>
+		</row>
+		<row key="command_7" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS">
+			<help>The keys that do each action. Select an action, then press the key or mouse button for it.</help>
+		</row>
+		<row key="command_8" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS">
+			<help>The keys that do each action. Select an action, then press the key or mouse button for it.</help>
+		</row>
+		<row key="command_9" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS">
+			<help>The keys that do each action. Select an action, then press the key or mouse button for it.</help>
+		</row>
 		<section key="section_12" title="WALK"/>
 		<row key="walk" kind="choice" setting="input.walk" label="WALK" crumb="CONTROLS › KEY BINDINGS" search_choices="hold toggle">
 			<help>Hold walks while the Walk key is held; Toggle walks from one press to the next. Walking, the movement keys move you slowly, as a stick pushed a little does.</help>

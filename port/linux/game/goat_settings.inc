@@ -1466,6 +1466,15 @@ static void goat_choice_word(struct goat_row const *listed, struct pc_menu_setti
 
 /* a row's value as the table shows it (UTF-8): a choice's shown word, a
 slider's, an arrow for a row that opens a page */
+/* port: whether a row's value is its page's alone: a choice of no setting of
+its own (KEY BINDINGS' SHOW, the group the stock page lists: menu_functions.c's
+controls_group), shown and taken as a row that opens its page, as the rows
+of no value are (user 2026-11-26 item 11: it drew no value and did nothing) */
+static boolean goat_page_held(struct goat_row const *listed)
+{
+	return !strcmp(listed->row->kind, "choice") && !listed->row->setting;
+}
+
 static void goat_value_text(struct goat_row const *listed, char *text, unsigned int size)
 {
 	struct halo_menu_model_row const *row = listed->row;
@@ -1474,7 +1483,7 @@ static void goat_value_text(struct goat_row const *listed, char *text, unsigned 
 	short index;
 
 	text[0] = 0;
-	if (!strcmp(row->kind, "choice"))
+	if (!strcmp(row->kind, "choice") && !goat_page_held(listed))
 	{
 		index = goat_choice_index(listed, &setting);
 		if (index == NONE)
@@ -1736,7 +1745,7 @@ static void goat_control(struct goat_row const *listed, struct menu_table_cell *
 	short index;
 
 	cell->disabled = (short)goat_row_dimmed(listed);
-	if (!strcmp(row->kind, "choice"))
+	if (!strcmp(row->kind, "choice") && !goat_page_held(listed))
 	{
 		index = goat_choice_index(listed, &setting);
 		if (!setting)
@@ -3327,7 +3336,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 				ui_play_audio_feedback_sound(SOUND_CURSOR);
 			return TRUE;
 		}
-		if (!strcmp(listed->row->kind, "choice"))
+		if (!strcmp(listed->row->kind, "choice") && !goat_page_held(listed))
 		{
 			/* port: (a choice of many, or a list's: its values in a pop-up
 			under it, M5) */

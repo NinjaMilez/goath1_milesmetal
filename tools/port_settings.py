@@ -851,6 +851,9 @@ KEY_BINDINGS = ("controls_setup", "controls_settings_screen")
 # group's actions (the most a group has), each its action's two bindings
 CONTROL_GROUPS = ["MOVEMENT", "WEAPONS", "ACTIONS", "COMMUNICATION"]
 CONTROL_ROWS = 9
+# (an action's row's help, the same for each: its name and keys are the
+# screen's, each frame; GOAT H1's KEY FOR AN ACTION's too)
+CONTROL_ACTION_HELP = "The keys that do each action. Select an action, then press the key or mouse button for it."
 CONTROL_COMMAND_ROWS = {f"command_{n}" for n in range(1, CONTROL_ROWS + 1)}
 # (an action's row: its name, then its two bindings' columns, to the row's end)
 CONTROL_BINDINGS_X, CONTROL_BINDING_WIDTH = (136, 240), 104
@@ -910,6 +913,9 @@ BROWSER_GAME_TYPES = [("ANY", "any"), ("SLAYER", "slayer"), ("TEAM SLAYER", "tea
 # the buttons, X leaves the action without one; its player's and group's rows
 # step through them
 REMAP_ROWS = 6
+# (an action's row's help, the same for each: its name and button are the
+# screen's, each frame; GOAT H1's BUTTON FOR AN ACTION's too)
+REMAP_ACTION_HELP = "The button that does each action. Select an action, then press the button for it."
 REMAP_HANDLERS = ['<on event="x" run="port controller clear"/>',
                   '<on event="left" run="port controller left"/>',
                   '<on event="right" run="port controller right"/>']
@@ -1878,7 +1884,9 @@ PAGES = {
              None, "remap_group", "port controller right", REMAP_HANDLERS),
             (SECTION, "ACTIONS"),
             # (an action's: its name, button and words controller_remap_menu.inl's)
-            *[("", None, None, "", None, f"pad_{n}", "port controller bind", REMAP_HANDLERS)
+            # (and its help, GOAT H1's BUTTON FOR AN ACTION's too: user
+            # 2026-11-26 item 11)
+            *[("", None, None, REMAP_ACTION_HELP, None, f"pad_{n}", "port controller bind", REMAP_HANDLERS)
               for n in range(1, REMAP_ROWS + 1)],
             # (the Controller page has no room for it: CONTROLLER_BUTTONS)
             (SECTION, "BUTTON PICTURES"),
@@ -1901,7 +1909,7 @@ PAGES = {
             ("SHOW", None, [(group, str(index)) for index, group in enumerate(CONTROL_GROUPS)],
              "Which of the actions to show: movement, weapons, actions or communication.", None, "group"),
             (SECTION, "ACTIONS"),
-            *[("", None, None, "", None, f"command_{n}") for n in range(1, CONTROL_ROWS + 1)],
+            *[("", None, None, CONTROL_ACTION_HELP, None, f"command_{n}") for n in range(1, CONTROL_ROWS + 1)],
             # (the keys' Walk, controls.walk: port/linux/game/keyboard_walk.c;
             # the Controls tab has no room left for them)
             (SECTION, "WALK"),
