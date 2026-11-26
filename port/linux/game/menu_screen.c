@@ -67,6 +67,12 @@ int halo_keyboard_prompts(void);
 /* (xinput_sdl.c: whose keys the menus' prompts name, the tall layout's widths) */
 int halo_keyboard_browser_keys_active(void);
 int halo_keyboard_menu_tabs_active(void);
+/* port: (port/linux/game/hud_key_prompts.c, port/linux/src/controller_buttons.c:
+the band's detail's View key's cap, menu_screen_tall.inc) */
+char const *hud_key_prompt_back_name(int family);
+short hud_key_prompt_cap_advance(short name_left, short name_right);
+int controller_button_style_family(int style);
+int controller_button_style_for_port(short port);
 boolean config_boolean(char const *name);
 struct widget_instance *ui_widget_port_add_child(struct widget_instance *parent, long tag_index,
 	struct widget_instance *before);

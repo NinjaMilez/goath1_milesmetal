@@ -666,6 +666,9 @@ struct screen_tall
 	/* how much higher the footer and the rows' and the panel's foot are (TALL_CE_FOOT_LIFT, or 0) */
 	short lift;
 	struct widget_instance *detail;
+	/* port: (its View key's cap, left of its words while the pointer does
+	not have the menus: tall_detail_key_frame; user 2026-11-24 item 22) */
+	struct widget_instance *detail_key;
 	struct widget_instance *header_bar;
 	struct screen_prompt header_button;
 	/* the tabs */
@@ -1154,6 +1157,16 @@ static void tall_build_header(struct screen_tall *tall, struct widget_instance *
 			tall_add(tall, screen, tall_tag("header_detail_left"), TOUCH_DETAIL_X, TOUCH_DETAIL_Y, -106, 0, 0, 0) :
 			tall_add(tall, screen, tall_tag(viewed ? "back_butn_header_detail" : "header_detail"), TALL_DETAIL_X,
 				(short)(TALL_DETAIL_Y + tall->drop), 106, 0, TALL_DETAIL_WIDTH, 0);
+		/* port: (its View key's cap in a text of its own, drawn from its
+		left: a cap in the right-aligned words is measured as its token's
+		letters, which cut them short; user 2026-11-24 item 22) */
+		if (!touch && viewed)
+		{
+			tall->detail_key = tall_add(tall, screen, tall_tag("header_detail_left"), TALL_DETAIL_X,
+				(short)(TALL_DETAIL_Y + tall->drop), 106, 0, 0, 0);
+			tall_text_set(tall->detail_key, "%back-button");
+			visible_set_safe(tall->detail_key, FALSE);
+		}
 	}
 	for (index = 0; index < file->block_count; index++)
 	{
@@ -2799,6 +2812,35 @@ static boolean tall_detail_over(struct screen_tall *tall)
 	top = (real)box->at_y + (TALL_DETAIL_HEIGHT - TALL_FRAME_HEIGHT) * 0.5f;
 	return tall_pointer_over(tall, right - words - TALL_DETAIL_CHEVRON_GAP - TALL_DETAIL_CHEVRON_WIDTH -
 		TALL_DETAIL_FRAME_PAD, top, right + TALL_DETAIL_FRAME_PAD, top + TALL_FRAME_HEIGHT);
+}
+
+/* port: the band's detail's View key's cap, while a click on the detail
+opens something and the pointer does not have the menus (with it, the
+chevron: tall_detail_draw): the key the footer's prompts name, the
+keyboard's F1 or the pad's View (hud_key_prompts.c's cap of its name), in
+a text of its own drawn from its left, ending where the detail's words
+begin, as far from them as a cap is from the words after it
+(hud_key_prompt_cap_advance); user 2026-11-24 item 22 */
+static void tall_detail_key_frame(struct screen_tall *tall)
+{
+	struct widget_instance *key = tall->detail_key;
+	struct screen_box *box = tall_box_of(tall, key), *detail = tall_box_of(tall, tall->detail);
+	real words = tall_detail_words(tall);
+	unsigned short name[16];
+	short advance;
+
+	if (!key || !box || !detail)
+		return;
+	key->visible = words > 0.0f && !tall->detail->disabled && !ui_widget_port_pointer_focused();
+	if (!key->visible)
+		return;
+	tall_utf16(halo_keyboard_prompts() ? tall_keyboard_key("view") :
+		hud_key_prompt_back_name(controller_button_style_family(controller_button_style_for_port(0))), name,
+		NUMBEROF(name));
+	advance = hud_key_prompt_cap_advance(0, pc_menu_text_width(key, name));
+	box->x = (short)(detail->x + tall_width(tall, tall->detail) - (short)(words + 0.5f) - advance);
+	box->at_x = (short)(box->x + (detail->at_x - detail->x));
+	key->horizontal_offset = box->at_x;
 }
 
 static boolean tall_tabs_wheel(struct screen_tall *tall, long notches, short x, short y)
@@ -4981,6 +5023,7 @@ static void tall_frame(struct screen_open *open)
 		/* port: (white while the pointer is over it, as a link it is; user
 		2026-11-24 item 22) */
 		tall_color(tall, tall->detail, tall_detail_over(tall) ? 0xFFFFFFFFUL : 0);
+		tall_detail_key_frame(tall);
 	}
 	if (open->header)
 	{
@@ -5625,7 +5668,9 @@ static void tall_detail_draw(struct screen_tall *tall, struct widget_instance co
 	real top = middle - TALL_FRAME_HEIGHT * 0.5f, bottom = top + TALL_FRAME_HEIGHT;
 	boolean over = tall_detail_over(tall);
 
-	if (words <= 0.0f)
+	/* (the chevron while the pointer has the menus; else the View key's
+	cap is the cue: tall_detail_key_frame) */
+	if (words <= 0.0f || (tall->detail_key && tall->detail_key->visible))
 		return;
 	if (over)
 	{
