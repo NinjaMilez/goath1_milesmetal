@@ -547,6 +547,7 @@ void *xgpu_vulkan_upload(uint32_t size, uint32_t alignment, struct xgpu_vulkan_r
 if it cannot be made */
 struct xgpu_vulkan_buffer;
 struct xgpu_vulkan_buffer *xgpu_vulkan_buffer_create(uint32_t size);
+struct xgpu_vulkan_buffer *xgpu_vulkan_buffer_create_mirror(uint32_t size);
 /* its handle, for a draw recorded now (which then reads it) */
 VkBuffer xgpu_vulkan_buffer_handle(struct xgpu_vulkan_buffer *buffer);
 /* its bytes, as the CPU last wrote them */
