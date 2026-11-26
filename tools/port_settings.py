@@ -329,6 +329,9 @@ class Slider(NamedTuple):
     # "volume": the slider is a percentage, its setting the amplitude
     # (menu_functions.c's settings_volume_amplitude)
     curve: str = ""
+    # its number's unit (R648: menu_readout.c's, "°" and "%" after the
+    # number, another a space apart), the stock pages' and GOAT H1's alike
+    unit: str = ""
 
 
 # a slider's track, its thumb and its number, in the value's column
@@ -709,7 +712,7 @@ STICK_OUTER_DEAD_ZONES = [("OFF", "0")] + [(f"{percent}%", str(percent)) for per
 # display.fov's stops: the game's own (0), or degrees; any of 20 to 160
 # typed, above 150 drawn only with Panini Projection on (panini_projection.h's
 # PANINI_FIELD_OF_VIEW_MOST: why 160)
-FIELDS_OF_VIEW = Slider(80, 160, 5, 20, 160,
+FIELDS_OF_VIEW = Slider(80, 160, 5, 20, 160, unit="°",
                         stops=(("DEFAULT", "0"),) + tuple((str(n), str(n)) for n in range(80, 161, 5)))
 # display.viewmodel_fov's: to 150, the widest rectilinear view (menu_functions.c's
 # settings_viewmodel_fov_stops)
@@ -717,17 +720,17 @@ FIELDS_OF_VIEW = Slider(80, 160, 5, 20, 160,
 # (CE-STYLE C30); a slider along them (user 2026-11-24 item 6), 85 to 100 typed
 SAFE_AREAS = Slider(85, 100, 1, 85, 100, whole=True,
                     stops=tuple((f"{n}%" + {90: " TV", 100: " MONITOR"}.get(n, ""), str(n)) for n in range(85, 101)))
-WEAPON_FIELDS_OF_VIEW = Slider(80, 150, 5, 20, 150, stops=FIELDS_OF_VIEW.stops[:-2])
+WEAPON_FIELDS_OF_VIEW = Slider(80, 150, 5, 20, 150, unit="°", stops=FIELDS_OF_VIEW.stops[:-2])
 # display.viewmodel_offset_x's, _y's and _z's: centimeters, 0 the game's own
 # place; the track goes the whole range (the depth's closer end is about
 # where the right hand reaches the eye), any of -20 to 20 typed
-VIEWMODEL_OFFSETS = Slider(-20, 20, 0.5, -20, 20)
+VIEWMODEL_OFFSETS = Slider(-20, 20, 0.5, -20, 20, unit="cm")
 # display.viewmodel_pitch's, _yaw's and _roll's: degrees, 0 the game's own
 # (view_fov.c's VIEWMODEL_ROTATION_MAXIMUM_DEGREES), any of -15 to 15 typed
-VIEWMODEL_ROTATIONS = Slider(-15, 15, 0.5, -15, 15)
+VIEWMODEL_ROTATIONS = Slider(-15, 15, 0.5, -15, 15, unit="°")
 # display.lowered_reticle_amount's: percent of the view's height below its
 # middle; any of 0 to 30 typed
-LOWERED_RETICLE_AMOUNTS = Slider(1, 25, 1, 0, 30, whole=True)
+LOWERED_RETICLE_AMOUNTS = Slider(1, 25, 1, 0, 30, whole=True, unit="%")
 # display.vehicle_fov's: the game's own view ("default"), display.fov's
 # ("match"), or degrees; any of 20 to 160 typed, as display.fov's
 VEHICLE_FIELDS_OF_VIEW = FIELDS_OF_VIEW._replace(
@@ -9619,7 +9622,8 @@ def _model_slider(choices) -> list:
         return []
     return [("least", f"{choices.least:g}"), ("most", f"{choices.most:g}"), ("step", f"{choices.step:g}"),
             ("typed_least", f"{choices.typed_least:g}"), ("typed_most", f"{choices.typed_most:g}"),
-            ("whole", "true" if choices.whole else None), ("curve", choices.curve or None)]
+            ("whole", "true" if choices.whole else None), ("curve", choices.curve or None),
+            ("unit", choices.unit or None)]
 
 
 def _model_page(folder: str, page: dict) -> list:
