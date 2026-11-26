@@ -399,6 +399,8 @@ static boolean goat_not_saved_stay(boolean editing, long profile_index);
 static boolean goat_notice_value(char const *name, char *value, unsigned long size);
 static void goat_notice_help_first(char *value, unsigned long size);
 static void goat_about_copy(void);
+/* (report.c's: REPORT A PROBLEM's help, naming the build and the OS) */
+void report_version_os_text(char *text, size_t size);
 static void goat_help_more(struct goat_row const *listed, char const *name, char *value, unsigned long size);
 static void goat_help_add(char *value, unsigned long size, char const *line);
 static void goat_help_lit(char *value, unsigned long size);
@@ -2855,10 +2857,16 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 		/* (ABOUT's copy, R646: GOAT's alone, stock Settings' row unchanged) */
 		if (listed && listed->row->key && !strcmp(listed->row->key, "about"))
 			snprintf(value + strlen(value), size - strlen(value), "%sSelect it to copy this build's and your "
-				"computer's details, to paste into a problem report.", value[0] ? " " : "");
-		/* (REPORT A PROBLEM's report names the build, R646) */
+				"computer's details in one line, to paste into a problem report.", value[0] ? " " : "");
+		/* (REPORT A PROBLEM's report names the build and the OS, R646:
+		which, here) */
 		if (listed && listed->row->key && !strcmp(listed->row->key, "report"))
-			goat_help_add(value, size, "It names this build.");
+		{
+			char named[320];
+
+			report_version_os_text(named, sizeof(named));
+			goat_help_add(value, size, named);
+		}
 		/* (what a volume slider's % means, R650: its place, evenly louder to
 		the ear, to 100; past it, the master's, the amplitude: settings_volume_amplitude) */
 		if (listed && listed->row->curve && !strcmp(listed->row->curve, "volume"))

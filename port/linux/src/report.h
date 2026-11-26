@@ -197,6 +197,10 @@ struct report_where
 };
 /* report.md's "## Where" section of it (empty for the menus) */
 void report_where_text(const struct report_where *where, char *text, size_t size);
+/* the OS's words and version (never the computer's name), and REPORT A
+PROBLEM's help naming this build and the OS (R646: build_line.c) */
+void report_os_text(char *text, size_t size);
+void report_version_os_text(char *text, size_t size);
 
 /* port/linux/game/report_game.c: report.md's lines of the mods on, in the
 load order, by their mod.toml's names and versions, and of the map loaded:
