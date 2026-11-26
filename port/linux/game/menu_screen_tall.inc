@@ -4027,9 +4027,17 @@ TALL_PLATE_INDENT */
 static void tall_rows_offsets(struct screen_tall *tall)
 {
 	long index, column_index;
-	boolean under = FALSE, pinned = FALSE;
+	boolean under = FALSE, pinned = FALSE, marks = FALSE;
 	short in;
 
+	/* (a table with pin marks: every row's label not under a heading in
+	past their room, a row without a mark of its own too (R583's expand
+	row), so the labels stay in line) */
+	for (index = 0; index < tall->row_count; index++)
+	{
+		if (tall->rows[index].row && tall->rows[index].row->visible && tall->rows[index].plate_pin)
+			marks = TRUE;
+	}
 	for (index = 0; index < tall->row_count; index++)
 	{
 		struct screen_row_widgets *row = &tall->rows[index];
@@ -4044,8 +4052,11 @@ static void tall_rows_offsets(struct screen_tall *tall)
 				row->text[column_index]->horizontal_offset = (short)(row->text[column_index]->horizontal_offset +
 					TALL_SWATCH_ROOM);
 		}
-		if (!tall->plates || (!row->plate_under && !row->plate_pin))
+		if (!tall->plates || row->plate_heading || !row->row->visible ||
+			(!row->plate_under && !row->plate_pin && !marks))
+		{
 			continue;
+		}
 		in = row->plate_under ? TALL_PLATE_INDENT : TALL_PLATE_PIN_ROOM;
 		if (row->plate_under)
 			under = TRUE;
