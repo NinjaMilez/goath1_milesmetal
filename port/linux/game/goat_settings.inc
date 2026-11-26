@@ -173,6 +173,7 @@ static struct
 	{ "ray_queries", "Needs a graphics card and driver with ray tracing (Vulkan ray queries).",
 		"Not with ray tracing." },
 	{ "refresh_rates", "The system sets this display's refresh rate.", "Not where the refresh rate can be set." },
+	{ "displays", "Only one display is connected.", "Not with more than one display." },
 };
 
 int halo_dlss_gpu(void); /* port/linux/src/d3d8_device.c */

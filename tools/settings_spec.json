@@ -68,6 +68,48 @@
    "submenu": ""
   },
   {
+   "id": "S276",
+   "origin": "menu",
+   "tab": "DISPLAY",
+   "section": "SCREEN",
+   "old_screen": "VIDEO",
+   "label": "DISPLAY",
+   "key": "display.monitor",
+   "type": "string",
+   "default": "\"main\"",
+   "values": [
+    "MAIN DISPLAY (main)"
+   ],
+   "control": "dropdown",
+   "range": null,
+   "feedback": "keep/revert dialog after the change: the window moves to the chosen display, centred (draft 14 R623)",
+   "layperson": "Picks which of your displays the game opens on, by name. Main display uses the system's main one.",
+   "vis_kind": "static",
+   "vis_idea": "The connected displays as outlines side by side, the chosen one lit with the game window in it.",
+   "keywords": "monitor screen second display multi-monitor main display which screen",
+   "dependencies": "shown when computer+displays",
+   "risky": true,
+   "keep_revert": true,
+   "screen": "VIDEO",
+   "tags": [
+    "display",
+    "monitor",
+    "screen",
+    "second monitor",
+    "multi-monitor"
+   ],
+   "value_tags": [],
+   "typed_entry": "",
+   "restart_required": false,
+   "greyed_by": [],
+   "greyed_state": "",
+   "hidden_by": [],
+   "hidden_state": "a computer (not a phone); more than one display connected",
+   "preset": {},
+   "preset_note": "",
+   "submenu": ""
+  },
+  {
    "id": "S002",
    "origin": "menu",
    "tab": "DISPLAY",

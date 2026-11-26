@@ -265,6 +265,7 @@ struct pc_menu_setting *pc_menu_setting_get(long definition_index);
 long pc_menu_setting_values(char const *setting, char const **values, long count);
 /* sdl_platform.c's: whether fullscreen can set the display's refresh rate */
 int platform_refresh_rates_settable(void);
+int platform_display_count(void);
 /* the menus' pointer, their latest click on an item and the latest place
 the pointer chose one at (ui_widget.c) */
 boolean ui_widget_port_pointer(short *x);
@@ -3130,6 +3131,9 @@ static boolean settings_condition_term(struct widget_instance *list, char const 
 	}
 	if (!strcmp(name, "refresh_rates"))
 		return platform_refresh_rates_settable() != 0;
+	/* (more displays than one: Video's Display row, display.monitor's) */
+	if (!strcmp(name, "displays"))
+		return platform_display_count() > 1;
 	if (!strcmp(name, "vrr_found"))
 		return platform_vrr_detected() == 1 /* PLATFORM_VRR_FOUND */;
 	if (!strcmp(name, "vrr_system"))

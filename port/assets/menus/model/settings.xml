@@ -12,6 +12,10 @@
 			<choice shown="BORDERLESS" value="borderless"/>
 			<choice shown="WINDOWED" value="windowed"/>
 		</row>
+		<row key="monitor" kind="choice" setting="display.monitor" label="DISPLAY" crumb="VIDEO › DISPLAY" search="monitor screen second" when="computer+displays">
+			<help>Which display the game opens on, centred. Main display is the system's own main one. A display unplugged stays chosen; until it is back, the game opens on the main one.</help>
+			<choice shown="MAIN DISPLAY" value="main"/>
+		</row>
 		<row key="resolution" kind="choice" setting="display.resolution" label="RESOLUTION" crumb="VIDEO › DISPLAY" search="monitor" search_choices="native" when="computer+!mode=windowed">
 			<help>What fullscreen and borderless draw at. Native is the display's own, the sharpest; a lower one is lighter on a slow computer, and softer. Fullscreen sets the display to it; borderless scales it.</help>
 			<choice shown="NATIVE" value="native"/>

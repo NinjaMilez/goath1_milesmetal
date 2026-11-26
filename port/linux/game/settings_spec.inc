@@ -8,6 +8,11 @@ struct settings_spec_row const settings_spec_rows[] =
 		"mode", SETTINGS_SPEC_SEGMENTED, SETTINGS_SPEC_KEEP_REVERT | SETTINGS_SPEC_RISKY,
 		"", "", "", "a computer (not a phone)",
 		"monitor fullscreen windowed borderless alt-tab display screen mode window exclusive", "" },
+	{ "S276", 1, "SCREEN", "DISPLAY",
+		"main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen",
+		"monitor", SETTINGS_SPEC_DROPDOWN, SETTINGS_SPEC_KEEP_REVERT | SETTINGS_SPEC_RISKY,
+		"", "", "", "a computer (not a phone); more than one display connected",
+		"monitor screen second display multi-monitor main which", "" },
 	{ "S002", 1, "SCREEN", "RESOLUTION",
 		"main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen",
 		"resolution", SETTINGS_SPEC_DROPDOWN, SETTINGS_SPEC_KEEP_REVERT | SETTINGS_SPEC_RISKY,
@@ -1396,5 +1401,5 @@ short const settings_spec_quick[] =
 };
 
 short const settings_spec_tab_count = 10;
-short const settings_spec_row_count = 274;
+short const settings_spec_row_count = 275;
 short const settings_spec_quick_count = 0;
