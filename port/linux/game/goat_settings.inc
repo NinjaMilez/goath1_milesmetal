@@ -141,8 +141,11 @@ static boolean goat_model_condition(struct halo_menu_model_screen const *screen,
 hidden, unless this machine can never have it) the condition terms of a
 state the player changes as the game runs, a row they hide shown dimmed as
 another row's value hides one: its reason where the term must hold, and
-where it must not (a platform's, a renderer's or a device's terms still
-hide theirs) */
+where it must not. R638 (user 2026-11-26): the renderer's and the graphics
+card's terms too, an upscaler or effect this machine cannot draw shown
+greyed out with why (goat_state_reason: the support check's own reason,
+where it knows one). A platform's terms, the headset's and a device's
+(gyro, touch) still hide theirs */
 static struct
 {
 	char const *term, *with, *without;
@@ -154,7 +157,42 @@ static struct
 		"Not while the system's variable refresh is on." },
 	{ "weapon_held", "Only with a weapon held, during a game.", "Not with a weapon held." },
 	{ "dlss_addon_installed", "Only with the DLSS add-on installed.", "Not with the DLSS add-on installed." },
+	{ "temporal_upscale", "This graphics card or its driver cannot run AMD FSR.", "Not with AMD FSR." },
+	{ "temporal_dlss", "Only with NVIDIA DLSS.", "Not with NVIDIA DLSS." },
+	{ "dlss_addon_offer", "Only while the DLSS add-on can be downloaded.", "Not while the DLSS add-on is offered." },
+	{ "temporal_metalfx", "Only with Apple's MetalFX.", "Not with Apple's MetalFX." },
+	{ "soft_effects", "Only with the Vulkan renderer.", "Not with the Vulkan renderer." },
+	{ "ray_queries", "Needs a graphics card and driver with ray tracing (Vulkan ray queries).",
+		"Not with ray tracing." },
+	{ "refresh_rates", "The system sets this display's refresh rate.", "Not where the refresh rate can be set." },
 };
+
+int halo_dlss_gpu(void); /* port/linux/src/d3d8_device.c */
+
+/* a state term's reason (goat_state_terms'): where the support check knows
+why, its own (NVIDIA DLSS's card or add-on, as its screen says; the Metal
+renderer's ray tracing) */
+static char const *goat_state_reason(short state, boolean not)
+{
+	char const *term = goat_state_terms[state].term;
+
+	if (not)
+		return goat_state_terms[state].without;
+	if (!strcmp(term, "temporal_dlss") || !strcmp(term, "dlss_addon_offer"))
+	{
+		if (!halo_dlss_gpu())
+			return "NVIDIA DLSS needs an NVIDIA graphics card.";
+		if (!dlss_addon_pinned())
+			return "This build has no DLSS add-on.";
+	}
+#if defined(HALO_METAL)
+	if (!strcmp(term, "ray_queries"))
+		return "The Metal renderer has no ray tracing yet.";
+	if (!strcmp(term, "temporal_upscale"))
+		return "Needs Apple's MetalFX, which this Mac does not have.";
+#endif
+	return goat_state_terms[state].with;
+}
 
 /* a condition term's place in goat_state_terms ("!" left off), NONE if it
 is none of them */
@@ -1034,7 +1072,7 @@ static void goat_dimmed_reason(struct goat_row const *listed, char *text, unsign
 			one[term] = 0;
 			if (!goat_model_condition(listed->screen, one))
 			{
-				snprintf(text, size, "%s", not ? goat_state_terms[state].without : goat_state_terms[state].with);
+				snprintf(text, size, "%s", goat_state_reason(state, not));
 				return;
 			}
 		}
@@ -2561,17 +2599,22 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 			if (listed->row->most > 100.0)
 				goat_help_add(value, size, "Past 100% it is the volume itself: 200% is double 100%'s.");
 		}
-		if (listed && goat_row_dimmed(listed) && settings_spec_rows[listed->spec].greyed_state[0])
-		{
-			snprintf(value + strlen(value), size - strlen(value), "%sOnly with %s.", value[0] ? " " : "",
-				settings_spec_rows[listed->spec].greyed_state);
-		}
-		else if (listed && goat_row_dimmed(listed))
+		/* (a greyed-out row's reason first, R638: a long help is cut short
+		at the panel's foot, and the reason is what the player needs) */
+		if (listed && goat_row_dimmed(listed))
 		{
 			char reason[160];
+			char rest[1024];
 
-			goat_dimmed_reason(listed, reason, sizeof(reason));
-			goat_help_add(value, size, reason);
+			if (settings_spec_rows[listed->spec].greyed_state[0])
+				snprintf(reason, sizeof(reason), "Only with %s.", settings_spec_rows[listed->spec].greyed_state);
+			else
+				goat_dimmed_reason(listed, reason, sizeof(reason));
+			if (reason[0])
+			{
+				snprintf(rest, sizeof(rest), "%s", value);
+				snprintf(value, size, "%s%s%s", reason, rest[0] ? " " : "", rest);
+			}
 		}
 	}
 	else if (!strcmp(name, "goat.pins"))
