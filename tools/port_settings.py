@@ -3050,9 +3050,6 @@ SETTINGS_ROW_ENABLED = {
     # (the subtitles: MCC's install found, its pack's; the language while
     # they are on: subtitles.c's subtitles_available)
     "subtitles": "mcc_subtitles", "subtitles_language": "mcc_subtitles+subtitles=true",
-    # (the headshot indicator's dot is in the high-res reticles: Interface's
-    # HIGH-RES HUD, menu_functions.c's high_res_hud_on)
-    "headshot_indicator": "high_res_hud_on",
     # (audio.inhouse_prebake: only "inhouse" bakes: settings_condition_term's inhouse_heard)
     "inhouse_prebake": "inhouse_heard",
     # (user 2026-11-26 item 2: a row that does nothing while the row it
@@ -3087,6 +3084,9 @@ SETTINGS_ROW_ENABLED = {
     # helmet rim's depth)
     "snap_turn_angle": "!turn=smooth", "smooth_turn_speed": "!turn=snap",
     "visor_energy": "!visor_effects=false", "helmet_rim_depth": "!helmet_rim=0",
+    # (the headshot indicator's dot is in the high-res reticles: Interface's
+    # HIGH-RES HUD, menu_functions.c's high_res_hud_on)
+    "headshot_indicator": "high_res_hud_on",
 }
 
 

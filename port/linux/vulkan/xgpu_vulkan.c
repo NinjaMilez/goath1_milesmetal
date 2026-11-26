@@ -449,7 +449,7 @@ struct soft_stencil_reference { VkStencilFaceFlags faces; uint32_t reference; };
 struct soft_topology { VkPrimitiveTopology topology; };
 struct soft_index_buffer { VkBuffer buffer; VkDeviceSize offset; VkIndexType type; };
 struct soft_descriptor_sets { VkPipelineLayout layout; VkPipelineBindPoint point; uint32_t first, count, offsets; };
-struct soft_push_descriptor_set { VkPipelineLayout layout; VkPipelineBindPoint point; VkDescriptorImageInfo images[4]; };
+struct soft_push_descriptor_set { VkPipelineLayout layout; VkPipelineBindPoint point; VkDescriptorImageInfo images[XGPU_VULKAN_TEXTURES]; };
 struct soft_push_constants { VkPipelineLayout layout; VkShaderStageFlags stages; uint32_t offset, size; };
 struct soft_draw { uint32_t vertices, instances, first_vertex, first_instance; };
 struct soft_draw_indexed { uint32_t indices, instances, first_index; int32_t vertex_offset; uint32_t first_instance; };
@@ -633,12 +633,12 @@ static void soft_vkCmdPushDescriptorSetKHR(VkCommandBuffer commands, VkPipelineB
 		vkCmdPushDescriptorSetKHR(commands, point, layout, set, write_count, writes);
 		return;
 	}
-	if (set != 1 || write_count != 4)
+	if (set != 1 || write_count != XGPU_VULKAN_TEXTURES)
 		host_fatal("vulkan: a push descriptor set other than the textures");
 	record = soft_put(soft, SOFT_PUSH_DESCRIPTOR_SET, sizeof(*record));
 	record->layout = layout;
 	record->point = point;
-	for (index = 0; index < 4; index++)
+	for (index = 0; index < XGPU_VULKAN_TEXTURES; index++)
 		record->images[index] = *writes[index].pImageInfo;
 }
 
@@ -878,11 +878,11 @@ static void soft_play(VkCommandBuffer commands, const struct soft_commands *soft
 		case SOFT_PUSH_DESCRIPTOR_SET:
 		{
 			const struct soft_push_descriptor_set *record = body;
-			VkWriteDescriptorSet writes[4];
+			VkWriteDescriptorSet writes[XGPU_VULKAN_TEXTURES];
 			uint32_t index;
 
 			memset(writes, 0, sizeof(writes));
-			for (index = 0; index < 4; index++)
+			for (index = 0; index < XGPU_VULKAN_TEXTURES; index++)
 			{
 				writes[index].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 				writes[index].dstBinding = index;
@@ -890,7 +890,7 @@ static void soft_play(VkCommandBuffer commands, const struct soft_commands *soft
 				writes[index].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 				writes[index].pImageInfo = &record->images[index];
 			}
-			vkCmdPushDescriptorSetKHR(commands, record->point, record->layout, 1, 4, writes);
+			vkCmdPushDescriptorSetKHR(commands, record->point, record->layout, 1, XGPU_VULKAN_TEXTURES, writes);
 			break;
 		}
 		case SOFT_PUSH_CONSTANTS:
@@ -1145,9 +1145,9 @@ sets are never found, even by a view made with its handle; samplers are
 never destroyed) */
 struct texture_set_key
 {
-	VkImageView views[4];
-	VkSampler samplers[4];
-	uint64_t numbers[4];
+	VkImageView views[XGPU_VULKAN_TEXTURES];
+	VkSampler samplers[XGPU_VULKAN_TEXTURES];
+	uint64_t numbers[XGPU_VULKAN_TEXTURES];
 };
 
 struct texture_set_entry
@@ -1500,9 +1500,9 @@ static struct
 		VkDeviceSize index_offset;
 	} bound;
 	/* (the texture descriptors pushed in this command buffer) */
-	struct xgpu_vulkan_texture pushed_textures[4];
+	struct xgpu_vulkan_texture pushed_textures[XGPU_VULKAN_TEXTURES];
 	int pushed_textures_valid;
-	struct xgpu_vulkan_texture last_textures[4];
+	struct xgpu_vulkan_texture last_textures[XGPU_VULKAN_TEXTURES];
 	VkDescriptorSet last_texture_set;
 	int last_texture_valid;
 	/* the texture sets kept (texture_set), from a pool of their own, never
@@ -4716,7 +4716,7 @@ void xgpu_vulkan_image_destroy(struct xgpu_vulkan_image *image)
 	}
 	if (vk.last_texture_valid)
 	{
-		for (index = 0; index < 4; index++)
+		for (index = 0; index < XGPU_VULKAN_TEXTURES; index++)
 		{
 			if (vk.last_textures[index].image == image)
 				vk.last_texture_valid = 0;
@@ -7282,7 +7282,7 @@ static VkDescriptorPool descriptor_pool_get(void)
 		table, the static scenery's pages, the vehicles' fields' atlas and
 		the occlusion found once a pixel) */
 		sizes[0].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-		sizes[0].descriptorCount = SETS_A_POOL * 5;
+		sizes[0].descriptorCount = SETS_A_POOL * XGPU_VULKAN_TEXTURES;
 		/* (display.hdr's input sets, where draws can read their colour
 		attachment) */
 		sizes[2].type = VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT;
@@ -7511,7 +7511,7 @@ static int texture_set_pool(void)
 	if (!vk.texture_sets)
 		return 0;
 	size.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	size.descriptorCount = TEXTURE_SETS_KEPT * 4;
+	size.descriptorCount = TEXTURE_SETS_KEPT * XGPU_VULKAN_TEXTURES;
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 	info.maxSets = TEXTURE_SETS_KEPT;
@@ -7592,12 +7592,12 @@ static struct texture_set_entry *texture_set_take(const struct texture_set_key *
 
 /* (the stages' images: their views and samplers, and what this submission
 uses for a descriptor set or a pushed set) */
-static int texture_images(const struct xgpu_vulkan_texture textures[4], VkDescriptorImageInfo images[4])
+static int texture_images(const struct xgpu_vulkan_texture textures[XGPU_VULKAN_TEXTURES], VkDescriptorImageInfo images[XGPU_VULKAN_TEXTURES])
 {
-	struct xgpu_vulkan_image *sampled[4];
+	struct xgpu_vulkan_image *sampled[XGPU_VULKAN_TEXTURES];
 	int stage;
 
-	for (stage = 0; stage < 4; stage++)
+	for (stage = 0; stage < XGPU_VULKAN_TEXTURES; stage++)
 	{
 		const struct xgpu_vulkan_texture *texture = &textures[stage];
 		struct xgpu_vulkan_image *image = texture->image && texture->image->sampled ? texture->image :
@@ -7617,7 +7617,7 @@ static int texture_images(const struct xgpu_vulkan_texture textures[4], VkDescri
 		sampled[stage] = image;
 	}
 	/* (its images used by this submission: destroyed after it) */
-	for (stage = 0; stage < 4; stage++)
+	for (stage = 0; stage < XGPU_VULKAN_TEXTURES; stage++)
 		sampled[stage]->used = vk.serial;
 	return 1;
 }
@@ -7625,10 +7625,10 @@ static int texture_images(const struct xgpu_vulkan_texture textures[4], VkDescri
 /* the descriptor set of the stages' textures: the last draw's, one kept
 with the same views and samplers (the game's draws come back to the same
 few, frame after frame), or one written now */
-static VkDescriptorSet texture_set(const struct xgpu_vulkan_texture textures[4])
+static VkDescriptorSet texture_set(const struct xgpu_vulkan_texture textures[XGPU_VULKAN_TEXTURES])
 {
-	VkDescriptorImageInfo images[4];
-	VkWriteDescriptorSet writes[4];
+	VkDescriptorImageInfo images[XGPU_VULKAN_TEXTURES];
+	VkWriteDescriptorSet writes[XGPU_VULKAN_TEXTURES];
 	VkDescriptorSet set = VK_NULL_HANDLE;
 	struct texture_set_key key;
 	struct texture_set_entry *entry;
@@ -7640,7 +7640,7 @@ static VkDescriptorSet texture_set(const struct xgpu_vulkan_texture textures[4])
 	if (!texture_images(textures, images))
 		return VK_NULL_HANDLE;
 	memset(&key, 0, sizeof(key));
-	for (stage = 0; stage < 4; stage++)
+	for (stage = 0; stage < XGPU_VULKAN_TEXTURES; stage++)
 	{
 		key.views[stage] = images[stage].imageView;
 		key.samplers[stage] = images[stage].sampler;
@@ -7675,7 +7675,7 @@ static VkDescriptorSet texture_set(const struct xgpu_vulkan_texture textures[4])
 	memset(writes, 0, sizeof(writes));
 	/* One write per binding: PowerVR's Android driver does not reliably
 	advance across bindings when one write contains all four descriptors. */
-	for (stage = 0; stage < 4; stage++)
+	for (stage = 0; stage < XGPU_VULKAN_TEXTURES; stage++)
 	{
 		writes[stage].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 		writes[stage].dstSet = set;
@@ -7684,7 +7684,7 @@ static VkDescriptorSet texture_set(const struct xgpu_vulkan_texture textures[4])
 		writes[stage].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 		writes[stage].pImageInfo = &images[stage];
 	}
-	vkUpdateDescriptorSets(vk.device, 4, writes, 0, NULL);
+	vkUpdateDescriptorSets(vk.device, XGPU_VULKAN_TEXTURES, writes, 0, NULL);
 	memcpy(vk.last_textures, textures, sizeof(vk.last_textures));
 	vk.last_texture_set = set;
 	vk.last_texture_valid = 1;
@@ -7694,10 +7694,10 @@ static VkDescriptorSet texture_set(const struct xgpu_vulkan_texture textures[4])
 
 /* (the stages' textures pushed into this command buffer, unless its previous
 draw pushed the same four) */
-static int texture_push(VkCommandBuffer commands, const struct xgpu_vulkan_texture textures[4])
+static int texture_push(VkCommandBuffer commands, const struct xgpu_vulkan_texture textures[XGPU_VULKAN_TEXTURES])
 {
-	VkDescriptorImageInfo images[4];
-	VkWriteDescriptorSet writes[4];
+	VkDescriptorImageInfo images[XGPU_VULKAN_TEXTURES];
+	VkWriteDescriptorSet writes[XGPU_VULKAN_TEXTURES];
 	int stage;
 
 	if (vk.pushed_textures_valid && !memcmp(vk.pushed_textures, textures, sizeof(vk.pushed_textures)))
@@ -7707,7 +7707,7 @@ static int texture_push(VkCommandBuffer commands, const struct xgpu_vulkan_textu
 	memset(writes, 0, sizeof(writes));
 	/* (one write per binding: PowerVR does not reliably advance over a
 	multi-binding write, as texture_set) */
-	for (stage = 0; stage < 4; stage++)
+	for (stage = 0; stage < XGPU_VULKAN_TEXTURES; stage++)
 	{
 		writes[stage].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 		writes[stage].dstBinding = (uint32_t)stage;
@@ -7715,7 +7715,7 @@ static int texture_push(VkCommandBuffer commands, const struct xgpu_vulkan_textu
 		writes[stage].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 		writes[stage].pImageInfo = &images[stage];
 	}
-	vkCmdPushDescriptorSetKHR(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, 1, 4, writes);
+	vkCmdPushDescriptorSetKHR(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, 1, XGPU_VULKAN_TEXTURES, writes);
 	memcpy(vk.pushed_textures, textures, sizeof(vk.pushed_textures));
 	vk.pushed_textures_valid = 1;
 	return 1;
@@ -11716,14 +11716,14 @@ static int layouts_make(void)
 	if (!check(vkCreateDescriptorSetLayout(vk.device, &info, NULL, &vk.draw_layout), "vkCreateDescriptorSetLayout"))
 		return 0;
 	memset(textures, 0, sizeof(textures));
-	for (index = 0; index < 4; index++)
+	for (index = 0; index < XGPU_VULKAN_TEXTURES; index++)
 	{
 		textures[index].binding = (uint32_t)index;
 		textures[index].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
 		textures[index].descriptorCount = 1;
 		textures[index].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
 	}
-	info.bindingCount = 4;
+	info.bindingCount = XGPU_VULKAN_TEXTURES;
 	info.pBindings = textures;
 	info.flags = vk.push_textures ? VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR : 0;
 	if (!check(vkCreateDescriptorSetLayout(vk.device, &info, NULL, &vk.texture_layout), "vkCreateDescriptorSetLayout"))
