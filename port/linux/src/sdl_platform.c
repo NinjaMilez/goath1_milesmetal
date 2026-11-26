@@ -4238,9 +4238,10 @@ typed into, comes back at the next field begun, or the same tapped again,
 and not before) */
 static int screen_keyboard_requests;
 
-void platform_screen_keyboard(BOOL show, BOOL password)
+/* (kind: 0 text, 1 a password's, 2 a number's, platform_text_field's) */
+void platform_screen_keyboard(BOOL show, int kind)
 {
-	__atomic_store_n(&screen_keyboard_wanted, !show ? 0 : password ? 2 : 1, __ATOMIC_SEQ_CST);
+	__atomic_store_n(&screen_keyboard_wanted, !show ? 0 : kind == 1 ? 2 : kind == 2 ? 3 : 1, __ATOMIC_SEQ_CST);
 	if (show)
 		__atomic_add_fetch(&screen_keyboard_requests, 1, __ATOMIC_SEQ_CST);
 }
@@ -4271,8 +4272,9 @@ static void screen_keyboard_stop(void)
 }
 
 /* the system's keyboard brought up for one line (a password's, wanted 2,
-for the keyboards that hide what is typed into one): its Enter ends the
-field, and the keyboard goes with it */
+for the keyboards that hide what is typed into one; a number's, wanted 3,
+its number keys, BACKLOG B4 R661): its Enter ends the field, and the
+keyboard goes with it */
 static void screen_keyboard_start(int wanted)
 {
 	platform_log("text field: showing the on-screen keyboard");
@@ -4284,7 +4286,8 @@ static void screen_keyboard_start(int wanted)
 
 		SDL_SetBooleanProperty(properties, SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, false);
 		SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_TYPE_NUMBER,
-			wanted == 2 ? SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN : SDL_TEXTINPUT_TYPE_TEXT);
+			wanted == 2 ? SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN :
+			wanted == 3 ? SDL_TEXTINPUT_TYPE_NUMBER : SDL_TEXTINPUT_TYPE_TEXT);
 		SDL_StartTextInputWithProperties(platform_window, properties);
 		SDL_DestroyProperties(properties);
 	}

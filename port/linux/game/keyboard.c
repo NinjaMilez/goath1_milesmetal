@@ -70,7 +70,7 @@ the functions here.
 int menu_screen_open_ready(char const *name);
 /* port/linux/src/xinput_sdl.c's */
 void platform_text_typing(int typing);
-void platform_text_field(int typing, int password);
+void platform_text_field(int typing, int kind);
 /* ... the system's languages, the most wanted first ("fr_FR de_CH"), and
 their count */
 int platform_locales(char *locales, int size);

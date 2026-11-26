@@ -268,7 +268,7 @@ BOOL platform_scoreboard_pointer(BOOL offered, struct platform_ui_pointer *point
 /* a menu's text field typed into or not (a password's or not): the system's
 on-screen keyboard up while it is, where there is one that text input shows
 (Steam's, Android's, iOS's); each field begun brings it up again */
-void platform_screen_keyboard(BOOL show, BOOL password);
+void platform_screen_keyboard(BOOL show, int kind);
 BOOL platform_next_keystroke(struct platform_keystroke *keystroke);
 /* the multiplayer scoreboard (game_engine.c) open or not: while it is, the
 mouse wheel and Page Up/Down scroll it instead of switching weapons; how

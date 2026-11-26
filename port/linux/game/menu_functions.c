@@ -6582,7 +6582,7 @@ int p2p_peer_address(unsigned char const *identifier, unsigned long *address);
 int platform_clipboard_get(char *text, int size);
 int platform_clipboard_has_invite(void);
 void platform_clipboard_set(char const *text);
-void platform_text_field(int typing, int password);
+void platform_text_field(int typing, int kind);
 int config_boolean(char const *name);
 void ui_widget_port_post_button(short controller_index, short button_index);
 
@@ -6671,7 +6671,7 @@ static boolean text_field_editing(struct widget_instance *row)
 }
 
 static void text_field_open(struct widget_instance *row, char const *text, short maximum,
-	void (*done)(char const *text), boolean masked)
+	void (*done)(char const *text), boolean masked, boolean number)
 {
 	struct key_stroke key;
 
@@ -6686,21 +6686,22 @@ static void text_field_open(struct widget_instance *row, char const *text, short
 	text_field_shown_time = system_milliseconds();
 	while (input_get_key(&key))
 		;
-	platform_text_field(TRUE, masked);
+	platform_text_field(TRUE, masked ? 1 : number ? 2 : 0);
 }
 
 static void text_field_begin(struct widget_instance *row, char const *text, short maximum,
 	void (*done)(char const *text))
 {
-	text_field_open(row, text, maximum, done, FALSE);
+	text_field_open(row, text, maximum, done, FALSE, FALSE);
 }
 
 /* a value's field (a slider's number): as text_field_begin, its value
-chosen, which the first key typed replaces */
+chosen, which the first key typed replaces; number, the system's
+on-screen keyboard's number keys (settings_slider_numbers_only) */
 static void text_field_begin_value(struct widget_instance *row, char const *text, short maximum,
-	void (*done)(char const *text))
+	void (*done)(char const *text), boolean number)
 {
-	text_field_open(row, text, maximum, done, FALSE);
+	text_field_open(row, text, maximum, done, FALSE, number);
 	text_field.chosen = text[0] != 0;
 }
 
@@ -6708,7 +6709,7 @@ static void text_field_begin_value(struct widget_instance *row, char const *text
 static void text_field_begin_masked(struct widget_instance *row, char const *text, short maximum,
 	void (*done)(char const *text))
 {
-	text_field_open(row, text, maximum, done, TRUE);
+	text_field_open(row, text, maximum, done, TRUE, FALSE);
 }
 
 static void text_field_end(boolean keep)
@@ -7048,6 +7049,23 @@ static short settings_slider_word(struct settings_slider const *slider, double v
 			return stop;
 	}
 	return NONE;
+}
+
+/* a slider typed only as a number, for the on-screen keyboard's number
+keys (BACKLOG B4 R661): no stop of a word (DEFAULT, AUTO) to type, and
+nothing below 0 (no minus sign on every number keyboard) */
+static boolean settings_slider_numbers_only(struct settings_slider const *slider)
+{
+	short stop;
+
+	if (slider->typed_least < 0.0)
+		return FALSE;
+	for (stop = 0; stop < slider->stop_count; stop++)
+	{
+		if (slider->stops[stop].word)
+			return FALSE;
+	}
+	return TRUE;
 }
 
 /* a setting's text as the slider's value: a stop's word of the setting's,
@@ -7406,7 +7424,7 @@ static boolean settings_slider_function(char const *name, struct widget_instance
 		at once) */
 		settings_slider.typed = slider;
 		settings_slider_field_text(slider, settings_slider_value(slider), text, sizeof(text));
-		text_field_begin_value(row, text, 7, settings_slider_typed);
+		text_field_begin_value(row, text, 7, settings_slider_typed, settings_slider_numbers_only(slider));
 		return TRUE;
 #endif
 	}

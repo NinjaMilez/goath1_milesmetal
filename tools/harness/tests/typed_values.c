@@ -187,7 +187,7 @@ int main(int argc, char **argv)
 	{
 		/* the number chosen: what is typed replaces it */
 		keys_reset();
-		text_field_begin_value(&row, "90", 7, typed_done);
+		text_field_begin_value(&row, "90", 7, typed_done, FALSE);
 		type_text("105");
 		frame();
 		CHECK(!strcmp(text_field.text, "105"), "typed over 90: \"%s\"", text_field.text);
@@ -201,7 +201,7 @@ int main(int argc, char **argv)
 	if (!strcmp(test, "backspace-clears"))
 	{
 		keys_reset();
-		text_field_begin_value(&row, "90", 7, typed_done);
+		text_field_begin_value(&row, "90", 7, typed_done, FALSE);
 		type_key(_key_backspace, 8);
 		type_text("80");
 		frame();
@@ -212,7 +212,7 @@ int main(int argc, char **argv)
 		CHECK(!strcmp(text_field.text, "8"), "a second backspace takes one: \"%s\"", text_field.text);
 		/* an empty field (a word's) is typed into at once */
 		keys_reset();
-		text_field_begin_value(&row, "", 7, typed_done);
+		text_field_begin_value(&row, "", 7, typed_done, FALSE);
 		type_text("110");
 		frame();
 		CHECK(!strcmp(text_field.text, "110"), "a word's field typed into: \"%s\"", text_field.text);
@@ -235,7 +235,7 @@ int main(int argc, char **argv)
 	if (!strcmp(test, "enter-is-a"))
 	{
 		keys_reset();
-		text_field_begin_value(&row, "", 7, typed_done);
+		text_field_begin_value(&row, "", 7, typed_done, FALSE);
 		type_text("100");
 		type_key(_key_return, 13);
 		type_text("5");

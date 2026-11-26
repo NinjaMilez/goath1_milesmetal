@@ -1082,13 +1082,14 @@ void platform_text_typing(int typing)
 #endif
 }
 
-void platform_text_field(int typing, int password)
+/* (kind: 0 text, 1 a password, 2 a number, for the on-screen keyboard) */
+void platform_text_field(int typing, int kind)
 {
 	text_typing_field = typing != 0;
 	text_typing_update();
 	/* (the system's on-screen keyboard, where there is one: Steam's,
 	Android's, iOS's; sdl_platform.c) */
-	platform_screen_keyboard(text_typing_field, typing && password);
+	platform_screen_keyboard(text_typing_field, typing ? kind : 0);
 }
 
 /* the system's languages, the most wanted first, as SDL has them ("fr_FR

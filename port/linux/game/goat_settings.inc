@@ -1599,7 +1599,7 @@ static void goat_type_begin(struct widget_instance *widget, struct goat_row cons
 		if (goat.keyboard_up)
 			return;
 	}
-	text_field_begin_value(widget, text, 7, goat_typed);
+	text_field_begin_value(widget, text, 7, goat_typed, settings_slider_numbers_only(slider));
 }
 
 /* each frame: the number typed left as the focus moves off its row (kept),
