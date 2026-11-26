@@ -679,7 +679,7 @@ static char const *const screen_binding_names[] =
 	"dlss.can_remove", "dlss.can_restart", "dlss.panel",
 	"data.detail", "data.heading", "data.status", "data.from", "data.folder", "data.opened", "data.add",
 	"licenses.detail", "licenses.heading", "licenses.kind", "licenses.about", "licenses.title", "licenses.empty",
-	"goat.tab", "goat.title", "goat.crumb", "goat.help", "goat.pending", "goat.edited", "goat.tab_edited",
+	"goat.tab", "goat.title", "goat.crumb", "goat.default", "goat.help", "goat.pending", "goat.edited", "goat.tab_edited",
 	"goat.can_restart", "goat.changed", "goat.unchanged", "goat.pins", "goat.can_pin",
 	"goat.keep_text", "goat.keep_revert", "goat.keep_bar",
 };

@@ -2895,6 +2895,10 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 			value[at] = 0;
 		}
 	}
+	/* (the row's default, on the panel's line under its title where the
+	crumb was: goat_help_more; user 2026-11-26 item 9) */
+	else if (!strcmp(name, "goat.default"))
+		value[0] = 0;
 	else if (!strcmp(name, "goat.pending"))
 	{
 		short restart = goat_restart_pending();
@@ -2912,7 +2916,7 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 	/* (OK's NOT SAVED: its cause and fix before the row's help, R630) */
 	if (!strcmp(name, "goat.help"))
 		goat_notice_help_first(value, size);
-	if (!strcmp(name, "goat.help"))
+	if (!strcmp(name, "goat.help") || !strcmp(name, "goat.default"))
 		goat_help_lit(value, size);
 	return value[0] != 0;
 }
@@ -3426,8 +3430,13 @@ static void goat_submenu_frame(void)
 	goat_submenu_refocus(&goat_sub, goat_sub_rows, goat_submenu_rows(FALSE), goat.jump);
 }
 
+/* port: a submenu's page's first heading: the tab it was opened from, a
+back arrow (U+2039) before it, "< GRAPHICS" (user 2026-11-26 items 3, 5: not
+the submenu's own name, which its link already gave; B goes back there) */
+static char goat_sub_back[64];
+
 /* the tab's rows (not QUICK's): its page's, or the submenu's page's under
-the submenu's name */
+its tab's name, as back */
 static void goat_list_tab(char const **section)
 {
 	struct goat_submenu_entry entries[GOAT_ROWS];
@@ -3439,8 +3448,9 @@ static void goat_list_tab(char const **section)
 	{
 		struct goat_row *listed = &goat.rows[goat.count++];
 
+		snprintf(goat_sub_back, sizeof(goat_sub_back), "\342\200\271 %s", settings_spec_tabs[goat.tab]);
 		listed->spec = NONE;
-		listed->heading = goat_sub.name;
+		listed->heading = goat_sub_back;
 		listed->screen = NULL;
 		listed->row = NULL;
 	}
@@ -3726,13 +3736,16 @@ static void goat_help_more(struct goat_row const *listed, char const *name, char
 	double number;
 	short index;
 
-	if (strcmp(name, "goat.help") || !listed || goat_link(listed) || !listed->row || !(key = listed->row->setting))
+	boolean on_default = !strcmp(name, "goat.default");
+
+	if ((strcmp(name, "goat.help") && !on_default) || !listed || goat_link(listed) || !listed->row ||
+		!(key = listed->row->setting))
 		return;
 	more[0] = 0;
 	choice = !strcmp(listed->row->kind, "choice");
 	if (!choice && (slider = settings_slider_made(listed->row)) == NULL)
 		return;
-	if (!settings_pending_value(key) && goat_stored_text(key, stored, sizeof(stored)))
+	if (!on_default && !settings_pending_value(key) && goat_stored_text(key, stored, sizeof(stored)))
 	{
 		line[0] = 0;
 		if (choice)
@@ -3778,8 +3791,21 @@ static void goat_help_more(struct goat_row const *listed, char const *name, char
 		snprintf(marked, sizeof(marked), "*%s*", shown);
 		snprintf(shown, sizeof(shown), "%s", marked);
 	}
-	goat_notice_default(word, shown, set_by_you && !more[0], line, sizeof(line));
-	goat_help_add(more, sizeof(more), line);
+	/* (the default on its own line, goat.default; the body says set by you
+	alone, user 2026-11-26 item 9) */
+	if (on_default)
+	{
+		goat_notice_default(word, shown, FALSE, value, size);
+		return;
+	}
+	if (set_by_you && !more[0] && word[0])
+	{
+		if (!shown[0] || !strcmp(word, shown))
+			snprintf(line, sizeof(line), "Set by you.");
+		else
+			snprintf(line, sizeof(line), "Set by you: %s.", shown);
+		goat_help_add(more, sizeof(more), line);
+	}
 	if (more[0])
 	{
 		goat_help_add(more, sizeof(more), value);
