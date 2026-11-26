@@ -990,9 +990,10 @@ dichromat (IEC 61966-2-1's sRGB to XYZ, Hunt-Pointer-Estevez LMS normalised
 to D65, the lost cone's response from the other two in the plane through
 white and CIE 1931's 575 nm (protan, deutan) or 485 nm (tritan): Vienot,
 Brettel and Mollon 1999's one-plane form of Brettel 1997); E moves the error
-the viewer loses into the channels they still tell apart (protan, deutan:
-green and blue, tritan: red and green), the other (red; tritan: blue) offsetting it so
-that Rec.709 Y, and every grey, keep. tools/color_filter_matrices.py makes
+the viewer loses into the channels they still tell apart (protan: green and
+blue, deutan: red and blue, tritan: red and green), the lost one offsetting
+it so that Rec.709 Y, and every grey, keep (deutan's fed green before, its
+lost channel: user 2026-11-26 item 10). tools/color_filter_matrices.py makes
 S's literals. */
 static float const xgpu_hdr_color_filter_simulations[3][9] =
 {
@@ -1006,7 +1007,7 @@ static float const xgpu_hdr_color_filter_simulations[3][9] =
 static float const xgpu_hdr_color_filter_corrections[3][9] =
 {
 	{ -1.85183443f, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f },
-	{ 0.0f, -0.925917214f, 0.0f, 0.0f, 0.25f, 0.0f, 0.0f, 0.25f, 0.0f },
+	{ 0.0f, 0.5f, 0.0f, 0.0f, -0.199105145f, 0.0f, 0.0f, 0.5f, 0.0f },
 	{ 0.0f, 0.0f, 0.25f, 0.0f, 0.0f, 0.25f, 0.0f, 0.0f, -3.21191136f },
 };
 
