@@ -37,6 +37,15 @@ PLATFORMS = ((PLATFORM_WINDOWS, ("windows",)), (PLATFORM_LINUX, ("linux_x86_64",
 # GOAT H1's own license, first on the list
 PROJECT = "LICENSE.txt"
 
+# SDL3's zlib license: every platform's build carries SDL (Windows'
+# SDL3.dll, Linux's libSDL3.so.0, linked into the Apple and Android
+# builds), which the builds download (tools/windows_build.py's
+# SDL_VERSION), so its license is kept here too, as release 3.4.16 has it,
+# and listed beside the notices (the Linux and Android releases'
+# SDL3-LICENSE.txt)
+SDL = "SDL3-LICENSE.txt"
+SDL_LICENSE = Path(__file__).resolve().parent.parent / "port/third_party/SDL3/LICENSE.txt"
+
 # each license by its name in the release: its name in the list, its kind
 # and what it is for (the panel's words)
 NAMES: Dict[str, Tuple[str, str, str]] = {
@@ -56,6 +65,7 @@ NAMES: Dict[str, Tuple[str, str, str]] = {
     "ffmpeg-COPYING.LGPLv2.1.txt": ("FFMPEG", "LGPL 2.1", "Plays the game's movies."),
     "lucide-LICENSE.txt": ("LUCIDE", "ISC, MIT", "Voice chat's speaker icons."),
     "jsmn-LICENSE.txt": ("JSMN", "MIT", "Reads the server lists."),
+    SDL: ("SDL3", "ZLIB", "The game's window, sound and controllers."),
     "mbedtls-LICENSE.txt": ("MBED TLS", "APACHE 2.0 OR GPL 2.0", "The self-updater's downloads."),
     "astc-encoder-LICENSE.txt": ("ASTC ENCODER", "APACHE 2.0", "Packs the textures for the GPU."),
 }
@@ -124,7 +134,8 @@ def licenses() -> List[dict]:
     found: Dict[str, dict] = {}
     for bit, platforms in PLATFORMS:
         for platform in platforms:
-            for source, name in [(linux_package.PROJECT_LICENSE, PROJECT), *linux_package.notices(platform)]:
+            for source, name in [(linux_package.PROJECT_LICENSE, PROJECT), *linux_package.notices(platform),
+                                 (SDL_LICENSE, SDL)]:
                 if name not in NAMES:
                     raise KeyError(f"{name}: a license the releases carry that tools/license_texts.py's NAMES "
                                    "does not name")

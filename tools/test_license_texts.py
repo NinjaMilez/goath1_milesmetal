@@ -13,7 +13,7 @@ def test_every_release_license_is_listed_on_its_platforms():
     entries = {entry["release"]: entry for entry in license_texts.licenses()}
     for bit, platforms in license_texts.PLATFORMS:
         for platform in platforms:
-            carried = {name for _, name in linux_package.notices(platform)} | {license_texts.PROJECT}
+            carried = {name for _, name in linux_package.notices(platform)} | {license_texts.PROJECT, license_texts.SDL}
             listed = {name for name, entry in entries.items() if entry["platforms"] & bit}
             assert carried == listed, platform
 
@@ -74,3 +74,14 @@ def test_reflow_indented_first_line_and_marks():
     assert license_texts.reflow(text, 80) == ["A paragraph whose first line is indented, its next ones not - \"quoted\"."]
     # (a copyright mid-sentence does not start a line)
     assert license_texts.reflow("we\ncopyright the library", 80) == ["we copyright the library"]
+
+
+def test_sdl_license_is_the_downloaded_one():
+    # (as the builds downloaded it, where one has: tools/windows_build.py's
+    # SDL_DIR, the other builds' third_party/SDL3)
+    root = Path(__file__).resolve().parent.parent
+    downloads = sorted((root / "build").glob("*/third_party/SDL3*/LICENSE.txt"))
+    kept = license_texts.SDL_LICENSE.read_text(encoding="utf-8").replace("\r", "")
+    assert "zlib" in license_texts.NAMES[license_texts.SDL][1].lower()
+    for downloaded in downloads:
+        assert downloaded.read_text(encoding="utf-8").replace("\r", "") == kept, downloaded
