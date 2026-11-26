@@ -27,6 +27,7 @@ them at their "classic" values while it is on (config_battery_saver_set).
 
 #include <SDL3/SDL.h>
 #include <ctype.h>
+#include <errno.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -222,6 +223,10 @@ static const struct config_setting config_settings[] =
 		"\"borderless\" is a window over the whole desktop, \"windowed\" a window\n"
 		"(display.window_size). Empty: display.fullscreen's (true: borderless).\n"
 		"F11 switches to the window and back." },
+	{ "display.monitor", _config_string, "\"main\"", "HALO_MONITOR", _environment_value, _platform_desktop,
+		"The display the window opens on, centred, by its name as Video's Display\n"
+		"row lists it (a name two displays share followed by \" (2)\"); \"main\" (or\n"
+		"one not connected) the system's main display." },
 	{ "display.resolution", _config_string, "\"native\"", "HALO_RESOLUTION", _environment_value, _platform_desktop,
 		"What fullscreen and borderless draw at: \"native\", the display's own, or\n"
 		"\"<width>x<height>\" (\"1920x1080\"), 640x480 or more. Fullscreen sets the\n"
@@ -616,6 +621,10 @@ static const struct config_setting config_settings[] =
 		"\"spanish\", \"latam_spanish\", \"portuguese\", \"japanese\", \"korean\",\n"
 		"\"chinese\" or \"chinese_simplified\". A line with letters the game's\n"
 		"font cannot draw is shown in English." },
+	{ "display.subtitles_plate", _config_string, "\"standard\"", "HALO_SUBTITLES_PLATE", _environment_value,
+		_platform_all,
+		"The dark plate behind each subtitle: \"standard\" (see-through, as\n"
+		"before), \"solid\" (opaque) or \"none\" (the text and its outline only)." },
 	{ "display.perf_overlay", _config_string, "\"off\"", "HALO_PERF_OVERLAY", _environment_value, _platform_all,
 		"The performance overlay at the bottom right: \"off\"; \"simple\", the\n"
 		"frame rate averaged over half a second, green at 30 and over (the\n"
@@ -697,6 +706,13 @@ static const struct config_setting config_settings[] =
 		"size on the display's, so that more detail is kept at a distance at high\n"
 		"resolutions; \"highest\" draws the models \"native\" does, each at its most\n"
 		"detailed level; \"auto\" is \"native\" in VR and \"stock\" on a display." GRAPHICS_CHOOSES },
+	{ "display.safe_graphics_offer", _config_string, "\"ask\"", "HALO_SAFE_GRAPHICS_OFFER", _environment_value,
+		_platform_desktop,
+		"After the graphics device was lost (a GPU driver crash, safe_graphics.c):\n"
+		"\"ask\" plays the next session windowed at the default size on the main\n"
+		"display, at native resolution, with HDR, the upscaler and anti-aliasing\n"
+		"off and 60 FPS, for that session alone, and the clean start after it asks\n"
+		"whether to keep them; \"off\" never does." },
 	{ "display.hdr", _config_string, "\"auto\"", "HALO_HDR", _environment_value, _platform_all,
 		"High dynamic range: \"auto\" draws in HDR while the window's display shows\n"
 		"it (an XDR or HDR display: macOS's EDR), \"on\" always (on an SDR display\n"
@@ -763,6 +779,16 @@ static const struct config_setting config_settings[] =
 		"raised to one over it as the frame is shown. 1.0 changes nothing and\n"
 		"costs nothing. Not with HDR on an HDR display (paper white is its\n"
 		"brightness), nor in the VR build." },
+	{ "display.color_filter", _config_string, "\"off\"", "HALO_COLOR_FILTER", _environment_value, _platform_all,
+		"A colour-blind correction over the whole picture, the HUD and the menus\n"
+		"with it: \"protan\", \"deutan\" (reds and greens told apart) or \"tritan\"\n"
+		"(blues and yellows), one 3x3 matrix over each pixel's light as the frame\n"
+		"is shown; whites and greys stay. \"off\" changes nothing. Not in the VR\n"
+		"build." },
+	{ "display.color_filter_strength", _config_integer, "100", "HALO_COLOR_FILTER_STRENGTH", _environment_value,
+		_platform_all,
+		"How far display.color_filter shifts the colours, in percent: 0 (none) to\n"
+		"100 (fully)." },
 	{ "display.astc_textures", _config_string, ASTC_TEXTURES_DEFAULT, "HALO_ASTC_TEXTURES", _environment_value,
 		_platform_android | _platform_guest,
 		"The maps' DXT textures on a GPU that cannot sample them (iPhones, most\n"
@@ -2959,7 +2985,8 @@ static const struct config_setting config_settings[] =
 		"\"menu:<buttons>\" presses menu\n"
 		"buttons one a second (a, b, x, y, up, down, left, right, start, back or\n"
 		"wait, or click:<x>:<y>, a click of the pointer there, 0 to 1 of the\n"
-		"window, point:<x>:<y>, the pointer moved there without a click,\n"
+		"window, dclick:<x>:<y>, two clicks there 200 ms apart (a double\n"
+		"click), point:<x>:<y>, the pointer moved there without a click,\n"
 		"type:<letters and digits> typed, or enter, the Return key,\n"
 		"separated by spaces or commas; \"back+x\" holds Back through its\n"
 		"second and presses X half way, hold:<button> holds it the whole\n"
@@ -3028,6 +3055,12 @@ static const struct config_setting config_settings[] =
 	{ "debug.update_answer", _config_string, "\"\"", "HALO_UPDATE_ANSWER", _environment_value, _platform_desktop,
 		"The answer to the new version question, for automated tests: \"yes\",\n"
 		"\"no\" or \"never\" (do not ask again, confirmed); empty asks." },
+	{ "debug.safe_graphics_answer", _config_string, "\"\"", "HALO_SAFE_GRAPHICS_ANSWER", _environment_value,
+		_platform_desktop,
+		"The answer to the safe graphics question (after a lost graphics device),\n"
+		"for automated tests: \"keep\" keeps the safe graphics, \"restore\" gives\n"
+		"the player's own back, \"ask\" asks even in a run nobody watches; empty\n"
+		"asks (a run nobody watches leaves it asked again at the next start)." },
 	{ "debug.crash_answer", _config_string, "\"\"", "HALO_CRASH_ANSWER", _environment_value, _platform_all,
 		"The answer to the crash question (the last run closed unexpectedly),\n"
 		"for automated tests: \"yes\" saves its report, \"no\" lets it go, \"ask\"\n"
@@ -3805,34 +3838,69 @@ static char *config_read_file(const char *path, size_t *size)
 #endif
 }
 
+/* the whole file goes to "<path>.new" and is renamed over the old one, so a
+write cut short (a full disk, a crash, the power) leaves the last good file
+rather than half of one (R631; browser_favorites.c's file_write does the same) */
+/* why the last write failed, as errno had it (0: not known): Settings names
+the cause (goat_notice.inc's goat_notice_not_saved_help, R630) */
+static int config_write_errno;
+
+int config_write_error(void)
+{
+	return config_write_errno;
+}
+
 static int config_write_file(const char *path, const char *text)
 {
-#ifdef HALO_GUEST
-	FILE *file = fopen(path, "wb");
+	char temporary[1104];
 	int written;
+#ifdef HALO_GUEST
+	FILE *file;
+#endif
 
+	config_write_errno = 0;
+	if (snprintf(temporary, sizeof(temporary), "%s.new", path) >= (int)sizeof(temporary))
+		return 0;
+	errno = 0;
+#ifdef HALO_GUEST
+	file = fopen(temporary, "wb");
 	if (!file)
+	{
+		config_write_errno = errno;
 		return 0;
+	}
 	written = fwrite(text, 1, strlen(text), file) == strlen(text);
-	if (fclose(file) != 0 || !written)
-		return 0;
+	written = fclose(file) == 0 && written;
 #if !defined(HALO_ANDROID) && !defined(HALO_IOS)
-	/* (a dedicated server's holds its passwords: its user's to read alone;
-	the apps have none: server_mode.h's HALO_SERVER_BUILD) */
-	if (config_server_mode)
-		posix_server_private_file(path);
+	/* (a dedicated server's holds its passwords: its user's to read alone,
+	before it takes the file's name; the apps have none: server_mode.h's
+	HALO_SERVER_BUILD) */
+	if (written && config_server_mode)
+		posix_server_private_file(temporary);
 #endif
-	return 1;
-#elif !defined(HALO_ANDROID)
-	/* (a dedicated server's holds its passwords: its user's to read alone) */
-	if (!SDL_SaveFile(path, text, strlen(text)))
-		return 0;
-	if (config_server_mode)
-		posix_server_private_file(path);
-	return 1;
+	if (written)
+		written = rename(temporary, path) == 0;
+	if (!written)
+	{
+		config_write_errno = errno;
+		remove(temporary);
+	}
 #else
-	return SDL_SaveFile(path, text, strlen(text));
+	written = SDL_SaveFile(temporary, text, strlen(text));
+#if !defined(HALO_ANDROID)
+	/* (a dedicated server's holds its passwords: its user's to read alone) */
+	if (written && config_server_mode)
+		posix_server_private_file(temporary);
 #endif
+	if (written)
+		written = SDL_RenamePath(temporary, path);
+	if (!written)
+	{
+		config_write_errno = errno;
+		SDL_RemovePath(temporary);
+	}
+#endif
+	return written;
 }
 
 /* in the file's head: a setting the player has not set is written
@@ -5307,6 +5375,7 @@ static const struct
 	{ "display.anti_aliasing", { "off", "fxaa", "smaa", "ssaa2x", "msaa2x", "msaa4x", "msaa8x", NULL }, NULL },
 	{ "display.ambient_occlusion", { "off", "world", "ray_traced", NULL }, "off" },
 	{ "display.temporal_aa", { "off", "fsr", "dlss", "metalfx", NULL }, "off" },
+	{ "display.safe_graphics_offer", { "ask", "off", NULL }, "ask" },
 	{ "display.shadows", { "classic", "ray_traced", NULL }, "classic" },
 	{ "display.astc_textures", { "auto", "always", "off", NULL }, NULL },
 	{ "display.picture_position", { "center", "top", "bottom", NULL }, NULL },
@@ -5328,6 +5397,8 @@ static const struct
 	{ "display.chat_style", { "colors", "white", NULL }, NULL },
 	{ "display.subtitles_language", { "game", "english", "french", "german", "italian", "spanish", "latam_spanish",
 		"portuguese", "japanese", "korean", "chinese", "chinese_simplified", NULL }, "game" },
+	{ "display.subtitles_plate", { "standard", "solid", "none", NULL }, "standard" },
+	{ "display.color_filter", { "off", "protan", "deutan", "tritan", NULL }, "off" },
 	{ "display.shield_glow_intensity", { "default", "light_show", NULL }, NULL },
 	{ "display.shield_color", { "default", "white", "black", "red", "blue", "gray", "yellow", "green", "pink",
 		"purple", "cyan", "cobalt", "orange", "teal", "sage", "brown", "tan", "maroon", "salmon", NULL }, NULL },

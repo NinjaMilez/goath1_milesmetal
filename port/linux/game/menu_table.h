@@ -199,6 +199,15 @@ struct menu_table_source
 	/* port: a slider's bar pressed and held (M5): the row's value at pick
 	thousandths along it, each frame the pointer is held; NULL, none */
 	void (*drag)(short index, short pick);
+	/* port: the view put at offset (pixels from its top, clamped) at once,
+	no glide: the scrollbar's thumb dragged, the middle button's autoscroll
+	(feedback 2026-11-24-b); NULL, neither */
+	void (*scroll_to)(float offset);
+	/* port: a heading row that is the way back (GOAT H1's submenu's
+	"< GRAPHICS", user 2026-11-26): go 0, whether it is (nonzero: its words
+	white while the pointer is over them); go 1, a click or a tap on it,
+	gone back (nonzero: so); NULL, no heading is */
+	int (*heading_click)(short index, int go);
 };
 
 /* a chat's line, as its source says it is */

@@ -250,6 +250,40 @@ int main(int argc, char **argv)
 		CHECK(!pointer.set, "the second player's view taken for the pointer");
 		menu_view_end();
 	}
+	CASE("layout")
+	{
+		/* (feedback 2026-11-24-b, the tester's item 23) the pointer read back
+		in the canvas's units, where the engine notes its targets, the screen
+		drawn down by the canvas's top: in the units the screen lays itself out
+		in, up by that top. At 90% the top is 27 units: a row laid out at 100
+		is drawn at 127, where the pointer over it is read; at 100% none */
+		rectangle2d window = box(0, 0, 853, 480);
+
+		goat_menus = 1;
+		safe_percent = 90;
+		view_cameras(&window);
+		ui_widget_port_wide_layout(853);
+		menu_view_begin(&player1, &design, &window, &clip, &offset);
+		CHECK(offset.y == 27, "drawn down %d", offset.y);
+		menu_view_end();
+		/* (read between frames, after the view is given back) */
+		CHECK(menu_view_pointer_layout_y((short)(100 + offset.y)) == 100, "a row at 100 drawn at %d read at %d",
+			100 + offset.y, menu_view_pointer_layout_y((short)(100 + offset.y)));
+		/* (the second player's view leaves the first's) */
+		window = box(0, 240, 853, 480);
+		view_cameras(&window);
+		menu_view_begin(&player2, &design, &window, &clip, &offset);
+		menu_view_end();
+		CHECK(menu_view_pointer_layout_y(127) == 100, "the second player's view moved the pointer's: %d",
+			menu_view_pointer_layout_y(127));
+		safe_percent = 100;
+		window = box(0, 0, 853, 480);
+		view_cameras(&window);
+		menu_view_begin(&player1, &design, &window, &clip, &offset);
+		menu_view_end();
+		CHECK(menu_view_pointer_layout_y(100) == 100, "at 100%% read at %d", menu_view_pointer_layout_y(100));
+		goat_menus = 0;
+	}
 	CASE("over")
 	{
 		/* a split screen player's Settings over every view; not the pause

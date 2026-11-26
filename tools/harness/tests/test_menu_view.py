@@ -13,9 +13,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
 
 SOURCE = "port/linux/game/menu_view.c"
-CASES = ["full", "safe", "half", "quarter", "tall", "xbox", "pointer", "over"]
+CASES = ["full", "safe", "half", "quarter", "tall", "xbox", "pointer", "layout", "over"]
 FUNCTIONS = ("menu_view_design", "menu_view_safe_area", "menu_view_begin", "menu_view_end", "menu_view_side", "menu_view_canvas",
-             "menu_view_scale", "menu_view_over_views")
+             "menu_view_scale", "menu_view_over_views", "menu_view_pointer_layout_y")
 
 # a fault in the code, and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -35,6 +35,11 @@ NEGATIVE_CONTROLS = {
     "not-centred": (("\toffset->y = menu_view.top;\n", ""), "tall"),
     # P103: the whole screen drawn as before at 90%, past a TV's safe area
     "safe-ignored": (("view_height >= MENU_VIEW_HEIGHT && !safe_smaller", "view_height >= MENU_VIEW_HEIGHT"), "safe"),
+    # feedback 2026-11-24-b: the pointer read in the canvas's units against the rows' (early from above, late
+    # from below)
+    "pointer-canvas": (("\t\tmenu_view.pointer_top = menu_view.top;\n", ""), "layout"),
+    # the safe area's top kept after the whole screen's view is drawn again (at 100%)
+    "pointer-top-kept": (("\t\t\tmenu_view.pointer_top = 0;\n", ""), "layout"),
     # the wide layout as wide as the canvas, past the safe rectangle's sides
     "layout-canvas": (("ui_widget_port_wide_layout(fit.layout);", "ui_widget_port_wide_layout(fit.width);"), "safe"),
 }

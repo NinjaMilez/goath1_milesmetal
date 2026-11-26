@@ -201,6 +201,8 @@ struct halo_menu_model_row
 	double least, most, step, typed_least, typed_most;
 	long whole;
 	char const *curve;
+	/* (a slider's number's unit, UTF-8: "°", "%", "cm"; NULL: none, R648) */
+	char const *unit;
 	long first_choice, choice_count;
 	char const *file;
 	long line;

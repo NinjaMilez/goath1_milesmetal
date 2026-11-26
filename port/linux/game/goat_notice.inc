@@ -5,6 +5,7 @@ Short, bounded notices for GOAT Settings.  This unit has no menu or engine
 dependencies, so the Settings screen supplies the words and row limits.
 */
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -131,6 +132,40 @@ static int goat_notice_not_saved(int count, char const *label, char *out, unsign
 			goat_notice_put(out, size, &used, " MORE");
 		}
 	}
+	return goat_notice_written(out, size);
+}
+
+/* make the help panel's lines after OK could not save: what went wrong, why
+(error: errno from the write, 0 when not known) and what to do: APPLY
+tries again (R630) */
+static int goat_notice_not_saved_help(int error, char *out, unsigned long size)
+{
+	unsigned long used;
+	char const *cause = "config.toml could not be written.";
+	char const *fix = "Close any program that has it open, then press APPLY to try again.";
+
+	goat_notice_begin(out, size);
+	if (out == NULL || size == 0)
+		return 0;
+	if (error == EACCES || error == EPERM || error == EROFS)
+	{
+		cause = "config.toml or its folder is read-only.";
+		fix = "Make it writable, then press APPLY to try again.";
+	}
+	else if (error == ENOSPC
+#ifdef EDQUOT
+		|| error == EDQUOT
+#endif
+		)
+	{
+		cause = "the disk is full.";
+		fix = "Free some space, then press APPLY to try again.";
+	}
+	used = 0;
+	goat_notice_put(out, size, &used, "Your changes are not saved: ");
+	goat_notice_put(out, size, &used, cause);
+	goat_notice_put(out, size, &used, " ");
+	goat_notice_put(out, size, &used, fix);
 	return goat_notice_written(out, size);
 }
 

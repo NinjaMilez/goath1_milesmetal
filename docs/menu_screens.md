@@ -799,6 +799,19 @@ are in use while the game runs, so their COPY AGAIN asks for the maps screen at 
 (`map_sources_request`); MCC's LOOK AGAIN finds the packages put in mcc_maps since. Its words and states are
 port/linux/src/game_data_page.c's.
 
+## Licenses
+
+`screens/licenses.xml` (its stand-in `screens/licenses`) is Settings' LICENSES, which PROFILES' ABOUT's LICENSES ›
+opens (R643). The table, the row source `licenses.list`, is GOAT H1's own license first and then those of the
+software and fonts this build carries, each its kind: exactly the notices `tools/linux_package.py` ships beside the
+game on this platform, each text reflowed to the column by `tools/license_texts.py` and embedded by
+`tools/embed_assets.py` (`licenses_embedded`, with the platforms whose builds carry it). A license that the releases
+carry and `license_texts.py` does not name fails the build. The panel is the chosen row's (`licenses.heading`,
+`licenses.kind`, `licenses.about`), and READ (`licenses open`, A on a row or the panel) opens
+`screens/license_text.xml`: the license's lines, the row source `licenses.text`, scrolled as the DLSS add-on's
+license is (left and right page it: `licenses page up`, `licenses page down`). Its words are
+port/linux/src/licenses_page.c's.
+
 ## GOAT H1's main menu
 
 With `display.goat_menus` `screens/goat_main.xml` takes the place of the main menu (`screens/main.xml`, a
@@ -821,9 +834,12 @@ from `tools/settings_spec.json` (GOAT H1's settings sheet): each sheet row point
 so the value, choices, slider stops and conditions are the page's own (`when=` hides a row, `enabled=` dims it).
 `python tools/settings_spec.py --check` fails if the table is not the sheet's or a row is no longer a page's.
 
-Left and right (`goat left`, `goat right`) step a choice or a slider; A (`goat row`) steps a choice and opens the
-page of any other row (a binding, a status row, a link). Changes wait in `settings_pending`, as the stock pages'
-do: OK (`goat ok`) writes them. B (`goat cancel`) goes back; while changes wait at a tab's list it asks first
+Left and right (`goat left`, `goat right`) step a choice or a slider, as a click on the value's left or right
+arrow does (`tall_control_arrow`), stopping at its ends (the arrow dimmed); A (`goat row`), or a click on the value,
+steps a choice on, wrapping only a toggle's two values (every other choice stops at its last; feedback 2026-11-24-b),
+and opens the page of any other row (a binding, a status row, a link). Changes wait in `settings_pending`, as the stock pages'
+do: APPLY (Y or F, `goat apply`; drawn once a change waits) writes them, Settings staying up on the page or the
+tab's list (feedback 2026-11-24-b). B (`goat cancel`) goes back; while changes wait at a tab's list it asks first
 (`screens/goat_leave`, "SAVE CHANGES?": SAVE, `goat leave save`, writes them as OK does and goes back; DISCARD, `goat
 leave discard`, forgets them and goes back; CANCEL, focused first, and B stay), and in a page it goes back to the tab's
 list, the changes kept. A saved change to a display row the spec flags KEEP_REVERT (display mode, resolution, window
@@ -844,9 +860,9 @@ row's id, else its place).
 
 The tabs are folders (`style="folder"`, `goat.tab_edited` marking the tabs with a change waiting) and the table
 plates (`style="plate"`). Choices of 3 (`GOAT_SEGMENTS_LEAST` in `goat_settings.inc`, the one place) to `MENU_TABLE_CHOICES` (4) are
-segments; others, on and off among them, show their words between arrows. A choice of 5 values or more (`GOAT_LIST_LEAST`), or one the sheet's control calls a DROPDOWN, opens `screens/goat_choices` on A or a click (`goat_choice_listed`): its values as a list (`settings.choices`), the current one white and in sight; A or a click (`goat choose`) sets it and closes the list; B, CANCEL or a click outside leaves it as it was. While changes wait, the band's "N CHANGES" (a click) or View opens `screens/goat_changes` (`goat changes`, source `settings.changes`): each change's label and new value, A on one lets it go (`goat changes row`); REVERT (X) and SAVE (Y) each ask "ARE YOU SURE?" (`screens/goat_revert_all`, `screens/goat_save_all`, each taking the pop-up's place) and then let go of or save them all, staying on Settings; their CANCEL opens the pop-up again, B goes back to Settings. Left and right still step it. A slider's bar follows the pointer while it is pressed (the source's `drag`), and a second press within 500 ms opens its typed number (`MENU_TABLE_CONTROL_TYPED`).
+segments; others, on and off among them, show their words between arrows. A choice of 5 values or more (`GOAT_LIST_LEAST`), or one the sheet's control calls a DROPDOWN, opens `screens/goat_choices` on A or a click (`goat_choice_listed`): its values as a list (`settings.choices`), the current one white and in sight; A or a click (`goat choose`) sets it and closes the list; B, CANCEL or a click outside leaves it as it was. A choice of such values that are all numbers, rising (a word such as OFF or DEFAULT allowed at either end; not Quality nor a stick's dead zone), is drawn as a slider's bar instead (`goat_choice_bar`, feedback 2026-11-24-b): its values are the bar's stops, a click or a drag picks the nearest, left and right step it, its default is marked, and A or a double click opens the list. While changes wait, the band's "N CHANGES" (a click) or View opens `screens/goat_changes` (`goat changes`, source `settings.changes`): each change's label and new value, A on one lets it go (`goat changes row`); REVERT (X) and SAVE (Y) each ask "ARE YOU SURE?" (`screens/goat_revert_all`, `screens/goat_save_all`, each taking the pop-up's place) and then let go of or save them all, staying on Settings; their CANCEL opens the pop-up again, B goes back to Settings. Left and right still step it. A slider's bar follows the pointer while it is pressed (the source's `drag`), and a second press within 500 ms opens its typed number (`MENU_TABLE_CONTROL_TYPED`).
 
-The rows scroll by the pixel (`menu_scroll.c`; `display.menu_smooth_scroll`, on by default, eases its moves over 60 ms, off jumps): the wheel moves the view and not the focus, the focus stops at the first and last rows (no wrap) and pulls the view only as far as it needs, the row under a moving pointer takes the focus (once it has moved 4 units from where a key or the pad last left it), and the d-pad repeats at 400 then 70 ms. The folder tabs scroll under the wheel (a tab a notch) without changing the shown tab; they no longer move as the pointer nears the strip's ends. A row with a change waiting has a bar at
+The rows scroll by the pixel (`menu_scroll.c`; `display.menu_smooth_scroll`, on by default, eases its moves over 60 ms, off jumps): the wheel moves the view and not the focus, the focus stops at the first and last rows (no wrap) and pulls the view only as far as it needs, the row under a moving pointer takes the focus (once it has moved 4 units from where a key or the pad last left it), and the d-pad repeats at 400 then 70 ms. The scrollbar's thumb drags with the left button, and a press on its track puts its middle there (`tall_scrollbar`); a middle click over the rows or the thumb starts an autoscroll, as a browser's: a ring marks the anchor, and the view runs toward the pointer's side of it, faster further from it, past a dead zone of 8 units, until the middle or the left button is pressed again (the left click taken; feedback 2026-11-24-b). The folder tabs scroll under the wheel (a tab a notch) without changing the shown tab; they no longer move as the pointer nears the strip's ends. A row with a change waiting has a bar at
 its left (the cell's `edited`) and RESET (X, `goat reset`,
 shown while `goat.edited` has a value) lets go of it. A change to a row the sheet marks as applied at restart has a
 RESTART pill after its value, and `goat.pending` (the band) counts them (`2 CHANGES · 1 AT RESTART`). A on a dimmed

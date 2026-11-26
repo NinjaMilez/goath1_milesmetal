@@ -1199,6 +1199,80 @@ static BOOL platform_display_size(SDL_DisplayID display, long *width, long *heig
 	return TRUE;
 }
 
+/* ---------- display.monitor: the display the window opens on, by name
+
+Each display's name is SDL's, with " (2)", " (3)" after a name that an
+earlier display has too; display.monitor holds one, "main" the system's
+main display. A display not connected is passed over for the main one, and kept
+in the setting for when it is again. */
+
+/* the displays' names, in SDL's order; how many */
+int platform_display_names(char (*names)[PLATFORM_DISPLAY_NAME_SIZE], int maximum)
+{
+	SDL_DisplayID *displays;
+	int display_count = 0, count = 0, index, earlier;
+
+	if (maximum < 1 || !platform_sdl_initialize())
+		return 0;
+	displays = SDL_GetDisplays(&display_count);
+	for (index = 0; displays && index < display_count && count < maximum; index++)
+	{
+		const char *name = SDL_GetDisplayName(displays[index]);
+		int same = 1;
+
+		if (!name || !name[0])
+			name = "DISPLAY";
+		for (earlier = 0; earlier < index; earlier++)
+		{
+			const char *other = SDL_GetDisplayName(displays[earlier]);
+
+			if (!strcmp(other && other[0] ? other : "DISPLAY", name))
+				same++;
+		}
+		if (same > 1)
+			snprintf(names[count], PLATFORM_DISPLAY_NAME_SIZE, "%s (%d)", name, same);
+		else
+			snprintf(names[count], PLATFORM_DISPLAY_NAME_SIZE, "%s", name);
+		count++;
+	}
+	SDL_free(displays);
+	return count;
+}
+
+/* the display display.monitor names, else the system's main one */
+static SDL_DisplayID platform_saved_display(void)
+{
+	static char names[16][PLATFORM_DISPLAY_NAME_SIZE];
+	const char *saved = config_string("display.monitor");
+	SDL_DisplayID *displays;
+	SDL_DisplayID found = 0;
+	int count, index, display_count = 0;
+
+	if (!saved || !saved[0] || !strcmp(saved, "main"))
+		return SDL_GetPrimaryDisplay();
+	count = platform_display_names(names, 16);
+	displays = SDL_GetDisplays(&display_count);
+	for (index = 0; displays && index < count && index < display_count; index++)
+	{
+		if (!strcmp(names[index], saved))
+			found = displays[index];
+	}
+	SDL_free(displays);
+	return found ? found : SDL_GetPrimaryDisplay();
+}
+
+int platform_display_count(void)
+{
+	int display_count = 0;
+	SDL_DisplayID *displays;
+
+	if (!platform_sdl_initialize())
+		return 0;
+	displays = SDL_GetDisplays(&display_count);
+	SDL_free(displays);
+	return display_count;
+}
+
 /* whether fullscreen can set the display's refresh rate: on Windows, and
 on an X server's display of its own; not on Wayland or XWayland (whose
 modes are pretended, the display's own kept), nor under gamescope, nor on
@@ -1239,6 +1313,7 @@ static void platform_fullscreen_kind_apply(void)
 	static int applied = -1;
 	static long applied_width, applied_height;
 	static float applied_rate;
+	static SDL_DisplayID applied_display;
 	int exclusive = platform_display_mode() == _display_mode_fullscreen ? 1 : 0;
 	long width = 0, height = 0;
 	float rate = 0.0f;
@@ -1253,13 +1328,17 @@ static void platform_fullscreen_kind_apply(void)
 		platform_resolution_setting(&width, &height);
 		rate = platform_refresh_rate_setting();
 	}
-	if (exclusive == applied && width == applied_width && height == applied_height && rate == applied_rate)
+	display = SDL_GetDisplayForWindow(platform_window);
+	if (exclusive == applied && width == applied_width && height == applied_height && rate == applied_rate &&
+		display == applied_display)
+	{
 		return;
+	}
 	applied = exclusive;
 	applied_width = width;
 	applied_height = height;
 	applied_rate = rate;
-	display = SDL_GetDisplayForWindow(platform_window);
+	applied_display = display;
 	if (exclusive && display)
 	{
 		desktop = SDL_GetDesktopDisplayMode(display);
@@ -1357,7 +1436,7 @@ BOOL platform_screen_mode(long *width, long *height)
 			return FALSE;
 		fullscreen = platform_fullscreen_setting();
 		platform_window_size_setting(width, height);
-		if (fullscreen && !platform_display_size(SDL_GetPrimaryDisplay(), width, height))
+		if (fullscreen && !platform_display_size(platform_saved_display(), width, height))
 			return FALSE;
 	}
 	/* (fullscreen's display is at the resolution already, where it has that
@@ -1403,7 +1482,7 @@ int platform_display_resolutions(long *widths, long *heights, int maximum)
 		return 0;
 	display = platform_window ? SDL_GetDisplayForWindow(platform_window) : 0;
 	if (!display)
-		display = SDL_GetPrimaryDisplay();
+		display = platform_saved_display();
 	if (!platform_display_size(display, &display_width, &display_height))
 		return 0;
 	modes = SDL_GetFullscreenDisplayModes(display, &mode_count);
@@ -1453,7 +1532,7 @@ int platform_display_refresh_rates(long *rates, int maximum)
 		return 0;
 	display = platform_window ? SDL_GetDisplayForWindow(platform_window) : 0;
 	if (!display)
-		display = SDL_GetPrimaryDisplay();
+		display = platform_saved_display();
 	modes = display ? SDL_GetFullscreenDisplayModes(display, &mode_count) : NULL;
 	for (index = 0; modes && index <= mode_count; index++)
 	{
@@ -1502,7 +1581,7 @@ int platform_window_sizes(long *widths, long *heights, int maximum)
 		return 0;
 	display = platform_window ? SDL_GetDisplayForWindow(platform_window) : 0;
 	if (!display)
-		display = SDL_GetPrimaryDisplay();
+		display = platform_saved_display();
 	if (!display || !SDL_GetDisplayUsableBounds(display, &usable))
 		usable.w = usable.h = 0;
 	for (index = 0; index < (int)(sizeof(platform_window_sizes_offered) / sizeof(*platform_window_sizes_offered));
@@ -1571,6 +1650,19 @@ int platform_window_sizes(long *widths, long *heights, int maximum)
 	(void)heights;
 	(void)maximum;
 	return 0;
+}
+
+/* (Android's game fills the device's own screen: no Display row) */
+int platform_display_names(char (*names)[PLATFORM_DISPLAY_NAME_SIZE], int maximum)
+{
+	(void)names;
+	(void)maximum;
+	return 0;
+}
+
+int platform_display_count(void)
+{
+	return 1;
 }
 
 /* (Android's display keeps its own rate: no Refresh Rate row) */
@@ -1905,6 +1997,31 @@ static void menu_cursor_mouse_used(BOOL in_menus)
 }
 #endif
 
+#ifndef HALO_ANDROID
+/* display.monitor as the window last took it */
+static char platform_window_monitor[PLATFORM_DISPLAY_NAME_SIZE];
+
+/* the window centred on the display display.monitor names (the main one
+where it names none connected), out of fullscreen and back where it was in
+it, so the system moves it; display.monitor kept as taken */
+static void platform_window_to_saved_display(void)
+{
+	SDL_DisplayID display = platform_saved_display();
+	BOOL fullscreen = (SDL_GetWindowFlags(platform_window) & SDL_WINDOW_FULLSCREEN) != 0;
+
+	snprintf(platform_window_monitor, sizeof(platform_window_monitor), "%s", config_string("display.monitor"));
+	if (!display || display == SDL_GetDisplayForWindow(platform_window))
+		return;
+	if (fullscreen)
+		SDL_SetWindowFullscreen(platform_window, false);
+	SDL_SetWindowPosition(platform_window, SDL_WINDOWPOS_CENTERED_DISPLAY(display),
+		SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+	SDL_SyncWindow(platform_window);
+	if (fullscreen)
+		SDL_SetWindowFullscreen(platform_window, true);
+}
+#endif
+
 BOOL platform_video_initialize(unsigned long width, unsigned long height)
 {
 	if (platform_window)
@@ -1987,6 +2104,7 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 #endif
 	platform_fullscreen_requested = platform_fullscreen_setting();
 	platform_window_mode = platform_display_mode();
+	platform_window_to_saved_display();
 	platform_fullscreen_kind_apply();
 #endif
 #ifdef HALO_METAL
@@ -2075,6 +2193,9 @@ void platform_display_apply(void)
 
 	if (!platform_window)
 		return;
+	/* (a new display.monitor: the window moved to it) */
+	if (strcmp(platform_window_monitor, config_string("display.monitor")))
+		platform_window_to_saved_display();
 	platform_fullscreen_kind_apply();
 	/* Saving unrelated settings must preserve the window mode chosen by F11. */
 	if (mode != platform_window_mode)
@@ -3951,6 +4072,10 @@ void platform_pump_events(void)
 				{
 					ui_pointer.right_clicks++;
 				}
+				else if (event.button.down && event.button.button == SDL_BUTTON_MIDDLE)
+				{
+					ui_pointer.middle_clicks++;
+				}
 				/* (the Back button: the menus' B, held as long as it is, as
 				Escape's; let go of, or the menus closing, it lets B go) */
 				else if (platform_mouse_button_backs(event.button.button))
@@ -4248,9 +4373,10 @@ typed into, comes back at the next field begun, or the same tapped again,
 and not before) */
 static int screen_keyboard_requests;
 
-void platform_screen_keyboard(BOOL show, BOOL password)
+/* (kind: 0 text, 1 a password's, 2 a number's, platform_text_field's) */
+void platform_screen_keyboard(BOOL show, int kind)
 {
-	__atomic_store_n(&screen_keyboard_wanted, !show ? 0 : password ? 2 : 1, __ATOMIC_SEQ_CST);
+	__atomic_store_n(&screen_keyboard_wanted, !show ? 0 : kind == 1 ? 2 : kind == 2 ? 3 : 1, __ATOMIC_SEQ_CST);
 	if (show)
 		__atomic_add_fetch(&screen_keyboard_requests, 1, __ATOMIC_SEQ_CST);
 }
@@ -4281,8 +4407,9 @@ static void screen_keyboard_stop(void)
 }
 
 /* the system's keyboard brought up for one line (a password's, wanted 2,
-for the keyboards that hide what is typed into one): its Enter ends the
-field, and the keyboard goes with it */
+for the keyboards that hide what is typed into one; a number's, wanted 3,
+its number keys, BACKLOG B4 R661): its Enter ends the field, and the
+keyboard goes with it */
 static void screen_keyboard_start(int wanted)
 {
 	platform_log("text field: showing the on-screen keyboard");
@@ -4294,7 +4421,8 @@ static void screen_keyboard_start(int wanted)
 
 		SDL_SetBooleanProperty(properties, SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, false);
 		SDL_SetNumberProperty(properties, SDL_PROP_TEXTINPUT_TYPE_NUMBER,
-			wanted == 2 ? SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN : SDL_TEXTINPUT_TYPE_TEXT);
+			wanted == 2 ? SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN :
+			wanted == 3 ? SDL_TEXTINPUT_TYPE_NUMBER : SDL_TEXTINPUT_TYPE_TEXT);
 		SDL_StartTextInputWithProperties(platform_window, properties);
 		SDL_DestroyProperties(properties);
 	}
@@ -4402,6 +4530,7 @@ BOOL platform_ui_pointer_read(struct platform_ui_pointer *pointer)
 	ui_pointer.moved = FALSE;
 	ui_pointer.left_clicks = 0;
 	ui_pointer.right_clicks = 0;
+	ui_pointer.middle_clicks = 0;
 	ui_pointer.wheel_steps = 0;
 	pthread_mutex_unlock(&input_lock);
 	/* (a scripted run of the menus, debug.test_input = "menu:...", takes its
@@ -4417,12 +4546,16 @@ BOOL platform_ui_pointer_read(struct platform_ui_pointer *pointer)
 		float x, y;
 		int width, height;
 		int wheel_steps = pointer->wheel_steps;
+		/* (and its middle clicks, "mouse:2": where it last clicked or
+		pointed) */
+		int middle_clicks = pointer->middle_clicks;
 		int clicked = active ? platform_test_menu_click(&x, &y) : 0;
 
-		if (!active || (!clicked && !wheel_steps))
+		if (!active || (!clicked && !wheel_steps && !middle_clicks))
 			return FALSE;
 		memset(pointer, 0, sizeof(*pointer));
 		pointer->wheel_steps = wheel_steps;
+		pointer->middle_clicks = middle_clicks;
 		SDL_GetWindowSize(platform_window, &width, &height);
 		if (!clicked)
 		{

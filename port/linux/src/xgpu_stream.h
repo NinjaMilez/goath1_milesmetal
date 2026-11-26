@@ -42,8 +42,9 @@ port/linux/README.md.
 temporal_metalfx before device: a guest and a host of 23 and 24 would read
 each other's device and temporal_metalfx out of place. 25: each frame's
 own GPU time (xgpu_stream_gpu_frames) after the pipelines' states, which a
-host of 24 would not write and a guest of 24 has no room for */
-#define XGPU_STREAM_VERSION 25
+host of 24 would not write and a guest of 24 has no room for. 26:
+COLOR_FILTER, which a host of 25 would not know */
+#define XGPU_STREAM_VERSION 26
 #define XGPU_STREAM_LOADING_ART_BYTES (640u * 480u * 4u)
 /* and the picture at its own size after it, where there is one (loading_art.h's LOADING_ART_SOURCE_BYTES) */
 #define XGPU_STREAM_LOADING_ART_SOURCE_BYTES (1600u * 1200u * 4u)
@@ -353,6 +354,10 @@ enum
 	/* display.shadows "ray_traced": a window's casters' shadows
 	(xgpu_backend_rt_shadows) */
 	XGPU_STREAM_RT_SHADOWS,
+	/* display.color_filter (C126): the colour-blind correction over the
+	frame as it is presented (value: xgpu_hdr.h's xgpu_hdr_color_filter_value,
+	0 none) */
+	XGPU_STREAM_COLOR_FILTER,
 	XGPU_STREAM_RECORD_TYPES,
 };
 
@@ -374,7 +379,7 @@ struct xgpu_stream_frame_end
 };
 
 /* a record of one value: ANTI_ALIASING_PREPARE (smaa), TARGET_DELETE,
-TARGET_RESOLVE, PRESENT (the back buffer's target), PICTURE_POSITION, GAMMA, SHARP_UPSCALE, HDR_SDR_CURVE, HDR_PEAK_NITS, HDR_GAMUT, PASS_TIMES, VR_PASS, VR_TIMING
+TARGET_RESOLVE, PRESENT (the back buffer's target), PICTURE_POSITION, GAMMA, COLOR_FILTER, SHARP_UPSCALE, HDR_SDR_CURVE, HDR_PEAK_NITS, HDR_GAMUT, PASS_TIMES, VR_PASS, VR_TIMING
 (mark), PIPELINE (the id, XGPU_STREAM_PIPELINE_DEFINE's), VR_SKY (sky) */
 struct xgpu_stream_value
 {

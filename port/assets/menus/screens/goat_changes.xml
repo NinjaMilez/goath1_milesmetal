@@ -3,7 +3,7 @@
 the pause menu's box, as a click on the band's "N CHANGES", or View, opens it. Each change is a row (settings.changes,
 goat_settings.inc): its setting's label, its new value, and at its right the revert arrow; A, or a click, lets go of
 that change (the pop-up closed with the last). REVERT (X) asks, then lets go of them all; SAVE (Y) asks, then saves them
-all as SAVE &amp; BACK does, staying on Settings; B, CANCEL or a click outside the box closes it. -->
+all as APPLY does, staying on Settings; B, CANCEL or a click outside the box closes it. -->
 <screen name="goat_changes">
 	<table source="settings.changes" do="goat changes row" style="list">
 		<column id="label" label="SETTING" kind="strong" width="170"/>

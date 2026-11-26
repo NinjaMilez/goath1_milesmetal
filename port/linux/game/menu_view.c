@@ -87,6 +87,9 @@ static struct
 	short width, height, left, top;
 	/* the design's size */
 	short design_width, design_height;
+	/* the first player's canvas's top as the pointer is read back through
+	it (0: the whole screen's view, as drawn) */
+	short pointer_top;
 	/* the cameras' viewports as they were */
 	rectangle2d render_viewport, render_window, rasterizer_viewport, rasterizer_window;
 } menu_view;
@@ -190,7 +193,10 @@ void menu_view_begin(struct widget_instance const *screen, rectangle2d const *de
 		clip->x1 = (short)view_width;
 		clip->y1 = (short)view_height;
 		if (screen && (screen->local_player_index == NONE || screen->local_player_index == 0))
+		{
 			halo_screen_ui_pointer_view(FALSE, 0.0f, 0.0f, 1.0f, 0.0f);
+			menu_view.pointer_top = 0;
+		}
 		return;
 	}
 	/* a split screen's, or one with a safe rectangle smaller than it: the
@@ -234,7 +240,15 @@ void menu_view_begin(struct widget_instance const *screen, rectangle2d const *de
 	/* (the design's 0 moved right by the canvas's left, at the scale) */
 	halo_screen_ui_offset_to((long)floorf(menu_view.left * fit.scale + 0.5f));
 	if (screen && (screen->local_player_index == NONE || screen->local_player_index == 0))
+	{
 		halo_screen_ui_pointer_view(TRUE, window->x0, window->y0, fit.scale, menu_view.left);
+		menu_view.pointer_top = menu_view.top;
+	}
+}
+
+short menu_view_pointer_layout_y(short y)
+{
+	return (short)(y - menu_view.pointer_top);
 }
 
 void menu_view_end(void)

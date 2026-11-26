@@ -1137,9 +1137,11 @@ int main(int argc, char **argv)
 		value = block_of(&screen, "value");
 		CHECK(value && value->kind == MENU_SCREEN_COLUMN && value->cell == MENU_SCREEN_CELL_CONTROL,
 			"its value column a control's");
-		/* (M6 items 7 and 8, B5: its footer BACK, and SAVE & BACK after a
-		change, B asking first; RESTART NOW; RESET, R3's PIN (feedback 2026-11-24
-		item 16), OK and View's CHANGES (M7 item 4) keys alone, drawn as no button) */
+		/* (M6 items 7 and 8, B5: its footer BACK, and APPLY after a change
+		(feedback 2026-11-24-b: saving, Settings staying up), B asking first;
+		RESTART NOW; RESET, R3's PIN (feedback 2026-11-24 item 16) and View's
+		CHANGES (M7 item 4) keys alone, drawn as no button; Y with nothing
+		waiting APPLY's key alone, doing nothing: it never leaves) */
 		{
 			int index, drawn = 0, key_only = 0;
 

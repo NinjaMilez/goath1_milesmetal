@@ -342,8 +342,12 @@ static boolean settings_search_term(char const *key, unsigned long key_length, c
 
 		if (row->setting && strlen(row->key) == key_length && !strncmp(row->key, key, key_length))
 		{
-			return settings_value(row->setting, text, sizeof(text)) && strlen(text) == value_length &&
-				!strncmp(text, value, value_length);
+			char wanted[96];
+
+			/* (as a number where both are one: a slider's 0 is config's
+			0.000, user 2026-11-26 item 2) */
+			snprintf(wanted, sizeof(wanted), "%.*s", (int)value_length, value);
+			return settings_value(row->setting, text, sizeof(text)) && settings_values_same(text, wanted);
 		}
 	}
 	return FALSE;

@@ -80,6 +80,12 @@ unexpectedly), opened over the main menu as the update question is
 (pc_menu_crash_question_open, main_menu/crash/crash_screen): REPORT runs
 "port crash report", SKIP (and B) "port crash dismiss".
 
+The safe graphics question (port/linux/src/safe_graphics.c, report.c: the
+run before the last lost the graphics device and the last one played with
+safe graphics), opened the same way (pc_menu_safe_question_open,
+main_menu/safe/safe_screen): KEEP SAFE (and B) runs "port safe keep",
+RESTORE "port safe restore".
+
 The rest are the PC version's, which its menus (port/assets/menus/ce)
 name and the Xbox's has not: they do nothing yet, and succeed, so that what
 their handlers open opens.
@@ -265,6 +271,7 @@ struct pc_menu_setting *pc_menu_setting_get(long definition_index);
 long pc_menu_setting_values(char const *setting, char const **values, long count);
 /* sdl_platform.c's: whether fullscreen can set the display's refresh rate */
 int platform_refresh_rates_settable(void);
+int platform_display_count(void);
 /* the menus' pointer, their latest click on an item and the latest place
 the pointer chose one at (ui_widget.c) */
 boolean ui_widget_port_pointer(short *x);
@@ -3130,6 +3137,9 @@ static boolean settings_condition_term(struct widget_instance *list, char const 
 	}
 	if (!strcmp(name, "refresh_rates"))
 		return platform_refresh_rates_settable() != 0;
+	/* (more displays than one: Video's Display row, display.monitor's) */
+	if (!strcmp(name, "displays"))
+		return platform_display_count() > 1;
 	if (!strcmp(name, "vrr_found"))
 		return platform_vrr_detected() == 1 /* PLATFORM_VRR_FOUND */;
 	if (!strcmp(name, "vrr_system"))
@@ -3523,6 +3533,43 @@ static void settings_wide_copy(wchar_t *to, wchar_t const *from, short size)
 	for (; from && *from && length < size - 1; from++)
 		to[length++] = *from;
 	to[length] = 0;
+}
+
+/* a UTF-8 text (a slider's readout with its unit, R648: "90°", "-5.0 cm")
+as the menus' wide text, as the model's texts are (settings_model_text) */
+static void settings_wide_utf8(wchar_t *to, char const *from, short size)
+{
+	if (size <= 0)
+		return;
+	halo_menus_utf16(from ? from : "", (unsigned short *)to, size);
+	to[size - 1] = 0;
+}
+
+/* a UTF-8 text made Latin-1's in place (a text field's, text_field_show's):
+its letters past Latin-1's as '?' */
+static void settings_latin1(char *text)
+{
+	unsigned char const *from = (unsigned char const *)text;
+	char *to = text;
+
+	while (*from)
+	{
+		if (*from < 0x80)
+			*to++ = (char)*from++;
+		else if ((*from == 0xC2 || *from == 0xC3) && (from[1] & 0xC0) == 0x80)
+		{
+			*to++ = (char)(((from[0] & 0x03) << 6) | (from[1] & 0x3F));
+			from += 2;
+		}
+		else
+		{
+			*to++ = '?';
+			for (from++; (*from & 0xC0) == 0x80; from++)
+			{
+			}
+		}
+	}
+	*to = 0;
 }
 
 /* a text of the model's in UTF-16, in one of two buffers (NULL: none) */
@@ -4379,12 +4426,8 @@ static void settings_facts_of(struct widget_instance *row, struct widget_instanc
 	else if (slider && setting_text(settings_slider_setting(slider), text, sizeof(text), TRUE) &&
 		settings_slider_text_value(slider, text, &number))
 	{
-		short length;
-
 		settings_slider_text(slider, number, text, sizeof(text));
-		for (length = 0; text[length] && length < ROW_TEXT_LENGTH - 1; length++)
-			shown[length] = (wchar_t)text[length];
-		shown[length] = 0;
+		settings_wide_utf8(shown, text, ROW_TEXT_LENGTH);
 	}
 	if (shown[0])
 		settings_fact_add(facts, L"DEFAULT", shown);
@@ -4612,9 +4655,7 @@ static void settings_panel_show(struct widget_instance *list, short tab)
 
 			settings_slider_text(settings_slider_of(row), settings_slider_value(settings_slider_of(row)), number,
 				sizeof(number));
-			for (length = 0; number[length] && length < ROW_TEXT_LENGTH - 1; length++)
-				value[length] = (wchar_t)number[length];
-			value[length] = 0;
+			settings_wide_utf8(value, number, ROW_TEXT_LENGTH);
 		}
 		else if (profile && settings_row_is(row, "name"))
 		{
@@ -6425,6 +6466,13 @@ int pc_menu_crash_question_open(void)
 	return main_menu_question_open("pc\\main_menu\\crash\\crash_screen");
 }
 
+/* report.c's: the safe graphics question (KEEP SAFE runs "port safe keep",
+RESTORE "port safe restore": safe_graphics.c) */
+int pc_menu_safe_question_open(void)
+{
+	return main_menu_question_open("pc\\main_menu\\safe\\safe_screen");
+}
+
 /* benchmark.c's: the benchmark's results, the new menus' screens/benchmark.xml
 (its stand-in, screens/benchmark), over the main menu; the classic menus
 have none: the results are in benchmarks/ and the log */
@@ -6611,7 +6659,7 @@ int p2p_peer_address(unsigned char const *identifier, unsigned long *address);
 int platform_clipboard_get(char *text, int size);
 int platform_clipboard_has_invite(void);
 void platform_clipboard_set(char const *text);
-void platform_text_field(int typing, int password);
+void platform_text_field(int typing, int kind);
 int config_boolean(char const *name);
 void ui_widget_port_post_button(short controller_index, short button_index);
 
@@ -6700,7 +6748,7 @@ static boolean text_field_editing(struct widget_instance *row)
 }
 
 static void text_field_open(struct widget_instance *row, char const *text, short maximum,
-	void (*done)(char const *text), boolean masked)
+	void (*done)(char const *text), boolean masked, boolean number)
 {
 	struct key_stroke key;
 
@@ -6715,21 +6763,22 @@ static void text_field_open(struct widget_instance *row, char const *text, short
 	text_field_shown_time = system_milliseconds();
 	while (input_get_key(&key))
 		;
-	platform_text_field(TRUE, masked);
+	platform_text_field(TRUE, masked ? 1 : number ? 2 : 0);
 }
 
 static void text_field_begin(struct widget_instance *row, char const *text, short maximum,
 	void (*done)(char const *text))
 {
-	text_field_open(row, text, maximum, done, FALSE);
+	text_field_open(row, text, maximum, done, FALSE, FALSE);
 }
 
 /* a value's field (a slider's number): as text_field_begin, its value
-chosen, which the first key typed replaces */
+chosen, which the first key typed replaces; number, the system's
+on-screen keyboard's number keys (settings_slider_numbers_only) */
 static void text_field_begin_value(struct widget_instance *row, char const *text, short maximum,
-	void (*done)(char const *text))
+	void (*done)(char const *text), boolean number)
 {
-	text_field_open(row, text, maximum, done, FALSE);
+	text_field_open(row, text, maximum, done, FALSE, number);
 	text_field.chosen = text[0] != 0;
 }
 
@@ -6737,7 +6786,7 @@ static void text_field_begin_value(struct widget_instance *row, char const *text
 static void text_field_begin_masked(struct widget_instance *row, char const *text, short maximum,
 	void (*done)(char const *text))
 {
-	text_field_open(row, text, maximum, done, TRUE);
+	text_field_open(row, text, maximum, done, TRUE, FALSE);
 }
 
 static void text_field_end(boolean keep)
@@ -6917,6 +6966,8 @@ struct settings_slider
 	double typed_least, typed_most;
 	boolean whole;
 	boolean volume;
+	/* (its number's unit, R648: the model's, "°", "cm"; NULL: none) */
+	char const *unit;
 	struct settings_slider_stop stops[SETTINGS_SLIDER_MAXIMUM_STOPS];
 	short stop_count;
 };
@@ -7033,6 +7084,7 @@ static struct settings_slider const *settings_slider_made(struct halo_menu_model
 	slider->typed_most = row->typed_most;
 	slider->whole = row->whole != 0;
 	slider->volume = row->curve && !strcmp(row->curve, "volume");
+	slider->unit = row->unit && row->unit[0] ? row->unit : NULL;
 	for (index = 0; index < row->choice_count; index++)
 	{
 		double value;
@@ -7077,6 +7129,23 @@ static short settings_slider_word(struct settings_slider const *slider, double v
 			return stop;
 	}
 	return NONE;
+}
+
+/* a slider typed only as a number, for the on-screen keyboard's number
+keys (BACKLOG B4 R661): no stop of a word (DEFAULT, AUTO) to type, and
+nothing below 0 (no minus sign on every number keyboard: menu_readout_keypad) */
+static boolean settings_slider_numbers_only(struct settings_slider const *slider)
+{
+	short stop;
+
+	if (!menu_readout_keypad(slider->typed_least))
+		return FALSE;
+	for (stop = 0; stop < slider->stop_count; stop++)
+	{
+		if (slider->stops[stop].word)
+			return FALSE;
+	}
+	return TRUE;
 }
 
 /* a setting's text as the slider's value: a stop's word of the setting's,
@@ -7152,14 +7221,14 @@ static void settings_slider_number(struct settings_slider const *slider, double 
 }
 
 /* a slider's readout (menu_readout.c, R556): the decimals its step shows,
-a volume's percentage, its stops shown as words (words, the stops' room) */
+a volume's percentage, its unit (R648), its stops shown as words (words, the stops' room) */
 static void settings_slider_readout(struct settings_slider const *slider, struct menu_readout_spec *spec,
 	struct menu_readout_word *words)
 {
 	short stop;
 
 	spec->decimals = menu_readout_decimals(slider->step, slider->whole);
-	spec->unit = slider->volume ? "%" : NULL;
+	spec->unit = slider->volume ? "%" : slider->unit;
 	spec->words = words;
 	spec->word_count = 0;
 	for (stop = 0; stop < slider->stop_count; stop++)
@@ -7435,7 +7504,7 @@ static boolean settings_slider_function(char const *name, struct widget_instance
 		at once) */
 		settings_slider.typed = slider;
 		settings_slider_field_text(slider, settings_slider_value(slider), text, sizeof(text));
-		text_field_begin_value(row, text, 7, settings_slider_typed);
+		text_field_begin_value(row, text, 7, settings_slider_typed, settings_slider_numbers_only(slider));
 		return TRUE;
 #endif
 	}
@@ -7505,6 +7574,9 @@ static void settings_sliders_show(struct widget_instance *list)
 		{
 		}
 		settings_slider_text(slider, value, text, sizeof(text));
+		/* (its unit's letters, R648's ° and the space before cm, are
+		Latin-1's, as the field's text is) */
+		settings_latin1(text);
 		text_field_show(value_text, text, text_field_editing(row));
 		/* (typed into: its field lit, and the caret held on, not blinking,
 		so that it is plain that the number takes what is typed) */
@@ -16924,6 +16996,11 @@ boolean pc_menu_event_function_invoke(
 		{
 			/* (the crash question's: report.c) */
 			report_crash_answer(!strcmp(name, "port crash report"));
+		}
+		else if (!strcmp(name, "port safe keep") || !strcmp(name, "port safe restore"))
+		{
+			/* (the safe graphics question's: report.c, safe_graphics.c) */
+			report_safe_graphics_answer(!strcmp(name, "port safe keep"));
 		}
 		else if (!strcmp(name, "port multiplayer status end"))
 		{

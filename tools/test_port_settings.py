@@ -58,7 +58,7 @@ def _rows_bottom(page, platforms, profile, layout=port_settings.SETTINGS_CLASSIC
             shown = False
         # (GOAT H1's menus' own rows, when="goat": with their menus on, GOAT Settings takes these pages' place
         # (menu_screen.c's pc_menu_goat_takes), so a page of the PC version's never shows them)
-        if port_settings.SETTINGS_ROW_WHEN.get(_key(entry)) == "goat":
+        if "goat" in port_settings.SETTINGS_ROW_WHEN.get(_key(entry), "").split("+"):
             shown = False
         # (one of the rows in the same place at most: Resolution's or Window
         # Size, the desktop's anti-aliasing or Android's)
@@ -242,7 +242,12 @@ def test_row_conditions():
                     if "=" in term:
                         other, value = term.split("=", 1)
                         assert other in rows, (folder, key, term)
-                        assert value in [v for _, v in rows[other][2]], (folder, key, term)
+                        # (a slider's: a number in its range, item 2's PANINI=0)
+                        values = rows[other][2]
+                        if isinstance(values, port_settings.Slider):
+                            assert values.least <= float(value) <= values.most, (folder, key, term)
+                        else:
+                            assert value in [v for _, v in values], (folder, key, term)
                     else:
                         assert term in terms | platforms, (folder, key, term)
             when = port_settings._settings_row_when(key, entry[1], entry[4])

@@ -1082,13 +1082,14 @@ void platform_text_typing(int typing)
 #endif
 }
 
-void platform_text_field(int typing, int password)
+/* (kind: 0 text, 1 a password, 2 a number, for the on-screen keyboard) */
+void platform_text_field(int typing, int kind)
 {
 	text_typing_field = typing != 0;
 	text_typing_update();
 	/* (the system's on-screen keyboard, where there is one: Steam's,
 	Android's, iOS's; sdl_platform.c) */
-	platform_screen_keyboard(text_typing_field, typing && password);
+	platform_screen_keyboard(text_typing_field, typing ? kind : 0);
 }
 
 /* the system's languages, the most wanted first, as SDL has them ("fr_FR
@@ -2306,13 +2307,17 @@ static void test_input_menu_gamepad(XINPUT_GAMEPAD *pad, int port)
 window) clicks the menus' pointer there, once, in its second
 (platform_ui_pointer_read, sdl_platform.c: the mouse's own path through the
 menus), and its "point:<x>:<y>" moves the pointer there without a click (a
-hover); returns 1 for a click, 2 for a move */
+hover; each frame of its second, so that a run of them holds it there for
+a capture), and its "dclick:<x>:<y>" clicks there twice, the second 200 ms after
+the first (a double click); returns 1 for a click, 2 for a move */
 int platform_test_menu_click(float *x, float *y)
 {
 	static Uint64 clicked_step = (Uint64)-1;
+	static int step_clicks;
 	Uint64 step, elapsed;
 	const char *token = test_input_menu;
 	size_t length;
+	int twice;
 
 	if (!test_input_menu_elapsed(&elapsed))
 		return 0;
@@ -2326,10 +2331,17 @@ int platform_test_menu_click(float *x, float *y)
 		token += length;
 	}
 	step = elapsed / 1000;
-	if (!length || (strncmp(token, "click:", 6) && strncmp(token, "point:", 6)) || step == clicked_step ||
+	twice = length && !strncmp(token, "dclick:", 7);
+	if (twice)
+		token++;
+	if (step != clicked_step)
+		step_clicks = 0;
+	if (!length || (strncmp(token, "click:", 6) && strncmp(token, "point:", 6)) ||
+		(*token == 'c' && step_clicks >= (twice && elapsed % 1000 >= 200 ? 2 : 1)) ||
 		sscanf(token + 6, "%f:%f", x, y) != 2)
 		return 0;
 	clicked_step = step;
+	step_clicks++;
 	return *token == 'c' ? 1 : 2;
 }
 

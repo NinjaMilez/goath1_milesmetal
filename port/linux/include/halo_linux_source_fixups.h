@@ -275,6 +275,10 @@ short ui_widget_port_wide_scale(short value, short extra);
 void ui_widget_port_wide_layout(long width);
 short ui_widget_port_wide_extra(void);
 short ui_widget_port_wide_offset(long definition_index);
+/* a widget's left in its parent, as the widgets' draw places it: its box's
+left, offset, anchor's move and wide move (source/interface/ui_widget.c) */
+struct widget_instance;
+short ui_widget_port_left_in_parent(struct widget_instance *widget);
 short ui_widget_port_wide_stretch(long definition_index);
 /* the width past 16:9's the menu engine's widgets laid out past it (a look's
 past: port/linux/game/menu_tags.c) are laid out for now, half of it each

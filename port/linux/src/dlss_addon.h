@@ -20,6 +20,8 @@ for this platform, and that add-on not installed */
 int dlss_addon_offered(void);
 /* the add-on installed (any version, not being removed) */
 int dlss_addon_installed(void);
+/* this build pins an add-on for its platform (the release builds do) */
+int dlss_addon_pinned(void);
 
 /* a restart is what the add-on's install or removal waits for (RESTART
 NOW, "dlss.can_restart", while one may be: pc_menu_restart_allowed) */

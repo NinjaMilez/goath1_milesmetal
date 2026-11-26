@@ -704,6 +704,11 @@ static int dlss_pinned(void)
 #endif
 }
 
+int dlss_addon_pinned(void)
+{
+	return dlss_pinned();
+}
+
 int dlss_addon_installed(void)
 {
 	char version[64];

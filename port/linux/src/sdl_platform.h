@@ -114,6 +114,13 @@ int platform_display_refresh_rates(long *rates, int maximum);
 that fit the desktop, and display.window_size's; how many. None on
 Android. */
 int platform_window_sizes(long *widths, long *heights, int maximum);
+/* Video Setup's Display (display.monitor; menu_tags.c): the displays'
+names, a name that an earlier display has too followed by " (2)", " (3)";
+how many. None on Android. */
+#define PLATFORM_DISPLAY_NAME_SIZE 128
+int platform_display_names(char (*names)[PLATFORM_DISPLAY_NAME_SIZE], int maximum);
+/* ... how many displays are connected (1 on Android) */
+int platform_display_count(void);
 /* Frame Rate & Sync's Variable Refresh (menu_tags.c, menu_functions.c):
 PLATFORM_VRR_FOUND or _NONE where the system is asked (the Linux builds:
 gamescope's word, a display's DRM), PLATFORM_VRR_UNKNOWN where nothing
@@ -223,6 +230,9 @@ struct platform_ui_pointer
 	where it is now (when no tap moved the pointer): a slider it went down
 	on follows it */
 	BOOL finger_held;
+	/* the mouse's middle button's presses since the last read (a table's
+	autoscroll: menu_screen_tall.inc, feedback 2026-11-24-b) */
+	int middle_clicks;
 };
 /* says whether a menu is up; the mouse is released for the menus (desktop),
 or the touchscreen goes to them (Android); a change of mode drops the gesture
@@ -265,7 +275,7 @@ BOOL platform_scoreboard_pointer(BOOL offered, struct platform_ui_pointer *point
 /* a menu's text field typed into or not (a password's or not): the system's
 on-screen keyboard up while it is, where there is one that text input shows
 (Steam's, Android's, iOS's); each field begun brings it up again */
-void platform_screen_keyboard(BOOL show, BOOL password);
+void platform_screen_keyboard(BOOL show, int kind);
 BOOL platform_next_keystroke(struct platform_keystroke *keystroke);
 /* the multiplayer scoreboard (game_engine.c) open or not: while it is, the
 mouse wheel and Page Up/Down scroll it instead of switching weapons; how

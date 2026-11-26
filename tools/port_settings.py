@@ -60,6 +60,9 @@ UPDATE = "main_menu/update"
 # the crash question (the last run closed unexpectedly: report.c), over the
 # main menu (_crash)
 CRASH = "main_menu/crash"
+# the safe graphics question (the last run lost the graphics device, the one
+# after it played safe: port/linux/src/safe_graphics.c), over the main menu (_safe)
+SAFE = "main_menu/safe"
 YES_NO = [("YES", "true"), ("NO", "false")]
 ON_OFF = [("ON", "true"), ("OFF", "false")]
 # audio.propagation's: the audio modes (the audio branch's acoustic_game.c)
@@ -329,6 +332,9 @@ class Slider(NamedTuple):
     # "volume": the slider is a percentage, its setting the amplitude
     # (menu_functions.c's settings_volume_amplitude)
     curve: str = ""
+    # its number's unit (R648: menu_readout.c's, "°" and "%" after the
+    # number, another a space apart), the stock pages' and GOAT H1's alike
+    unit: str = ""
 
 
 # a slider's track, its thumb and its number, in the value's column
@@ -709,7 +715,7 @@ STICK_OUTER_DEAD_ZONES = [("OFF", "0")] + [(f"{percent}%", str(percent)) for per
 # display.fov's stops: the game's own (0), or degrees; any of 20 to 160
 # typed, above 150 drawn only with Panini Projection on (panini_projection.h's
 # PANINI_FIELD_OF_VIEW_MOST: why 160)
-FIELDS_OF_VIEW = Slider(80, 160, 5, 20, 160,
+FIELDS_OF_VIEW = Slider(80, 160, 5, 20, 160, unit="°",
                         stops=(("DEFAULT", "0"),) + tuple((str(n), str(n)) for n in range(80, 161, 5)))
 # display.viewmodel_fov's: to 150, the widest rectilinear view (menu_functions.c's
 # settings_viewmodel_fov_stops)
@@ -717,17 +723,17 @@ FIELDS_OF_VIEW = Slider(80, 160, 5, 20, 160,
 # (CE-STYLE C30); a slider along them (user 2026-11-24 item 6), 85 to 100 typed
 SAFE_AREAS = Slider(85, 100, 1, 85, 100, whole=True,
                     stops=tuple((f"{n}%" + {90: " TV", 100: " MONITOR"}.get(n, ""), str(n)) for n in range(85, 101)))
-WEAPON_FIELDS_OF_VIEW = Slider(80, 150, 5, 20, 150, stops=FIELDS_OF_VIEW.stops[:-2])
+WEAPON_FIELDS_OF_VIEW = Slider(80, 150, 5, 20, 150, unit="°", stops=FIELDS_OF_VIEW.stops[:-2])
 # display.viewmodel_offset_x's, _y's and _z's: centimeters, 0 the game's own
 # place; the track goes the whole range (the depth's closer end is about
 # where the right hand reaches the eye), any of -20 to 20 typed
-VIEWMODEL_OFFSETS = Slider(-20, 20, 0.5, -20, 20)
+VIEWMODEL_OFFSETS = Slider(-20, 20, 0.5, -20, 20, unit="cm")
 # display.viewmodel_pitch's, _yaw's and _roll's: degrees, 0 the game's own
 # (view_fov.c's VIEWMODEL_ROTATION_MAXIMUM_DEGREES), any of -15 to 15 typed
-VIEWMODEL_ROTATIONS = Slider(-15, 15, 0.5, -15, 15)
+VIEWMODEL_ROTATIONS = Slider(-15, 15, 0.5, -15, 15, unit="°")
 # display.lowered_reticle_amount's: percent of the view's height below its
 # middle; any of 0 to 30 typed
-LOWERED_RETICLE_AMOUNTS = Slider(1, 25, 1, 0, 30, whole=True)
+LOWERED_RETICLE_AMOUNTS = Slider(1, 25, 1, 0, 30, whole=True, unit="%")
 # display.vehicle_fov's: the game's own view ("default"), display.fov's
 # ("match"), or degrees; any of 20 to 160 typed, as display.fov's
 VEHICLE_FIELDS_OF_VIEW = FIELDS_OF_VIEW._replace(
@@ -743,6 +749,11 @@ MENU_FRAME_RATE_LIMITS = [("REFRESH", "0")] + [(str(n), str(n)) for n in (30, 60
 # display.gamma's: Halo PC's gamma, past 1 brighter; 1 none (d3d8_device.c's
 # GAMMA_LEAST and GAMMA_MOST)
 GAMMA = Slider(0.5, 2.0, 0.05, 0.5, 2.0)
+# display.color_filter's: the colour-blind correction filters
+# (port/linux/src/xgpu_colour_filter.c), and display.color_filter_strength's:
+# how far, 0 to 100 percent
+COLOR_FILTERS = [("OFF", "off"), ("PROTAN", "protan"), ("DEUTAN", "deutan"), ("TRITAN", "tritan")]
+COLOR_FILTER_STRENGTHS = Slider(0, 100, 5, 0, 100, whole=True, unit="%")
 # display.panini's: its strength, off (0) to 1; any of 0 to 1 typed; and
 # display.panini_vertical's, 0 to 1
 PANINI_STRENGTHS = Slider(0.0, 1.0, 0.25, 0.0, 1.0,
@@ -823,6 +834,9 @@ DLSS_ADDON = "screens/dlss_addon"
 # screens/game_data.xml): the maps' sources, each its state, ADD and OPEN
 # FOLDER, the copies run in the game
 GAME_DATA = "screens/game_data"
+# Settings' LICENSES (R643: port/linux/src/licenses_page.c, port/assets/menus/
+# screens/licenses.xml)
+LICENSES = "screens/licenses"
 # input.gyro_sensitivity's: the view's degrees for each degree the controller turns
 GYRO_SENSITIVITY = Slider(0.25, 8.0, 0.05, 0.05, 20.0)
 # input.gyro_smoothing's strengths (gyro_aim.c's gyro_aim_smoothing)
@@ -837,6 +851,9 @@ KEY_BINDINGS = ("controls_setup", "controls_settings_screen")
 # group's actions (the most a group has), each its action's two bindings
 CONTROL_GROUPS = ["MOVEMENT", "WEAPONS", "ACTIONS", "COMMUNICATION", "VEHICLES"]
 CONTROL_ROWS = 9
+# (an action's row's help, the same for each: its name and keys are the
+# screen's, each frame; GOAT H1's KEY FOR AN ACTION's too)
+CONTROL_ACTION_HELP = "The keys that do each action. Select an action, then press the key or mouse button for it."
 CONTROL_COMMAND_ROWS = {f"command_{n}" for n in range(1, CONTROL_ROWS + 1)}
 # (an action's row: its name, then its two bindings' columns, to the row's end)
 CONTROL_BINDINGS_X, CONTROL_BINDING_WIDTH = (136, 240), 104
@@ -899,6 +916,9 @@ BROWSER_GAME_TYPES = [("ANY", "any"), ("SLAYER", "slayer"), ("TEAM SLAYER", "tea
 # the buttons, X leaves the action without one; its player's and group's rows
 # step through them
 REMAP_ROWS = 6
+# (an action's row's help, the same for each: its name and button are the
+# screen's, each frame; GOAT H1's BUTTON FOR AN ACTION's too)
+REMAP_ACTION_HELP = "The button that does each action. Select an action, then press the button for it."
 REMAP_HANDLERS = ['<on event="x" run="port controller clear"/>',
                   '<on event="left" run="port controller left"/>',
                   '<on event="right" run="port controller right"/>']
@@ -947,8 +967,13 @@ PAGES = {
             (SECTION, "DISPLAY"),
             ("WINDOW", "display.mode", DISPLAY_MODES,
              "How the game takes the screen. Fullscreen sets the display to the game's resolution. Borderless "
-             "covers it with a window that others open over. Windowed is a window to move and resize. F11 "
-             "switches between the two.", "computer"),
+             "is a window as big as the screen that other windows can open over. Windowed is a window you move "
+             "and resize. F11 switches between the window and the fullscreen kind set here.", "computer"),
+            # (display.monitor, R623: shown with more displays than one;
+            # port/linux/game/menu_tags.c adds the displays by name)
+            ("DISPLAY", "display.monitor", [("MAIN DISPLAY", "main")],
+             "Which display the game opens on, centred. Main display is the system's own main one. A display "
+             "unplugged stays chosen; until it is back, the game opens on the main one.", "computer"),
             # (in Window Size's place, the one the display mode shown uses:
             # SETTINGS_ROW_WHEN; port/linux/game/menu_tags.c
             # adds the display's resolutions, and puts the sizes that fit the
@@ -1079,6 +1104,21 @@ PAGES = {
             ("SUBTITLE LANGUAGE", "display.subtitles_language", SUBTITLE_LANGUAGES,
              "The subtitles' language. Game's follows the game's language. A line the game's font cannot draw "
              "is shown in English.", None),
+            # (port/linux/game/subtitles.c's plate)
+            ("SUBTITLE PLATE", "display.subtitles_plate", [("STANDARD", "standard"), ("SOLID", "solid"), ("NONE", "none")],
+             "The dark plate behind a subtitle. Standard is see-through; Solid is opaque for the clearest reading; None draws only the text and its outline.", None),
+            (SECTION, "COLOR FILTER"),
+            # (display.color_filter, C126/V208: one 3x3 matrix over the whole
+            # frame in its last pass, xgpu_hdr.c's xgpu_hdr_color_filter_rows; not the VR
+            # build's: SETTINGS_ROW_WHEN)
+            ("COLOR FILTER", "display.color_filter", COLOR_FILTERS,
+             "Shifts the colours the game, the HUD and the menus show, so that reds and greens (Protan, Deutan) "
+             "or blues and yellows (Tritan) that look alike stand apart. Whites and greys stay as they are.",
+             None),
+            # (dimmed while the filter is off: SETTINGS_ROW_ENABLED)
+            ("FILTER STRENGTH", "display.color_filter_strength", COLOR_FILTER_STRENGTHS,
+             "How far the color filter shifts the colours: 100% fully, lower a little. Off shows the game as it is "
+             "drawn.|Click the number (or press A) to type any from 0 to 100.", None),
             (SECTION, "ADVANCED AUDIO"),
             # (port/linux/src/dsound_sdl.c's stereo spread)
             ("STEREO SPREAD", "audio.stereo_spread", STEREO_SPREADS,
@@ -1331,10 +1371,20 @@ PAGES = {
              "Saves a report (the log, your settings and GPU, the frame rate and a screenshot) and opens a "
              "GitHub issue filled in with it: say what happened, drag in the report's file, submit. F8 does the "
              "same in a game, its screenshot that moment.", None, "report", "port settings report"),
+            # (port/linux/src/safe_graphics.c: after a lost graphics device, one
+            # safe session and the KEEP SAFE / RESTORE question; B10)
+            ("SAFE GRAPHICS OFFER", "display.safe_graphics_offer", [("ASK", "ask"), ("OFF", "off")],
+             "After a graphics driver crash, the next session plays windowed on the main display at native "
+             "resolution, with HDR, upscaling and anti-aliasing off at 60 FPS; the start after it asks whether to "
+             "keep them.|Off never changes your graphics.", "computer"),
             (SECTION, "ABOUT"),
             ("GOAT H1", None, None,
              "Halo: Combat Evolved, the Xbox game, on this computer, played from your own copy of its maps. GOAT H1 "
              "is a free fan project.", None, "about"),
+            # (port/linux/src/licenses_page.c: this build's, R643)
+            ("LICENSES ›", None, LICENSES,
+             "GOAT H1's license and those of the software and fonts this build carries, each to read in full.",
+             None, "licenses"),
         ],
     },
     # (port/linux/game/mods.c: this machine's, every profile's; MANAGE MODS
@@ -1520,8 +1570,9 @@ PAGES = {
         "screen": FRAME_RATE[1], "title": "FRAME RATE & SYNC",
         "rows": [
             ("VSYNC", "display.vsync", ON_OFF,
-             "Shows each frame at a refresh of the display: even motion that never tears. With Low Latency it adds "
-             "almost no input lag. It is on in the Steam Deck's Game Mode.", None),
+             "Waits for the display's next refresh before showing each frame. The picture never tears, and the "
+             "frame rate stays at or under the refresh rate. With Low Latency it adds almost no input lag. It is on "
+             "in the Steam Deck's Game Mode.", None),
             # (display.vrr: sdl_platform.c's platform_vrr; on every build, its
             # AUTO and its words what the system says, dimmed on the Mac:
             # menu_tags.c's spinner_split, SETTINGS_ROW_ENABLED and
@@ -1539,9 +1590,9 @@ PAGES = {
              "desktop"),
             # (shown while VSync shows OFF: SETTINGS_ROW_WHEN)
             ("MAX FPS", "display.max_fps", FRAME_RATE_LIMITS,
-             "The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels "
-             "smoother and uses more power; Unlimited draws as fast as it can.|Click the number (or press A) to type 10 "
-             "to 1000.", "desktop"),
+             "The most frames the game draws each second while VSync is off. Auto is twice the display's refresh "
+             "rate. More frames feel smoother and use more power; Unlimited draws as fast as it can.|Click the "
+             "number (or press A) to type 10 to 1000.", "desktop"),
             # (display.menu_max_fps: sdl_platform.c's frame_interval_ns, while
             # the main menu's map is up; with VSync on too)
             ("MENU MAX FPS", "display.menu_max_fps", MENU_FRAME_RATE_LIMITS,
@@ -1614,9 +1665,9 @@ PAGES = {
             # display_framerate draws it, and port/linux/game/perf_overlay.c)
             ("PERFORMANCE OVERLAY", "display.perf_overlay",
              [("OFF", "off"), ("SIMPLE", "simple"), ("DETAILED", "detailed")],
-             "Shows how the game runs, at the bottom right. Simple is the frame rate: green is 30 or more, red "
-             "under 30. Detailed adds the frame time, the 1% low, and the milliseconds spent on the GPU, the render "
-             "thread, the game and waiting for the display.",
+             "Shows how the game runs, at the bottom right. Simple is the frame rate, green at 30 or more. Detailed adds "
+             "the frame time, the 1% low (the rate of the slowest 1% of 10 seconds' frames) and the milliseconds "
+             "spent on the GPU, render thread and game.",
              None),
             # (debug.timings: profile.c's sections, perf_overlay.c's lines,
             # the Vulkan passes' owners)
@@ -1651,9 +1702,9 @@ PAGES = {
              "Who plays the view measured. Bot plays as the other bots do, the same match every run. Scripted is "
              "the walker of earlier results, to compare with them; it differs a little from run to run.", None),
             ("RUN BENCHMARK", None, None,
-             "Plays a fixed minute of the Benchmark Map with its bots, then shows the average frame rate, the 1% low, "
-             "the frame times, the GPU and CPU time and your settings, and saves them in the benchmarks "
-             "folder.|From the main menu only.", None, "benchmark", "port settings benchmark"),
+             "Plays a minute of the Benchmark Map with its bots, then shows the average frame rate, the 1% low "
+             "(the rate of the slowest 1% of frames), the frame times, GPU and CPU time and your settings, "
+             "and saves them.|From the main menu only.", None, "benchmark", "port settings benchmark"),
             # (benchmark.c's stress test: Halo's second half, hosted for
             # co-op, its enemies multiplied; at the Benchmark Pacing above,
             # its results the benchmark's screen)
@@ -1858,7 +1909,9 @@ PAGES = {
              None, "remap_group", "port controller right", REMAP_HANDLERS),
             (SECTION, "ACTIONS"),
             # (an action's: its name, button and words controller_remap_menu.inl's)
-            *[("", None, None, "", None, f"pad_{n}", "port controller bind", REMAP_HANDLERS)
+            # (and its help, GOAT H1's BUTTON FOR AN ACTION's too: user
+            # 2026-11-26 item 11)
+            *[("", None, None, REMAP_ACTION_HELP, None, f"pad_{n}", "port controller bind", REMAP_HANDLERS)
               for n in range(1, REMAP_ROWS + 1)],
             # (the Controller page has no room for it: CONTROLLER_BUTTONS)
             (SECTION, "BUTTON PICTURES"),
@@ -1881,7 +1934,7 @@ PAGES = {
             ("SHOW", None, [(group, str(index)) for index, group in enumerate(CONTROL_GROUPS)],
              "Which of the actions to show: movement, weapons, actions, communication or vehicles.", None, "group"),
             (SECTION, "ACTIONS"),
-            *[("", None, None, "", None, f"command_{n}") for n in range(1, CONTROL_ROWS + 1)],
+            *[("", None, None, CONTROL_ACTION_HELP, None, f"command_{n}") for n in range(1, CONTROL_ROWS + 1)],
             # (the keys' Walk, controls.walk: port/linux/game/keyboard_walk.c;
             # the Controls tab has no room left for them)
             (SECTION, "WALK"),
@@ -2421,7 +2474,8 @@ SETTINGS_SEARCH_WORDS = {
     "bug": ["report"], "crash": ["report"],
     "intro": ["movies"],
     "lag": ["low_latency"],
-    "monitor": ["mode", "resolution", "refresh_rate"],
+    "monitor": ["mode", "resolution", "refresh_rate", "monitor"],
+    "screen": ["monitor"], "second": ["monitor"],
     "preset": ["graphics"],
 }
 # words that find no row but a place in the game that is not Settings': the
@@ -2919,17 +2973,20 @@ SETTINGS_ROW_WHEN = {
     # (Window Size the window's, Resolution fullscreen's and borderless's, in
     # one place; Refresh Rate fullscreen's)
     "resolution": "!mode=windowed", "window_size": "mode=windowed",
+    # (Display: GOAT Settings' alone, only with more than one display connected)
+    "monitor": "goat+displays",
     # (Render Resolution's AUTO where Metal has MetalFX: settings_condition_term's temporal_metalfx)
     "render_resolution": "!temporal_metalfx", "render_resolution_metalfx": "temporal_metalfx",
     "refresh_rate": "mode=fullscreen+refresh_rates",
     # (GOAT H1's menus' own rows: settings_condition_term's goat)
-    "safe_area": "goat", "menu_scroll_speed": "goat",
+    "safe_area": "goat", "menu_scroll_speed": "goat", "safe_graphics_offer": "goat",
     "hud_button_style": "high_res_hud=true",
     # (with vsync on the display paces the frames)
     "max_fps": "vsync=false",
     # (the headset's menus have no desktop pointer; the VR build never curves
     # its frames, nor draws through the Panini projection)
-    "menu_cursor": "!vr", "gamma": "!vr_build", "panini": "!vr_build", "panini_vertical": "!vr_build",
+    "menu_cursor": "!vr", "gamma": "!vr_build", "color_filter": "!vr_build", "color_filter_strength": "!vr_build",
+    "panini": "!vr_build", "panini_vertical": "!vr_build",
     # (the VR build draws its eyes in 8 bits)
     "output_depth": "!vr_build",
     # (display.soft_particles: where the renderer draws it, Vulkan's;
@@ -2972,6 +3029,8 @@ SETTINGS_ROW_WHEN = {
 SETTINGS_ROW_ENABLED = {
     # (the flick's time while the flick stick is on)
     "flick_stick_time": "flick_stick=true",
+    # (the color filter's strength while a filter is chosen)
+    "color_filter_strength": "!color_filter=off",
     # (macOS's Metal and ProMotion set it: SET BY MACOS; its frame cap only
     # while it is on)
     "vrr": "!vrr_system",
@@ -2996,6 +3055,38 @@ SETTINGS_ROW_ENABLED = {
     "headshot_indicator": "high_res_hud_on",
     # (audio.inhouse_prebake: only "inhouse" bakes: settings_condition_term's inhouse_heard)
     "inhouse_prebake": "inhouse_heard",
+    # (user 2026-11-26 item 2: a row that does nothing while the row it
+    # depends on, on its page, is off is dimmed; each a "!<key>=<off>" term,
+    # so that a parent row not on the page, or not readable (a profile's
+    # without one), leaves it enabled)
+    # (the upscaler's sharpening, with no upscaler)
+    "temporal_aa_sharpness": "!temporal_aa=off",
+    # (Sound off: every volume, and the menus' sounds)
+    **{key: "!enabled=false" for key in ("volume", "music_volume", "dialogue_volume", "effects_volume",
+                                         "background_volume", "menu_sounds")},
+    "subtitles_plate": "mcc_subtitles+subtitles=true",
+    "input_device": "!voice_chat=off",
+    "shield_glow_intensity": "!shield_glow=false",
+    "hdr_mode": "!hdr=off", "hdr_paper_white_nits": "!hdr=off", "hdr_ui_nits": "!hdr=off", "hdr_sdr_curve": "!hdr=off",
+    "hdr_peak_nits": "!hdr=off", "hdr_gamut": "!hdr=off", "hdr_highlight_boost": "!hdr=off",
+    "panini_vertical": "!panini=0",
+    "lowered_reticle_amount": "!lowered_reticle=false",
+    # (the first-person weapon and hands hidden)
+    "viewmodel_fov": "!viewmodel_visible=false", "viewmodel_shield": "!viewmodel_visible=false",
+    "weapon_position": "!viewmodel_visible=false",
+    "overshield_layer_color": "!overshield_effect=false",
+    "rumble_strength": "!vibration=false",
+    **{key: "!gyro_aim=off" for key in ("gyro_sensitivity", "gyro_vertical_sensitivity", "gyro_space",
+                                        "gyro_smoothing")},
+    "look_acceleration_time": "!look_acceleration_strength=0",
+    "map_seed_upload": "!map_seed=false",
+    "player_name_scale": "!player_names=none",
+    "chat_style": "!text_chat=false",
+    "slurs": "!enabled=false", "swearing": "!enabled=false", "insults": "!enabled=false",
+    # (the headset's: a turn's own setting, the visor's shield energy, the
+    # helmet rim's depth)
+    "snap_turn_angle": "!turn=smooth", "smooth_turn_speed": "!turn=snap",
+    "visor_energy": "!visor_effects=false", "helmet_rim_depth": "!helmet_rim=0",
 }
 
 
@@ -9707,7 +9798,8 @@ def _model_slider(choices) -> list:
         return []
     return [("least", f"{choices.least:g}"), ("most", f"{choices.most:g}"), ("step", f"{choices.step:g}"),
             ("typed_least", f"{choices.typed_least:g}"), ("typed_most", f"{choices.typed_most:g}"),
-            ("whole", "true" if choices.whole else None), ("curve", choices.curve or None)]
+            ("whole", "true" if choices.whole else None), ("curve", choices.curve or None),
+            ("unit", choices.unit or None)]
 
 
 def _model_page(folder: str, page: dict) -> list:
@@ -9906,6 +9998,10 @@ def multiplayer_files() -> dict:
                                            "the style of the PC version's Quit (tools/port_settings.py) -->",
                                            head[2]]
         + _crash() + ["</menus>", ""],
+        SAFE.replace("/", ".") + ".xml": [head[0], "<!-- The safe graphics question (KEEP SAFE / RESTORE, after a "
+                                          "lost graphics device), in the style of the PC version's Quit "
+                                          "(tools/port_settings.py) -->", head[2]]
+        + _safe() + ["</menus>", ""],
     }
 
 
@@ -10238,6 +10334,42 @@ def _crash() -> list:
     lines += _strings(f"{base}/crash_prompt",
                       ["GOAT H1 closed unexpectedly last time. Report it? A report is saved, and its GitHub issue "
                        "opens for you to send."])
+    return lines
+
+
+def _safe() -> list:
+    """the safe graphics question (port/linux/src/safe_graphics.c: the run
+    before the last lost the graphics device, the last one played with safe
+    graphics and ended well), laid out as the crash question is (_crash), over
+    the main menu (menu_functions.c's pc_menu_safe_question_open): KEEP SAFE
+    ("port safe keep": the safe graphics saved as the player's settings) and
+    RESTORE ("port safe restore": the player's own back); B keeps them, the
+    safer answer (B10, approved by the user 2026-11-26)"""
+    base = SAFE
+    keep = 'run="port safe keep" back="true"'
+    lines = _widget(f"{base}/safe_screen",
+                    [("controller", 1), ("left", DIALOG_LEFT), ("top", DIALOG_TOP), ("width", DIALOG_WIDTH),
+                     ("height", DIALOG_HEIGHT), ("flags", "pass_unhandled_to_focused_child"),
+                     ("bitmap", "bitmaps/alert_bkd")],
+                    [f'<on event="b" {keep}/>', f'<on event="back" {keep}/>',
+                     f'<child widget="{base}/safe_message"/>',
+                     f'<child widget="{base}/button_bar" x="182" y="293"/>',
+                     f'<child widget="{base}/header_safe" x="182" y="164"/>'])
+    lines += _dialog_message(f"{base}/safe_message", [("string_list", f"{base}/safe_prompt")])
+    lines += _widget(f"{base}/header_safe",
+                     [("type", "text"), ("controller", 1), ("width", 200), ("height", 20), ("text", "SAFE GRAPHICS"),
+                      ("font", "ui\\large_ui"), ("color", "#FF2896FF")], [])
+    lines += _widget(f"{base}/button_bar",
+                     [("type", "column_list"), ("width", 256), ("height", 20),
+                      ("flags", "pass_unhandled_to_focused_child up_down_tabs_items left_right_tabs_items")],
+                     [f'<child widget="{base}/button_keep"/>', f'<child widget="{base}/button_restore" x="128"/>'])
+    lines += _text_button(f"{base}/button_keep", "KEEP SAFE", [f'<on event="a" {keep}/>', f'<on event="start" {keep}/>'])
+    lines += _text_button(f"{base}/button_restore", "RESTORE",
+                          ['<on event="a" run="port safe restore" back="true"/>',
+                           '<on event="start" run="port safe restore" back="true"/>'])
+    lines += _strings(f"{base}/safe_prompt",
+                      ["The graphics driver crashed, so GOAT H1 last played with safe graphics. Keep them, or restore "
+                       "your own settings?"])
     return lines
 
 
