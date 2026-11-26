@@ -50,8 +50,8 @@ static struct goat_help_line const goat_help_moving[] =
 	{ "HEADINGS", "Rows are grouped under headings. The focus steps past a heading.", NULL },
 	{ "SHOW ALL", "A long group shows its first 8 rows. A on SHOW ALL shows the rest; SHOW FEWER at its end hides them.",
 		NULL },
-	{ "DIMMED ROWS", "A dimmed row needs another setting first. Its panel says which, and A on it goes there.",
-		NULL },
+	{ "DIMMED ROWS", "A dimmed row needs another setting first, or something this computer lacks, as a gyro or a "
+		"second display. Its panel says which; A on a setting's goes there.", NULL },
 	{ "GOING BACK", "B or Esc goes back: from a page to its tab, from a tab out of Settings.", NULL },
 	{ "KEYBOARD", "The keyboard's own keys.", "keyboard" },
 };
