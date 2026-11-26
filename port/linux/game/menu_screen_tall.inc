@@ -182,6 +182,11 @@ of its words is hidden) */
 /* port: (the thumb's grip past its drawn width, to its right: a press there
 or on its track takes it, feedback 2026-11-24-b) */
 #define TALL_THUMB_GRIP 6
+/* port: (the thumb's width with the pointer on it or its grip, or held:
+wider, into its grip, so that it reads as one to take; grown over
+TALL_THUMB_GROW_MS, user 2026-11-26 item 1) */
+#define TALL_THUMB_WIDE 5.0f
+#define TALL_THUMB_GROW_MS 90.0f
 /* port: (the middle button's autoscroll: no run within TALL_AUTO_DEAD of
 its anchor, then TALL_AUTO_RATE units a second for each unit past it, up to
 TALL_AUTO_MOST; its mark's radius) */
@@ -744,6 +749,7 @@ struct screen_tall
 	left button, the pointer's y and the thumb's top at the press; the
 	middle button's autoscroll running, from its anchor, the screen's) */
 	boolean thumb_held;
+	real thumb_wide;
 	short thumb_y0;
 	real thumb_top0;
 	boolean auto_on;
@@ -3519,10 +3525,13 @@ static short tall_control_at(struct screen_row_widgets const *row, short x)
 }
 
 /* port: which of a row's value's arrows x (the screen's) is on: -1 its left,
-1 its right, 0 neither (feedback 2026-11-24-b): each as wide as the room the
-drawing keeps for it at its place's ends (a plate's TALL_PLATE_ARROW_ROOM, a
-bar's TALL_CONTROL_ARROW), none on a value opening a list, a page or the
-changes, on segments or on one with no arrows (tall_control_at, the draw) */
+1 its right, 0 neither (feedback 2026-11-24-b): a plate's value's halves,
+its left half its left arrow's, its right half its right's (user 2026-11-26
+item 6: a click steps the way the pointer is, that arrow lit,
+tall_plate_arrows); a bar's arrows as wide as the room the drawing keeps
+for them at its ends (TALL_CONTROL_ARROW), its middle its pick; none on a
+value opening a list, a page or the changes, on segments or on one with no
+arrows (tall_control_at, the draw) */
 static short tall_control_arrow(struct screen_row_widgets const *row, short x)
 {
 	short column_index;
@@ -3540,6 +3549,8 @@ static short tall_control_arrow(struct screen_row_widgets const *row, short x)
 		tall_control_span(row, column_index, &left, &width);
 		if (width < 2 * arrow)
 			return 0;
+		if (control != MENU_TABLE_CONTROL_BAR)
+			return (short)(x < left || x >= left + width ? 0 : x < left + width / 2 ? -1 : 1);
 		if (x >= left && x < left + arrow)
 			return -1;
 		if (x >= left + width - arrow && x < left + width)
@@ -3713,9 +3724,19 @@ static void tall_scrollbar(struct screen_tall *tall, struct menu_table_view cons
 	if (!placed || tall_under_listing(tall))
 	{
 		tall->thumb_held = FALSE;
+		tall->thumb_wide = 0.0f;
 		tall->auto_on = FALSE;
 		(void)ui_widget_port_take_middle();
 		return;
+	}
+	/* (the thumb wider while the pointer is on it, not dragging the rows, or
+	while it is held) */
+	{
+		real wide = (on_thumb && !tall->drag_held) || tall->thumb_held ? 1.0f : 0.0f;
+		real step = view->elapsed > 0 ? (real)view->elapsed / TALL_THUMB_GROW_MS : 1.0f;
+
+		tall->thumb_wide = wide > tall->thumb_wide ? MIN(wide, tall->thumb_wide + step) :
+			MAX(wide, tall->thumb_wide - step);
 	}
 	/* (the autoscroll: a middle press starts it or stops it; a left press
 	stops it, its click taken) */
@@ -4258,7 +4279,7 @@ static void tall_scroll_draw(struct screen_tall *tall, struct widget_instance co
 	parent = body_box->parent != NONE ? &tall->boxes[body_box->parent] : NULL;
 	x += (real)(offset.x - (parent ? parent->at_x : 0));
 	y = (real)(offset.y + tall->rows_y - (parent ? parent->at_y : 0)) + top;
-	menu_shape_caret(x, y, y + height, tall->thumb_held ? TALL_THUMB_WIDTH + 1.0f : TALL_THUMB_WIDTH,
+	menu_shape_caret(x, y, y + height, TALL_THUMB_WIDTH + (TALL_THUMB_WIDE - TALL_THUMB_WIDTH) * tall->thumb_wide,
 		(pixel32)TALL_THUMB_COLOR);
 	/* port: (the autoscroll's anchor: a ring, an arrow above it and one
 	below, the thumb's colour; feedback 2026-11-24-b) */
@@ -5210,7 +5231,7 @@ by rules, the chosen one filled and ringed (C13); a bar filled to its value
 between its arrows, ringed inside, a notch at its mark (D1c, C11); a pip
 before its words, filled when on (C12) */
 static void tall_plate_arrows(struct screen_row_widgets const *row, short column_index, real x0, real x1, real middle,
-	boolean disabled);
+	boolean disabled, short hover);
 
 static void tall_control_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
 {
@@ -5266,7 +5287,17 @@ static void tall_control_draw(struct screen_tall *tall, struct widget_instance c
 			ring faint) */
 			if (row->control_spin[column_index])
 			{
-				tall_plate_arrows(row, column_index, x0, x1, (y0 + y1) * 0.5f, disabled);
+				short hover = 0, pointer_x, pointer_y;
+
+				/* (the arrow the pointer's click would take, on the row it
+				focuses, lit: tall_control_arrow, user 2026-11-26 item 6) */
+				if (focused && !disabled && ui_widget_port_pointer_focused() &&
+					screen_pointer_at(&pointer_x, &pointer_y) && !tall_under_listing(tall) &&
+					tall_rows_over(tall, pointer_x, pointer_y))
+				{
+					hover = tall_control_arrow(row, pointer_x);
+				}
+				tall_plate_arrows(row, column_index, x0, x1, (y0 + y1) * 0.5f, disabled, hover);
 				x0 += (real)(TALL_PLATE_ARROW_ROOM - TALL_CONTROL_ARROW);
 				x1 -= (real)(TALL_PLATE_ARROW_ROOM - TALL_CONTROL_ARROW);
 				ring = (pixel32)(((unsigned long)ring >> 26) << 24 | TALL_CONTROL_BLUE);
@@ -5391,17 +5422,20 @@ static void tall_control_draw(struct screen_tall *tall, struct widget_instance c
 
 /* a plate's value's arrows (style="plate") at its place's ends, a third
 as strong at its limit, and again for a control not enabled: left and
-right; a list's down in the place of the right; a page's right alone,
+right; the one the pointer would take (hover -1 or 1) lit, the other a
+third as strong, as at a limit (user 2026-11-26 item 6); a list's down in the place of the right; a page's right alone,
 white, at its place's left, where the other rows' left arrow sits (user
 2026-11-24 item 7) */
 static void tall_plate_arrows(struct screen_row_widgets const *row, short column_index, real x0, real x1, real middle,
-	boolean disabled)
+	boolean disabled, short hover)
 {
 	short opens = row->control_opens[column_index], limit = row->control_limit[column_index];
 	real half = TALL_PLATE_ARROW_HEIGHT * 0.5f, wide = TALL_PLATE_ARROW_WIDTH;
 	unsigned long alpha = TALL_PLATE_ARROW_ALPHA / (disabled ? 3 : 1);
 	boolean lit = row->row && row->row->animation.current_frame_index > 0;
 	struct bitmap_data *side = menu_shape_bitmap(TALL_PLATE_ARROWS, (short)(lit ? 1 : 0));
+	struct bitmap_data *dark = menu_shape_bitmap(TALL_PLATE_ARROWS, 0);
+	struct bitmap_data *bright = menu_shape_bitmap(TALL_PLATE_ARROWS, 1);
 
 	/* port: (a row opening a list pop-up: no arrows, a burger at its right,
 	its three bars as tall as the arrows; M7 item 18) */
@@ -5437,10 +5471,12 @@ static void tall_plate_arrows(struct screen_row_widgets const *row, short column
 	{
 		unsigned long shown = disabled ? 0x55UL : 0xFFUL;
 
-		menu_shape_rounded_picture(side, x0, middle - half, x0 + wide, middle + half, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f,
-			(pixel32)((limit == -1 ? shown / 3 : shown) << 24 | 0xFFFFFFUL));
-		menu_shape_rounded_picture(side, x1 - wide, middle - half, x1, middle + half, 1.0f, 0.0f, 0.0f, 1.0f,
-			0.0f, (pixel32)((limit == 1 ? shown / 3 : shown) << 24 | 0xFFFFFFUL));
+		menu_shape_rounded_picture(hover && bright && dark ? (hover < 0 ? bright : dark) : side, x0, middle - half,
+			x0 + wide, middle + half, 0.0f, 0.0f, 1.0f, 1.0f, 0.0f,
+			(pixel32)((limit == -1 || hover > 0 ? shown / 3 : shown) << 24 | 0xFFFFFFUL));
+		menu_shape_rounded_picture(hover && bright && dark ? (hover > 0 ? bright : dark) : side, x1 - wide,
+			middle - half, x1, middle + half, 1.0f, 0.0f, 0.0f, 1.0f,
+			0.0f, (pixel32)((limit == 1 || hover < 0 ? shown / 3 : shown) << 24 | 0xFFFFFFUL));
 		return;
 	}
 	if (opens == MENU_TABLE_OPENS_PAGE)
@@ -5450,9 +5486,9 @@ static void tall_plate_arrows(struct screen_row_widgets const *row, short column
 		return;
 	}
 	menu_shape_triangle(x0, middle, x0 + wide, middle - half, x0 + wide, middle + half,
-		(pixel32)((limit == -1 ? alpha / 3 : alpha) << 24 | TALL_CONTROL_BLUE));
+		(pixel32)((limit == -1 || hover > 0 ? alpha / 3 : alpha) << 24 | TALL_CONTROL_BLUE));
 	menu_shape_triangle(x1, middle, x1 - wide, middle - half, x1 - wide, middle + half,
-		(pixel32)((limit == 1 ? alpha / 3 : alpha) << 24 | TALL_CONTROL_BLUE));
+		(pixel32)((limit == 1 || hover < 0 ? alpha / 3 : alpha) << 24 | TALL_CONTROL_BLUE));
 }
 
 /* a row's plate (style="plate"), drawn as the row's widget is, under its

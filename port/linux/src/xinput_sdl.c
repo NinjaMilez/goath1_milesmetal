@@ -2255,7 +2255,8 @@ static void test_input_menu_gamepad(XINPUT_GAMEPAD *pad, int port)
 window) clicks the menus' pointer there, once, in its second
 (platform_ui_pointer_read, sdl_platform.c: the mouse's own path through the
 menus), and its "point:<x>:<y>" moves the pointer there without a click (a
-hover), and its "dclick:<x>:<y>" clicks there twice, the second 200 ms after
+hover; each frame of its second, so that a run of them holds it there for
+a capture), and its "dclick:<x>:<y>" clicks there twice, the second 200 ms after
 the first (a double click); returns 1 for a click, 2 for a move */
 int platform_test_menu_click(float *x, float *y)
 {
@@ -2284,7 +2285,8 @@ int platform_test_menu_click(float *x, float *y)
 	if (step != clicked_step)
 		step_clicks = 0;
 	if (!length || (strncmp(token, "click:", 6) && strncmp(token, "point:", 6)) ||
-		step_clicks >= (twice && elapsed % 1000 >= 200 ? 2 : 1) || sscanf(token + 6, "%f:%f", x, y) != 2)
+		(*token == 'c' && step_clicks >= (twice && elapsed % 1000 >= 200 ? 2 : 1)) ||
+		sscanf(token + 6, "%f:%f", x, y) != 2)
 		return 0;
 	clicked_step = step;
 	step_clicks++;
