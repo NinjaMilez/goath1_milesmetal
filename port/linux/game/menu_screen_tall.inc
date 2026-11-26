@@ -591,6 +591,9 @@ struct screen_row_widgets
 	/* port: (a plate's row under a heading: its label in by
 	TALL_PLATE_INDENT; this frame's) */
 	boolean plate_under;
+	/* port: (a heading that is the way back, its source's heading_click:
+	a click or a tap on its words goes back; this frame's) */
+	boolean plate_back;
 	/* port: (its pin mark, menu_table_cell's pin: 0 none, 1 hollow while
 	focused, 2 filled; this frame's) */
 	short plate_pin;
@@ -3601,6 +3604,7 @@ static short tall_control_arrow(struct screen_row_widgets const *row, short x)
 }
 
 static boolean tall_rows_over(struct screen_tall *tall, short x, short y);
+static boolean tall_heading_back_at(struct screen_tall *tall, struct screen_row_widgets const *row, real x, real y);
 
 /* port: a row's value's place as its action runs, where a list pop-up it
 opens goes (menu_table_popup_anchor, M5): its last cell of words, with its
@@ -3932,6 +3936,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		heading = tall->lanes < 2 && tall->source && tall->source->heading(row_index, words, MENU_TABLE_TEXT_LENGTH);
 		visible_set_safe(row->heading, heading);
 		row->plate_heading = heading;
+		row->plate_back = heading && tall->source->heading_click && tall->source->heading_click(row_index, 0);
 		row->plate_under = !heading && headed != NONE && row_index > headed;
 		row->plate_edited = FALSE;
 		row->plate_disabled = FALSE;
@@ -3949,6 +3954,12 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 			pc_menu_text_fit(row->heading, words, tall_width(tall, row->heading));
 			/* (dimmer than the rows under it, a section's label, not a row) */
 			tall_color(tall, row->heading, tall->plates ? TALL_CONTROL_WORDS_BLUE : TALL_HEADING_COLOR);
+			/* port: (the way back's words white while the pointer is over
+			them, as the band's detail's: a click there goes back) */
+			if (tall_pointer_known && tall_pointer_moved_since_top && ui_widget_port_pointer_focused() &&
+				!tall_under_listing(tall) &&
+				tall_heading_back_at(tall, row, (real)tall_pointer_x, (real)tall_pointer_y))
+				tall_color(tall, row->heading, 0xFFFFFFFFUL);
 		}
 		for (column_index = 0; column_index < tall->column_count; column_index++)
 		{
@@ -4200,6 +4211,30 @@ static real tall_pin_left(struct screen_row_widgets const *row)
 {
 	return (real)(TALL_PLATE_CELLS_X + (row->plate_under ? TALL_PLATE_INDENT : TALL_PLATE_PIN_ROOM) -
 		TALL_PLATE_PIN_ROOM);
+}
+
+/* port: whether a place (the screen's units) is over a heading row's
+words where that heading is the way back (its plate_back): its band's
+height, its words' width and the band's detail's frame's pad either side */
+static boolean tall_heading_back_at(struct screen_tall *tall, struct screen_row_widgets const *row, real x, real y)
+{
+	struct screen_box const *band, *words;
+	real left, top, width;
+
+	if (!row->plate_back || !row->row || !row->row->visible || !row->heading || !row->heading->visible ||
+		!row->heading->parameters.text_box.text)
+		return FALSE;
+	band = tall_box_of(tall, row->row);
+	words = tall_box_of(tall, row->heading);
+	if (!band || !words)
+		return FALSE;
+	if (tall->scrolls && !tall_rows_over(tall, (short)x, (short)y))
+		return FALSE;
+	width = (real)pc_menu_text_width(row->heading, (unsigned short const *)row->heading->parameters.text_box.text);
+	left = (real)words->at_x;
+	top = (real)(band->at_y - tall->shift);
+	return x >= left - TALL_DETAIL_FRAME_PAD && x < left + width + TALL_DETAIL_FRAME_PAD && y >= top &&
+		y < top + (real)tall->row_height;
 }
 
 /* port: whether a place (the screen's units) is over a table's rows
@@ -6109,6 +6144,18 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 			feedback 2026-11-24-b, the pin's check took it before) */
 			boolean clicked = screen_take_click(&x, &y);
 
+			/* port: (a click or a tap on a heading's words where it is the
+			way back: gone back, as B, not the row chosen's A) */
+			if (clicked && tall->source && tall->source->heading_click)
+			{
+				short slot;
+
+				for (slot = 0; slot < tall->row_count; slot++)
+				{
+					if (tall_heading_back_at(tall, &tall->rows[slot], (real)x, (real)y))
+						return tall->source->heading_click((short)(tall->view.first + slot), 1) != 0;
+				}
+			}
 			/* port: (a click on its pin mark: the table's pin, item 17) */
 			if (tall->table && tall->table->pin_action && tall->plates && tall->rows[target->index].plate_pin &&
 				clicked)

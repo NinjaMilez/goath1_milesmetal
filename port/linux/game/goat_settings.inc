@@ -2783,9 +2783,12 @@ struct menu_table_source const pc_menu_goat_changes_source =
 	NULL, goat_changes_scroll_to,
 };
 
+static int goat_heading_click(short index, int go);
+
 struct menu_table_source const pc_menu_goat_source =
 {
 	goat_update, goat_heading, goat_cell, goat_opened, NULL, goat_step, goat_wheel, goat_drag, goat_scroll_to,
+	goat_heading_click,
 };
 
 /* whether GOAT H1's Settings takes the place of Settings' first page */
@@ -3459,6 +3462,15 @@ static void goat_submenu_frame(void)
 back arrow (U+2039) before it, "< GRAPHICS" (user 2026-11-26 items 3, 5: not
 the submenu's own name, which its link already gave; B goes back there) */
 static char goat_sub_back[64];
+
+/* port: a submenu's first heading, "< GRAPHICS", is the way back: a click
+or a tap on it goes back to its tab as B does (user 2026-11-26) */
+static int goat_heading_click(short index, int go)
+{
+	if (index < 0 || index >= goat.count || !goat_in_submenu() || goat.rows[index].heading != goat_sub_back)
+		return FALSE;
+	return go ? goat_submenu_back() : TRUE;
+}
 
 /* the tab's rows (not QUICK's): its page's, or the submenu's page's under
 its tab's name, as back */
