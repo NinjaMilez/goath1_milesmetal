@@ -281,8 +281,8 @@ panel's foot holds at it */
 #define TALL_PANEL_TEXT_STEP 0.875f
 /* a table of plates' title's glow (CE's navy behind SETTINGS): its colour,
 and its alpha at each distance out from the title's letters' box (in from
-it below 0), as measured on CE's; its letters' box from the title's text
-box (screens/header_text's left 24), its top and foot under the box's top. CE's glow is cut off at its
+it below 0), as measured on CE's; its letters' box from where the title's
+words are drawn (tall_title_glow), its top and foot under the box's top. CE's glow is cut off at its
 band's line (y 70): an error of CE's, kept only for the comparison sheet
 (TALL_TITLE_GLOW_CUT 1) */
 #define TALL_TITLE_GLOW 0x00192EUL
@@ -312,7 +312,6 @@ unit in (from its reference over a button), 0xAARRGGBB */
 #define TALL_FRAME_FOCUS_OUT 0xFFBBDDFFUL
 #define TALL_FRAME_FOCUS_EDGE 0xFFEEFFFFUL
 #define TALL_FRAME_FOCUS_IN 0xFA3192F3UL
-#define TALL_TITLE_GLOW_LEFT 24.0f
 #define TALL_TITLE_GLOW_TOP 14.0f
 #define TALL_TITLE_GLOW_FOOT 33.0f
 #define TALL_TITLE_GLOW_CUT 0
@@ -5052,6 +5051,8 @@ static void tall_frame(struct screen_open *open)
 
 		tall_text(tall, tall->header->label, text, sizeof(text));
 		tall_text_set(open->header, text);
+		/* (the words its glow is measured on: tall_title_glow) */
+		snprintf(tall->title_text, sizeof(tall->title_text), "%s", text);
 		open->header->horizontal_offset = (short)(screen->horizontal_offset - ui_widget_port_past_move() / 2 +
 			(tall->plates ? TALL_PLATE_TITLE_SHIFT : 0));
 	}
@@ -5624,8 +5625,13 @@ static void tall_pill_draw(struct screen_tall *tall, struct screen_prompt const 
 }
 
 /* a table of plates' title's glow, behind its letters (TALL_TITLE_GLOW):
-their box from the title's text box's left, as wide as its words at the
-title's scale */
+their box from the left the title's words are drawn at, as the widgets'
+draw places a widget in its parent (ui_widget.c's
+ui_widget_port_left_in_parent: its box's left, its offset, its anchor's
+move to the screen's edge and its move in the wide layout), as wide as the
+words it shows this frame at the title's scale (port: user 2026-11-26 item
+4: from its box's left alone it stood right of the title by the anchor's
+move, past 4:3) */
 static void tall_title_glow(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
 {
 	unsigned short wide[MENU_SCREEN_MAXIMUM_TEXT];
@@ -5636,7 +5642,7 @@ static void tall_title_glow(struct screen_tall *tall, struct widget_instance con
 	width = pc_menu_text_width(tall->title, wide);
 	if (width <= 0)
 		return;
-	x0 += TALL_TITLE_GLOW_LEFT;
+	x0 = (real)(offset.x + ui_widget_port_left_in_parent((struct widget_instance *)widget));
 	menu_shape_glow(x0, y0 + TALL_TITLE_GLOW_TOP, x0 + (real)width * HEADER_TITLE_SCALE, y0 + TALL_TITLE_GLOW_FOOT,
 		(pixel32)TALL_TITLE_GLOW, tall_title_glow_outset, tall_title_glow_alpha, TALL_TITLE_GLOW_STEPS);
 }

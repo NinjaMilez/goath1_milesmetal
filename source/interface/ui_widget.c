@@ -7681,8 +7681,8 @@ static boolean ui_widget_port_key_label_text(
 }
 
 /* a widget's left in its parent, as widget_instance_render_recursive
-places it */
-static short ui_widget_port_left_in_parent(
+places it (port: also a GOAT title's glow's, menu_screen_tall.inc) */
+short ui_widget_port_left_in_parent(
 	struct widget_instance *widget)
 {
 	struct ui_widget_definition *definition = ui_widget_definition_get(widget->definition_tag_index);
