@@ -1168,6 +1168,11 @@ struct settings_spec_row const settings_spec_rows[] =
 		"about", SETTINGS_SPEC_ACTION, 0,
 		"", "", "", "",
 		"about version build system info copy report details", "" },
+	{ "S274", 7, "ABOUT", "REPORT A PROBLEM",
+		"main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen",
+		"report", SETTINGS_SPEC_ACTION, 0,
+		"", "", "", "",
+		"report problem bug crash issue", "" },
 	{ "S251", 8, "HEADSET", "HEADSET RESOLUTION",
 		"main_menu/settings_select/player_setup/player_profile_edit/vr_display/vr_display_screen",
 		"resolution_scale", SETTINGS_SPEC_DROPDOWN, SETTINGS_SPEC_RESTART,
@@ -1386,5 +1391,5 @@ short const settings_spec_quick[] =
 };
 
 short const settings_spec_tab_count = 10;
-short const settings_spec_row_count = 272;
+short const settings_spec_row_count = 273;
 short const settings_spec_quick_count = 0;

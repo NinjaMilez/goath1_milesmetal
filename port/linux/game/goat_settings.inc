@@ -2550,6 +2550,9 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 		if (listed && listed->row->key && !strcmp(listed->row->key, "about"))
 			snprintf(value + strlen(value), size - strlen(value), "%sSelect it to copy this build's and your "
 				"computer's details, to paste into a problem report.", value[0] ? " " : "");
+		/* (REPORT A PROBLEM's report names the build, R646) */
+		if (listed && listed->row->key && !strcmp(listed->row->key, "report"))
+			goat_help_add(value, size, "It names this build.");
 		/* (what a volume slider's % means, R650: its place, evenly louder to
 		the ear, to 100; past it, the master's, the amplitude: settings_volume_amplitude) */
 		if (listed && listed->row->curve && !strcmp(listed->row->curve, "volume"))
