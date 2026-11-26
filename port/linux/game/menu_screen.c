@@ -44,6 +44,7 @@ kept on the item of the same id.
 #include "keyboard.h" /* port: port/linux/game/keyboard.c */
 #include "../src/dlss_addon.h" /* port: port/linux/src/dlss_addon.c */
 #include "../src/game_data_page.h" /* port: port/linux/src/game_data_page.c */
+#include "../src/licenses_page.h" /* port: port/linux/src/licenses_page.c */
 #include "custom_edition_maps.h"
 #include "mcc_maps.h"
 
@@ -355,6 +356,8 @@ static boolean screen_call_dlss(struct widget_instance *widget, struct event_rec
 	boolean *deleted);
 static boolean screen_call_game_data(struct widget_instance *widget, struct event_record *event, char const *name,
 	boolean *deleted);
+static boolean screen_call_licenses(struct widget_instance *widget, struct event_record *event, char const *name,
+	boolean *deleted);
 static boolean screen_call_goat(struct widget_instance *widget, struct event_record *event, char const *name,
 	boolean *deleted);
 /* the row of the table an action is run for (0 up, on the table), NONE for
@@ -555,6 +558,12 @@ static struct screen_action const screen_actions[] =
 	again; its folder shown on the desktop) */
 	{ "data add", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_game_data },
 	{ "data open folder", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_game_data },
+	/* (Settings' LICENSES, screens/licenses.xml and license_text.xml
+	(port/linux/src/licenses_page.c): the row's license's text opened, its
+	lines paged) */
+	{ "licenses open", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_licenses },
+	{ "licenses page up", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_licenses },
+	{ "licenses page down", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_licenses },
 	/* (GOAT H1's Settings, screens/goat_settings.xml (menu_functions.c's
 	goat_settings.inc): a tab shown, the row's value stepped or its page
 	opened, OK and BACK) */
@@ -613,7 +622,8 @@ static char const *const screen_action_names[] =
 	"pause friendly fire", "pause revert", "pause restart", "pause quit",
 	"layout name", "layout legend", "layout clear", "layout shape left", "layout shape right", "layout color left",
 	"layout color right", "layout bindings use", "dlss accept", "dlss remove", "dlss restart", "dlss page up",
-	"dlss page down", "data add", "data open folder", "goat tab pinned", "goat tab display", "goat tab graphics",
+	"dlss page down", "data add", "data open folder", "licenses open", "licenses page up",
+	"licenses page down", "goat tab pinned", "goat tab display", "goat tab graphics",
 	"goat tab audio", "goat tab controls", "goat tab gameplay", "goat tab access", "goat tab system",
 	"goat tab vr", "goat tab help", "goat left", "goat right", "goat row", "goat ok", "goat apply", "goat reset", "goat pin", "goat back",
 	"goat choose", "goat restart", "goat cancel", "goat changes", "goat changes row", "goat changes revert",
@@ -662,6 +672,7 @@ static char const *const screen_binding_names[] =
 	"dlss.detail", "dlss.heading", "dlss.status", "dlss.credit", "dlss.license.empty", "dlss.can_accept",
 	"dlss.can_remove", "dlss.can_restart", "dlss.panel",
 	"data.detail", "data.heading", "data.status", "data.from", "data.folder", "data.opened", "data.add",
+	"licenses.detail", "licenses.heading", "licenses.kind", "licenses.about", "licenses.title", "licenses.empty",
 	"goat.tab", "goat.title", "goat.crumb", "goat.help", "goat.pending", "goat.edited", "goat.tab_edited",
 	"goat.can_restart", "goat.changed", "goat.unchanged", "goat.pins", "goat.can_pin",
 	"goat.keep_text", "goat.keep_revert", "goat.keep_bar",
@@ -679,6 +690,8 @@ static struct menu_table_source const *const screen_sources[] =
 	&pc_menu_layout_source,
 	&dlss_addon_license_source,
 	&game_data_page_source,
+	&licenses_list_source,
+	&licenses_text_source,
 	&pc_menu_goat_source,
 	&pc_menu_goat_choices_source,
 	&pc_menu_goat_changes_source,
@@ -695,6 +708,8 @@ static char const *const screen_source_names[] =
 	"layout.controls",
 	"dlss.license",
 	"data.sources",
+	"licenses.list",
+	"licenses.text",
 	"settings.rows",
 	"settings.choices",
 	"settings.changes",
@@ -751,6 +766,9 @@ static int screen_value(void *context, char const *name, char *value, unsigned l
 	/* (Settings' GAME DATA's: port/linux/src/game_data_page.c) */
 	if (!strncmp(name, "data.", 5))
 		return game_data_page_value(name, value, size);
+	/* (Settings' LICENSES': port/linux/src/licenses_page.c) */
+	if (!strncmp(name, "licenses.", 9))
+		return licenses_page_value(name, value, size);
 	/* (GOAT H1's Settings': menu_functions.c's goat_settings.inc) */
 	if (!strncmp(name, "goat.", 5))
 		return pc_menu_goat_value(name, value, size);
@@ -921,6 +939,11 @@ static struct screen_place const screen_places[] =
 	the maps, their copies: game_data_page.c; the maps the lists have, told
 	each frame) */
 	{ "game_data", "screens\\game_data", screen_game_data_frame, NULL },
+	/* (Settings' LICENSES, as PROFILES' ABOUT's LICENSES › opens it: the
+	licenses this build carries, and the one chosen's text, as the list's
+	A opens it: licenses_page.c) */
+	{ "licenses", "screens\\licenses", NULL, NULL },
+	{ "license_text", "screens\\license_text", NULL, NULL },
 	/* (the on-screen keyboard, a pop-up: keyboard.c opens it, reads its
 	input each frame it is drawn and takes every event of its own) */
 	{ "keyboard", "screens\\keyboard", keyboard_frame, NULL, NULL, keyboard_event, keyboard_screen_closed },
@@ -3040,6 +3063,24 @@ static boolean screen_call_game_data(struct widget_instance *widget, struct even
 	(void)event;
 	*deleted = FALSE;
 	return game_data_page_action(name, screen_action_row) != 0;
+}
+
+/* Settings' LICENSES' actions (port/linux/src/licenses_page.c), the row
+given: the row's license's text opened in screens/license_text.xml */
+static boolean screen_call_licenses(struct widget_instance *widget, struct event_record *event, char const *name,
+	boolean *deleted)
+{
+	int open_deleted = FALSE;
+
+	*deleted = FALSE;
+	if (!licenses_page_action(name, screen_action_row))
+		return FALSE;
+	if (!strcmp(name, "licenses open"))
+	{
+		menu_screen_open_named(widget, event, "license_text", &open_deleted);
+		*deleted = open_deleted != 0;
+	}
+	return TRUE;
 }
 
 /* GOAT H1's Settings' actions (menu_functions.c's goat_settings.inc), the

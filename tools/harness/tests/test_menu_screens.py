@@ -296,6 +296,11 @@ def test_actions_registered():
             assert '"data."' in value, binding
             assert f'"{binding}"' in re.search(r"\nint game_data_page_value\(.*?\n\}\n",
                                                 read("port/linux/src/game_data_page.c"), re.S).group(0), binding
+        elif binding.startswith("licenses."):
+            # (Settings' LICENSES', port/linux/src/licenses_page.c's licenses_page_value)
+            assert '"licenses."' in value, binding
+            assert f'"{binding}"' in re.search(r"\nint licenses_page_value\(.*?\n\}\n",
+                                                read("port/linux/src/licenses_page.c"), re.S).group(0), binding
         else:
             assert f'"{binding}"' in value, binding
     sources =re.findall(r'"([^"]+)"', re.search(r"screen_source_names\[\] =\n\{\n(.*?)\n\};", source,

@@ -1168,6 +1168,11 @@ struct settings_spec_row const settings_spec_rows[] =
 		"about", SETTINGS_SPEC_ACTION, 0,
 		"", "", "", "",
 		"about version build system info copy report details", "" },
+	{ "S275", 7, "ABOUT", "LICENSES",
+		"main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen",
+		"licenses", SETTINGS_SPEC_ACTION, 0,
+		"", "", "", "",
+		"licenses license legal open source credits copyright notices attribution", "" },
 	{ "S274", 7, "ABOUT", "REPORT A PROBLEM",
 		"main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen",
 		"report", SETTINGS_SPEC_ACTION, 0,
@@ -1391,5 +1396,5 @@ short const settings_spec_quick[] =
 };
 
 short const settings_spec_tab_count = 10;
-short const settings_spec_row_count = 273;
+short const settings_spec_row_count = 274;
 short const settings_spec_quick_count = 0;
