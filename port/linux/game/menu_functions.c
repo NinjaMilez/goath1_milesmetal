@@ -3154,6 +3154,10 @@ static boolean settings_condition_term(struct widget_instance *list, char const 
 	it is on, its row on another page than the anti-aliasing it replaces) */
 	if (!strcmp(name, "temporal_upscale"))
 		return halo_temporal_upscale_drawn() != 0;
+	/* (display.high_res_hud on, its row on another page: the headshot
+	indicator's, which draws its dot in the high-res reticles) */
+	if (!strcmp(name, "high_res_hud_on"))
+		return config_boolean("display.high_res_hud") != 0;
 	/* (... NVIDIA DLSS too: where its module and an NVIDIA GPU are) */
 	if (!strcmp(name, "temporal_dlss"))
 		return halo_temporal_dlss_drawn() != 0;
@@ -3285,14 +3289,15 @@ static void settings_rows_conditions(struct widget_instance *list)
 
 		if (!strcmp(row->kind, "section") || !strcmp(row->kind, "button"))
 			continue;
-		snprintf(name, sizeof(name), "op_%s", row->key);
+		settings_widget_name(name, sizeof(name), "op_", row->key, "");
 		if ((widget = named(list, name, 0)) == NULL)
 			continue;
 		if (row->when && settings_condition_runs(row->when))
 			widget->visible = settings_condition(list, row->when);
 		if (row->enabled)
 		{
-			snprintf(name, sizeof(name), "%s_spinner", row->key);
+			/* port: cut short as the instance's name is (a long key's spinner) */
+			settings_widget_name(name, sizeof(name), "", row->key, "_spinner");
 			row_dim(widget, named(widget, name, 0), !settings_condition(list, row->enabled));
 		}
 	}
@@ -4873,11 +4878,16 @@ static short settings_segments(struct widget_instance *row, struct widget_instan
 	*spinner = NULL;
 	if (!model_row || !model_row->key)
 		return 0;
-	snprintf(name, sizeof(name), "%s_spinner", model_row->key);
+	/* (the names cut short as the instances' are: allow_headshot_indicator's
+	spinner is allow_headshot_indicator_spinne) */
+	settings_widget_name(name, sizeof(name), "", model_row->key, "_spinner");
 	*spinner = named(row, name, 0);
 	for (count = 0; count < SETTINGS_SEGMENTS_MOST; count++)
 	{
-		snprintf(name, sizeof(name), "%s_seg%d", model_row->key, count);
+		char suffix[8];
+
+		snprintf(suffix, sizeof(suffix), "_seg%d", count);
+		settings_widget_name(name, sizeof(name), "", model_row->key, suffix);
 		if ((segments[count] = named(row, name, 0)) == NULL)
 			break;
 	}
@@ -5473,6 +5483,9 @@ static struct
 	wchar_t const *label;
 	short group;
 	boolean essential;
+	/* a seat's control, whose keys are not taken from the others' nor
+	theirs from it (a key taken stays bound to the other kind) */
+	boolean seat;
 } const controls[] =
 {
 	{ "controls.move_forward", L"MOVE FORWARD", 0, TRUE },
@@ -5515,6 +5528,10 @@ static struct
 	and out, beside its cycle, player_control.c) */
 	{ "controls.zoom_in", L"ZOOM IN", 1, FALSE },
 	{ "controls.zoom_out", L"ZOOM OUT", 1, FALSE },
+	/* (VEHICLES': a seat's, which shares its keys with the others: the right
+	click is Zoom's on foot, Vehicle Secondary's in a seat with a second
+	trigger, source/input/input_abstraction.c) */
+	{ "controls.vehicle_secondary", L"SECONDARY FIRE", 4, FALSE, TRUE },
 };
 
 static struct
@@ -5710,7 +5727,8 @@ static void control_refuse(void)
 	ui_play_audio_feedback_sound(SOUND_ERROR);
 }
 
-/* the key or button taken (then bound to no other control), or cleared;
+/* the key or button taken (then bound to no other control of its kind: a
+seat's, or the others'), or cleared;
 not where a game control would be left with no key (its only key taken
 for another control, or cleared) */
 static void control_capture_poll(void)
@@ -5734,7 +5752,8 @@ static void control_capture_poll(void)
 			return;
 		for (other = 0; other < NUMBEROF(controls); other++)
 		{
-			if (other != control && control_left_without_key(other, NONE, name))
+			if (other != control && controls[other].seat == controls[control].seat &&
+				control_left_without_key(other, NONE, name))
 			{
 				control_refuse();
 				return;
@@ -5742,6 +5761,8 @@ static void control_capture_poll(void)
 		}
 		for (other = 0; other < NUMBEROF(controls); other++)
 		{
+			if (controls[other].seat != controls[control].seat)
+				continue;
 			for (other_slot = 0; other_slot < CONTROL_BINDINGS; other_slot++)
 			{
 				if (control_binding_taken_by(controls_screen.bindings[other][other_slot], name))

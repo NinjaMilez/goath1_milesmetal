@@ -449,6 +449,15 @@ static const struct config_setting config_settings[] =
 		"With display.lowered_reticle, how far below the middle the reticle\n"
 		"is, in percent of the view's height (0 to 30); 10 is about Halo 2's\n"
 		"and Halo 3's.", _scope_player },
+	{ "display.headshot_indicator", _config_boolean, "false", "HALO_HEADSHOT_INDICATOR", _environment_value,
+		_platform_all,
+		"A red dot in the stock pistol's and sniper rifle's reticle when the\n"
+		"shot, bent by the game's autoaim, would hit the aim assist's target's\n"
+		"head (red reticle or not), as later Halo games draw it,\n"
+		"in place of the sniper rifle's own; only with display.high_res_hud,\n"
+		"whose reticles have it. Not on a map's own weapons or reticles. Only\n"
+		"this machine's view changes. A network game's host may forbid it\n"
+		"(network.allow_headshot_indicator).", _scope_player },
 	{ "display.viewmodel_visible", _config_boolean, "true", "HALO_VIEWMODEL_VISIBLE", _environment_value, _platform_all,
 		"Draw the first-person weapon, hands and what is attached to them.\n"
 		"Off, they are not drawn; firing, animation, sound and lights go on.", _scope_player },
@@ -466,6 +475,14 @@ static const struct config_setting config_settings[] =
 		"Co-op and team games only (not Pro 2v2, nor a team game whose host\n"
 		"turned it off: game.spartan_link). \"small\", \"medium\" or \"large\"\n"
 		"feeds; \"off\": the key does nothing." },
+	{ "display.spartan_link_position", _config_string, "\"bottom\"", "HALO_SPARTAN_LINK_POSITION", _environment_value,
+		_platform_all,
+		"Where the Spartan link's feeds are (display.spartan_link): \"bottom\",\n"
+		"in a row beside the motion tracker; \"top\", hung from the view's top\n"
+		"edge between the HUD's panels." },
+	{ "display.spartan_link_stats", _config_boolean, "true", "HALO_SPARTAN_LINK_STATS", _environment_value, _platform_all,
+		"The teammate's name, shield and health under each Spartan link feed\n"
+		"(display.spartan_link); false, the feeds alone." },
 	{ "display.spartan_link_shown", _config_boolean, "false", "HALO_SPARTAN_LINK_SHOWN", _environment_value, _platform_all,
 		"Whether the Spartan link is shown (display.spartan_link): the key\n"
 		"turns it on and off and it stays so from game to game, each player\n"
@@ -1289,10 +1306,11 @@ static const struct config_setting config_settings[] =
 		"does: the same input as a controller's, in every game. Crouched, the\n"
 		"slower of the two. On foot only; controllers and the touch controls\n"
 		"have their sticks.", _scope_keyboard },
-	{ "input.walk_speed", _config_string, "\"tracker\"", "HALO_WALK_SPEED", _environment_value, _platform_all,
-		"How fast the keys walk: \"tracker\", as fast as a player can go and\n"
-		"stay off the enemies' motion trackers (the map's threshold, the\n"
-		"player's speeds); or a percentage of the full speed, 10 to 90.", _scope_keyboard },
+	{ "input.walk_speed", _config_string, "\"50\"", "HALO_WALK_SPEED", _environment_value, _platform_all,
+		"How fast the keys walk: a percentage of the full speed, 10 to 90 (50\n"
+		"by default: half a run, faster than a crouch); or \"tracker\", as fast\n"
+		"as a player can go and stay off the enemies' motion trackers (the\n"
+		"map's threshold, the player's speeds: about 14% of a run).", _scope_keyboard },
 	{ "input.mouse_sensitivity", _config_real, "5.73", "HALO_MOUSE_SENSITIVITY", _environment_value, _platform_desktop,
 		"How far the view turns for the mouse's movement, on " CONFIG_MOUSE_MARK " scale:\n"
 		"0.022 degrees a count of the mouse times this, with no acceleration,\n"
@@ -1335,6 +1353,14 @@ static const struct config_setting config_settings[] =
 		"(audio.hit_sounds, each player's own). false forbids them, for your\n"
 		"players and an OpenH1 game's clients (the game's settings carry it,\n"
 		"read in the lobby); a Legacy game's clients cannot be told." },
+	{ "network.allow_headshot_indicator", _config_boolean, "false", "HALO_NET_ALLOW_HEADSHOT_INDICATOR",
+		_environment_value, _platform_all,
+		"Host: whether the players of your games may see their headshot\n"
+		"indicator (display.headshot_indicator, each player's own). Off unless\n"
+		"the host turns it on, as vehicle hijacking is. true allows it, for\n"
+		"your players and an OpenH1 game's clients (the game's settings carry\n"
+		"it, read in the lobby). A Legacy host cannot say, so its clients\n"
+		"show none." },
 	{ "network.predict_hits", _config_boolean, "true", "HALO_NET_PREDICT_HITS", _environment_value, _platform_all,
 		"Client of a GOAT H1 game: show your hits on other players at once\n"
 		"(the shield's flare and break, the flinch, the death), before the\n"
@@ -1547,6 +1573,13 @@ static const struct config_setting config_settings[] =
 	{ "controls.zoom_out", _config_string, "\"\"", "HALO_KEY_ZOOM_OUT", _environment_value, _platform_all,
 		"Zooming the scope out a step, as MCC does, to no zoom at all. \"Wheel\n"
 		"Down\" zooms out with the mouse's wheel. Unbound by default.", _scope_keyboard },
+	{ "controls.vehicle_secondary", _config_string, "\"Mouse Right\"", "HALO_KEY_VEHICLE_SECONDARY",
+		_environment_value, _platform_all,
+		"Firing a vehicle's second weapon (the Scorpion's machine gun, the\n"
+		"Banshee's fuel rod), as Halo PC's right click did, and a controller's\n"
+		"left trigger does. In such a seat these keys do only this; elsewhere\n"
+		"what else they are bound to (Zoom's right click). Throw Grenade fires\n"
+		"it too.", _scope_keyboard },
 	{ "controls.switch_weapon", _config_string, "\"Wheel, 1\"", "HALO_KEY_SWITCH_WEAPON", _environment_value,
 		_platform_all,
 		"Switching weapons.", _scope_keyboard },
@@ -1681,6 +1714,19 @@ static const struct config_setting config_settings[] =
 		"of this computer's reads it as its map begins; in a network game the\n"
 		"host's decides, read in the lobby; a Legacy game, and OpenCE's\n"
 		"players, always walk over (OpenCE's way)." },
+	{ "game.scenario_help", _config_boolean, "false", "HALO_SCENARIO_HELP", _environment_value, _platform_all,
+		"The campaign's help screens, which pause the game the first time a\n"
+		"player drives a Scorpion or a Banshee on Normal (the levels' scripts'\n"
+		"display_scenario_help). false: not shown, the scripts going on as if\n"
+		"they had been and closed; true: shown, as the Xbox and Halo PC did." },
+	{ "campaign.bigger_battles", _config_string, "\"off\"", "HALO_BIGGER_BATTLES", _environment_value, _platform_all,
+		"The campaign's battles, solo, split screen and co-op this computer\n"
+		"hosts: \"2x\" or \"3x\" makes each squad of enemies a level places that\n"
+		"many times as large, after co-op's EXTRA ENEMIES grew it (the two\n"
+		"multiply; on Legendary half as many of these extras); \"off\": the\n"
+		"original's. Read as a level begins; a loaded save keeps the size it was\n"
+		"played at. Settings > Interface > Campaign, and BATTLE in the co-op\n"
+		"host's lobby." },
 	{ "game.spartan_link", _config_boolean, "true", "HALO_GAME_SPARTAN_LINK", _environment_value, _platform_all,
 		"Hosting a team game: whether its players may show their Spartan link\n"
 		"(display.spartan_link); false, nobody's shows in it. Co-op always\n"
@@ -1688,10 +1734,12 @@ static const struct config_setting config_settings[] =
 		"lobby's and Host Controls' SPARTAN LINK change it); a Legacy game's\n"
 		"OpenCE players have none." },
 	{ "game.vehicle_hijack", _config_boolean, "false", "HALO_VEHICLE_HIJACK", _environment_value, _platform_all,
-		"Halo 2's boarding: a player beside an enemy's Ghost, Warthog or landed\n"
-		"Banshee holds the action button to leap at the seat, throw the rider\n"
-		"out and take it (never the Scorpion, a turret or a passenger's seat;\n"
-		"never an ally). The campaign and multiplayer alike. A game of this\n"
+		"Halo 2's boarding: a player near an enemy's Ghost, Warthog or low or\n"
+		"hovering Banshee, standing or passing them, holds the action button to\n"
+		"leap at the seat, throw the rider out and take it; on the Scorpion they\n"
+		"ride its top and beat on the hatch (melee) until the driver dies (never\n"
+		"a turret or a passenger's seat; never an ally; never a vehicle coming\n"
+		"at them). The campaign and multiplayer alike. A game of this\n"
 		"computer's reads it as its map begins; in a network game the host's\n"
 		"decides, read in the lobby (Host Controls' VEHICLE HIJACKING changes\n"
 		"it during a game); a Legacy game never hijacks (OpenCE's way)." },
@@ -2610,6 +2658,12 @@ static const struct config_setting config_settings[] =
 	{ "debug.spartan_link_open", _config_boolean, "false", "HALO_SPARTAN_LINK_OPEN", _environment_value, _platform_all,
 		"Open every local player's Spartan link as each game starts, without the\n"
 		"key (its tests: port/linux/game/spartan_link.c)." },
+	{ "debug.spartan_link_feed_rate", _config_integer, "0", "HALO_SPARTAN_LINK_FEED_RATE", _environment_value,
+		_platform_all,
+		"How often each Spartan link feed is drawn: 0 every frame, as the\n"
+		"screen is; else that many times a second, the feeds in turn, one a frame\n"
+		"at most, each image turned to its teammate's look between\n"
+		"(port/linux/game/spartan_link.c)." },
 	{ "debug.spartan_link_log", _config_boolean, "false", "HALO_SPARTAN_LINK_LOG", _environment_value, _platform_all,
 		"Log each Spartan link feed's camera as it is drawn (the tick, the local\n"
 		"player, the teammate, through their eyes, where it looks from and along,\n"
@@ -2641,17 +2695,20 @@ static const struct config_setting config_settings[] =
 		"wheel, the first player is dropped onto the vehicle's top to ride it, and\n"
 		"each frame logs where their view and the vehicle are drawn." },
 	{ "debug.network_test_hijack", _config_string, "\"\"", "HALO_NETWORK_TEST_HIJACK", _environment_value, _platform_all,
-		"\"<seconds>[:watch|:client]\": that many seconds into an automated test\n"
+		"\"<seconds>[:watch|:client][:empty][:moving][:vehicle=<name>]\", rounds\n"
+		"separated by \";\" (eight seconds apart at least): that many seconds into an automated test\n"
 		"game the host seats an enemy (a bot, else a split screen's second\n"
 		"player, else the campaign's nearest enemy that can drive it) in the\n"
 		"Ghost nearest the first player (or the vehicle\n"
-		"debug.network_test_vehicle_seat names; a campaign level's made first)\n"
-		"and holds it still a while; a second on it stands its own player (a\n"
+		"debug.network_test_vehicle_seat names, or the round's :vehicle=; a campaign\n"
+		"level's made first) and holds it still a while (:moving: drives it past the\n"
+		"jacker, stood two units ahead, at 4.5 units a second); a second on it stands its own player (a\n"
 		"split screen's first) at the driver's entrance, to hijack it, and the\n"
 		"other players off to its side, facing it (:client: another machine's\n"
 		"player jacks; :watch, a client's own: it watches). The jacker holds the\n"
 		"action button as debug.test_input's script says. Each machine saves a\n"
-		"frame a tick (hijack<tick>.bmp) from 1 second on to 7, and six\n"
+		"frame a tick (hijack<tick>.bmp, a later round's hijack<round>_<tick>.bmp)\n"
+		"from 1 second on to 7, and six\n"
 		"seconds on logs who drives it and where its riders went\n"
 		"(vehicle_hijack.c). Empty never." },
 	{ "debug.network_test_vehicle_seat", _config_string, "\"\"", "HALO_NETWORK_TEST_VEHICLE_SEAT", _environment_value,
@@ -5258,6 +5315,7 @@ static const struct
 	{ "display.hud_button_style_ps", { "ps_classic", "ps_gems", "ps_dark_gems", "ps_modern", NULL }, NULL },
 	{ "display.hud_button_style_switch", { "switch_classic", "switch_gems", "switch_modern", NULL }, NULL },
 	{ "display.spartan_link", { "small", "medium", "large", "off", NULL }, NULL },
+	{ "display.spartan_link_position", { "bottom", "top", NULL }, NULL },
 	{ "display.menus", { "pc", "xbox", NULL }, NULL },
 	{ "display.menu_engine", { "classic", "new", NULL }, NULL },
 	{ "display.menu_cursor", { "off", "small", "medium", "large", "extra_large", NULL }, "medium" },
@@ -5320,6 +5378,7 @@ static const struct
 	{ "network.shield_effects", { "stock", "glow", "light_show", "overshield", "glow_overshield",
 		"light_show_overshield", "players", NULL }, NULL },
 	{ "network.coop_enemies_mode", { "none", "per_player", "multiplier", NULL }, NULL },
+	{ "campaign.bigger_battles", { "off", "2x", "3x", NULL }, NULL },
 	{ "streamer.slurs", { "off", "severe", "strong", "mild", NULL }, NULL },
 	{ "streamer.swearing", { "off", "severe", "strong", "mild", NULL }, NULL },
 	{ "streamer.insults", { "off", "severe", "strong", "mild", NULL }, NULL },

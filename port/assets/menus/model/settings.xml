@@ -428,7 +428,7 @@
 		<button key="button_cancel" kind="cancel" run="port settings cancel" help="Leaves Settings without keeping any change."/>
 	</screen>
 	<screen name="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/interface_settings_screen" kind="settings" layout="tab" geometry="tall" tab="INTERFACE">
-		<about>The HUD, the players' names, the scoreboard and the chat.</about>
+		<about>The HUD, the players' names, the scoreboard, the chat and the campaign.</about>
 		<section key="section_0" title="HUD"/>
 		<row key="high_res_hud" kind="choice" setting="display.high_res_hud" label="HIGH-RES HUD" crumb="INTERFACE › HUD">
 			<help>Draws the HUD from sharp high-resolution redraws. Off draws the game's own pictures.</help>
@@ -447,7 +447,10 @@
 		<row key="streaming_speedrun" kind="link" label="STREAMING &amp; SPEEDRUN ›" crumb="INTERFACE › HUD" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/streaming/streaming_screen">
 			<help>A state file for stream overlays, an on-screen input display, the match timer, and practice keys for speedrunners.</help>
 		</row>
-		<section key="section_5" title="MULTIPLAYER"/>
+		<row key="campaign" kind="link" label="CAMPAIGN ›" crumb="INTERFACE › HUD" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/campaign/campaign_screen">
+			<help>The campaign's battles: every enemy squad two or three times as large.</help>
+		</row>
+		<section key="section_6" title="MULTIPLAYER"/>
 		<row key="player_names" kind="choice" setting="display.player_names" label="PLAYER NAMES" crumb="INTERFACE › MULTIPLAYER" search_choices="all allies enemies">
 			<help>In multiplayer, whose names are drawn above their heads.</help>
 			<choice shown="ALL" value="all"/>
@@ -479,7 +482,7 @@
 			<choice shown="TEAMMATE'S VIEW" value="teammates"/>
 			<choice shown="DEATH CAMERA" value="off"/>
 		</row>
-		<section key="section_11" title="CHAT"/>
+		<section key="section_12" title="CHAT"/>
 		<row key="text_chat" kind="choice" setting="display.text_chat" label="TEXT CHAT" crumb="INTERFACE › CHAT">
 			<help>Shows the text chat. Hide draws none of its lines, and its keys and D-pad Up open nothing.</help>
 			<choice shown="SHOW" value="true"/>
@@ -1066,6 +1069,17 @@
 			<help>How far below the middle the lowered reticle sits, in percent of the screen's height. 10 is about Halo 2's and 3's.</help>
 			<note>Click the number (or press A) to type any from 0 to 30.</note>
 		</row>
+		<row key="headshot_indicator" kind="choice" setting="display.headshot_indicator" label="HEADSHOT INDICATOR" crumb="VIDEO › FIRST PERSON" search="crosshair headshot" enabled="high_res_hud_on">
+			<help>A red dot in the pistol's and the sniper rifle's reticle when the shot would hit the head, as later Halo games show it. Only the stock weapons on the stock maps, with the High-Res HUD on (Interface › HUD).</help>
+			<note>Aiming is not changed: the dot only shows what the shot already does. Only your screen changes. In network games, only where the host allows it.</note>
+			<choice shown="ON" value="true"/>
+			<choice shown="OFF" value="false"/>
+		</row>
+		<row key="allow_headshot_indicator" kind="choice" setting="network.allow_headshot_indicator" label="ALLOW HEADSHOT DOT" crumb="VIDEO › FIRST PERSON">
+			<help>In the games you host, whether the players may see their headshot indicator. Off unless you turn it on. Players in a Legacy game never see it.</help>
+			<choice shown="YES" value="true"/>
+			<choice shown="NO" value="false"/>
+		</row>
 		<row key="passenger_third_person" kind="choice" setting="display.passenger_third_person" label="PASSENGER VIEW" crumb="VIDEO › FIRST PERSON" search_choices="behind seat">
 			<help>Riding in a Warthog or a Scorpion in the campaign and co-op: the view from behind the vehicle, or from your seat. Behind, the weapon cannot zoom.</help>
 			<choice shown="BEHIND" value="true"/>
@@ -1361,12 +1375,13 @@
 	</screen>
 	<screen name="main_menu/settings_select/player_setup/player_profile_edit/controls_setup/controls_settings_screen" kind="settings" layout="page" geometry="tall">
 		<section key="section_0" title="KEYBOARD AND MOUSE"/>
-		<row key="group" kind="choice" label="SHOW" crumb="CONTROLS › KEY BINDINGS" search_choices="movement weapons actions communication">
-			<help>Which of the actions to show: movement, weapons, actions or communication.</help>
+		<row key="group" kind="choice" label="SHOW" crumb="CONTROLS › KEY BINDINGS" search_choices="movement weapons actions communication vehicles">
+			<help>Which of the actions to show: movement, weapons, actions, communication or vehicles.</help>
 			<choice shown="MOVEMENT" value="0"/>
 			<choice shown="WEAPONS" value="1"/>
 			<choice shown="ACTIONS" value="2"/>
 			<choice shown="COMMUNICATION" value="3"/>
+			<choice shown="VEHICLES" value="4"/>
 		</row>
 		<section key="section_2" title="ACTIONS"/>
 		<row key="command_1" kind="binding" label="" crumb="CONTROLS › KEY BINDINGS">
@@ -1403,7 +1418,7 @@
 			<choice shown="TOGGLE" value="toggle"/>
 		</row>
 		<row key="walk_speed" kind="choice" setting="input.walk_speed" label="WALK SPEED" crumb="CONTROLS › KEY BINDINGS" search_choices="tracker">
-			<help>How fast you walk. Tracker: as fast as you can and still stay off the enemies' motion trackers. Or a part of your full speed.</help>
+			<help>How fast you walk, as a part of your full speed (50% by default). Tracker: as fast as you can and still stay off the enemies' motion trackers.</help>
 			<choice shown="TRACKER" value="tracker"/>
 			<choice shown="10%" value="10"/>
 			<choice shown="20%" value="20"/>
@@ -1724,6 +1739,18 @@
 		<button key="button_ok" kind="ok" run="port settings keep" help="Saves your changes, on this page and every tab, and applies them."/>
 		<button key="button_cancel" kind="cancel" run="port settings page cancel" help="Goes back without these changes."/>
 	</screen>
+	<screen name="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/campaign/campaign_screen" kind="settings" layout="page" geometry="tall" title="CAMPAIGN">
+		<section key="section_0" title="BATTLES"/>
+		<row key="bigger_battles" kind="choice" setting="campaign.bigger_battles" label="BIGGER BATTLES" crumb="INTERFACE › CAMPAIGN">
+			<help>Every enemy squad in the campaign is two or three times as large, solo, split screen and co-op you host (on top of co-op's Extra Enemies). Legendary gets half as many extras. Starts with the next level; a saved game keeps its own.</help>
+			<choice shown="OFF" value="off"/>
+			<choice shown="2X" value="2x"/>
+			<choice shown="3X" value="3x"/>
+		</row>
+		<button key="button_defaults" kind="defaults" run="port settings defaults" help="Puts this page's settings back to their defaults."/>
+		<button key="button_ok" kind="ok" run="port settings keep" help="Saves your changes, on this page and every tab, and applies them."/>
+		<button key="button_cancel" kind="cancel" run="port settings page cancel" help="Goes back without these changes."/>
+	</screen>
 	<screen name="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/spartan_link/spartan_link_screen" kind="settings" layout="page" geometry="tall" title="SPARTAN LINK">
 		<section key="section_0" title="SPARTAN LINK"/>
 		<row key="spartan_link_shown" kind="choice" setting="display.spartan_link_shown" label="SPARTAN LINK" crumb="INTERFACE › SPARTAN LINK">
@@ -1737,6 +1764,16 @@
 			<choice shown="MEDIUM" value="medium"/>
 			<choice shown="LARGE" value="large"/>
 			<choice shown="OFF" value="off"/>
+		</row>
+		<row key="spartan_link_position" kind="choice" setting="display.spartan_link_position" label="POSITION" crumb="INTERFACE › SPARTAN LINK" search_choices="bottom top">
+			<help>Where the teammates' views are: Bottom in a row beside the motion tracker, Top along the top of the screen between the HUD's panels.</help>
+			<choice shown="BOTTOM" value="bottom"/>
+			<choice shown="TOP" value="top"/>
+		</row>
+		<row key="spartan_link_stats" kind="choice" setting="display.spartan_link_stats" label="TEAMMATE STATS" crumb="INTERFACE › SPARTAN LINK">
+			<help>Shows each teammate's name, shield and health under their view. Off shows the views alone.</help>
+			<choice shown="ON" value="true"/>
+			<choice shown="OFF" value="false"/>
 		</row>
 		<button key="button_defaults" kind="defaults" run="port settings defaults" help="Puts this page's settings back to their defaults."/>
 		<button key="button_ok" kind="ok" run="port settings keep" help="Saves your changes, on this page and every tab, and applies them."/>

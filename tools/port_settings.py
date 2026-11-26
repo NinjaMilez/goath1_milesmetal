@@ -849,7 +849,7 @@ KEY_BINDINGS = ("controls_setup", "controls_settings_screen")
 # Key Bindings: the keyboard and mouse's actions, in groups (the order of
 # port/linux/game/menu_functions.c's table of them), and its rows for a
 # group's actions (the most a group has), each its action's two bindings
-CONTROL_GROUPS = ["MOVEMENT", "WEAPONS", "ACTIONS", "COMMUNICATION"]
+CONTROL_GROUPS = ["MOVEMENT", "WEAPONS", "ACTIONS", "COMMUNICATION", "VEHICLES"]
 CONTROL_ROWS = 9
 # (an action's row's help, the same for each: its name and keys are the
 # screen's, each frame; GOAT H1's KEY FOR AN ACTION's too)
@@ -865,6 +865,9 @@ STREAMING = ("interface_settings/streaming", "streaming_screen")
 # (Interface's SPARTAN LINK: display.spartan_link_shown and display.spartan_link,
 # port/linux/game/spartan_link.c)
 SPARTAN_LINK = ("interface_settings/spartan_link", "spartan_link_screen")
+# (Interface's CAMPAIGN: campaign.bigger_battles, port/linux/game/coop_enemies.c;
+# the campaign's gameplay, a page of its own outside Online)
+CAMPAIGN_PAGE = ("interface_settings/campaign", "campaign_screen")
 # (Online's multiplayer rules, the host's choice in a network game, a page of
 # their own once Online had no room for VEHICLE HIJACKING)
 GAMEPLAY = ("network_setup/gameplay", "gameplay_screen")
@@ -1262,7 +1265,7 @@ PAGES = {
     },
     "interface_settings": {
         "screen": "interface_settings_screen", "tab": "INTERFACE",
-        "about": "The HUD, the players' names, the scoreboard and the chat.",
+        "about": "The HUD, the players' names, the scoreboard, the chat and the campaign.",
         "rows": [
             (SECTION, "HUD"),
             ("HIGH-RES HUD", "display.high_res_hud", ON_OFF,
@@ -1284,6 +1287,9 @@ PAGES = {
             ("STREAMING & SPEEDRUN ›", None, _page_screen(*STREAMING),
              "A state file for stream overlays, an on-screen input display, the match timer, and practice keys "
              "for speedrunners.", None),
+            # (the campaign's own gameplay, outside Online: BIGGER BATTLES)
+            ("CAMPAIGN ›", None, _page_screen(*CAMPAIGN_PAGE),
+             "The campaign's battles: every enemy squad two or three times as large.", None),
             (SECTION, "MULTIPLAYER"),
             ("PLAYER NAMES", "display.player_names",
              [("ALL", "all"), ("ALLIES", "allies"), ("ENEMIES", "enemies"), ("NONE", "none")],
@@ -1734,6 +1740,16 @@ PAGES = {
             ("RETICLE LOWERED BY", "display.lowered_reticle_amount", LOWERED_RETICLE_AMOUNTS,
              "How far below the middle the lowered reticle sits, in percent of the screen's height. 10 is about "
              "Halo 2's and 3's.|Click the number (or press A) to type any from 0 to 30.", None),
+            ("HEADSHOT INDICATOR", "display.headshot_indicator", ON_OFF,
+             "A red dot in the pistol's and the sniper rifle's reticle when the shot would hit the head, as "
+             "later Halo games show it. Only the stock weapons on the stock maps, with the High-Res HUD on (Interface "
+             "› HUD).|Aiming is not changed: the dot only shows what the shot already does. Only your screen "
+             "changes. In network games, only where the host allows it.", None),
+            # (the host's rule for its games: network_standard.c's
+            # network_standard_headshot_indicator_allowed, as hit sounds')
+            ("ALLOW HEADSHOT DOT", "network.allow_headshot_indicator", YES_NO,
+             "In the games you host, whether the players may see their headshot indicator. Off unless you turn "
+             "it on. Players in a Legacy game never see it.", None),
             ("PASSENGER VIEW", "display.passenger_third_person", [("BEHIND", "true"), ("SEAT", "false")],
              "Riding in a Warthog or a Scorpion in the campaign and co-op: the view from behind the vehicle, or "
              "from your seat. Behind, the weapon cannot zoom.", None),
@@ -1907,7 +1923,7 @@ PAGES = {
             # keys, are its controls_update's, each frame)
             (SECTION, "KEYBOARD AND MOUSE"),
             ("SHOW", None, [(group, str(index)) for index, group in enumerate(CONTROL_GROUPS)],
-             "Which of the actions to show: movement, weapons, actions or communication.", None, "group"),
+             "Which of the actions to show: movement, weapons, actions, communication or vehicles.", None, "group"),
             (SECTION, "ACTIONS"),
             *[("", None, None, CONTROL_ACTION_HELP, None, f"command_{n}") for n in range(1, CONTROL_ROWS + 1)],
             # (the keys' Walk, controls.walk: port/linux/game/keyboard_walk.c;
@@ -1918,8 +1934,8 @@ PAGES = {
              "movement keys move you slowly, as a stick pushed a little does.", None),
             ("WALK SPEED", "input.walk_speed",
              [("TRACKER", "tracker")] + [(f"{percent}%", str(percent)) for percent in range(10, 100, 10)],
-             "How fast you walk. Tracker: as fast as you can and still stay off the enemies' motion trackers. "
-             "Or a part of your full speed.", None),
+             "How fast you walk, as a part of your full speed (50% by default). Tracker: as fast as you can and "
+             "still stay off the enemies' motion trackers.", None),
         ],
     },
     GYRO[0]: {
@@ -2090,6 +2106,19 @@ PAGES = {
              "always has it. Online: the host's choice.", None),
         ],
     },
+    CAMPAIGN_PAGE[0]: {
+        "screen": CAMPAIGN_PAGE[1], "title": "CAMPAIGN",
+        "rows": [
+            # (port/linux/game/coop_enemies.c: solo, split screen and a co-op
+            # game this computer hosts (the lobby's BATTLE too), read as a
+            # level begins; a saved game keeps its own)
+            (SECTION, "BATTLES"),
+            ("BIGGER BATTLES", "campaign.bigger_battles", [("OFF", "off"), ("2X", "2x"), ("3X", "3x")],
+             "Every enemy squad in the campaign is two or three times as large, solo, split screen and co-op you "
+             "host (on top of co-op's Extra Enemies). Legendary gets half as many extras. Starts with the next "
+             "level; a saved game keeps its own.", None),
+        ],
+    },
     SPARTAN_LINK[0]: {
         "screen": SPARTAN_LINK[1], "title": "SPARTAN LINK",
         "rows": [
@@ -2104,6 +2133,11 @@ PAGES = {
              [("SMALL", "small"), ("MEDIUM", "medium"), ("LARGE", "large"), ("OFF", "off")],
              "How large the teammates' views are. Off turns the Spartan link off altogether: its key and D-pad "
              "Down do nothing.", None),
+            ("POSITION", "display.spartan_link_position", [("BOTTOM", "bottom"), ("TOP", "top")],
+             "Where the teammates' views are: Bottom in a row beside the motion tracker, Top along the top of the "
+             "screen between the HUD's panels.", None),
+            ("TEAMMATE STATS", "display.spartan_link_stats", ON_OFF,
+             "Shows each teammate's name, shield and health under their view. Off shows the views alone.", None),
         ],
     },
     STREAMING[0]: {
@@ -2355,7 +2389,8 @@ SETTINGS_SEARCH_WORDS = {
     "lod": ["model_detail"],
     "interpolation": ["interpolation"],
     "hz": ["refresh_rate", "sim_rate"], "tickrate": ["sim_rate"],
-    "crosshair": ["lowered_reticle", "lowered_reticle_amount"],
+    "crosshair": ["lowered_reticle", "lowered_reticle_amount", "headshot_indicator"],
+    "headshot": ["headshot_indicator"],
     "viewmodel": ["viewmodel_visible", "viewmodel_fov", "weapon_position"],
     "gun": ["viewmodel_visible", "viewmodel_fov", "weapon_position"],
     "aim": ["aim_style", "modern_aim_acceleration_angle", "modern_aim_acceleration_threshold",
@@ -2988,6 +3023,9 @@ SETTINGS_ROW_ENABLED = {
     # helmet rim's depth)
     "snap_turn_angle": "!turn=smooth", "smooth_turn_speed": "!turn=snap",
     "visor_energy": "!visor_effects=false", "helmet_rim_depth": "!helmet_rim=0",
+    # (the headshot indicator's dot is in the high-res reticles: Interface's
+    # HIGH-RES HUD, menu_functions.c's high_res_hud_on)
+    "headshot_indicator": "high_res_hud_on",
 }
 
 

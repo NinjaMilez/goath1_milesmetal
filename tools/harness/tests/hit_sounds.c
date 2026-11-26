@@ -13,6 +13,7 @@ the record's bit and the module's state (config.inc).
 */
 
 #include "harness.h"
+#include <math.h>
 
 #define SET_FLAG(f, b, v) ((v) ? ((f) |= (unsigned)FLAG(b)) : ((f) &= (unsigned)~FLAG(b)))
 #define csmemcpy memcpy
@@ -77,11 +78,13 @@ static long IDirectSoundBuffer_Play(IDirectSoundBuffer *buffer, unsigned long a,
 static short const hit_sound_pcm[HIT_SOUND_SAMPLES] = { 0, 100, -100, 0 };
 
 /* Custom Edition's sounds.map (custom_edition_sounds.c): Halo PC's hit sound, mono 16-bit at 22.05 kHz, played at
-its tag's pitch of 0.6, when the machine has it */
+its tag's pitch of 0.6 and gain (Custom Edition's 1), when the machine has it */
 static boolean custom_edition_present;
+static real custom_edition_gain = 1.f;
 static int custom_edition_reads;
 static char custom_edition_name[64];
-static short *custom_edition_sounds_resource_sound(char const *name, long *frame_count, long *rate, real *pitch)
+static short *custom_edition_sounds_resource_sound(char const *name, long *frame_count, long *rate, real *pitch,
+	real *gain)
 {
 	short *samples;
 
@@ -94,6 +97,7 @@ static short *custom_edition_sounds_resource_sound(char const *name, long *frame
 	*frame_count = 300;
 	*rate = 22050;
 	*pitch = 0.6f;
+	*gain = custom_edition_gain;
 	return samples;
 }
 
@@ -120,6 +124,7 @@ static boolean hit_sounds_setting = TRUE;
 /* (the second split screen player's own audio.hit_sounds) */
 static boolean hit_sounds_setting_2 = TRUE;
 static boolean allow_setting = TRUE;
+static boolean allow_headshot_setting = TRUE;
 static unsigned long changes = 1;
 /* player_settings.h's: a reader's slots, a local player's own setting */
 #define PLAYER_SETTINGS_SLOTS 5
@@ -135,6 +140,8 @@ static int config_boolean(char const *name)
 {
 	if (!strcmp(name, "network.allow_hit_sounds"))
 		return allow_setting;
+	if (!strcmp(name, "network.allow_headshot_indicator"))
+		return allow_headshot_setting;
 	if (!strcmp(name, "game.auto_pickup") || !strcmp(name, "game.enhanced_animations") ||
 		!strcmp(name, "game.spartan_link"))
 		return TRUE;
@@ -162,6 +169,8 @@ static struct
 	boolean hosting_hold_to_pick_up;
 	boolean hosting_classic_turning;
 	boolean hosting_no_hit_sounds;
+	/* (the headshot indicator's host rule, made as hit sounds' is) */
+	boolean hosting_no_headshot_indicator;
 	boolean hosting_no_direct_camera;
 	boolean hosting_vehicle_hijack;
 	/* (the Spartan link's host rule, stamped with the rest) */
@@ -173,6 +182,7 @@ static short game_connection(void) { return connection; }
 static struct network_game *network_game_get_game(void) { return &record; }
 static long network_standard_server_rate(boolean in_lobby) { return network_standard_globals.hosting ? 60 : 0; }
 static boolean network_standard_hit_sounds_allowed(void);
+static boolean network_standard_headshot_indicator_allowed(void);
 /* (no Pro 2v2 game: test_pro_rules.py's) */
 static boolean network_standard_pro_hosting(void) { return FALSE; }
 
@@ -218,6 +228,31 @@ int main(int argc, char **argv)
 			"the buffer does not hold Halo PC's sound");
 		CHECK(the_buffers[last_played].rate == 13230, "it plays at %lu Hz, not 22050 * 0.6",
 			the_buffers[last_played].rate);
+		/* (at Custom Edition's volume: its tag's 1 times multiplayer_hit_sound_volume's 0.2, -1397 millibels, as
+		Halo PC's and Custom Edition's DirectSound volume, not the beep's) */
+		CHECK(the_buffers[last_played].volume == -1397, "it plays at %ld millibels, not -1397",
+			the_buffers[last_played].volume);
+		return 0;
+	}
+	/* a sounds.map whose tag gives it another gain: that times 0.2 (0.25: 0.05, -2602 millibels) */
+	CASE("custom-edition-gain")
+	{
+		custom_edition_present = TRUE;
+		custom_edition_gain = 0.25f;
+		CHECK(hit(LOCAL, REMOTE, 0.2f, 0.f, 0) == 1, "no sound");
+		CHECK(the_buffers[last_played].volume == -2602, "it plays at %ld millibels, not -2602",
+			the_buffers[last_played].volume);
+		return 0;
+	}
+	/* a gain as DirectSound's volume: 2000 log10 of it, toward zero, within -10000 and 0 */
+	CASE("millibels")
+	{
+		CHECK(hit_sounds_millibels(1.f) == 0 && hit_sounds_millibels(2.f) == 0, "a gain of 1 or more is not 0");
+		CHECK(hit_sounds_millibels(0.2f) == -1397, "0.2 is %ld millibels, not -1397", hit_sounds_millibels(0.2f));
+		CHECK(hit_sounds_millibels(0.5f) == -602, "0.5 is %ld millibels, not -602", hit_sounds_millibels(0.5f));
+		CHECK(hit_sounds_millibels(0.f) == -10000 && hit_sounds_millibels(-1.f) == -10000 &&
+			hit_sounds_millibels(1e-6f) == -10000, "no gain is not DSBVOLUME_MIN");
+		CHECK(hit_sounds_millibels(NAN) == -10000, "no number is not DSBVOLUME_MIN");
 		return 0;
 	}
 	/* without it, the beep made for this build */
@@ -227,6 +262,7 @@ int main(int argc, char **argv)
 		CHECK(custom_edition_reads == 1, "sounds.map looked for %d times", custom_edition_reads);
 		CHECK(the_buffers[last_played].size == sizeof(hit_sound_pcm) && the_buffers[last_played].first == 0 &&
 			the_buffers[last_played].rate == HIT_SOUND_RATE, "the buffer does not hold the beep");
+		CHECK(the_buffers[last_played].volume == HIT_SOUND_VOLUME, "the beep's volume is not HIT_SOUND_VOLUME");
 		return 0;
 	}
 	/* none for a player's own damage, no damage, another machine's or a bot's player, no victim */
@@ -324,6 +360,47 @@ int main(int argc, char **argv)
 		CHECK(hit(LOCAL, REMOTE, 0.2f, 0.f, 0) == 0, "a beep on a client of a host that forbids them");
 		network_standard_globals.joined = FALSE;
 		CHECK(hit(LOCAL, REMOTE, 0.2f, 0.f, 0) == 1, "no beep in a Legacy game");
+		return 0;
+	}
+	/* the headshot indicator's rule (headshot_indicator.c's), the hit sounds' way: a host's own, read in the
+	lobby; its record's bit for an OpenH1 client, never for an OpenCE machine nor from a Legacy host; a game of
+	this machine's own may, a Legacy game's client may not (its host cannot allow it) */
+	CASE("headshot-rule")
+	{
+		struct network_game const *copy;
+
+		CHECK(network_standard_headshot_indicator_allowed(), "forbidden in a game of this machine's own");
+		connection = _game_connection_network_server;
+		network_standard_globals.hosting = TRUE;
+		network_standard_stamp_game(&record, TRUE);
+		CHECK(network_standard_headshot_indicator_allowed(), "forbidden on a host that allows it");
+		CHECK(!TEST_FLAG(record.standard_flags, _network_game_no_headshot_indicator_bit), "the record forbids it");
+		allow_headshot_setting = FALSE;
+		changes++;
+		network_standard_stamp_game(&record, FALSE);
+		CHECK(network_standard_headshot_indicator_allowed(), "the host's rule changed during the game");
+		network_standard_stamp_game(&record, TRUE);
+		CHECK(TEST_FLAG(record.standard_flags, _network_game_no_headshot_indicator_bit),
+			"the record does not forbid it");
+		CHECK(!TEST_FLAG(record.standard_flags, _network_game_no_hit_sounds_bit), "the hit sounds' bit set");
+		CHECK(!network_standard_headshot_indicator_allowed(), "allowed on a host that forbids it");
+		copy = network_standard_game_for_machine(&record, TRUE);
+		CHECK(!TEST_FLAG(copy->standard_flags, _network_game_no_headshot_indicator_bit),
+			"an OpenCE machine's record forbids it");
+		connection = _game_connection_network_client;
+		network_standard_globals.hosting = FALSE;
+		network_standard_globals.joined = TRUE;
+		allow_headshot_setting = TRUE;
+		CHECK(!network_standard_headshot_indicator_allowed(), "a client of a host that forbids it took its own");
+		SET_FLAG(record.standard_flags, _network_game_no_headshot_indicator_bit, FALSE);
+		allow_headshot_setting = FALSE;
+		CHECK(network_standard_headshot_indicator_allowed(), "a client of a host that allows it took its own");
+		SET_FLAG(record.standard_flags, _network_game_no_headshot_indicator_bit, TRUE);
+		network_standard_globals.joined = FALSE;
+		CHECK(!network_standard_headshot_indicator_allowed(), "allowed in a Legacy game");
+		network_standard_stamp_game(&record, TRUE);
+		CHECK(!TEST_FLAG(record.standard_flags, _network_game_no_headshot_indicator_bit),
+			"a Legacy host's record forbids it");
 		return 0;
 	}
 	fprintf(stderr, "no case %s\n", case_name);
