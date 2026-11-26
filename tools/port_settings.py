@@ -2948,6 +2948,38 @@ SETTINGS_ROW_ENABLED = {
     # (the subtitles: MCC's install found, its pack's; the language while
     # they are on: subtitles.c's subtitles_available)
     "subtitles": "mcc_subtitles", "subtitles_language": "mcc_subtitles+subtitles=true",
+    # (user 2026-11-26 item 2: a row that does nothing while the row it
+    # depends on, on its page, is off is dimmed; each a "!<key>=<off>" term,
+    # so that a parent row not on the page, or not readable (a profile's
+    # without one), leaves it enabled)
+    # (the upscaler's sharpening, with no upscaler)
+    "temporal_aa_sharpness": "!temporal_aa=off",
+    # (Sound off: every volume, and the menus' sounds)
+    **{key: "!enabled=false" for key in ("volume", "music_volume", "dialogue_volume", "effects_volume",
+                                         "background_volume", "menu_sounds")},
+    "subtitles_plate": "mcc_subtitles+subtitles=true",
+    "input_device": "!voice_chat=off",
+    "shield_glow_intensity": "!shield_glow=false",
+    "hdr_mode": "!hdr=off", "hdr_paper_white_nits": "!hdr=off", "hdr_ui_nits": "!hdr=off", "hdr_sdr_curve": "!hdr=off",
+    "hdr_peak_nits": "!hdr=off", "hdr_gamut": "!hdr=off", "hdr_highlight_boost": "!hdr=off",
+    "panini_vertical": "!panini=0",
+    "lowered_reticle_amount": "!lowered_reticle=false",
+    # (the first-person weapon and hands hidden)
+    "viewmodel_fov": "!viewmodel_visible=false", "viewmodel_shield": "!viewmodel_visible=false",
+    "weapon_position": "!viewmodel_visible=false",
+    "overshield_layer_color": "!overshield_effect=false",
+    "rumble_strength": "!vibration=false",
+    **{key: "!gyro_aim=off" for key in ("gyro_sensitivity", "gyro_vertical_sensitivity", "gyro_space",
+                                        "gyro_smoothing")},
+    "look_acceleration_time": "!look_acceleration_strength=0",
+    "map_seed_upload": "!map_seed=false",
+    "player_name_scale": "!player_names=none",
+    "chat_style": "!text_chat=false",
+    "slurs": "!enabled=false", "swearing": "!enabled=false", "insults": "!enabled=false",
+    # (the headset's: a turn's own setting, the visor's shield energy, the
+    # helmet rim's depth)
+    "snap_turn_angle": "!turn=smooth", "smooth_turn_speed": "!turn=snap",
+    "visor_energy": "!visor_effects=false", "helmet_rim_depth": "!helmet_rim=0",
 }
 
 

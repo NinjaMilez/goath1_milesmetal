@@ -149,22 +149,22 @@
 			<help>Voice chat in network games (your microphone and the other players' voices' volume) and hit sounds.</help>
 		</row>
 		<section key="section_7" title="VOLUME"/>
-		<row key="volume" kind="slider" setting="audio.volume" label="MASTER VOLUME" crumb="AUDIO › VOLUME" least="0" most="110" step="1" typed_least="0" typed_most="110" whole="true" curve="volume">
+		<row key="volume" kind="slider" setting="audio.volume" label="MASTER VOLUME" crumb="AUDIO › VOLUME" enabled="!enabled=false" least="0" most="110" step="1" typed_least="0" typed_most="110" whole="true" curve="volume">
 			<help>The volume of everything the game plays. 100% is the Xbox's level; up to 200% is louder.</help>
 		</row>
-		<row key="music_volume" kind="slider" setting="audio.music_volume" label="MUSIC VOLUME" crumb="AUDIO › VOLUME" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
+		<row key="music_volume" kind="slider" setting="audio.music_volume" label="MUSIC VOLUME" crumb="AUDIO › VOLUME" enabled="!enabled=false" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
 			<help>The music's volume.</help>
 		</row>
-		<row key="dialogue_volume" kind="slider" setting="audio.dialogue_volume" label="DIALOGUE VOLUME" crumb="AUDIO › VOLUME" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
+		<row key="dialogue_volume" kind="slider" setting="audio.dialogue_volume" label="DIALOGUE VOLUME" crumb="AUDIO › VOLUME" enabled="!enabled=false" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
 			<help>The characters' speech: Cortana, the Marines and the cutscenes' lines.</help>
 		</row>
-		<row key="effects_volume" kind="slider" setting="audio.effects_volume" label="EFFECTS VOLUME" crumb="AUDIO › VOLUME" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
+		<row key="effects_volume" kind="slider" setting="audio.effects_volume" label="EFFECTS VOLUME" crumb="AUDIO › VOLUME" enabled="!enabled=false" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
 			<help>Every other sound: weapons, vehicles and the world.</help>
 		</row>
-		<row key="background_volume" kind="slider" setting="audio.background_volume" label="BACKGROUND VOLUME" crumb="AUDIO › VOLUME" when="desktop" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
+		<row key="background_volume" kind="slider" setting="audio.background_volume" label="BACKGROUND VOLUME" crumb="AUDIO › VOLUME" when="desktop" enabled="!enabled=false" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
 			<help>The volume while the game's window is in the background or minimized. 0% mutes it; 100% keeps it as it is.</help>
 		</row>
-		<row key="menu_sounds" kind="choice" setting="audio.menu_sounds" label="MENU SOUNDS" crumb="AUDIO › VOLUME">
+		<row key="menu_sounds" kind="choice" setting="audio.menu_sounds" label="MENU SOUNDS" crumb="AUDIO › VOLUME" enabled="!enabled=false">
 			<help>The menus' clicks and beeps as you move, choose and go back. Off keeps them quiet; the game's own sounds play as set.</help>
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
@@ -208,7 +208,7 @@
 			<choice shown="TRAD. CHINESE" value="chinese"/>
 			<choice shown="SIMP. CHINESE" value="chinese_simplified"/>
 		</row>
-		<row key="subtitles_plate" kind="choice" setting="display.subtitles_plate" label="SUBTITLE PLATE" crumb="AUDIO › SUBTITLES &amp; MORE" search_choices="standard solid">
+		<row key="subtitles_plate" kind="choice" setting="display.subtitles_plate" label="SUBTITLE PLATE" crumb="AUDIO › SUBTITLES &amp; MORE" search_choices="standard solid" enabled="mcc_subtitles+subtitles=true">
 			<help>The dark plate behind a subtitle. Standard is see-through; Solid is opaque for the clearest reading; None draws only the text and its outline.</help>
 			<choice shown="STANDARD" value="standard"/>
 			<choice shown="SOLID" value="solid"/>
@@ -248,7 +248,7 @@
 			<choice shown="OPEN MIC" value="open_mic"/>
 			<choice shown="OFF" value="off"/>
 		</row>
-		<row key="input_device" kind="choice" setting="audio.input_device" label="INPUT DEVICE" crumb="AUDIO › MULTIPLAYER" search="mic microphone" when="desktop">
+		<row key="input_device" kind="choice" setting="audio.input_device" label="INPUT DEVICE" crumb="AUDIO › MULTIPLAYER" search="mic microphone" when="desktop" enabled="!voice_chat=off">
 			<help>The microphone voice chat listens to.</help>
 			<choice shown="SYSTEM DEFAULT" value="default"/>
 		</row>
@@ -405,7 +405,7 @@
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
-		<row key="map_seed_upload" kind="choice" setting="network.map_seed_upload" label="UPLOAD LIMIT" crumb="ONLINE › MAP SHARING" when="desktop android">
+		<row key="map_seed_upload" kind="choice" setting="network.map_seed_upload" label="UPLOAD LIMIT" crumb="ONLINE › MAP SHARING" when="desktop android" enabled="!map_seed=false">
 			<help>The most of your upload that sending maps takes, so that the game keeps the rest.</help>
 			<choice shown="64 KB/S" value="64"/>
 			<choice shown="128 KB/S" value="128"/>
@@ -455,7 +455,7 @@
 			<choice shown="ENEMIES" value="enemies"/>
 			<choice shown="NONE" value="none"/>
 		</row>
-		<row key="player_name_scale" kind="choice" setting="display.player_name_scale" label="NAME SIZE" crumb="INTERFACE › MULTIPLAYER">
+		<row key="player_name_scale" kind="choice" setting="display.player_name_scale" label="NAME SIZE" crumb="INTERFACE › MULTIPLAYER" enabled="!player_names=none">
 			<help>How large the players' names are drawn.</help>
 			<choice shown="0.5x" value="0.5"/>
 			<choice shown="0.75x" value="0.75"/>
@@ -485,7 +485,7 @@
 			<choice shown="SHOW" value="true"/>
 			<choice shown="HIDE" value="false"/>
 		</row>
-		<row key="chat_style" kind="choice" setting="display.chat_style" label="CHAT TEXT" crumb="INTERFACE › CHAT" search_choices="colors white">
+		<row key="chat_style" kind="choice" setting="display.chat_style" label="CHAT TEXT" crumb="INTERFACE › CHAT" search_choices="colors white" enabled="!text_chat=false">
 			<help>Colors draws the names in their team's color; White draws it all white, as Custom Edition does.</help>
 			<choice shown="COLORS" value="colors"/>
 			<choice shown="WHITE" value="white"/>
@@ -679,7 +679,7 @@
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
-		<row key="shield_glow_intensity" kind="choice" setting="display.shield_glow_intensity" label="GLOW INTENSITY" crumb="VIDEO › ADVANCED GRAPHICS" search_choices="light">
+		<row key="shield_glow_intensity" kind="choice" setting="display.shield_glow_intensity" label="GLOW INTENSITY" crumb="VIDEO › ADVANCED GRAPHICS" search_choices="light" enabled="!shield_glow=false">
 			<help>Light Show: the shields' glow reaches three times as far, and is brighter. Online: the host's choice.</help>
 			<note>Default in Pro 2v2 games, for everyone.</note>
 			<choice shown="DEFAULT" value="default"/>
@@ -726,13 +726,13 @@
 			<choice shown="ON" value="on"/>
 			<choice shown="OFF" value="off"/>
 		</row>
-		<row key="hdr_mode" kind="choice" setting="display.hdr_mode" label="HDR MODE" crumb="VIDEO › BRIGHTNESS" search_choices="faithful punchy" when="hdr">
+		<row key="hdr_mode" kind="choice" setting="display.hdr_mode" label="HDR MODE" crumb="VIDEO › BRIGHTNESS" search_choices="faithful punchy" when="hdr" enabled="!hdr=off">
 			<help>Faithful keeps the picture and brightens its highlights. Punchy lifts the whole scene, as a remaster would.</help>
 			<note>The pictures are approximate: SDR cannot show HDR.</note>
 			<choice shown="FAITHFUL" value="faithful"/>
 			<choice shown="PUNCHY" value="punchy"/>
 		</row>
-		<row key="hdr_paper_white_nits" kind="choice" setting="display.hdr_paper_white_nits" label="PAPER WHITE" crumb="VIDEO › BRIGHTNESS" when="hdr">
+		<row key="hdr_paper_white_nits" kind="choice" setting="display.hdr_paper_white_nits" label="PAPER WHITE" crumb="VIDEO › BRIGHTNESS" when="hdr" enabled="!hdr=off">
 			<help>With HDR, how bright white surfaces and the HUD are, in nits. System matches your system's SDR brightness. Raise it in a bright room.</help>
 			<choice shown="SYSTEM" value="0"/>
 			<choice shown="80 NITS" value="80"/>
@@ -758,7 +758,7 @@
 			<choice shown="480 NITS" value="480"/>
 			<choice shown="500 NITS" value="500"/>
 		</row>
-		<row key="hdr_ui_nits" kind="choice" setting="display.hdr_ui_nits" label="UI BRIGHTNESS" crumb="VIDEO › BRIGHTNESS" search_choices="paper white" when="hdr">
+		<row key="hdr_ui_nits" kind="choice" setting="display.hdr_ui_nits" label="UI BRIGHTNESS" crumb="VIDEO › BRIGHTNESS" search_choices="paper white" when="hdr" enabled="!hdr=off">
 			<help>With HDR, how bright the HUD and the menus are, in nits, apart from the picture. Paper White keeps them where paper white is. The HUD's glows stay as far above it.</help>
 			<choice shown="PAPER WHITE" value="0"/>
 			<choice shown="80 NITS" value="80"/>
@@ -784,13 +784,13 @@
 			<choice shown="480 NITS" value="480"/>
 			<choice shown="500 NITS" value="500"/>
 		</row>
-		<row key="hdr_sdr_curve" kind="choice" setting="display.hdr_sdr_curve" label="SDR CURVE" crumb="VIDEO › BRIGHTNESS" search_choices="srgb" when="hdr">
+		<row key="hdr_sdr_curve" kind="choice" setting="display.hdr_sdr_curve" label="SDR CURVE" crumb="VIDEO › BRIGHTNESS" search_choices="srgb" when="hdr" enabled="!hdr=off">
 			<help>With HDR, how dark the darkest shadows are: the curve an SDR display shows them by. 2.2 is most PC monitors' and TVs', darker; sRGB is a Mac's. Auto picks sRGB on a Mac, 2.2 elsewhere.</help>
 			<choice shown="AUTO" value="auto"/>
 			<choice shown="SRGB" value="srgb"/>
 			<choice shown="2.2" value="2.2"/>
 		</row>
-		<row key="hdr_peak_nits" kind="choice" setting="display.hdr_peak_nits" label="PEAK BRIGHTNESS" crumb="VIDEO › BRIGHTNESS" when="hdr">
+		<row key="hdr_peak_nits" kind="choice" setting="display.hdr_peak_nits" label="PEAK BRIGHTNESS" crumb="VIDEO › BRIGHTNESS" when="hdr" enabled="!hdr=off">
 			<help>With HDR, the brightest your display shows, in nits, for a display that reports a wrong peak. System uses the one it reports. Only the highlights change.</help>
 			<choice shown="SYSTEM" value="0"/>
 			<choice shown="200 NITS" value="200"/>
@@ -810,12 +810,12 @@
 			<choice shown="3000 NITS" value="3000"/>
 			<choice shown="4000 NITS" value="4000"/>
 		</row>
-		<row key="hdr_gamut" kind="choice" setting="display.hdr_gamut" label="HIGHLIGHT COLORS" crumb="VIDEO › BRIGHTNESS" search_choices="srgb expanded" when="hdr">
+		<row key="hdr_gamut" kind="choice" setting="display.hdr_gamut" label="HIGHLIGHT COLORS" crumb="VIDEO › BRIGHTNESS" search_choices="srgb expanded" when="hdr" enabled="!hdr=off">
 			<help>With HDR, Expanded lets the brightest colors, like plasma and needler shards, grow more vivid than sRGB, keeping their hue. sRGB keeps the picture as it is.</help>
 			<choice shown="SRGB" value="srgb"/>
 			<choice shown="EXPANDED" value="expanded"/>
 		</row>
-		<row key="hdr_highlight_boost" kind="choice" setting="display.hdr_highlight_boost" label="HIGHLIGHT BOOST" crumb="VIDEO › BRIGHTNESS" search_choices="low medium high max" when="hdr">
+		<row key="hdr_highlight_boost" kind="choice" setting="display.hdr_highlight_boost" label="HIGHLIGHT BOOST" crumb="VIDEO › BRIGHTNESS" search_choices="low medium high max" when="hdr" enabled="!hdr=off">
 			<help>With HDR, brighter lights of the game's own: the sun's flares, glows, glowing particles, vehicle lights and panels. Off keeps the picture as it is. The HUD and menus stay as they are.</help>
 			<choice shown="OFF" value="0"/>
 			<choice shown="LOW" value="1"/>
@@ -919,7 +919,7 @@
 			<choice shown="AMD FSR" value="fsr"/>
 			<choice shown="GET DLSS" value="dlss"/>
 		</row>
-		<row key="temporal_aa_sharpness" kind="slider" setting="display.temporal_aa_sharpness" label="SHARPNESS" crumb="VIDEO › FRAME RATE &amp; SYNC" when="desktop+temporal_upscale+!vr desktop+temporal_metalfx+!vr android+temporal_upscale+!vr android+temporal_metalfx+!vr" least="0" most="1" step="0.05" typed_least="0" typed_most="1">
+		<row key="temporal_aa_sharpness" kind="slider" setting="display.temporal_aa_sharpness" label="SHARPNESS" crumb="VIDEO › FRAME RATE &amp; SYNC" when="desktop+temporal_upscale+!vr desktop+temporal_metalfx+!vr android+temporal_upscale+!vr android+temporal_metalfx+!vr" enabled="!temporal_aa=off" least="0" most="1" step="0.05" typed_least="0" typed_most="1">
 			<help>How much AMD FSR or Apple MetalFX sharpens its picture, which offsets the softness of a Render Resolution below 100%. Higher is crisper; too high outlines edges. Off adds no sharpening.</help>
 			<stop shown="OFF" value="0"/>
 			<stop shown="0.1" value="0.1"/>
@@ -1041,7 +1041,7 @@
 			<stop shown="0.75" value="0.75"/>
 			<stop shown="1" value="1"/>
 		</row>
-		<row key="panini_vertical" kind="slider" setting="display.panini_vertical" label="PANINI VERTICAL" crumb="VIDEO › FIRST PERSON" when="!vr_build" least="0" most="1" step="0.05" typed_least="0" typed_most="1">
+		<row key="panini_vertical" kind="slider" setting="display.panini_vertical" label="PANINI VERTICAL" crumb="VIDEO › FIRST PERSON" when="!vr_build" enabled="!panini=0" least="0" most="1" step="0.05" typed_least="0" typed_most="1">
 			<help>With Panini Projection on: straightens floors and ceilings above and below the middle, and stretches the sides taller. 0 keeps their shapes true.</help>
 			<note>Click the number (or press A) to type 0 to 1.</note>
 		</row>
@@ -1062,7 +1062,7 @@
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
-		<row key="lowered_reticle_amount" kind="slider" setting="display.lowered_reticle_amount" label="RETICLE LOWERED BY" crumb="VIDEO › FIRST PERSON" search="crosshair" least="1" most="25" step="1" typed_least="0" typed_most="30" whole="true" unit="%">
+		<row key="lowered_reticle_amount" kind="slider" setting="display.lowered_reticle_amount" label="RETICLE LOWERED BY" crumb="VIDEO › FIRST PERSON" search="crosshair" enabled="!lowered_reticle=false" least="1" most="25" step="1" typed_least="0" typed_most="30" whole="true" unit="%">
 			<help>How far below the middle the lowered reticle sits, in percent of the screen's height. 10 is about Halo 2's and 3's.</help>
 			<note>Click the number (or press A) to type any from 0 to 30.</note>
 		</row>
@@ -1143,7 +1143,7 @@
 			<choice shown="SHOW" value="true"/>
 			<choice shown="HIDE" value="false"/>
 		</row>
-		<row key="viewmodel_fov" kind="slider" setting="display.viewmodel_fov" label="WEAPON FIELD OF VIEW" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY" search="fov viewmodel gun" least="80" most="150" step="5" typed_least="20" typed_most="150" unit="°">
+		<row key="viewmodel_fov" kind="slider" setting="display.viewmodel_fov" label="WEAPON FIELD OF VIEW" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY" search="fov viewmodel gun" enabled="!viewmodel_visible=false" least="80" most="150" step="5" typed_least="20" typed_most="150" unit="°">
 			<help>How wide your weapon and hands are drawn, in degrees across a 16:9 screen: wider draws them smaller. Default keeps the weapon's own view.</help>
 			<note>Click the number (or press A) to type any from 20 to 150.</note>
 			<stop shown="DEFAULT" value="0"/>
@@ -1163,7 +1163,7 @@
 			<stop shown="145" value="145"/>
 			<stop shown="150" value="150"/>
 		</row>
-		<row key="weapon_position" kind="link" label="WEAPON POSITION ›" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY" search="viewmodel gun" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/first_person/weapon_position/weapon_position_screen">
+		<row key="weapon_position" kind="link" label="WEAPON POSITION ›" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY" search="viewmodel gun" enabled="!viewmodel_visible=false" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/first_person/weapon_position/weapon_position_screen">
 			<help>Moves and turns your weapon and hands on the screen, for every weapon and, in a game, for the one you hold.</help>
 		</row>
 		<section key="section_4" title="BODY"/>
@@ -1173,7 +1173,7 @@
 			<choice shown="OFF" value="false"/>
 		</row>
 		<section key="section_6" title="SHIELDS"/>
-		<row key="viewmodel_shield" kind="choice" setting="display.viewmodel_shield" label="ARM SHIELDS" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY">
+		<row key="viewmodel_shield" kind="choice" setting="display.viewmodel_shield" label="ARM SHIELDS" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY" enabled="!viewmodel_visible=false">
 			<help>When your shield takes a hit, its flare shows on your first-person arms too, as on your body, and fades as it does there. A full, untouched shield shows nothing.</help>
 			<note>An overshield stays lit on them with Overshield on, below.</note>
 			<choice shown="ON" value="true"/>
@@ -1207,7 +1207,7 @@
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
-		<row key="overshield_layer_color" kind="choice" setting="display.overshield_layer_color" label="OVERSHIELD COLOR" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY" search="colour" search_choices="layers red">
+		<row key="overshield_layer_color" kind="choice" setting="display.overshield_layer_color" label="OVERSHIELD COLOR" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY" search="colour" search_choices="layers red" enabled="!overshield_effect=false">
 			<help>The overshield's color as its layers drain, as your shield meter shows them: green while the green layer lasts, then red. Red keeps it red throughout.</help>
 			<choice shown="LAYERS" value="true"/>
 			<choice shown="RED" value="false"/>
@@ -1294,7 +1294,7 @@
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
-		<row key="rumble_strength" kind="choice" setting="input.rumble_strength" label="RUMBLE STRENGTH" crumb="CONTROLS › CONTROLLER" search="rumble haptics">
+		<row key="rumble_strength" kind="choice" setting="input.rumble_strength" label="RUMBLE STRENGTH" crumb="CONTROLS › CONTROLLER" search="rumble haptics" enabled="!vibration=false">
 			<help>How strongly the controller rumbles. 100% is the game's own; Vibration Off turns it off.</help>
 			<choice shown="OFF" value="0"/>
 			<choice shown="10%" value="10"/>
@@ -1417,7 +1417,7 @@
 			<choice shown="LEFT STICK" value="left_stick"/>
 			<choice shown="RIGHT STICK" value="right_stick"/>
 		</row>
-		<row key="gyro_sensitivity" kind="slider" setting="input.gyro_sensitivity" label="SENSITIVITY" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search="sens" when="gyro" least="0.25" most="8" step="0.05" typed_least="0.05" typed_most="20">
+		<row key="gyro_sensitivity" kind="slider" setting="input.gyro_sensitivity" label="SENSITIVITY" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search="sens" when="gyro" enabled="!gyro_aim=off" least="0.25" most="8" step="0.05" typed_least="0.05" typed_most="20">
 			<help>How far the view turns for each degree you turn the controller: 1 as far, 2 twice as far. Press A, or click the number, to type a value.</help>
 			<note>Zoomed in: as Zoom Aim Speed sets.</note>
 		</row>
@@ -1425,7 +1425,7 @@
 			<help>How far the view turns for each degree you turn this device, with the touch controls' Gyroscope aiming on: 1 as far, 2 twice as far. Press A, or tap the number, to type a value.</help>
 			<note>A controller's gyro has its own, shown while one is connected.</note>
 		</row>
-		<row key="gyro_vertical_sensitivity" kind="choice" setting="input.gyro_vertical_sensitivity" label="VERTICAL SENSITIVITY" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search="sens" when="gyro">
+		<row key="gyro_vertical_sensitivity" kind="choice" setting="input.gyro_vertical_sensitivity" label="VERTICAL SENSITIVITY" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search="sens" when="gyro" enabled="!gyro_aim=off">
 			<help>How far the view turns up and down, of how far it turns side to side. 1X turns it as far.</help>
 			<choice shown="0.25X" value="0.25"/>
 			<choice shown="0.5X" value="0.5"/>
@@ -1455,12 +1455,12 @@
 			<choice shown="1.5X" value="1.5"/>
 			<choice shown="2X" value="2"/>
 		</row>
-		<row key="gyro_space" kind="choice" setting="input.gyro_space" label="TURN AXIS" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search_choices="player space local" when="gyro">
+		<row key="gyro_space" kind="choice" setting="input.gyro_space" label="TURN AXIS" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search_choices="player space local" when="gyro" enabled="!gyro_aim=off">
 			<help>Player Space turns you as you turn the controller about the up direction, however you hold it: flat, upright or between. Local Space turns you about the controller's own axis, as if held flat.</help>
 			<choice shown="PLAYER SPACE" value="player"/>
 			<choice shown="LOCAL SPACE" value="local"/>
 		</row>
-		<row key="gyro_smoothing" kind="choice" setting="input.gyro_smoothing" label="SMOOTHING" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search_choices="low medium high" when="gyro">
+		<row key="gyro_smoothing" kind="choice" setting="input.gyro_smoothing" label="SMOOTHING" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search_choices="low medium high" when="gyro" enabled="!gyro_aim=off">
 			<help>Steadies the smallest motions, your hand's tremor, but never a real turn. Higher steadies faster motions, over a little longer. Off: every motion as it comes.</help>
 			<choice shown="OFF" value="off"/>
 			<choice shown="LOW" value="low"/>
@@ -1606,7 +1606,7 @@
 			<choice shown="1.75X" value="1.75"/>
 			<choice shown="2X" value="2"/>
 		</row>
-		<row key="look_acceleration_time" kind="choice" setting="input.look_acceleration_time" label="ACCELERATION TIME" crumb="CONTROLS › CONTROLLER › STICK SETTINGS" search="acceleration">
+		<row key="look_acceleration_time" kind="choice" setting="input.look_acceleration_time" label="ACCELERATION TIME" crumb="CONTROLS › CONTROLLER › STICK SETTINGS" search="acceleration" enabled="!look_acceleration_strength=0">
 			<help>How long the turn takes to reach its full speed while you hold the right stick at its edge, times the map's own (1 second on every stock map): 0.5X is twice as quick.</help>
 			<choice shown="0.25X" value="0.25"/>
 			<choice shown="0.5X" value="0.5"/>
@@ -1747,21 +1747,21 @@
 			<choice shown="OFF" value="false"/>
 		</row>
 		<section key="section_2" title="WORDS HIDDEN"/>
-		<row key="slurs" kind="choice" setting="streamer.slurs" label="SLURS" crumb="ONLINE › STREAMER MODE" search="censor" search_choices="severe strong mild">
+		<row key="slurs" kind="choice" setting="streamer.slurs" label="SLURS" crumb="ONLINE › STREAMER MODE" search="censor" search_choices="severe strong mild" enabled="!enabled=false">
 			<help>Slurs about race, sexuality, gender and disability.</help>
 			<choice shown="OFF" value="off"/>
 			<choice shown="SEVERE" value="severe"/>
 			<choice shown="STRONG &amp; WORSE" value="strong"/>
 			<choice shown="MILD &amp; WORSE" value="mild"/>
 		</row>
-		<row key="swearing" kind="choice" setting="streamer.swearing" label="SWEARING" crumb="ONLINE › STREAMER MODE" search="censor profanity" search_choices="severe strong mild">
+		<row key="swearing" kind="choice" setting="streamer.swearing" label="SWEARING" crumb="ONLINE › STREAMER MODE" search="censor profanity" search_choices="severe strong mild" enabled="!enabled=false">
 			<help>Swearing and sexual words. Strong and Worse leaves the mildest showing.</help>
 			<choice shown="OFF" value="off"/>
 			<choice shown="SEVERE" value="severe"/>
 			<choice shown="STRONG &amp; WORSE" value="strong"/>
 			<choice shown="MILD &amp; WORSE" value="mild"/>
 		</row>
-		<row key="insults" kind="choice" setting="streamer.insults" label="INSULTS" crumb="ONLINE › STREAMER MODE" search="censor" search_choices="severe strong mild">
+		<row key="insults" kind="choice" setting="streamer.insults" label="INSULTS" crumb="ONLINE › STREAMER MODE" search="censor" search_choices="severe strong mild" enabled="!enabled=false">
 			<help>Name-calling and insults that are not slurs.</help>
 			<choice shown="OFF" value="off"/>
 			<choice shown="SEVERE" value="severe"/>
