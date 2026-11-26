@@ -1373,7 +1373,7 @@ static void goat_stick_help(char const *name, char const *help, char *value, uns
 		snprintf(value, size, "%s", help);
 		return;
 	}
-	snprintf(value, size, "%.*sDefault is STICK TEST: the next 5%% step above the drift the Stick Test "
+	snprintf(value, size, "%.*sSTICK TEST: the next 5%% step above the drift the Stick Test "
 		"measured, or %s before it has run. RETAIL is the game's own, 27%%.%s", (int)(stock - help), help,
 		strstr(name, "right") ? "27%" : "24%", stock + strlen(GOAT_STICK_STOCK_DEFAULT));
 }
@@ -1388,6 +1388,19 @@ static boolean goat_stored_text(char const *name, char *text, unsigned int size)
 		return TRUE;
 	}
 	return setting_text(name, text, size, FALSE);
+}
+
+/* a setting's default (setting_text's): a stick's dead zone's, STICK TEST,
+the value it has unset (user 2026-11-26 item 12: the panel's default said
+RETAIL) */
+static boolean goat_default_text(char const *name, char *text, unsigned int size)
+{
+	if (goat_stick_dead_zone(name))
+	{
+		snprintf(text, size, "%s", GOAT_STICK_TEST);
+		return TRUE;
+	}
+	return setting_text(name, text, size, TRUE);
 }
 
 /* a choice row's value's index of its setting's values (NONE: none of
@@ -1485,19 +1498,21 @@ static void goat_value_text(struct goat_row const *listed, char *text, unsigned 
 /* port: whether a choice row is drawn as a slider's bar, its values its
 stops (feedback 2026-11-24-b: "Some items don't have sliders that should"):
 GOAT_LIST_LEAST values or more, each a number shown as one
-(its word starting with a digit), rising, but a word at either end (OFF,
-DEFAULT, AUTO); not Quality's (its CUSTOM) nor a stick's dead zone (its
-TEST). A click or a drag on the bar picks the nearest value (goat_pick),
-left and right step it, and A or a double click opens its list */
+(its word starting with a digit), rising, but words in a run at either end
+(OFF, DEFAULT, AUTO; a stick's dead zone's STICK TEST, RETAIL: user
+2026-11-26 item 13); not Quality's (its CUSTOM). A click or a drag on the
+bar picks the nearest value (goat_pick), left and right step it, and A
+opens its list */
 static boolean goat_choice_bar(struct goat_row const *listed, struct pc_menu_setting const *setting)
 {
 	char word[96];
 	double last = 0.0;
 	short index, numbers = 0;
+	boolean trailing = FALSE;
 
 	if (!listed || !listed->row || !setting || strcmp(listed->row->kind, "choice") ||
 		setting->value_count < GOAT_LIST_LEAST ||
-		goat_stick_dead_zone(setting->setting) || !strcmp(setting->setting, "display.graphics"))
+		!strcmp(setting->setting, "display.graphics"))
 	{
 		return FALSE;
 	}
@@ -1509,11 +1524,12 @@ static boolean goat_choice_bar(struct goat_row const *listed, struct pc_menu_set
 		goat_choice_word(listed, setting, index, word, sizeof(word));
 		if (!setting->values[index][0] || *after || word[0] < '0' || word[0] > '9')
 		{
-			if (index == 0 || index == setting->value_count - 1)
-				continue;
-			return FALSE;
+			/* (a word: before the numbers, or after them all) */
+			if (numbers)
+				trailing = TRUE;
+			continue;
 		}
-		if (numbers && number <= last)
+		if (trailing || (numbers && number <= last))
 			return FALSE;
 		last = number;
 		numbers++;
@@ -1565,7 +1581,7 @@ static short goat_choice_default(struct pc_menu_setting const *setting)
 	char fallback[96];
 	short index;
 
-	if (!setting || !setting_text(setting->setting, fallback, sizeof(fallback), TRUE))
+	if (!setting || !goat_default_text(setting->setting, fallback, sizeof(fallback)))
 		return NONE;
 	for (index = 0; index < setting->value_count; index++)
 	{
@@ -3757,7 +3773,7 @@ static void goat_help_more(struct goat_row const *listed, char const *name, char
 			goat_notice_unshown(stored, 1, slider->typed_least, slider->typed_most, 0, line, sizeof(line));
 		goat_help_add(more, sizeof(more), line);
 	}
-	if (!setting_text(key, fallback, sizeof(fallback), TRUE))
+	if (!goat_default_text(key, fallback, sizeof(fallback)))
 		fallback[0] = 0;
 	word[0] = 0;
 	if (choice)
