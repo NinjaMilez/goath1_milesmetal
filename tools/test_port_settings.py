@@ -58,7 +58,7 @@ def _rows_bottom(page, platforms, profile, layout=port_settings.SETTINGS_CLASSIC
             shown = False
         # (GOAT H1's menus' own rows, when="goat": with their menus on, GOAT Settings takes these pages' place
         # (menu_screen.c's pc_menu_goat_takes), so a page of the PC version's never shows them)
-        if port_settings.SETTINGS_ROW_WHEN.get(_key(entry)) == "goat":
+        if "goat" in port_settings.SETTINGS_ROW_WHEN.get(_key(entry), "").split("+"):
             shown = False
         # (one of the rows in the same place at most: Resolution's or Window
         # Size, the desktop's anti-aliasing or Android's)

@@ -746,6 +746,11 @@ MENU_FRAME_RATE_LIMITS = [("REFRESH", "0")] + [(str(n), str(n)) for n in (30, 60
 # display.gamma's: Halo PC's gamma, past 1 brighter; 1 none (d3d8_device.c's
 # GAMMA_LEAST and GAMMA_MOST)
 GAMMA = Slider(0.5, 2.0, 0.05, 0.5, 2.0)
+# display.color_filter's: the colour-blind correction filters
+# (port/linux/src/xgpu_colour_filter.c), and display.color_filter_strength's:
+# how far, 0 to 100 percent
+COLOR_FILTERS = [("OFF", "off"), ("PROTAN", "protan"), ("DEUTAN", "deutan"), ("TRITAN", "tritan")]
+COLOR_FILTER_STRENGTHS = Slider(0, 100, 5, 0, 100, whole=True, unit="%")
 # display.panini's: its strength, off (0) to 1; any of 0 to 1 typed; and
 # display.panini_vertical's, 0 to 1
 PANINI_STRENGTHS = Slider(0.0, 1.0, 0.25, 0.0, 1.0,
@@ -952,6 +957,11 @@ PAGES = {
              "How the game takes the screen. Fullscreen sets the display to the game's resolution. Borderless "
              "is a window as big as the screen that other windows can open over. Windowed is a window you move "
              "and resize. F11 switches between the window and the fullscreen kind set here.", "computer"),
+            # (display.monitor, R623: shown with more displays than one;
+            # port/linux/game/menu_tags.c adds the displays by name)
+            ("DISPLAY", "display.monitor", [("MAIN DISPLAY", "main")],
+             "Which display the game opens on, centred. Main display is the system's own main one. A display "
+             "unplugged stays chosen; until it is back, the game opens on the main one.", "computer"),
             # (in Window Size's place, the one the display mode shown uses:
             # SETTINGS_ROW_WHEN; port/linux/game/menu_tags.c
             # adds the display's resolutions, and puts the sizes that fit the
@@ -1083,6 +1093,18 @@ PAGES = {
             # (port/linux/game/subtitles.c's plate)
             ("SUBTITLE PLATE", "display.subtitles_plate", [("STANDARD", "standard"), ("SOLID", "solid"), ("NONE", "none")],
              "The dark plate behind a subtitle. Standard is see-through; Solid is opaque for the clearest reading; None draws only the text and its outline.", None),
+            (SECTION, "COLOR FILTER"),
+            # (display.color_filter, C126/V208: one 3x3 matrix over the whole
+            # frame in its last pass, xgpu_hdr.c's xgpu_hdr_color_filter_rows; not the VR
+            # build's: SETTINGS_ROW_WHEN)
+            ("COLOR FILTER", "display.color_filter", COLOR_FILTERS,
+             "Shifts the colours the game, the HUD and the menus show, so that reds and greens (Protan, Deutan) "
+             "or blues and yellows (Tritan) that look alike stand apart. Whites and greys stay as they are.",
+             None),
+            # (dimmed while the filter is off: SETTINGS_ROW_ENABLED)
+            ("FILTER STRENGTH", "display.color_filter_strength", COLOR_FILTER_STRENGTHS,
+             "How far the color filter shifts the colours: 100% fully, lower a little. Off shows the game as it is "
+             "drawn.|Click the number (or press A) to type any from 0 to 100.", None),
             (SECTION, "ADVANCED AUDIO"),
             # (port/linux/src/dsound_sdl.c's stereo spread)
             ("STEREO SPREAD", "audio.stereo_spread", STEREO_SPREADS,
@@ -2341,7 +2363,8 @@ SETTINGS_SEARCH_WORDS = {
     "bug": ["report"], "crash": ["report"],
     "intro": ["movies"],
     "lag": ["low_latency"],
-    "monitor": ["mode", "resolution", "refresh_rate"],
+    "monitor": ["mode", "resolution", "refresh_rate", "monitor"],
+    "screen": ["monitor"], "second": ["monitor"],
     "preset": ["graphics"],
 }
 # words that find no row but a place in the game that is not Settings': the
@@ -2839,6 +2862,8 @@ SETTINGS_ROW_WHEN = {
     # (Window Size the window's, Resolution fullscreen's and borderless's, in
     # one place; Refresh Rate fullscreen's)
     "resolution": "!mode=windowed", "window_size": "mode=windowed",
+    # (Display: GOAT Settings' alone, only with more than one display connected)
+    "monitor": "goat+displays",
     # (Render Resolution's AUTO where Metal has MetalFX: settings_condition_term's temporal_metalfx)
     "render_resolution": "!temporal_metalfx", "render_resolution_metalfx": "temporal_metalfx",
     "refresh_rate": "mode=fullscreen+refresh_rates",
@@ -2849,7 +2874,8 @@ SETTINGS_ROW_WHEN = {
     "max_fps": "vsync=false",
     # (the headset's menus have no desktop pointer; the VR build never curves
     # its frames, nor draws through the Panini projection)
-    "menu_cursor": "!vr", "gamma": "!vr_build", "panini": "!vr_build", "panini_vertical": "!vr_build",
+    "menu_cursor": "!vr", "gamma": "!vr_build", "color_filter": "!vr_build", "color_filter_strength": "!vr_build",
+    "panini": "!vr_build", "panini_vertical": "!vr_build",
     # (the VR build draws its eyes in 8 bits)
     "output_depth": "!vr_build",
     # (display.soft_particles: where the renderer draws it, Vulkan's;
@@ -2892,6 +2918,8 @@ SETTINGS_ROW_WHEN = {
 SETTINGS_ROW_ENABLED = {
     # (the flick's time while the flick stick is on)
     "flick_stick_time": "flick_stick=true",
+    # (the color filter's strength while a filter is chosen)
+    "color_filter_strength": "!color_filter=off",
     # (macOS's Metal and ProMotion set it: SET BY MACOS; its frame cap only
     # while it is on)
     "vrr": "!vrr_system",

@@ -12,7 +12,7 @@
 			<choice shown="BORDERLESS" value="borderless"/>
 			<choice shown="WINDOWED" value="windowed"/>
 		</row>
-		<row key="monitor" kind="choice" setting="display.monitor" label="DISPLAY" crumb="VIDEO › DISPLAY" search="monitor screen second" when="computer+displays">
+		<row key="monitor" kind="choice" setting="display.monitor" label="DISPLAY" crumb="VIDEO › DISPLAY" search="monitor screen second" search_choices="main display" when="computer+goat+displays">
 			<help>Which display the game opens on, centred. Main display is the system's own main one. A display unplugged stays chosen; until it is back, the game opens on the main one.</help>
 			<choice shown="MAIN DISPLAY" value="main"/>
 		</row>
@@ -90,7 +90,7 @@
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
-		<section key="section_12" title="GRAPHICS"/>
+		<section key="section_13" title="GRAPHICS"/>
 		<row key="graphics" kind="choice" setting="display.graphics" label="QUALITY" crumb="VIDEO › GRAPHICS" search="preset" search_choices="custom">
 			<help>Enhanced: smoother edges, sharper textures and shadows, smoother lighting. Classic looks as the Xbox did.</help>
 			<note>Changing one shows CUSTOM.</note>
@@ -214,7 +214,19 @@
 			<choice shown="SOLID" value="solid"/>
 			<choice shown="NONE" value="none"/>
 		</row>
-		<section key="section_4" title="ADVANCED AUDIO"/>
+		<section key="section_4" title="COLOR FILTER"/>
+		<row key="color_filter" kind="choice" setting="display.color_filter" label="COLOR FILTER" crumb="AUDIO › SUBTITLES &amp; MORE" search_choices="protan deutan tritan" when="!vr_build">
+			<help>Shifts the colours the game, the HUD and the menus show, so that reds and greens (Protan, Deutan) or blues and yellows (Tritan) that look alike stand apart. Whites and greys stay as they are.</help>
+			<choice shown="OFF" value="off"/>
+			<choice shown="PROTAN" value="protan"/>
+			<choice shown="DEUTAN" value="deutan"/>
+			<choice shown="TRITAN" value="tritan"/>
+		</row>
+		<row key="color_filter_strength" kind="slider" setting="display.color_filter_strength" label="FILTER STRENGTH" crumb="AUDIO › SUBTITLES &amp; MORE" when="!vr_build" enabled="!color_filter=off" least="0" most="100" step="5" typed_least="0" typed_most="100" whole="true" unit="%">
+			<help>How far the color filter shifts the colours: 100% fully, lower a little. Off shows the game as it is drawn.</help>
+			<note>Click the number (or press A) to type any from 0 to 100.</note>
+		</row>
+		<section key="section_7" title="ADVANCED AUDIO"/>
 		<row key="stereo_spread" kind="slider" setting="audio.stereo_spread" label="STEREO SPREAD" crumb="AUDIO › SUBTITLES &amp; MORE" least="0" most="1" step="0.05" typed_least="0" typed_most="1">
 			<help>How wide stereo sounds from mods and custom maps are heard: left and right from either side, narrowing with distance. 0 makes each one point. The game's own sounds play as on the Xbox.</help>
 		</row>

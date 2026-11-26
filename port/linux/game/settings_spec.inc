@@ -1018,6 +1018,16 @@ struct settings_spec_row const settings_spec_rows[] =
 		"subtitles_plate", SETTINGS_SPEC_SEGMENTED, 0,
 		"", "", "", "",
 		"plate background opacity subtitle caption readability contrast standard solid none", "" },
+	{ "S277", 6, "VISION", "COLOR FILTER",
+		"main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen",
+		"color_filter", SETTINGS_SPEC_SEGMENTED, 0,
+		"", "", "", "not with the VR build",
+		"color blind colour blindness protanopia deuteranopia tritanopia daltonize filter tint colorblind off protan deutan tritan", "" },
+	{ "S278", 6, "VISION", "FILTER STRENGTH",
+		"main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen",
+		"color_filter_strength", SETTINGS_SPEC_SLIDER, 0,
+		"S277", "Color filter is off", "", "not with the VR build",
+		"color filter strength amount intensity colour", "" },
 	{ "C003", 7, "LANGUAGE", "MENU LANGUAGE",
 		"main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen",
 		"menu_language", SETTINGS_SPEC_SEGMENTED, SETTINGS_SPEC_RESTART,
@@ -1401,5 +1411,5 @@ short const settings_spec_quick[] =
 };
 
 short const settings_spec_tab_count = 10;
-short const settings_spec_row_count = 275;
+short const settings_spec_row_count = 277;
 short const settings_spec_quick_count = 0;
