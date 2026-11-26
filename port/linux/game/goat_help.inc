@@ -48,6 +48,8 @@ static struct goat_help_line const goat_help_moving[] =
 	{ "SCROLLBAR", "Drag the bar at the right, or click along it. A middle click scrolls toward the pointer; click again to stop.",
 		NULL },
 	{ "HEADINGS", "Rows are grouped under headings. The focus steps past a heading.", NULL },
+	{ "SHOW ALL", "A long group shows its first 8 rows. A on SHOW ALL shows the rest; SHOW FEWER at its end hides them.",
+		NULL },
 	{ "DIMMED ROWS", "A dimmed row needs another setting first. Its panel says which, and A on it goes there.",
 		NULL },
 	{ "GOING BACK", "B or Esc goes back: from a page to its tab, from a tab out of Settings.", NULL },
@@ -73,7 +75,7 @@ static struct goat_help_line const goat_help_changes[] =
 	{ "CHANGED ROWS", "A changed row has a blue bar at its left, and its tab a dot, until the change is saved.",
 		NULL },
 	{ "CHANGES WAITING", "The count at the top right. A click on it, F1 or View lists them.", NULL },
-	{ "RESET", "X or Delete lets go of the change to the row chosen.", NULL },
+	{ "RESET", "X (as it is let go) or Delete lets go of the change to the row chosen.", NULL },
 	{ "APPLY", "Y or F saves every change. Settings stays up.", NULL },
 	{ "LEAVING", "B with changes waiting asks first: SAVE, DISCARD or CANCEL.", NULL },
 	{ "DISPLAY CHANGES", "A saved display change asks KEEP or REVERT. It reverts by itself after 20 seconds, and any other key gives it 20 more.",
@@ -96,6 +98,8 @@ static struct goat_help_line const goat_help_pins[] =
 static struct goat_help_line const goat_help_sliders[] =
 {
 	{ "STEPPING", "Left and right step a slider. After you change one with the pointer, the wheel steps it.",
+		NULL },
+	{ "BIG STEPS", "Hold X, or Shift on the keyboard, and press left or right to step a slider ten steps. Ctrl steps a tenth.",
 		NULL },
 	{ "THE BAR", "Drag the bar, or click along it, to set it.", NULL },
 	{ "TYPING A NUMBER", "On a slider that takes a number, A or a double-click types it. Enter keeps it, Esc forgets it.",

@@ -1656,8 +1656,37 @@ static boolean goat_choice_step(struct goat_row const *listed, short step, boole
 (settings_slider_function's left and right) */
 /* port: a step's scale from the keyboard (R581, R648): Shift ten steps,
 Ctrl a tenth of one (never below 1 for a whole number's), else one */
+/* port: big steps from a controller (user 2026-11-26): X held, left and
+right step a slider ten steps, as Shift does. The triggers are not used, as
+RT is RESTART NOW here. X alone is RESET still: it lets go of the row's
+change as it is released, if no step was taken while it was held */
+static struct
+{
+	boolean reset_waiting, stepped;
+	short reset_row;
+} goat_hold;
+
+static boolean goat_x_held(void)
+{
+	short gamepad;
+
+	for (gamepad = 0; gamepad < MAXIMUM_GAMEPADS; gamepad++)
+	{
+		struct gamepad_state const *state = input_get_gamepad_state(gamepad);
+
+		if (state && state->buttons[FIRST_GAMEPAD_ANALOG_BUTTON + _gamepad_analog_button_x] > 0)
+			return TRUE;
+	}
+	return FALSE;
+}
+
 static int goat_step_scale(void)
 {
+	if (goat_x_held())
+	{
+		goat_hold.stepped = TRUE;
+		return MENU_READOUT_COARSE;
+	}
 	if (input_key_is_down(_key_left_shift) || input_key_is_down(_key_right_shift))
 		return MENU_READOUT_COARSE;
 	if (input_key_is_down(_key_left_control) || input_key_is_down(_key_right_control))
@@ -1863,6 +1892,19 @@ static void goat_type_begin(struct widget_instance *widget, struct goat_row cons
 or as the on-screen keyboard closes (kept unless cancelled) */
 static void goat_type_frame(void)
 {
+	/* (X released: the RESET it held back, goat_hold) */
+	if (goat_hold.reset_waiting && !goat_x_held())
+	{
+		struct goat_row const *listed = goat_row_at(goat_hold.reset_row);
+
+		goat_hold.reset_waiting = FALSE;
+		if (!goat_hold.stepped && goat_hold.reset_row == goat.chosen && listed && !goat_link(listed) &&
+			goat_row_edited(listed))
+		{
+			settings_pending_remove(listed->row->setting);
+			ui_play_audio_feedback_sound(SOUND_CURSOR);
+		}
+	}
 	if (!goat.typing)
 		return;
 	if (goat.keyboard_up)
@@ -3207,6 +3249,15 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		/* (C15: X lets go of the row's change waiting) */
 		if (!goat_row_edited(listed))
 			return FALSE;
+		/* (the controller's X: as it is released, unless it stepped a
+		slider ten steps while held, goat_hold) */
+		if (goat_x_held())
+		{
+			goat_hold.reset_waiting = TRUE;
+			goat_hold.stepped = FALSE;
+			goat_hold.reset_row = goat.chosen;
+			return TRUE;
+		}
 		settings_pending_remove(listed->row->setting);
 		ui_play_audio_feedback_sound(SOUND_CURSOR);
 		return TRUE;
@@ -3233,6 +3284,9 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	{
 		short step = (short)(!strcmp(name, "goat left") ? -1 : 1);
 
+		/* (a step with X held: X's RESET not taken as it is released) */
+		if (goat_x_held())
+			goat_hold.stepped = TRUE;
 		if (!strcmp(listed->row->kind, "choice"))
 			changed = goat_choice_step(listed, step, FALSE);
 		else if (!strcmp(listed->row->kind, "slider"))
