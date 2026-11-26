@@ -131,6 +131,9 @@ centre's drop below the control's ring (clear of the words), its alpha */
 #define TALL_CONTROL_DEFAULT_DOT_ALPHA 0xCCUL
 #define TALL_CONTROL_CHOSEN 0x002244UL
 #define TALL_CONTROL_CHOSEN_RING 0x2299FFUL
+#define TALL_SLIDER_THUMB 0x8CC8FFUL
+#define TALL_SLIDER_THUMB_WIDTH 8.0f
+#define TALL_SLIDER_THUMB_RADIUS 2.5f
 #define TALL_CONTROL_WORDS 0xCCCCCCFFUL
 #define TALL_CONTROL_WORDS_BLUE 0x2895FFFFUL
 /* a tab's words, as blocks.xml's folder_tab (#FF2896FF) */
@@ -5251,6 +5254,27 @@ static void tall_control_draw(struct screen_tall *tall, struct widget_instance c
 
 					at = PIN(at, x0 + 2.0f, x1 - 3.0f);
 					menu_shape_rounded_box(at, y0 + 5.0f, at + 1.0f, y0 + 12.0f, 0.0f, 0.0f, notch, 0);
+				}
+				/* (its thumb at the value, as CE's sliders have it (user
+				2026-11-26): stock Settings' slider_thumb, a light blue tab in a
+				blue ring (tools/port_settings.py), the bar's height and a unit
+				over it each side, kept inside the track; under the value's
+				number, its ring alone, the number on the bar's own dark) */
+				{
+					struct widget_instance *words = row->choice[column_index][0];
+					real centre = PIN(filled, x0 + TALL_SLIDER_THUMB_WIDTH * 0.5f,
+						x1 - TALL_SLIDER_THUMB_WIDTH * 0.5f);
+					real half = words && words->visible && words->parameters.text_box.text ?
+						(real)pc_menu_text_width(words, (unsigned short const *)words->parameters.text_box.text) * 0.5f +
+						TALL_CONTROL_INSET : 0.0f;
+					boolean under = half > 0.0f && centre + TALL_SLIDER_THUMB_WIDTH * 0.5f > (x0 + x1) * 0.5f - half &&
+						centre - TALL_SLIDER_THUMB_WIDTH * 0.5f < (x0 + x1) * 0.5f + half;
+					unsigned long alpha = disabled ? 0x55UL : 0xFFUL;
+
+					menu_shape_rounded_box(centre - TALL_SLIDER_THUMB_WIDTH * 0.5f, y0 - 1.0f,
+						centre + TALL_SLIDER_THUMB_WIDTH * 0.5f, y1 + 1.0f, TALL_SLIDER_THUMB_RADIUS, 1.5f,
+						under ? 0 : (pixel32)(alpha << 24 | TALL_SLIDER_THUMB),
+						(pixel32)(alpha << 24 | TALL_CONTROL_CHOSEN_RING));
 				}
 			}
 			else if (control == MENU_TABLE_CONTROL_SEGMENTS)
