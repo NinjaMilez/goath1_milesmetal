@@ -24,8 +24,8 @@ not read as relief); the glow
 around it is an effect of the limb: an atmosphere whose colour leans toward
 each light, fading out over 7% of the radius.
 
-The constants are fitted to the retail sprite (Investigations/Galaxy-3D/
-planet: proto/planet.py). Nothing of the sprite is stored or shipped.
+The constants are fitted to the retail sprite (by a local fitting tool, not
+in this tree). Nothing of the sprite is stored or shipped.
 */
 
 #include "sky_planet.h"

@@ -463,7 +463,7 @@ void camera_pose_play_sound(char const *line)
 }
 
 /* a test's commands once a map has loaded (HALO_TEST_MAP_COMMANDS, a file
-the game's fopen finds, as d:\sweep.txt in the data root): init.txt's run
+the game's fopen finds, as sweep.txt on its d: data root): init.txt's run
 before the map is. Each line is "<seconds> <command>", run when the game has
 ticked that long since the load (camera_pose_map_commands_update, after the
 scripts' update), as the console runs it: place the listener

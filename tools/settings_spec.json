@@ -16873,5 +16873,5 @@
    "submenu": "HUD AND VISOR"
   }
  ],
- "_regroup": "B0 grouping applied by Investigations/GOAT-Menu-Redesign/Alpha/backlog/apply_regroup.py (GROUPING-PROPOSAL.md); dropped as repeats or state: C031, S265, S266, S267, S269, S270"
+ "_regroup": "B0 grouping applied by a local backlog tool (apply_regroup.py); dropped as repeats or state: C031, S265, S266, S267, S269, S270"
 }
