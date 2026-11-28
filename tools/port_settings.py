@@ -1073,6 +1073,16 @@ PAGES = {
             ("RESAMPLER", "audio.resampler", [("XBOX", "xbox"), ("CLEAN", "sinc"), ("CLASSIC", "linear")],
              "How sounds are converted to your speakers' rate. Xbox sounds as the Xbox did; Clean is clearer; "
              "Classic is brighter but harsher. Xbox and Classic cost a little less.", None),
+            # (port/linux/src/dsound_sdl.c's panned render and bass management;
+            # both read when the game starts)
+            ("SPEAKER RENDER", "audio.speaker_render", [("XBOX", "xbox"), ("PANNED", "panned")],
+             "On 5.1 and 7.1, how the sounds around you are placed. Xbox plays them from the front and back "
+             "pairs, as the Xbox did; Panned places each on every speaker around you, the center and sides too. "
+             "Takes effect when the game restarts.", "desktop"),
+            ("CROSSOVER", "audio.crossover_hz",
+             [("OFF", "0"), ("60 HZ", "60"), ("80 HZ", "80"), ("100 HZ", "100"), ("120 HZ", "120")],
+             "With Panned on 5.1 and 7.1, moves the bass of every speaker below this to the subwoofer, for "
+             "speakers too small for it. 80 Hz suits most. Takes effect when the game restarts.", "desktop"),
         ],
     },
     VOICE_CHAT[0]: {
@@ -2919,6 +2929,8 @@ SETTINGS_ROW_WHEN = {
     "hud_button_style": "high_res_hud=true",
     # (with vsync on the display paces the frames)
     "max_fps": "vsync=false",
+    # (the panned render's rows: GOAT features on a stock page)
+    "speaker_render": "goat_menus", "crossover_hz": "goat_menus",
     # (the headset's menus have no desktop pointer; the VR build never curves
     # its frames, nor draws through the Panini projection)
     "menu_cursor": "!vr", "gamma": "!vr_build", "panini": "!vr_build", "panini_vertical": "!vr_build",
