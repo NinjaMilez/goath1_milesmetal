@@ -154,6 +154,36 @@ static struct halo_menu_model_row const *goat_model_row(struct halo_menu_model_s
 	return NULL;
 }
 
+/* a page's row's label as GOAT Settings shows it: a tab's own words for it
+(its ref row's label=, the first tab's that has one), else the page row's */
+static char const *goat_label(struct halo_menu_model_screen const *page,
+	struct halo_menu_model_row const *shown)
+{
+	struct halo_menu_model const *model = menu_engine_model();
+	char name[32];
+	short tab;
+	long index;
+
+	if (!model || !page || !shown || !shown->key)
+		return shown ? shown->label : NULL;
+	for (tab = 0; tab < GOAT_TAB_COUNT; tab++)
+	{
+		struct halo_menu_model_screen const *screen;
+
+		snprintf(name, sizeof(name), "goat/%s", goat_tab_ids[tab]);
+		screen = goat_model_screen(name);
+		for (index = 0; screen && index < screen->row_count; index++)
+		{
+			struct halo_menu_model_row const *row = &model->rows[screen->first_row + index];
+
+			if (row->kind && !strcmp(row->kind, "ref") && row->label && row->open && row->key &&
+				!strcmp(row->open, page->name) && !strcmp(row->key, shown->key))
+				return row->label;
+		}
+	}
+	return shown->label;
+}
+
 static boolean goat_row_heading(short index)
 {
 	return index >= 0 && index < goat.count && !goat.rows[index].row;
@@ -816,7 +846,7 @@ static void goat_cell(short index, char const *column, int focused, struct menu_
 	{
 		char id[GOAT_PIN_LENGTH];
 
-		snprintf(text, sizeof(text), "%s", listed->row->label);
+		snprintf(text, sizeof(text), "%s", goat_label(listed->page, listed->row));
 		cell->edited = (short)goat_row_edited(listed);
 		if (goat_pin_id(listed, id, sizeof(id)))
 		{
@@ -998,7 +1028,7 @@ static void goat_changes_cell(short index, char const *column, int focused, stru
 	}
 	found = goat_pending_row(index, &listed);
 	if (!strcmp(column, "label"))
-		snprintf(text, sizeof(text), "%s", found ? listed.row->label : settings_pending.entries[index].name);
+		snprintf(text, sizeof(text), "%s", found ? goat_label(listed.page, listed.row) : settings_pending.entries[index].name);
 	else if (!strcmp(column, "value"))
 	{
 		text[0] = 0;
@@ -1108,7 +1138,7 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 			snprintf(value, size, "1");
 	}
 	else if (!strcmp(name, "goat.title"))
-		snprintf(value, size, "%s", listed ? listed->row->label : "");
+		snprintf(value, size, "%s", listed ? goat_label(listed->page, listed->row) : "");
 	else if (!strcmp(name, "goat.help"))
 	{
 		if (listed && listed->row->help)

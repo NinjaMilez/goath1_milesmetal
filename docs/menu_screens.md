@@ -935,7 +935,9 @@ one screen of six tabs (DISPLAY, GRAPHICS, AUDIO, CONTROLS, GAMEPLAY, SYSTEM), e
 Settings' pages under their sections' headings (the row source `goat.rows`). The tabs are the model's `goat/*`
 screens (`model/goat_settings.xml`, written by `tools/port_settings.py`'s `GOAT_TABS`): each row is a `ref` to a
 row of `model/settings.xml`, so its label, help, choices, slider and conditions are that page's own, and a row
-its page hides (`when`) is not shown. A dimmed row (`enabled`) is shown grey and takes no change. The network
+its page hides (`when`) is not shown. A tab gathers a page's rows in the page's order, or a section lists its rows
+in an order of its own; a `ref` may carry a `label` of its own, GOAT Settings' words for that row (the table, the
+panel's title and CHANGES), the page keeping its own. A dimmed row (`enabled`) is shown grey and takes no change. The network
 pages are not among them; SYSTEM's ONLINE opens Settings' own network tab.
 
 Its tabs are folders (`style="folder"`), a dot after each tab with a change waiting (`marked="goat.tab_edited"`),
