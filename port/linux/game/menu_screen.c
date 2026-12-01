@@ -701,7 +701,7 @@ static char const *const screen_binding_names[] =
 	"checkpoints.play",
 	"licenses.detail", "licenses.heading", "licenses.kind", "licenses.about", "licenses.title", "licenses.empty",
 	"goat.edited", "goat.tab_edited",
-	"goat.pins",
+	"goat.pins", "goat.menu.wheel",
 };
 
 /* the row sources a table may name (menu_table.h), and their names */

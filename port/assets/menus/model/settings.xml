@@ -344,6 +344,9 @@
 			<choice shown="LARGE" value="large"/>
 			<choice shown="EXTRA LARGE" value="extra_large"/>
 		</row>
+		<row key="menu_scroll_speed" kind="slider" setting="display.menu_scroll_speed" label="MENU SCROLL SPEED" crumb="CONTROLS › MOUSE AND KEYBOARD" when="computer+goat_menus" least="1" most="5" step="1" typed_least="1" typed_most="5" whole="true">
+			<help>How many rows the list moves for each notch of the mouse wheel.</help>
+		</row>
 		<row key="key_bindings" kind="link" label="KEY BINDINGS ›" crumb="CONTROLS › MOUSE AND KEYBOARD" search="keybinds keys" open="main_menu/settings_select/player_setup/player_profile_edit/controls_setup/controls_settings_screen">
 			<help>The keys and mouse buttons for each action, two for each.</help>
 		</row>
@@ -353,7 +356,7 @@
 			<choice shown="CONTROLLER" value="controller"/>
 			<choice shown="KEYBOARD" value="keyboard"/>
 		</row>
-		<section key="section_10" title="CONTROLLER"/>
+		<section key="section_11" title="CONTROLLER"/>
 		<row key="controller" kind="link" label="CONTROLLER ›" crumb="CONTROLS › CONTROLLER" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gamepad_setup_screen">
 			<help>The look sensitivity and inversion, the button and stick layouts, and vibration, kept in your player profile.</help>
 		</row>

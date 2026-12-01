@@ -395,6 +395,10 @@ static const struct config_setting config_settings[] =
 		"The menus' pointer for the mouse: the game's blue arrow, \"small\",\n"
 		"\"medium\", \"large\" or \"extra_large\" (18, 24, 32 or 40 of the menus'\n"
 		"480 lines tall, at any resolution), or \"off\" for the system's pointer." },
+	{ "display.menu_scroll_speed", _config_integer, "1", "HALO_MENU_SCROLL_SPEED", _environment_value, _platform_desktop,
+		"With GOAT H1's menus (display.goat_menus): the rows GOAT Settings' list
+"
+		"moves for each notch of the mouse wheel, 1 to 5; 1 as before." },
 	{ "display.direct_camera", _config_boolean, "true", "HALO_DIRECT_CAMERA", _environment_value, _platform_all,
 		"Point the view where the player aims now instead of where the last\n"
 		"tick left it: the view turns the frame the mouse, the touch swipe or\n"

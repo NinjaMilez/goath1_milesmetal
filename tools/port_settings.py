@@ -1216,6 +1216,10 @@ PAGES = {
               ("EXTRA LARGE", "extra_large")],
              "The menus' blue arrow for the mouse, and its size. The sizes keep their share of the screen at any "
              "resolution.|Off shows the system's pointer.", "computer"),
+            # (display.menu_scroll_speed: GOAT Settings' table's wheel=, its
+            # goat.menu.wheel binding; GOAT H1's menus' alone: SETTINGS_ROW_WHEN)
+            ("MENU SCROLL SPEED", "display.menu_scroll_speed", Slider(1, 5, 1, 1, 5, whole=True),
+             "How many rows the list moves for each notch of the mouse wheel.", "computer"),
             ("KEY BINDINGS ›", None, _page_screen(*KEY_BINDINGS),
              "The keys and mouse buttons for each action, two for each.", None),
             ("BUTTON PROMPTS", "input.button_prompts",
@@ -3120,7 +3124,7 @@ SETTINGS_ROW_WHEN = {
     # (the audio mode's row: a GOAT feature on a stock page)
     "propagation": "goat_menus",
     # (the speakers' and the menus' language's rows: settings GOAT Settings shows, on stock pages)
-    "channels": "goat_menus", "menu_language": "goat_menus",
+    "channels": "goat_menus", "menu_language": "goat_menus", "menu_scroll_speed": "goat_menus",
     # (the panned render's rows: GOAT features on a stock page)
     "speaker_render": "goat_menus", "crossover_hz": "goat_menus",
     # (the headset's menus have no desktop pointer; the VR build never curves
@@ -10319,7 +10323,8 @@ GOAT_TABS = [
                 ("VISION", [("audio_settings/advanced_audio", "color_filter"),
                             ("audio_settings/advanced_audio", "color_filter_strength")])], []),
     ("SYSTEM", [("LANGUAGE", [("profile_settings", "menu_language"), ("profile_settings", "keyboard_layout")]),
-                ("MENUS", [("mouse_settings", "menu_cursor"), ("video_settings/frame_rate", "movies")]),
+                ("MENUS", [("mouse_settings", "menu_cursor"), ("mouse_settings", "menu_scroll_speed"),
+                           ("video_settings/frame_rate", "movies")]),
                 ("MAPS AND MODS", [("network_setup/mcc_packages", "workshop_maps", "STEAM WORKSHOP MAPS"),
                                    ("network_setup/mcc_packages", "mcc_campaigns", "MCC CAMPAIGNS"),
                                    ("network_setup/mcc_packages", "mcc_collections"),

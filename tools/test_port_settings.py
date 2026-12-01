@@ -775,6 +775,22 @@ def test_goat_row_enabled():
     assert port_settings.GOAT_ROW_ENABLED["refresh_rate"] == "mode=fullscreen"
 
 
+def test_goat_menu_scroll_speed():
+    """MENU SCROLL SPEED (display.menu_scroll_speed): a slider of 1 to 5
+    rows on the Mouse page shown with the GOAT menus alone, on SYSTEM's
+    MENUS after MENU CURSOR; MENU CURSOR itself stays a stock row (negative
+    control)"""
+    entry = next(entry for entry in port_settings.PAGES["mouse_settings"]["rows"]
+                 if entry[0] != port_settings.SECTION and entry[1] == "display.menu_scroll_speed")
+    assert (entry[2].least, entry[2].most, entry[2].step, entry[2].whole) == (1, 5, 1, True)
+    assert port_settings.SETTINGS_ROW_WHEN["menu_scroll_speed"] == "goat_menus"
+    assert "goat_menus" not in port_settings.SETTINGS_ROW_WHEN.get("menu_cursor", "")
+    system = dict(port_settings.goat_tab_rows(next(sections for tab, sections, _ in port_settings.GOAT_TABS
+                                                   if tab == "SYSTEM")))
+    keys = [key for _, key, _ in system["MENUS"]]
+    assert keys.index("menu_scroll_speed") == keys.index("menu_cursor") + 1
+
+
 def test_goat_tabs():
     """GOAT Settings' tabs (display.goat_menus, GOAT_TABS): each tab's rows a
     row of Settings' model by its page's screen and key, none twice, every tab
