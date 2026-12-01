@@ -931,7 +931,7 @@ layouts"). With no controller connected the rows show their words and nothing ca
 
 `screens/goat_settings.xml` takes the place of Settings' first tab (`video_settings_screen`) while
 `display.goat_menus` is on (with `display.menu_engine` "new"; off, Settings keeps its own tabs and pages). It is
-one screen of seven tabs (DISPLAY, GRAPHICS, AUDIO, CONTROLS, GAMEPLAY, ACCESS, SYSTEM), each the rows of some of
+one screen of seven tabs (DISPLAY, GRAPHICS, AUDIO, CONTROLS, GAMEPLAY, ACCESS, SYSTEM), and HELP, each the rows of some of
 Settings' pages under their sections' headings (the row source `goat.rows`). The tabs are the model's `goat/*`
 screens (`model/goat_settings.xml`, written by `tools/port_settings.py`'s `GOAT_TABS`): each row is a `ref` to a
 row of `model/settings.xml`, so its label, help, choices, slider and conditions are that page's own, and a row
@@ -942,7 +942,11 @@ name a page the tabs do not have or the tab says more of what the row does. A di
 pages' own rows are not among them (only the rows of their GAMEPLAY and MCC pages, which play offline: GRAPHICS' MOTION,
 GAMEPLAY's RULES, SYSTEM's MAPS AND MODS); SYSTEM's ONLINE opens Settings' own network tab. CONTROLS' KEYS and ACTIONS
 list Key Bindings' and Button Remapping's actions as rows of their own (`bind`), which stand for those pages' rows that
-set no setting (`goat_bind_rows`).
+set no setting (`goat_bind_rows`). HELP, the last tab, is
+`goat_help.inc`'s pages, linked as a web page's are: TOPICS first, each page its title over a few rows, the panel
+saying what the chosen row is about; A (or a click) on a row with a link (its value an arrow) opens that page, and
+B goes back a page, on the row that opened it, until TOPICS, where B leaves as on another tab. Another tab, or
+Settings opening afresh, starts it at TOPICS.
 
 Its tabs are folders (`style="folder"`), a dot after each tab with a change waiting (`marked="goat.tab_edited"`),
 and its rows plates (`style="plate"`): a row with a change waiting has the plate's bar at its left, and a row its
