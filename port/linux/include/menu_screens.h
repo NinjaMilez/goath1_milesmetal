@@ -177,6 +177,14 @@ enum menu_screen_glow
 	MENU_SCREEN_GLOW_CE
 };
 
+/* a <table>'s cells' badges (its badge): the stock pill picture, or a
+capsule drawn as wide as each badge's words */
+enum menu_screen_badge
+{
+	MENU_SCREEN_BADGE_STOCK,
+	MENU_SCREEN_BADGE_CAPSULE
+};
+
 /* a <spartan>'s color: the focused <colors> item's, the profile's, or a
 binding's (its value, the block's value: a color's number, random, or none
 for no Spartan) */
@@ -311,6 +319,8 @@ struct menu_screen_block
 	short indent;
 	/* (a <panel>'s text's size, in thousandths of its own: 0, as it is) */
 	short scale;
+	/* (a table's badges, MENU_SCREEN_BADGE_*) */
+	short badge;
 	/* (a <tabs>' marked: the binding naming its marked tabs, their ids split
 	by spaces; NULL, none) */
 	char const *marked;

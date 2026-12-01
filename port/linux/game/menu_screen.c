@@ -2861,6 +2861,9 @@ void menu_screen_widget_drawing(struct widget_instance const *widget, point2d of
 		/* (its table's controls, under their words) */
 		if (open->widget && tall_screens[index])
 			tall_control_draw(tall_screens[index], widget, offset);
+		/* (its table's badges' capsules, under their words: <table badge>) */
+		if (open->widget && tall_screens[index])
+			tall_badge_draw(tall_screens[index], widget, offset);
 		/* (its table's plates, under their cells) */
 		if (open->widget && tall_screens[index])
 			tall_plate_draw(tall_screens[index], widget, offset);

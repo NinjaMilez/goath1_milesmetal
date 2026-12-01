@@ -649,13 +649,14 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 	else if (parent_element == _element_screen && !strcmp(name, "table"))
 	{
 		static char const *const names[] = { "id", "source", "sorted", "do", "empty", "lanes", "left", "right", "style", "pin",
-			"scroll", "rest", "fill", "join", "indent", NULL };
-		char const *rest, *join;
+			"scroll", "rest", "fill", "join", "indent", "badge", NULL };
+		char const *rest, *join, *badge;
 
 		*element = _element_table;
 		attributes_read(reader, name, attributes, names, values);
 		rest = attribute_value(names, values, "rest");
 		join = attribute_value(names, values, "join");
+		badge = attribute_value(names, values, "badge");
 		one_check(reader, MENU_SCREEN_TABLE, "table");
 		block = block_add(reader, MENU_SCREEN_TABLE, -1);
 		if (block >= 0 && !reader->failed)
@@ -719,6 +720,10 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 			if (!reader->failed && attribute_value(names, values, "indent"))
 				table->indent = number_read(reader, attribute_value(names, values, "indent"), "a <table>'s indent", 0,
 					120);
+			if (!reader->failed && badge && strcmp(badge, "stock") && strcmp(badge, "capsule"))
+				reader_problem(reader, "a <table>'s badge is stock or capsule", NULL);
+			if (badge && !strcmp(badge, "capsule"))
+				table->badge = MENU_SCREEN_BADGE_CAPSULE;
 		}
 	}
 	else if (parent_element == _element_table && !strcmp(name, "lane"))
