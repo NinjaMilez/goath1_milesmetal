@@ -1373,6 +1373,13 @@ static unsigned long tall_plate_heading(short rest)
 	return rest == MENU_SCREEN_REST_NONE ? TALL_CONTROL_WORDS_BLUE : TALL_HEADING_COLOR;
 }
 
+/* whether a plate has the menus' plasma over its fill (fill="plasma"): a
+table's focused row's alone, its resting rows' flat; a panel's (focused TRUE) */
+static boolean tall_plate_plasma(short fill, boolean focused)
+{
+	return focused && fill == MENU_SCREEN_FILL_PLASMA;
+}
+
 /* a row's pin mark as it is drawn: 0 none, 1 hollow (unpinned, while its
 row is focused), 2 filled (pinned) */
 static short tall_plate_pin_mark(short pin, int focused)
@@ -4693,6 +4700,7 @@ void menu_shape_rounded_box_band(real x0, real y0, real x1, real y1, real radius
 void menu_shape_shaded_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 top, pixel32 bottom,
 	pixel32 color);
 void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bottom);
+void menu_shape_plasma_set(boolean on);
 
 /* its frame, band= or foot= (tall_frame_pieces): on the widget made for it,
 under everything, across the screen's whole width */
@@ -4727,7 +4735,8 @@ cells: one rounded box, the focused one's ringed, the others' none in a
 table of rest="none" (tall_plate_look); a change waiting's bar at its left,
 its pin mark before its cells; a heading none. A pop-up's box behind them
 all, with its first row. A panel of style="plate", as it is drawn: its
-rounded box, ringed, under its lines */
+rounded box, ringed, under its lines. Of fill="plasma", the focused row's
+plate's fill and the panel's with the menus' plasma over it (tall_plate_plasma) */
 /* a rounded box of a table's row (menu_shape_rounded_box): while a row of a
 table of scroll="pixel" is drawn, cut to its rows window and faded in from
 nothing at an end of the window the box is past (tall_rows_cut) */
@@ -4892,9 +4901,11 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 			continue;
 		x0 = (real)(offset.x + widget->horizontal_offset);
 		y0 = (real)(offset.y + widget->vertical_offset);
+		menu_shape_plasma_set(tall_plate_plasma(panel->block->fill, TRUE));
 		menu_shape_rounded_box(x0, y0, x0 + (real)tall_width(tall, panel->widget),
 			y0 + (real)tall_box_of(tall, panel->widget)->height, TALL_PANEL_PLATE_RADIUS, TALL_PLATE_EDGE,
 			(pixel32)TALL_PLATE_FOCUSED, (pixel32)TALL_PLATE_RING);
+		menu_shape_plasma_set(FALSE);
 		return;
 	}
 	if (!tall->plates)
@@ -4928,7 +4939,11 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 			return;
 		focused = tall->body->focused_child == row->row;
 		if (tall_plate_look(tall->table->rest, focused, &fill, &edge))
+		{
+			menu_shape_plasma_set(tall_plate_plasma(tall->table->fill, focused));
 			tall_rounded(x0, y0, x1, y1, TALL_PLATE_RADIUS, edge, (pixel32)fill, TALL_PLATE_RING);
+			menu_shape_plasma_set(FALSE);
+		}
 		if (row->edited)
 			tall_rounded(x0 + TALL_PLATE_BAR_X, y0 + TALL_PLATE_BAR_INSET,
 				x0 + TALL_PLATE_BAR_X + TALL_PLATE_BAR_WIDTH, y1 - TALL_PLATE_BAR_INSET, 1.0f, 0.0f, TALL_PLATE_RING,

@@ -21,9 +21,11 @@ Only what this machine draws: nothing is sent.
 */
 
 #include "cseries.h"
+#include "cseries/cseries_windows.h"
 #include "bitmaps/bitmaps.h"
 #include "bitmaps/bitmap_group.h"
 #include "game/game_globals.h"
+#include "interface/interface.h"
 #include "rasterizer/rasterizer.h"
 #include "scenario/scenario.h"
 
@@ -54,6 +56,7 @@ void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, p
 void menu_shape_folder(real x0, real y0, real x1, real y1, real left, real right, real radius, real edge, pixel32 fill,
 	pixel32 color);
 real menu_shape_pixels(void);
+void menu_shape_plasma_set(boolean on);
 
 /* ---------- constants */
 
@@ -66,6 +69,10 @@ centres, rasterizer_xbox_dynavobgeom.c) */
 /* the band a menu_shape_rounded_box_band's quadrilaterals are cut to and
 faded in by, in the display's pixels, while it draws (NULL otherwise) */
 static struct menu_shape_band const *menu_shape_band_now = NULL;
+
+/* whether a rounded box's fill drawn now has the menus' plasma over it
+(menu_shape_plasma_set) */
+static boolean menu_shape_plasma_now = FALSE;
 
 /* ---------- private code */
 
@@ -93,7 +100,80 @@ struct menu_shape_texture
 	real x0, y0, x1, y1;
 	real u0, v0, u1, v1;
 	pixel32 top, bottom;
+	/* (the menus' plasma over it: menu_shape_plasma) */
+	boolean plasma;
 };
+
+/* the plasma's two maps' offsets at a time in milliseconds (x and y of the
+first, then of the second), as the engine's focused list item has them
+(source/interface/ui_widget.c, draw_bitmap_columns_in_rect: each drifting at
+its own pace, wrapped every 311 and 201 of the screen's pixels) */
+static void menu_shape_plasma_offsets(long time, real offsets[4])
+{
+	static real const paces[4] = { 0.03215434f, 0.026795285f, 0.035536603f, 0.031094525f };
+	short index;
+
+	for (index = 0; index < 4; index++)
+	{
+		real wrapped = (real)fmod(paces[index] * 0.001f * time, 1.0);
+
+		offsets[index] = index < 2 ? wrapped * 311.0f : -wrapped * 201.0f;
+	}
+}
+
+/* whether a fill is drawn with the plasma: asked for, and the interface's
+third map there (map_index NONE or no bitmaps in it: a flat fill) */
+static boolean menu_shape_plasma_ready(boolean plasma, long map_index, long bitmaps)
+{
+	return plasma && map_index != NONE && bitmaps > 0;
+}
+
+/* a draw's parameters given the menus' plasma over the fill's texture (under),
+as the engine gives a focused list item's (draw_bitmap_columns_in_rect: the
+interface's third map twice, wrapped and anchored to the screen, drifting,
+blended by their least; a lift of 0.05 at most); left as they were, a flat
+fill, where the map is missing. The map is the player's own */
+static void menu_shape_plasma(struct rasterizer_dynamic_screen_geometry_parameters *parameters,
+	struct bitmap_data *under)
+{
+	static real_rgb_color const tint = { 0.9f, 0.9f, 0.9f };
+	static real const fade = 0.9f;
+	static real_point2d offsets[2];
+	long map_index = interface_get_tag_index(_interface_bitmap_iface_map3);
+	struct bitmap_group *group = map_index == NONE ? NULL : bitmap_group_get(map_index);
+	unsigned long fixed_time;
+	real drift[4];
+	short index;
+
+	if (!menu_shape_plasma_ready(TRUE, map_index, group ? group->bitmaps.count : 0))
+		return;
+	/* (the frames' time where it is fixed, as the engine's: two runs draw
+	the plasma alike) */
+	menu_shape_plasma_offsets(frames_clock(&fixed_time) ? (long)fixed_time : (long)system_milliseconds(), drift);
+	for (index = 0; index < 2; index++)
+	{
+		offsets[index].x = drift[index * 2];
+		offsets[index].y = drift[index * 2 + 1];
+		parameters->map[index] = TAG_BLOCK_GET_ELEMENT(&group->bitmaps, 0, struct bitmap_data);
+		parameters->map_scale[index].i = parameters->map_scale[index].j = 1.0f;
+		parameters->map_wrapped[index] = TRUE;
+		parameters->map_anchor_screen[index] = TRUE;
+		parameters->map_texture_scale[index].i = parameters->map_texture_scale[index].j =
+			1.0f / (index ? 201.0f : 311.0f);
+		parameters->map_tint[index] = &tint;
+		parameters->map_fade[index] = &fade;
+		parameters->map_offset[index] = &offsets[index];
+	}
+	parameters->map0_to_1_blend_function = 5;
+	parameters->map1_to_2_blend_function = 0;
+	parameters->plasma_fade.alpha = 0.0f;
+	parameters->plasma_fade.red = parameters->plasma_fade.green = parameters->plasma_fade.blue = 0.05f;
+	parameters->map[2] = under;
+	parameters->map_fade[2] = NULL;
+	parameters->map_texture_scale[2].i = parameters->map_texture_scale[2].j = 1.0f;
+	parameters->map_scale[2].i = parameters->map_scale[2].j = 1.0f;
+	parameters->doing_plasma_effect = TRUE;
+}
 
 /* a colour times the texture's shade where y falls between its top and
 bottom (each channel of the one by the other's, out of 255) */
@@ -138,6 +218,8 @@ static void menu_shape_quad_draw(struct bitmap_data *white, struct menu_shape_te
 	parameters.map[0] = texture && texture->bitmap ? texture->bitmap : white;
 	parameters.map_texture_scale[0].i = parameters.map_texture_scale[0].j = 1.0f;
 	parameters.map_scale[0].i = parameters.map_scale[0].j = 1.0f;
+	if (texture && texture->plasma)
+		menu_shape_plasma(&parameters, parameters.map[0]);
 	rasterizer_globals.current_lock_operation = _rasterizer_lock_cinematics;
 	rasterizer_psuedo_dynamic_screen_quad_draw(&parameters, vertices);
 	rasterizer_globals.current_lock_operation = _rasterizer_lock_none;
@@ -487,6 +569,16 @@ real menu_shape_pixels(void)
 	return pixels > 0.0f ? pixels : 1.0f;
 }
 
+/* the rounded boxes drawn from now (menu_shape_rounded_box and the ones
+that draw through it), their fill with the menus' plasma over it while on
+(a flat fill where the map has no plasma map), their edge without: a
+<table>'s or a <panel>'s fill="plasma" (port/linux/game/menu_screen_tall.inc).
+Off again once they are drawn */
+void menu_shape_plasma_set(boolean on)
+{
+	menu_shape_plasma_now = on;
+}
+
 /* a box in the display's pixels (its sides on their edges), its corners
 rounded by radius pixels: filled, edged edge pixels wide (none for 0, or
 a colour of no alpha), the curves' edges blended over their last pixel
@@ -502,10 +594,24 @@ void menu_shape_rounded_box_pixels(
 	pixel32 color)
 {
 	struct bitmap_data *white = menu_shape_white();
+	struct menu_shape_texture plasma;
 
 	if (!white)
 		return;
-	menu_shape_rounded(white, NULL, menu_shape_pixels(), x0, y0, x1, y1, radius, edge, fill, color);
+	if (!menu_shape_plasma_now)
+	{
+		menu_shape_rounded(white, NULL, menu_shape_pixels(), x0, y0, x1, y1, radius, edge, fill, color);
+		return;
+	}
+	/* (the plasma over the fill alone: the edge is drawn without it) */
+	csmemset(&plasma, 0, sizeof(plasma));
+	plasma.x0 = x0;
+	plasma.y0 = y0;
+	plasma.x1 = x1;
+	plasma.y1 = y1;
+	plasma.top = plasma.bottom = 0xFFFFFFFFUL;
+	plasma.plasma = TRUE;
+	menu_shape_rounded(white, &plasma, menu_shape_pixels(), x0, y0, x1, y1, radius, edge, fill, color);
 }
 
 /* a box in the screen's units (x from the menus' 640's left, which a wide
@@ -661,6 +767,7 @@ void menu_shape_rounded_picture(
 	texture.u1 = u1;
 	texture.v1 = v1;
 	texture.top = texture.bottom = 0xFFFFFFFFUL;
+	texture.plasma = FALSE;
 	if (texture.x1 <= texture.x0 || texture.y1 <= texture.y0)
 		return;
 	menu_shape_rounded(NULL, &texture, pixels, texture.x0, texture.y0, texture.x1, texture.y1,
