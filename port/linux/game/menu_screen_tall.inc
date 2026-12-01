@@ -5492,17 +5492,41 @@ static boolean tall_place_outside(real x, real y, real const box[4])
 	return x < box[0] || x >= box[2] || y < box[1] || y >= box[3];
 }
 
+/* a list pop-up's thumb, by rows: its top and height along a track
+(track: its rows' height) while it lists more rows (count) than it shows
+(fit), first the first shown; FALSE while all show (no thumb) */
+static boolean tall_list_thumb(short first, short count, short fit, real track, real *top, real *height)
+{
+	if (fit <= 0 || count <= fit)
+		return FALSE;
+	*height = MAX(TALL_THUMB_LEAST, track * (real)fit / (real)count);
+	*top = (track - *height) * PIN((real)first / (real)(count - fit), 0.0f, 1.0f);
+	return TRUE;
+}
+
+/* a list pop-up's room at its rows' right for its thumb (0: all show) */
+static real tall_list_thumb_room(struct screen_tall const *tall)
+{
+	return tall->view.count > TALL_LIST_MOST ? TALL_THUMB_GAP + TALL_THUMB_WIDTH : 0.0f;
+}
+
 /* a pop-up's box behind its rows (from x0 to x1, its first's top y0) and
 its bar's room under them while it shows a prompt, across its buttons too:
-one shaded box */
+one shaded box; its thumb in it, at its rows' right, while it lists more
+rows than it shows */
 static void tall_list_box_draw(struct screen_tall const *tall, real x0, real y0, real x1)
 {
-	real box[4];
+	real box[4], top, height;
 
-	tall_list_box_place(x0, y0, x1, tall->list_x, tall->list_buttons, (real)tall->list_rows_height,
-		tall->bar && tall->bar_shown, box);
+	tall_list_box_place(x0, y0, x1 + tall_list_thumb_room(tall), tall->list_x, tall->list_buttons,
+		(real)tall->list_rows_height, tall->bar && tall->bar_shown, box);
 	menu_shape_shaded_box(box[0], box[1], box[2], box[3], TALL_LIST_RADIUS, TALL_PLATE_EDGE, TALL_LIST_TOP,
 		TALL_LIST_FOOT, TALL_PLATE_RING);
+	if (tall_list_thumb(tall->view.first, tall->view.count, TALL_LIST_MOST, (real)tall->list_rows_height, &top,
+		&height))
+	{
+		menu_shape_caret(x1 + TALL_THUMB_GAP, y0 + top, y0 + top + height, TALL_THUMB_WIDTH, TALL_THUMB_COLOR);
+	}
 }
 
 /* whether a place (the pointer's) is outside a pop-up's box as it is drawn
@@ -5516,8 +5540,9 @@ static boolean tall_list_outside(struct screen_tall *tall, short x, short y)
 
 	if (!at)
 		return FALSE;
-	tall_list_box_place((real)at->at_x, (real)at->at_y, (real)(at->at_x + tall_width(tall, first)), tall->list_x,
-		tall->list_buttons, (real)tall->list_rows_height, tall->bar && tall->bar_shown, box);
+	tall_list_box_place((real)at->at_x, (real)at->at_y, (real)(at->at_x + tall_width(tall, first)) +
+		tall_list_thumb_room(tall), tall->list_x, tall->list_buttons, (real)tall->list_rows_height,
+		tall->bar && tall->bar_shown, box);
 	return tall_place_outside((real)x, (real)y, box);
 }
 
