@@ -102,26 +102,24 @@ static void open_back(void)
 static void depth(void)
 {
 	struct goat_help_place place = {{0}, {0}, 0, 0};
-	short opened = 0;
+	short index, opened;
 
-	/* (CHANGES and KEYBOARD link each other's way round: PINS, CHANGES, KEYBOARD, PINS ...) */
+	/* (the stack one short of full, PINS on each place: its CHANGES & SAVING
+	opens the last place, CHANGES' KEYBOARD then none) */
 	CHECK(goat_help_open_line(&place, line_named("topics", "PINS")), "PINS opens nothing");
-	opened++;
-	while (opened < GOAT_HELP_DEPTH)
+	for (index = 1; index < GOAT_HELP_DEPTH - 1; index++)
 	{
-		char const *id = goat_help_page_of(&place)->id;
-		char const *label = !strcmp(id, "pins") ? "CHANGES & SAVING" : !strcmp(id, "changes") ? "KEYBOARD" : "/";
-
-		CHECK(goat_help_open_line(&place, line_named(id, label)), "page %d past TOPICS does not open", opened + 1);
-		opened++;
+		place.stack[index] = place.stack[0];
+		place.from[index] = 1;
 	}
-	CHECK(place.depth == GOAT_HELP_DEPTH, "%d pages opened, not %d", place.depth, GOAT_HELP_DEPTH);
-	CHECK(!goat_help_open_line(&place, line_named(goat_help_page_of(&place)->id,
-		!strcmp(goat_help_page_of(&place)->id, "pins") ? "CHANGES & SAVING" :
-		!strcmp(goat_help_page_of(&place)->id, "changes") ? "KEYBOARD" : "/")) && place.depth == GOAT_HELP_DEPTH,
+	place.depth = GOAT_HELP_DEPTH - 1;
+	CHECK(goat_help_open_line(&place, line_named("pins", "CHANGES & SAVING")) && place.depth == GOAT_HELP_DEPTH,
+		"the stack's last place takes no page");
+	CHECK(!strcmp(goat_help_page_of(&place)->id, "changes"), "CHANGES & SAVING does not show CHANGES");
+	CHECK(!goat_help_open_line(&place, line_named("changes", "KEYBOARD")) && place.depth == GOAT_HELP_DEPTH,
 		"a page opened past the last the stack holds");
-	while (goat_help_back_page(&place))
-		opened--;
+	for (opened = GOAT_HELP_DEPTH; goat_help_back_page(&place); opened--)
+		;
 	CHECK(opened == 0 && place.depth == 0, "B back to TOPICS took %d too few", opened);
 }
 

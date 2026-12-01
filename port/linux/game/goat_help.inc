@@ -45,13 +45,10 @@ static struct goat_help_line const goat_help_moving[] =
 {
 	{ "TABS", "LB and RB, or Q and E, step through the tabs. A click on a tab opens it.", NULL },
 	{ "ROWS", "Up and down, the mouse wheel or the pointer choose a row. Left and right change its value.", NULL },
-	{ "SCROLLBAR", "Drag the bar at the right, or click along it. A middle click scrolls toward the pointer; click again to stop.",
-		NULL },
+	{ "SCROLLBAR", "Drag the bar at the right, or click along it.", NULL },
 	{ "HEADINGS", "Rows are grouped under headings. The focus steps past a heading.", NULL },
-	{ "SHOW ALL", "A long group shows its first 8 rows. A on SHOW ALL shows the rest; SHOW FEWER at its end hides them.",
-		NULL },
-	{ "DIMMED ROWS", "A dimmed row needs another setting first, or something this computer lacks, as a gyro or a "
-		"second display. Its panel says which; A on a setting's goes there.", NULL },
+	{ "DIMMED ROWS", "A dimmed row needs another setting on its page first, as the volumes need the sound on, or "
+		"something this computer lacks.", NULL },
 	{ "GOING BACK", "B or Esc goes back: from a page to its tab, from a tab out of Settings.", NULL },
 	{ "KEYBOARD", "The keyboard's own keys.", "keyboard" },
 };
@@ -66,8 +63,7 @@ static struct goat_help_line const goat_help_keyboard[] =
 	{ "ENTER, ESC", "Enter is A, Esc is B.", NULL },
 	{ "F", "Saves the changes, Settings staying up (APPLY).", NULL },
 	{ "F1", "Lists the changes waiting.", NULL },
-	{ "DELETE", "Lets go of the change to the row chosen (RESET, X). E turns the tab, as RB does.", NULL },
-	{ "/", "Pins the row chosen, or unpins it.", "pins" },
+	{ "DELETE", "Lets go of the change to the row chosen (RESET, X).", NULL },
 };
 
 static struct goat_help_line const goat_help_changes[] =
@@ -78,18 +74,16 @@ static struct goat_help_line const goat_help_changes[] =
 	{ "RESET", "X (as it is let go) or Delete lets go of the change to the row chosen.", NULL },
 	{ "APPLY", "Y or F saves every change. Settings stays up.", NULL },
 	{ "LEAVING", "B with changes waiting asks first: SAVE, DISCARD or CANCEL.", NULL },
-	{ "DISPLAY CHANGES", "A saved display change asks KEEP or REVERT. It reverts by itself after 20 seconds, and any other key gives it 20 more.",
-		NULL },
+	{ "DISPLAY CHANGES", "A saved display change asks KEEP or REVERT. It reverts by itself after 20 seconds.", NULL },
 	{ "SAFE GRAPHICS", "After a graphics driver crash, the next session plays with safe graphics, and the start after "
 		"it asks KEEP SAFE or RESTORE. SAFE GRAPHICS OFFER on SYSTEM turns it off.", NULL },
-	{ "RESTART", "A RESTART badge marks a change the game takes when it restarts. RESTART NOW (RT) restarts it.",
-		NULL },
+	{ "RESTART", "A RESTART badge marks a change the game takes when it restarts.", NULL },
 	{ "KEYBOARD", "The keyboard's own keys.", "keyboard" },
 };
 
 static struct goat_help_line const goat_help_pins[] =
 {
-	{ "PIN A ROW", "Click the pin at a row's left, or press R3 or /, to pin it. Its pin fills in.", NULL },
+	{ "PIN A ROW", "Click the pin at a row's left, or press R3, to pin it. Its pin fills in.", NULL },
 	{ "PINNED TAB", "Pinned rows gather on PINNED, the first tab. It is there only while a row is pinned.", NULL },
 	{ "UNPIN", "The same again unpins it. On PINNED the row stays, its pin hollow, until another tab opens.",
 		NULL },
@@ -99,19 +93,11 @@ static struct goat_help_line const goat_help_pins[] =
 
 static struct goat_help_line const goat_help_sliders[] =
 {
-	{ "STEPPING", "Left and right step a slider. After you change one with the pointer, the wheel steps it.",
-		NULL },
-	{ "BIG STEPS", "Hold X, or Shift on the keyboard, and press left or right to step a slider ten steps. Ctrl steps a tenth.",
-		NULL },
+	{ "STEPPING", "Left and right step a slider.", NULL },
 	{ "THE BAR", "Drag the bar, or click along it, to set it.", NULL },
-	{ "TYPING A NUMBER", "On a slider that takes a number, A or a double-click types it. Enter keeps it, Esc forgets it.",
-		NULL },
-	{ "ON A CONTROLLER", "A opens the on-screen keyboard to type the number.", NULL },
-	{ "CHOICES", "Left, right or a click on an arrow steps a choice and stops at its ends. A steps on; only on/off goes round.",
-		NULL },
-	{ "NUMBER CHOICES", "A choice of numbers is a bar: click or drag to a value. A or a double-click lists them all.",
-		NULL },
-	{ "LISTS", "A row of many values opens them in a list. Choose one with A.", NULL },
+	{ "CHOICES", "Left, right or a click on an arrow steps a choice.", NULL },
+	{ "NUMBER CHOICES", "A choice of numbers is a bar: click or drag to a value.", NULL },
+	{ "LISTS", "A row marked with three lines opens its values in a list. Choose one with A.", NULL },
 	{ "MOVING AROUND", "Tabs, rows and going back.", "moving" },
 };
 
