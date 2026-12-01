@@ -1610,8 +1610,7 @@ PAGES = {
             # name, and display.monitor's while it names one not connected)
             ("DISPLAY", "display.monitor", [("MAIN DISPLAY", "main")],
              "Which display the game opens on, centered. Main display is the system's own main one. A display "
-             "unplugged stays chosen; until it is back, the game opens on the main one.|Dimmed while only one "
-             "display is connected.", "computer"),
+             "unplugged stays chosen; until it is back, the game opens on the main one.", "computer"),
             ("VSYNC", "display.vsync", ON_OFF,
              "Shows each frame at a refresh of the display: even motion that never tears. With Low Latency it adds "
              "almost no input lag. It is on in the Steam Deck's Game Mode.", None),
