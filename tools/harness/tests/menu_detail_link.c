@@ -7,7 +7,8 @@ them) and its frame's box round chevron and words (a pad past each end, as
 tall as <buttons style="frame">'s frame, about the detail's middle); none
 while it has no words; the View key's cap ending where the words begin.
 The generated under_test.inc supplies the TALL_* constants,
-tall_detail_link_box and tall_detail_key_left.
+tall_detail_link_box, tall_detail_key_left and tall_detail_words_color
+(the words at rest in the chevron's blue, white while lit).
 */
 
 #include "harness.h"
@@ -47,6 +48,13 @@ int main(int argc, char **argv)
 
 		CHECK(left == 612 - 80 - 27, "the cap from %d, not 505", left);
 		CHECK(left + 27 <= 612 - 80, "the cap (to %d) runs into the words (from 532)", left + 27);
+	}
+	CASE("colour")
+	{
+		CHECK(tall_detail_words_color(FALSE) == 0x6F9CD0FFUL, "the words at rest are %08lX, not the chevron's blue "
+			"6F9CD0FF", tall_detail_words_color(FALSE));
+		CHECK(tall_detail_words_color(TRUE) == 0xFFFFFFFFUL, "the words lit are %08lX, not white",
+			tall_detail_words_color(TRUE));
 	}
 	return 0;
 }

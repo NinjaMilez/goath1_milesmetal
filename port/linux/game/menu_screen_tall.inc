@@ -2087,6 +2087,15 @@ static void tall_detail_key_frame(struct screen_tall *tall);
 /* <header detail-do>: its link's chevron's left and its frame's box (x0,
 y0, x1, y1), its words words wide ending at right, its box's middle at
 middle; FALSE while it has no words (nothing to click) */
+/* <header detail-do>'s words' colour (0xRRGGBBAA): white while lit, else
+the chevron's blue (TALL_DETAIL_BLUE, 0xAARRGGBB) */
+static unsigned long tall_detail_words_color(boolean lit)
+{
+	unsigned long argb = lit ? TALL_DETAIL_LIT : TALL_DETAIL_BLUE;
+
+	return ((argb & 0xFFFFFFUL) << 8) | ((argb >> 24) & 0xFFUL);
+}
+
 static boolean tall_detail_link_box(real right, real middle, real words, real *chevron, real box[4])
 {
 	if (words <= 0.0f)
@@ -4564,7 +4573,7 @@ static void tall_frame(struct screen_open *open)
 			tall->detail_bar->disabled = !live;
 			if (!live && tall->body->focused_child == tall->detail_bar)
 				tall->body->focused_child = NULL;
-			tall_color(tall, tall->detail, tall_detail_lit(tall) ? TALL_DETAIL_LIT : 0);
+			tall_color(tall, tall->detail, tall_detail_words_color(tall_detail_lit(tall)));
 			tall_detail_key_frame(tall);
 		}
 	}

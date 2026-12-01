@@ -11,9 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
 
 TALL = "port/linux/game/menu_screen_tall.inc"
-HELPERS = ("tall_detail_link_box", "tall_detail_key_left")
+HELPERS = ("tall_detail_words_color", "tall_detail_link_box", "tall_detail_key_left")
 
-CASES = ["link", "no-words", "chevron-clear", "key-cap"]
+CASES = ["link", "no-words", "chevron-clear", "key-cap", "colour"]
 
 # a fault in the code and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -28,6 +28,12 @@ NEGATIVE_CONTROLS = {
     "top-aligned": ("box[1] = middle - TALL_BUTTON_FRAME_HEIGHT * 0.5f;", "box[1] = middle;", "link"),
     # the key's cap over the words: no room for itself
     "key-over-words": ("(short)(words + 0.5f) - advance", "(short)(words + 0.5f)", "key-cap"),
+    # the words at rest in the column's own grey, as before
+    "rest-grey": ("lit ? TALL_DETAIL_LIT : TALL_DETAIL_BLUE;", "lit ? TALL_DETAIL_LIT : 0xFFCCCCCCUL;", "colour"),
+    # the blue given as 0xAARRGGBB, where the words take 0xRRGGBBAA
+    "argb-as-is": ("return ((argb & 0xFFFFFFUL) << 8) | ((argb >> 24) & 0xFFUL);", "return argb;", "colour"),
+    # the words staying blue while lit
+    "lit-blue": ("lit ? TALL_DETAIL_LIT : TALL_DETAIL_BLUE;", "TALL_DETAIL_BLUE;", "colour"),
 }
 
 
