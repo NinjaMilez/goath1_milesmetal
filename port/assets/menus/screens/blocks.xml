@@ -475,6 +475,9 @@ picture, the line, the words for no rows) -->
 	<!-- GOAT Settings' changes waiting (screens/goat_changes.xml, as its CHANGES opens it: goat_settings.inc), a
 	pop-up over Settings -->
 	<widget name="screens/goat_changes" width="640" height="480" flags="pass_unhandled_to_focused_child"/>
+	<!-- a GOAT Settings choice's values (screens/goat_choices.xml, as its row's A opens them: goat_settings.inc), a
+	pop-up over Settings -->
+	<widget name="screens/goat_choices" width="640" height="480" flags="pass_unhandled_to_focused_child"/>
 	<!-- the questions over GOAT Settings and its changes (screens/goat_leave.xml as B leaves with changes waiting,
 	screens/goat_save_all.xml and screens/goat_revert_all.xml as SAVE ALL and REVERT ALL ask), pop-ups -->
 	<widget name="screens/goat_leave" width="640" height="480" flags="pass_unhandled_to_focused_child"/>
