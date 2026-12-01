@@ -246,7 +246,11 @@ unit, where its row source steps them (`step`, `wheel` and `scroll_to` in
 `rows`). Its rows are eased to where the d-pad's step (the chosen row, no
 further than the first and last rows, never round), the wheel over them (a
 row a notch, the view alone) or its thumb put them; the row under the
-pointer is chosen once it moves. Only the chosen row has the focused plate
+pointer is chosen once it moves, but not by a pointer at rest: on a screen
+just come on top, until the pointer has moved 4 units from where it was then
+(the click that opened it is not a hover), and while the keys or a
+controller moved the focus last, by a move under 4 units from where the
+pointer rested (`menu_screen_pointer_rests`). Only the chosen row has the focused plate
 (and its words' and controls' focused look): while the wheel has it out of
 sight, no row does (`tall_plate_focus`). They are drawn in their window, from where
 the titles would be to the panel's foot, a slot more than fit, partly in
