@@ -222,9 +222,10 @@ draws every style as `stock`):
   With `join="panel"` the focused plate and the shown `plate` panel are one
   shape, one path round both (`menu_shape_tab_panel`): the plate runs right
   into the panel's left edge, its top and foot meeting it square, as Custom
-  Edition's tab and panel; its rows have no picture (`screens/plate_row`, whose
-  left and right run the table's `left` and `right`), the joined shape the
-  focus. `join` is of a `plate` table only, and joins on
+  Edition's tab and panel; the joined shape the focus. A `plate` or `list`
+  table's rows, joined or not, have no picture (`screens/plate_row`, whose
+  left and right run the table's `left` and `right`): the focused row's plate
+  is its focus, as pre-split Settings' CHANGES pop-up (`tall_row_widget`). `join` is of a `plate` table only, and joins on
   the computer alone: not on a touchscreen, nor in a table of `lanes`, nor
   with no `plate` panel shown. Where the plate is not left of the panel and
   within its height, or is scrolled out of the rows window, it is drawn

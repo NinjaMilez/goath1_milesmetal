@@ -238,6 +238,14 @@ int main(int argc, char **argv)
 		CHECK(!tall_drawn_before(&a, &alone) && !tall_drawn_before(&alone, &a), "a widget of no screen in turn");
 		return 0;
 	}
+	CASE("row")
+	{
+		CHECK(!strcmp(tall_row_widget(FALSE, FALSE, TRUE), "plate_row"), "a table of plates' row has a picture");
+		CHECK(!strcmp(tall_row_widget(FALSE, FALSE, FALSE), "row"), "a plain table's row lost its picture");
+		CHECK(!strcmp(tall_row_widget(TRUE, FALSE, TRUE), "lane_row"), "a lane's row not a lane's");
+		CHECK(!strcmp(tall_row_widget(FALSE, TRUE, TRUE), "touch_row"), "a touchscreen's row not a touchscreen's");
+		return 0;
+	}
 	fprintf(stderr, "no such case: %s\n", case_name);
 	return 2;
 }

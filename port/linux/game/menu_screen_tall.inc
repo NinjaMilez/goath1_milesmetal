@@ -1042,6 +1042,14 @@ static char const *tall_panel_widget(boolean plate)
 	return plate ? "plate_panel" : "panel";
 }
 
+/* a table's row's widget (blocks.xml's): a lane's, a touchscreen's, a
+plate's (a table of plates', any: no picture, its plate drawn, the focused
+one's its focus; tall_plate_draw) or the plain one */
+static char const *tall_row_widget(boolean laned, boolean touch, boolean plates)
+{
+	return laned ? "lane_row" : touch ? "touch_row" : plates ? "plate_row" : "row";
+}
+
 /* the band: its detail, its button */
 static void tall_build_header(struct screen_tall *tall, struct widget_instance *screen,
 	struct menu_screen const *file, long header_index)
@@ -1614,11 +1622,10 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 			row_move = 0;
 			row_grow = 0;
 		}
-		/* (a table of join="panel"'s rows no picture: the focused one's plate
-		is its focus, run into the panel, tall_join) */
-		row->row = tall_add(tall, tall->body, tall_tag(laned ? "lane_row" : touch ? "touch_row" :
-			tall->plates && tall->table->join == MENU_SCREEN_JOIN_PANEL && tall_tag("plate_row") != NONE ?
-			"plate_row" : "row"), row_x, y, row_move, row_grow, row_width, laned ? tall->row_height : 0);
+		/* (a table of plates' rows no picture: the focused one's plate is its
+		focus, run into the panel with join="panel", tall_join) */
+		row->row = tall_add(tall, tall->body, tall_tag(tall_row_widget(laned, touch, tall->plates)), row_x, y,
+			row_move, row_grow, row_width, laned ? tall->row_height : 0);
 		if (!row->row)
 			break;
 		/* (a plate no picture: tall_plate_draw) */

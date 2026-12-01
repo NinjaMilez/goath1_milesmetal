@@ -17,10 +17,10 @@ HEADER = "port/linux/game/menu_shape_path.h"
 TALL = "port/linux/game/menu_screen_tall.inc"
 BLOCKS = "port/assets/menus/screens/blocks.xml"
 SCREENS = "port/linux/include/menu_screens.h"
-CASES = ["closed", "corner-meet", "triangles", "refused", "ready", "order", "grow"]
+CASES = ["closed", "corner-meet", "triangles", "refused", "ready", "order", "grow", "row"]
 FUNCTIONS = ("menu_shape_path_point", "menu_shape_path_arc", "menu_shape_path_turn", "menu_shape_path_close",
              "menu_shape_path_offset", "menu_shape_path_inside", "menu_shape_path_triangles", "menu_shape_path_tab_panel")
-TALL_FUNCTIONS = ("tall_join_ready", "tall_drawn_before", "tall_plate_grow")
+TALL_FUNCTIONS = ("tall_join_ready", "tall_drawn_before", "tall_plate_grow", "tall_row_widget")
 
 NEGATIVE_CONTROLS = {
     # (the tab's top run to the panel's corner, not its side)
@@ -44,7 +44,26 @@ NEGATIVE_CONTROLS = {
     # (the focused plate its row's size, as the split had it: P3)
     "plate-not-grown": (("*y0 -= edge;", ""), "grow"),
     "plate-grown-twice": (("*y1 += edge;", "*y1 += 2.0f * edge;"), "grow"),
+    # (a table of plates' rows the stock pictured row: the CHANGES pop-up's bright focus, P11)
+    "plate-row-pictured": (('plates ? "plate_row" : "row"', '"row"'), "row"),
+    # (every row a plate's, a plain table's too)
+    "plain-row-plate": (('plates ? "plate_row" : "row"', '"plate_row"'), "row"),
 }
+
+
+def rows_by_widget(tall):
+    """the rows are made from tall_row_widget, by tall->plates alone (no join, P11)"""
+    return "tall_tag(tall_row_widget(laned, touch, tall->plates))" in function(tall, "tall_build_table")
+
+
+def test_rows_by_widget():
+    assert rows_by_widget(read(TALL)), "tall_build_table does not make its rows from tall_row_widget (P11)"
+
+
+def test_rows_by_widget_negative_control():
+    tall = read(TALL)
+    assert not rows_by_widget(mutated(tall, "tall_row_widget(laned, touch, tall->plates)",
+                                      "tall_row_widget(laned, touch, tall->plates && tall->table->join)"))
 
 
 def joined_grown(tall):
