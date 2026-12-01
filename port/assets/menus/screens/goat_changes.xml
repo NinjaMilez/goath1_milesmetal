@@ -8,9 +8,9 @@ Settings. B (CANCEL) closes it, the changes kept. The rows and actions are menu_
 <screen name="goat_changes">
 	<table source="goat.changes" style="list" do="goat changes row">
 		<column id="label" label="SETTING" kind="strong" width="170"/>
-		<column id="value" label="VALUE" width="150" gap="16"/>
+		<column id="value" label="VALUE" kind="control" width="150" gap="16"/>
 	</table>
-	<buttons>
+	<buttons style="frame">
 		<button key="x" label="REVERT" side="right" do="goat changes revert"/>
 		<button key="y" label="SAVE" side="right" do="goat changes save"/>
 		<button key="back" label="CANCEL" side="right"/>
