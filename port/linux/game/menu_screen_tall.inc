@@ -1054,10 +1054,22 @@ static char const *tall_panel_widget(boolean plate)
 
 /* a table's row's widget (blocks.xml's): a lane's, a touchscreen's, a
 plate's (a table of plates', any: no picture, its plate drawn, the focused
-one's its focus; tall_plate_draw) or the plain one */
-static char const *tall_row_widget(boolean laned, boolean touch, boolean plates)
+one's its focus; its left and right the table's, the menu's where it has
+none), one that steps (its table's left and right reach it:
+tall_table_steps) or the plain one, which leaves left and right to the
+menu */
+static char const *tall_row_widget(boolean laned, boolean touch, boolean plates, boolean steps)
 {
-	return laned ? "lane_row" : touch ? "touch_row" : plates ? "plate_row" : "row";
+	return laned ? "lane_row" : touch ? "touch_row" : plates ? "plate_row" : steps ? "step_row" : "row";
+}
+
+/* whether a table's rows take left and right (its left and right
+actions; with display.goat_menus only: off, rows leave them to the menu as
+stock does) */
+static boolean tall_table_steps(struct screen_tall const *tall)
+{
+	return tall->table && (tall->table->left_action || tall->table->right_action) &&
+		config_boolean("display.goat_menus");
 }
 
 /* the band: its detail, its button */
@@ -1635,8 +1647,8 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 		}
 		/* (a table of plates' rows no picture: the focused one's plate is its
 		focus, run into the panel with join="panel", tall_join) */
-		row->row = tall_add(tall, tall->body, tall_tag(tall_row_widget(laned, touch, tall->plates)), row_x, y,
-			row_move, row_grow, row_width, laned ? tall->row_height : 0);
+		row->row = tall_add(tall, tall->body, tall_tag(tall_row_widget(laned, touch, tall->plates,
+			tall_table_steps(tall))), row_x, y, row_move, row_grow, row_width, laned ? tall->row_height : 0);
 		if (!row->row)
 			break;
 		/* (a plate no picture: tall_plate_draw) */

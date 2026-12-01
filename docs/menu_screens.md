@@ -271,8 +271,10 @@ words its value's. A cell `disabled` draws its control a third as
 bright. A click or tap on segments or along a bar runs the column's `do`, or
 the table's, with `menu_table_control_pick` set to where along it the click
 was, in thousandths (a segment `pick * count / 1000`), and none again after;
-the keys' and the d-pad's left and right run the table's `left` and `right`
-as before.
+the keys' and the d-pad's left and right run the table's `left` and `right`:
+with `display.goat_menus` a table that has `left` or `right` makes its rows
+`screens/step_row`, a row that takes left and right (`tall_table_steps`);
+off, its rows are `screens/row`, which leaves them to the menu.
 
 ## Vector art
 

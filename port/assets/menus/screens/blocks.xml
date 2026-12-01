@@ -230,6 +230,17 @@ picture, the line, the words for no rows) -->
 		<on event="left_mouse" run="mouse emit accept event"/>
 		<on event="double_click" run="port screen do"/>
 	</widget>
+	<!-- a row whose table steps a value with left and right (a table with
+	left or right, display.goat_menus): the row's, and the table's left and
+	right (tall_row_widget) -->
+	<widget name="screens/step_row" width="404" height="24" flags="keep_ends" bitmap="main_menu/parts/row_404x24">
+		<on event="a" run="port screen do"/>
+		<on event="start" run="port screen do"/>
+		<on event="left" run="port screen left"/>
+		<on event="right" run="port screen right"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="port screen do"/>
+	</widget>
 	<widget name="screens/touch_row" width="364" height="52" flags="keep_ends" bitmap="main_menu/parts/touch_row_364x52">
 		<on event="a" run="port screen do"/>
 		<on event="start" run="port screen do"/>
