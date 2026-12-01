@@ -407,7 +407,7 @@ and the gap between two places' names) */
 #define TALL_MAXIMUM_ROWS 40
 #define TALL_MAXIMUM_COLUMNS 8
 #define TALL_MAXIMUM_SEARCHES 4
-#define TALL_MAXIMUM_TABS 8
+#define TALL_MAXIMUM_TABS 12
 #define TALL_MAXIMUM_LINES 48
 #define TALL_MAXIMUM_BOXES 760
 #define TALL_MAXIMUM_TARGETS 128
