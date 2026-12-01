@@ -2832,6 +2832,9 @@ void menu_screen_widget_drawing(struct widget_instance const *widget, point2d of
 		/* (its <keyboard>, where its anchor is) */
 		if (open->widget && open->keyboard_area == widget)
 			keyboard_draw((real)(offset.x + widget->horizontal_offset), (real)(offset.y + widget->vertical_offset));
+		/* (its frame, band= or foot=, under everything) */
+		if (open->widget && tall_screens[index])
+			tall_frame_draw(tall_screens[index], widget, offset);
 		/* (its table's symbols' caps, under their legends: Controller
 		Layout's) */
 		if (open->widget && tall_screens[index])
