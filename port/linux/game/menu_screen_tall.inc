@@ -1521,6 +1521,15 @@ static short tall_plate_pin_mark(short pin, int focused)
 	return (short)(pin == 1 && focused ? 1 : 0);
 }
 
+/* a list pop-up's width: the value that opened it (anchor, 0 none), its
+columns or its least, the widest */
+static short tall_list_width(short anchor, short columns)
+{
+	short width = (short)(anchor > columns ? anchor : columns);
+
+	return (short)(width > TALL_LIST_LEAST ? width : TALL_LIST_LEAST);
+}
+
 /* a pop-up's table's place in the middle of the screen: as wide as its
 columns or its least, as many rows as it lists up to its most (one at
 least), its bar's room under them where it has one */
@@ -1706,8 +1715,8 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 		short columns = (short)(tall->column_count ? tall->columns[tall->column_count - 1].x +
 			tall->columns[tall->column_count - 1].width + TALL_PLATE_CELLS_X : 0);
 
-		tall_list_place(columns, TALL_LIST_MOST, FALSE, &tall->list_x, &tall->list_width, &tall->list_top,
-			&tall->list_rows_height);
+		tall_list_place(tall_list_width(menu_table_list_anchor, columns), TALL_LIST_MOST, FALSE, &tall->list_x,
+			&tall->list_width, &tall->list_top, &tall->list_rows_height);
 		tall->rows_y = tall->list_top;
 		tall->row_count = (short)MIN(TALL_MAXIMUM_ROWS, TALL_LIST_MOST);
 		tall->list_bar_y = (short)(tall->list_top + tall->list_rows_height + TALL_LIST_BAR_GAP);
@@ -2877,6 +2886,27 @@ static short tall_badge_width(short badge, short words)
 }
 
 /* a box's width now (its growth too) */
+static short tall_width(struct screen_tall *tall, struct widget_instance *widget);
+
+/* a row's value's width as its action runs, where a list pop-up it opens
+takes its width from (menu_table_list_anchor): its last cell of words, its
+plate's room each side; 0, a row with none */
+static short tall_anchor_width(struct screen_tall *tall, short slot)
+{
+	short column_index;
+
+	if (slot < 0 || slot >= tall->row_count)
+		return 0;
+	for (column_index = (short)(tall->column_count - 1); column_index >= 0; column_index--)
+	{
+		struct widget_instance *text = tall->rows[slot].text[column_index];
+
+		if (text && tall_box_of(tall, text))
+			return (short)(tall_width(tall, text) + 2 * TALL_PLATE_CELLS_X);
+	}
+	return 0;
+}
+
 static short tall_width(struct screen_tall *tall, struct widget_instance *widget)
 {
 	struct screen_box *box = tall_box_of(tall, widget);
@@ -6525,6 +6555,8 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 					menu_table_control_pick = NONE;
 					return FALSE;
 				}
+				if (tall->plates)
+					menu_table_list_anchor = tall_anchor_width(tall, target->index);
 				screen_action_row = target->index;
 				result = screen_action_run(widget, event, action, deleted);
 				screen_action_row = NONE;
@@ -6533,6 +6565,8 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 			}
 			if (!target->action)
 				return FALSE;
+			if (tall->plates)
+				menu_table_list_anchor = tall_anchor_width(tall, target->index);
 			screen_action_row = target->index;
 			result = screen_action_run(widget, event, target->action, deleted);
 			screen_action_row = NONE;

@@ -148,6 +148,10 @@ enum
 on its control cell's segments or bar: where along them, in thousandths
 (NONE: not on one, or no click) */
 extern short menu_table_control_pick;
+/* the width of the value whose row's action opens a list pop-up (its last
+cell of words, its plate's room each side), in the menus' units; 0 none:
+the pop-up is as wide as that, its columns or its least */
+extern short menu_table_list_anchor;
 
 /* a row's state (a table's source's state): not shown (a lane's place
 with no row), a row, or a row marked as its own (framed: this machine's

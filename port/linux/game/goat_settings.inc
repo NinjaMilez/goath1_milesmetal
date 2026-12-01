@@ -2292,6 +2292,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		if (!settings_pending.count)
 			return FALSE;
 		/* (a pop-up over Settings, which stays as it is under it) */
+		menu_table_list_anchor = 0;
 		if (!menu_screen_open_named(widget, event, "goat_changes", deleted))
 			platform_log("menus: GOAT settings: there is no screen screens/goat_changes");
 		return TRUE;

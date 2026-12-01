@@ -6,7 +6,7 @@ opens. A, or a click, keeps the value as a change and closes it; B (CANCEL) clos
 are menu_functions.c's goat_settings.inc. -->
 <screen name="goat_choices">
 	<table source="goat.choices" style="list" rest="none" do="goat choose">
-		<column id="value" label="VALUE" kind="strong" width="200"/>
+		<column id="value" label="VALUE" kind="strong" width="120"/>
 	</table>
 	<buttons>
 		<button key="back" label="CANCEL" side="right"/>
