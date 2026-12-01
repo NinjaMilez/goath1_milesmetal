@@ -977,9 +977,10 @@ code is `goat_keep_revert.inc`.
 
 The band and the help also give notices (`goat_notice.inc` words them). When APPLY cannot write a change, the
 change stays waiting, the band says which ("NOT SAVED: MASTER VOLUME AND 1 MORE"), and the help gives the cause
-(read-only, disk full) and the fix first. A choice or slider row's help starts with its default and whether the
-player set it ("Default: ON. Set by you: OFF."), after a line for a value set by hand in `config.toml` that
-the row cannot show. The first opening after an update that carried settings over from an older version's
+(read-only, disk full) and the fix first. A choice or slider row's default is the panel's line under its label
+("Default: ON.", `{goat.default}`, empty for another row); its help starts with whether the player set it
+("Set by you.", or "Set by you: OFF." where its value is not the default), or else a line for a value set by
+hand in `config.toml` that the row cannot show. The first opening after an update that carried settings over from an older version's
 `config.toml` says so ("UPDATE CHANGED 2 SETTINGS: SEE HELP"), the help naming each and why. A notice
 stands until a change is made.
 
