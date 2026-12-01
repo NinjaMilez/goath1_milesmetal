@@ -2849,6 +2849,17 @@ static void tall_utf16(char const *utf8, unsigned short *text, long size)
 	halo_menus_utf16(utf8, text, size);
 }
 
+/* a panel's heading's or text's paragraph marks ('|', as the settings'
+help has them) as line breaks, for the wrapping to keep */
+static void tall_text_breaks(unsigned short *text)
+{
+	for (; *text; text++)
+	{
+		if (*text == '|')
+			*text = '\n';
+	}
+}
+
 /* whether a word is one of words (each after a space, or the first) */
 static boolean tall_word_in(char const *words, char const *word)
 {
@@ -4536,6 +4547,7 @@ static short tall_panel_spare(struct screen_tall *tall, short shown_panel)
 			continue;
 		}
 		tall_utf16(text, wide_text, NUMBEROF(wide_text));
+		tall_text_breaks(wide_text);
 		width = tall_width(tall, line->widget);
 		/* (a <panel> of scale's text: its lines at that size, tall_panel_frame) */
 		scale = tall_panel_text_scale(tall, line);
@@ -4732,6 +4744,7 @@ static void tall_panel_frame(struct screen_tall *tall, struct screen_open *open)
 				tall->panel_scale = scale;
 				tall->panel_text_tag = line->widget->definition_tag_index;
 			}
+			tall_text_breaks(wide_text);
 			pc_menu_text_wrap(line->widget, wide_text, width, lines);
 			lift = (short)(lift + line->spare);
 			break;

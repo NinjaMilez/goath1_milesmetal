@@ -1731,7 +1731,9 @@ int menu_screen_text(char const *text, menu_screen_value value, void *context, c
 
 		if (*text == '{' && (end = strchr(text, '}')) != NULL)
 		{
-			char name[64], found[MENU_SCREEN_MAXIMUM_TEXT];
+			/* (a binding as long as a panel's text: a row's help with its
+			default before it runs past MENU_SCREEN_MAXIMUM_TEXT) */
+			char name[64], found[MENU_SCREEN_MAXIMUM_TEXT * 2];
 			unsigned long length;
 
 			snprintf(name, sizeof(name), "%.*s", (int)(end - text - 1), text + 1);
