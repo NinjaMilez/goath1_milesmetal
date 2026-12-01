@@ -247,7 +247,9 @@ view at the foot: cut to it, and a row scrolled part past an end faded in
 from nothing there (its plate and controls over 8 units, its words and
 pictures by how much of it is past). The thumb, 2 wide and 16 tall at
 least, is 3 right of the rows while they are more than the window: a press
-on it or its track takes it, the view following it until let go. Profile
+on it, its grip (6 more to its right) or its track takes it, the view
+following it until let go. While the pointer is on it or its grip, or it is
+held, it grows to 5 wide over 90 ms, and back. Profile
 Color's source (`profile.colors`) steps its rows; its own screen is of
 `rows` and scrolls as it did.
 
