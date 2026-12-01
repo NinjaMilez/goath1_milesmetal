@@ -80,6 +80,11 @@ struct goat_row
 	struct halo_menu_model_screen const *page;
 	struct halo_menu_model_row const *row;
 	char const *heading;
+	/* (a long group's expand row's, SHOW ALL or SHOW FEWER: its group's
+	rows, 0 for another row; whether the group is open, and whether a row it
+	hides has a change waiting: goat_expand_list) */
+	short expand_count;
+	boolean expand_open, expand_edited;
 	/* (a bind row's: what it is, GOAT_BIND_NONE for another row, and its
 	action, 1 on: goat_bind.inc) */
 	short bind_kind, bind;
@@ -227,7 +232,7 @@ static char const *goat_help(struct halo_menu_model_screen const *page,
 
 static boolean goat_row_heading(short index)
 {
-	return index >= 0 && index < goat.count && !goat.rows[index].row && !goat.rows[index].help &&
+	return index >= 0 && index < goat.count && !goat.rows[index].row && !goat.rows[index].expand_count && !goat.rows[index].help &&
 		!goat.rows[index].section;
 }
 
@@ -655,6 +660,8 @@ static boolean goat_pin_switch(char const *id)
 
 /* the tab's rows, read again: its sections' headings (a section none of
 whose rows is shown, none) and the rows their pages show */
+static void goat_expand_list(void);
+
 static void goat_list(void)
 {
 	struct halo_menu_model const *model = menu_engine_model();
@@ -681,6 +688,7 @@ static void goat_list(void)
 			if (goat_pin_row(goat_pins.held[index], &goat.rows[goat.count]))
 				goat.count++;
 		}
+		goat_expand_list();
 		return;
 	}
 	snprintf(name, sizeof(name), "goat/%s", goat_tab_ids[PIN(goat.tab, 0, GOAT_TAB_COUNT - 1)]);
@@ -737,6 +745,8 @@ static void goat_list(void)
 		goat.rows[goat.count].page = page;
 		goat.rows[goat.count++].row = shown;
 	}
+	/* (its long groups shut or open: goat_expand_list) */
+	goat_expand_list();
 }
 
 /* the first row of the tab that is not a heading; back a HELP page, the
@@ -1170,6 +1180,170 @@ the wheel or the thumb put them, never moved by the focus but to reveal it;
 the row chosen the one under the pointer while the pointer moved last, else
 the d-pad's; the engine's focus as it was last put on a row, the first
 row's index plus its place on the table, NONE none yet) */
+/* ---- long groups (pre-PR Settings', R583): a group of more than
+GOAT_EXPAND_MOST rows (a heading's rows to the next heading; PINNED's all)
+shows its first GOAT_EXPAND_SHOWN and an expand row, SHOW ALL (N), that A
+opens to every row, the row then at its end SHOW FEWER. The groups open are
+kept while Settings is open, by tab, page section and heading */
+#define GOAT_EXPAND_MOST 12
+#define GOAT_EXPAND_SHOWN 8
+#define GOAT_EXPAND_GROUPS 16
+
+static struct
+{
+	struct
+	{
+		short tab, page;
+		char const *heading;
+	} open[GOAT_EXPAND_GROUPS];
+	short count;
+} goat_expand;
+
+/* the rows a group of rows shows: all of a short one, or of one open; a
+long one's first GOAT_EXPAND_SHOWN */
+static short goat_expand_shown(short rows, boolean open)
+{
+	return (short)(rows <= GOAT_EXPAND_MOST || open ? rows : GOAT_EXPAND_SHOWN);
+}
+
+/* an expand row's words: SHOW FEWER while its group is open, else SHOW ALL
+and the group's rows */
+static void goat_expand_words(short rows, boolean open, char *text, unsigned long size)
+{
+	if (open)
+		snprintf(text, size, "SHOW FEWER");
+	else
+		snprintf(text, size, "SHOW ALL (%d)", (int)rows);
+}
+
+/* (a row read that starts a group: a heading) */
+static boolean goat_expand_heading(struct goat_row const *row)
+{
+	return !row->row && !row->help && !row->section;
+}
+
+/* (the page section open, 0 on a tab's own page) */
+static short goat_expand_page(void)
+{
+	return (short)(goat.section);
+}
+
+/* (a group's slot among those open, by its tab, page and heading; NONE where
+it is not open and add is FALSE) */
+static short goat_expand_slot(short page, char const *heading, boolean add)
+{
+	short index;
+
+	for (index = 0; index < goat_expand.count; index++)
+	{
+		if (goat_expand.open[index].tab == goat.tab && goat_expand.open[index].page == page &&
+			(heading ? goat_expand.open[index].heading && !strcmp(goat_expand.open[index].heading, heading) :
+			!goat_expand.open[index].heading))
+		{
+			return index;
+		}
+	}
+	if (!add || goat_expand.count >= GOAT_EXPAND_GROUPS)
+		return NONE;
+	goat_expand.open[goat_expand.count].tab = goat.tab;
+	goat_expand.open[goat_expand.count].page = page;
+	goat_expand.open[goat_expand.count].heading = heading;
+	return goat_expand.count++;
+}
+
+/* (the rows listed, each long group's past its first ones let go of unless
+it is open, an expand row after it) */
+static void goat_expand_list(void)
+{
+	static struct goat_row rows[GOAT_MAXIMUM_ROWS];
+	short count = goat.count, from = 0, page = goat_expand_page(), index;
+
+	memcpy(rows, goat.rows, sizeof(rows[0]) * (size_t)count);
+	goat.count = 0;
+	while (from < count)
+	{
+		short begin = from, end, slot, shown;
+		char const *heading = NULL;
+		boolean edited = FALSE;
+
+		if (goat_expand_heading(&rows[from]))
+		{
+			heading = rows[from].heading;
+			if (goat.count < GOAT_MAXIMUM_ROWS)
+				goat.rows[goat.count++] = rows[from];
+			begin = ++from;
+		}
+		for (end = begin; end < count && !goat_expand_heading(&rows[end]); end++)
+			;
+		from = end;
+		slot = end - begin > GOAT_EXPAND_MOST ? goat_expand_slot(page, heading, FALSE) : NONE;
+		shown = goat_expand_shown((short)(end - begin), slot != NONE);
+		for (index = begin; index < begin + shown && goat.count < GOAT_MAXIMUM_ROWS - 1; index++)
+			goat.rows[goat.count++] = rows[index];
+		if (end - begin <= GOAT_EXPAND_MOST || goat.count >= GOAT_MAXIMUM_ROWS)
+			continue;
+		for (index = (short)(begin + shown); index < end; index++)
+		{
+			if (rows[index].row && goat_row_edited(&rows[index]))
+				edited = TRUE;
+		}
+		memset(&goat.rows[goat.count], 0, sizeof(goat.rows[goat.count]));
+		goat.rows[goat.count].heading = heading;
+		goat.rows[goat.count].expand_count = (short)(end - begin);
+		goat.rows[goat.count].expand_open = slot != NONE;
+		goat.rows[goat.count].expand_edited = edited;
+		goat.count++;
+	}
+}
+
+/* a row listed's expand row (NULL: not one) */
+static struct goat_row const *goat_expand_at(short index)
+{
+	return index >= 0 && index < goat.count && goat.rows[index].expand_count ? &goat.rows[index] : NULL;
+}
+
+/* an expand row's cells: its words, its plate's bar while a row it hides
+has a change waiting */
+static void goat_expand_cell(short index, char const *column, struct menu_table_cell *cell)
+{
+	struct goat_row const *listed = goat_expand_at(index);
+	char text[48];
+
+	if (!listed)
+		return;
+	cell->edited = (short)listed->expand_edited;
+	if (strcmp(column, "label"))
+		return;
+	goat_expand_words(listed->expand_count, listed->expand_open, text, sizeof(text));
+	halo_menus_utf16(text, cell->text, MENU_TABLE_TEXT_LENGTH);
+}
+
+/* the chosen expand row's goat.* bindings: its words and help, no default
+(TRUE where they are its own) */
+static boolean goat_expand_value(char const *name, char *value, unsigned long size)
+{
+	struct goat_row const *listed = goat_expand_at(goat.chosen);
+	char const *group;
+
+	if (!listed)
+		return FALSE;
+	group = listed->heading && listed->heading[0] ? listed->heading : "this list";
+	if (!strcmp(name, "goat.title"))
+		goat_expand_words(listed->expand_count, listed->expand_open, value, size);
+	else if (!strcmp(name, "goat.help"))
+	{
+		if (listed->expand_open)
+			snprintf(value, size, "Shows the first %d rows of %s again.", GOAT_EXPAND_SHOWN, group);
+		else
+			snprintf(value, size, "Shows all %d rows of %s.", (int)listed->expand_count, group);
+	}
+	else if (!strcmp(name, "goat.default") || !strcmp(name, "goat.edited"))
+		value[0] = 0;
+	else
+		return FALSE;
+	return TRUE;
+}
+
 static struct menu_scroll goat_scroll;
 static short goat_scroll_told = NONE;
 static float goat_scroll_pointer_was = -1.0f;
@@ -1371,6 +1545,7 @@ static void goat_cell(short index, char const *column, int focused, struct menu_
 	{
 		goat_help_cell(index, column, cell);
 		goat_section_cell(index, column, cell);
+		goat_expand_cell(index, column, cell);
 		return;
 	}
 	if (listed->bind_kind != GOAT_BIND_NONE)
@@ -1448,6 +1623,7 @@ static void goat_opened(void)
 		return;
 	}
 	goat_pins.holding = FALSE;
+	goat_expand.count = 0;
 	goat_pins_read();
 	goat.tab = (short)(goat_pins.pinned_count > 0 ? GOAT_TAB_PINNED : GOAT_TAB_PINNED + 1);
 	goat.refocus = TRUE;
@@ -1711,6 +1887,42 @@ tab's id, the tabs with a change waiting (their ids), whether PINNED is
 shown, the chosen row's label
 and help (its note after it), whether it has a change waiting, whether
 changes wait and how many, and the words for a tab with no rows */
+/* A on an expand row: its group opened, the focus staying on the row (SHOW
+FEWER now, at the group's end); or shut, the focus on the row after the
+first ones (TRUE: an expand row's, done) */
+static boolean goat_expand_toggle(short index)
+{
+	struct goat_row const *listed = goat_expand_at(index);
+	char const *heading;
+	short slot, at, begin;
+	boolean was_open;
+
+	if (!listed)
+		return FALSE;
+	heading = listed->heading;
+	was_open = listed->expand_open;
+	for (begin = index; begin > 0 && !goat_row_heading((short)(begin - 1)); begin--)
+		;
+	slot = goat_expand_slot(goat_expand_page(), heading, !was_open);
+	at = index;
+	if (was_open && slot != NONE)
+	{
+		for (at = slot; at + 1 < goat_expand.count; at++)
+			goat_expand.open[at] = goat_expand.open[at + 1];
+		goat_expand.count--;
+		at = (short)(begin + GOAT_EXPAND_SHOWN);
+	}
+	platform_log("menus: GOAT settings: %s %s", heading ? heading : "this list",
+		was_open ? "shows its first rows" : "shows all its rows");
+	goat_list();
+	at = (short)PIN(at, 0, MAX(0, goat.count - 1));
+	goat.chosen = at;
+	goat_scroll.chosen = at;
+	menu_scroll_reveal(&goat_scroll, at);
+	ui_play_audio_feedback_sound(SOUND_CURSOR);
+	return TRUE;
+}
+
 int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 {
 	struct goat_row const *listed = goat_row_at(goat.chosen);
@@ -1718,6 +1930,8 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 	value[0] = 0;
 	if (!strncmp(name, "goat.keep_", 10))
 		return goat_keep_value(name, value, size);
+	if (goat_expand_value(name, value, size))
+		return value[0] != 0;
 	if (goat_notice_value(name, value, size))
 		return value[0] != 0;
 	if (goat_bind_value(listed, name, value, size))
@@ -2001,6 +2215,9 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		ui_play_audio_feedback_sound(SOUND_FORWARD);
 		return TRUE;
 	}
+	/* (A, or a click, on a long group's SHOW ALL or SHOW FEWER) */
+	if ((!strcmp(name, "goat row") || !strcmp(name, "goat pick")) && goat_expand_toggle(goat_action_index(row, goat.first, goat.chosen)))
+		return TRUE;
 	listed = goat_row_at(goat_action_index(row, goat.first, goat.chosen));
 	if (!listed)
 		return FALSE;
