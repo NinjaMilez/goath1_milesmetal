@@ -276,6 +276,20 @@ with `display.goat_menus` a table that has `left` or `right` makes its rows
 `screens/step_row`, a row that takes left and right (`tall_table_steps`);
 off, its rows are `screens/row`, which leaves them to the menu.
 
+A control cell's `opens` says what its row opens (`MENU_TABLE_OPENS_PAGE`,
+`_LIST` or `_REVERT`; none by default). In a column with `arrows` it is drawn
+as a white mark in the place of the arrows, as tall as they are, a third as
+strong for a cell `disabled`: a page's triangle pointing right where the left
+arrow is, its words not drawn; a list's burger (three rounded bars, 12 wide)
+at the right; a change's revert loop (an anticlockwise open ring, its head at
+its top) at the right. A click on such a value runs its row's `do`, not the
+table's `left` or `right` (`tall_mark_box`, `tall_mark_draw`;
+`menu_shapes.c`'s `menu_shape_triangle` and `menu_shape_revert`, each one
+path, its rim blended). In a column without `arrows` the cell is drawn as
+before. GOAT H1's Settings sets `_PAGE` on a row that opens a page and its
+changes (`goat.changes`) `_REVERT` on each change; no stock source sets
+`_LIST`.
+
 ## Vector art
 
 An `<art>` draws an SVG of the menu files at the size the screen gives it, as

@@ -209,6 +209,11 @@ width, its corners and its reach past the bar above and below */
 #define TALL_BAR_GRIP_WIDTH 8.0f
 #define TALL_BAR_GRIP_RADIUS 2.5f
 #define TALL_BAR_GRIP_REACH 1.0f
+/* (a row's mark in the place of its arrows, menu_table_cell's opens: a
+list's burger, three bars as tall as the arrows; the revert loop's line) */
+#define TALL_MARK_BURGER_WIDTH 12.0f
+#define TALL_MARK_BURGER_BAR 2.0f
+#define TALL_MARK_REVERT_LINE 1.5f
 #define TALL_CONTROL_WORDS_BLUE 0x2895FFFFUL
 #define TALL_BARS_WIDTH 24
 #define TALL_BARS_GAP 2
@@ -515,8 +520,9 @@ struct screen_row_widgets
 		control_limit[TALL_MAXIMUM_COLUMNS], control_disabled[TALL_MAXIMUM_COLUMNS],
 		control_focused[TALL_MAXIMUM_COLUMNS], control_words[TALL_MAXIMUM_COLUMNS];
 	/* (this frame's: whether its value is between its column's arrows,
-	tall_control_spins) */
-	short control_spin[TALL_MAXIMUM_COLUMNS];
+	tall_control_spins), and the mark in the place of its arrows
+	(MENU_TABLE_OPENS_*: none, the arrows) */
+	short control_spin[TALL_MAXIMUM_COLUMNS], control_opens[TALL_MAXIMUM_COLUMNS];
 };
 
 struct screen_search
@@ -3396,13 +3402,16 @@ static short tall_control_at(struct screen_row_widgets const *row, short column_
 its left, 1 its right, 0 neither (or no bar); each as wide as the room the
 bar keeps for it at its end. A value between its column's arrows
 (tall_control_spins) with no bar: its left half its left arrow's, its right
-half its right's */
+half its right's; one with a mark in their place (menu_table_cell's opens)
+none, a click on it its row's */
 static short tall_control_arrow(struct screen_row_widgets const *row, short column_index, short x)
 {
 	short left, width;
 	short room = (short)(row->control_spin[column_index] ? TALL_ARROWS_ROOM : TALL_CONTROL_ARROW);
 
 	if (row->control[column_index] != MENU_TABLE_CONTROL_BAR && !row->control_spin[column_index])
+		return 0;
+	if (row->control_spin[column_index] && row->control_opens[column_index] != MENU_TABLE_OPENS_NONE)
 		return 0;
 	tall_control_span(row, column_index, &left, &width);
 	if (width < 2 * room)
@@ -3513,11 +3522,12 @@ static boolean tall_control_frame(struct screen_tall *tall, struct screen_row_wi
 	}
 	else if (control != MENU_TABLE_CONTROL_PIP)
 		control = MENU_TABLE_CONTROL_NONE;
-	spin = choices[0] && tall_control_spins(control, tall->columns[column_index].arrows != NONE, cell->text[0] != 0,
-		width);
+	spin = choices[0] && tall_control_spins(control, tall->columns[column_index].arrows != NONE,
+		cell->text[0] != 0 || cell->opens != MENU_TABLE_OPENS_NONE, width);
 	if (spin && control == MENU_TABLE_CONTROL_PIP)
 		control = MENU_TABLE_CONTROL_NONE;
 	row->control_spin[column_index] = spin;
+	row->control_opens[column_index] = (short)(spin ? cell->opens : MENU_TABLE_OPENS_NONE);
 	row->control[column_index] = control;
 	row->control_count[column_index] = count;
 	row->control_value[column_index] = cell->control_value;
@@ -3563,11 +3573,14 @@ static boolean tall_control_frame(struct screen_tall *tall, struct screen_row_wi
 		return TRUE;
 	}
 	/* (words between the column's arrows, centred; its shorter words where
-	its own would be cut short) */
+	its own would be cut short; a page's none, its mark alone saying it
+	opens one) */
 	if (control == MENU_TABLE_CONTROL_NONE)
 	{
 		short room = (short)(width - 2 * TALL_ARROWS_ROOM);
 
+		if (cell->opens == MENU_TABLE_OPENS_PAGE)
+			cell->text[0] = 0;
 		if (cell->fallback[0] && pc_menu_text_width(choices[0], cell->text) > room)
 			csmemcpy(cell->text, cell->fallback, sizeof(cell->text));
 		tall_control_place(tall, row, column_index, choices[0], TALL_ARROWS_ROOM,
@@ -3878,6 +3891,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 			row->symbol_fill[column_index] = 0;
 			row->control[column_index] = MENU_TABLE_CONTROL_NONE;
 			row->control_spin[column_index] = FALSE;
+			row->control_opens[column_index] = MENU_TABLE_OPENS_NONE;
 			if (heading)
 			{
 				short choice;
@@ -5330,6 +5344,8 @@ static void tall_symbol_draw(struct screen_tall *tall, struct widget_instance co
 
 void menu_shape_rounded_picture(struct bitmap_data *bitmap, real x0, real y0, real x1, real y1, real u0, real v0,
 	real u1, real v1, real radius, pixel32 color);
+void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, pixel32 color);
+void menu_shape_revert(real cx, real cy, real radius, real line, pixel32 color);
 
 /* a frame of a control column's arrows' picture (arrows="..."): its last
 where it has fewer; NULL, none */
@@ -5340,6 +5356,70 @@ static struct bitmap_data *tall_arrows_picture(long tag_index, short frame)
 	if (!group || group->bitmaps.count < 1)
 		return NULL;
 	return (struct bitmap_data *)group->bitmaps.address + MIN(frame, (short)(group->bitmaps.count - 1));
+}
+
+/* the box of a row's mark in the place of its arrows (menu_table_cell's
+opens) between x0 and x1 about middle (the screen's units): a page's
+triangle where the left arrow is, a list's burger and a change's revert
+loop at the right, each as tall as the arrows; FALSE for none */
+static boolean tall_mark_box(short opens, real x0, real x1, real middle, real *left, real *top, real *right,
+	real *bottom)
+{
+	real half = TALL_ARROWS_HEIGHT * 0.5f;
+
+	*top = middle - half;
+	*bottom = middle + half;
+	if (opens == MENU_TABLE_OPENS_PAGE)
+	{
+		*left = x0;
+		*right = x0 + TALL_ARROWS_WIDTH;
+		return TRUE;
+	}
+	if (opens == MENU_TABLE_OPENS_LIST)
+	{
+		*left = x1 - TALL_MARK_BURGER_WIDTH;
+		*right = x1;
+		return TRUE;
+	}
+	if (opens == MENU_TABLE_OPENS_REVERT)
+	{
+		*left = x1 - TALL_ARROWS_HEIGHT;
+		*right = x1;
+		return TRUE;
+	}
+	return FALSE;
+}
+
+/* a row's mark in the place of its arrows (tall_mark_box), white, a third
+as strong not enabled: a triangle pointing right, three rounded bars, an
+anticlockwise open loop its head at its top pointing left; each one path */
+static void tall_mark_draw(short opens, real x0, real x1, real middle, boolean disabled)
+{
+	pixel32 color = (pixel32)((disabled ? 0x55UL : 0xFFUL) << 24 | 0xFFFFFFUL);
+	real left, top, right, bottom;
+
+	if (!tall_mark_box(opens, x0, x1, middle, &left, &top, &right, &bottom))
+		return;
+	if (opens == MENU_TABLE_OPENS_PAGE)
+		menu_shape_triangle(right, middle, left, top, left, bottom, color);
+	else if (opens == MENU_TABLE_OPENS_LIST)
+	{
+		real bar = TALL_MARK_BURGER_BAR, gap = (bottom - top - 3.0f * bar) * 0.5f;
+		short line;
+
+		for (line = 0; line < 3; line++)
+		{
+			real at = top + (real)line * (bar + gap);
+
+			menu_shape_rounded_box(left, at, right, at + bar, bar * 0.5f, 0.0f, color, 0);
+		}
+	}
+	else
+	{
+		real line = TALL_MARK_REVERT_LINE, radius = (bottom - top) * 0.5f - 1.4f * line;
+
+		menu_shape_revert(right - radius - 0.5f * line - 0.5f, middle, radius, line, color);
+	}
 }
 
 /* a value's arrows (its column's arrows="...", tall_control_spins), from x0
@@ -5357,6 +5437,11 @@ static void tall_arrows_draw(struct screen_tall *tall, struct screen_row_widgets
 	short hover = 0, side, pointer_x, pointer_y;
 	boolean held = FALSE;
 
+	if (row->control_opens[column_index] != MENU_TABLE_OPENS_NONE)
+	{
+		tall_mark_draw(row->control_opens[column_index], x0, x1, middle, disabled);
+		return;
+	}
 	if (focused && !disabled && ui_widget_port_pointer_focused() &&
 		ui_widget_port_pointer_place(&pointer_x, &pointer_y, &held) && tall_rows_over(tall, pointer_x, pointer_y))
 	{

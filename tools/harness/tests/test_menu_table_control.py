@@ -1,7 +1,7 @@
 """A <column kind="control"> in the tall layout (port/linux/game/menu_screen_tall.inc): where along a control's
 segments or bar a click is, which of a bar's arrows it is on, whether segments fit, a control's place at 4:3 and
 16:9 and its dimmed words; a column's arrows (arrows="..."): which values have them, where a click on them is, and
-each arrow's frame and strength."""
+each arrow's frame and strength; a mark in their place (a cell's opens): where it is, and no arrows to click."""
 
 import sys
 from pathlib import Path
@@ -13,9 +13,9 @@ from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E
 
 TALL = "port/linux/game/menu_screen_tall.inc"
 HELPERS = ("tall_control_span", "tall_control_segments_fit", "tall_control_thousandths", "tall_control_at",
-           "tall_control_arrow", "tall_control_spins", "tall_arrows_look", "tall_plate_dimmed")
+           "tall_control_arrow", "tall_control_spins", "tall_arrows_look", "tall_mark_box", "tall_plate_dimmed")
 
-CASES = ["thousandths", "span", "at", "arrow", "spin", "spins", "look", "fit", "dimmed"]
+CASES = ["thousandths", "span", "at", "arrow", "spin", "spins", "look", "marks", "fit", "dimmed"]
 
 # a fault in the code and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -60,6 +60,16 @@ NEGATIVE_CONTROLS = {
     # the arrow at its limit not dimmed
     "limit-bright": ("return limit == side || hover == -side ? shown / 3 : shown;", "return hover == -side ? shown / 3 : shown;",
                      "look"),
+    # a mark's value still stepped by its halves
+    "mark-steps": ("if (row->control_spin[column_index] && row->control_opens[column_index] != MENU_TABLE_OPENS_NONE)\n"
+                   "\t\treturn 0;", "", "marks"),
+    # a page's mark at the right
+    "page-right": ("\t\t*left = x0;\n\t\t*right = x0 + TALL_ARROWS_WIDTH;",
+                   "\t\t*left = x1 - TALL_ARROWS_WIDTH;\n\t\t*right = x1;", "marks"),
+    # a burger as narrow as an arrow
+    "burger-narrow": ("*left = x1 - TALL_MARK_BURGER_WIDTH;", "*left = x1 - TALL_ARROWS_WIDTH;", "marks"),
+    # a mark where there is none
+    "mark-none": ("\treturn FALSE;\n}\n\n/* a row's mark", "\treturn TRUE;\n}\n\n/* a row's mark", "marks"),
     # the arrow under the pointer not lit over the focus
     "hover-unlit": ("*frame = (short)(hover ? hover == side : focused);", "*frame = (short)focused;", "look"),
     # one segment taken as a control
