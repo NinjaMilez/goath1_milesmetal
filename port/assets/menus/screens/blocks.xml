@@ -157,6 +157,10 @@ picture, the line, the words for no rows) -->
 		<on event="left_mouse" run="mouse emit accept event"/>
 	</widget>
 	<widget name="screens/tab_key" type="text" width="30" height="22" font="ui\small_ui" color="#FF2896FF" text_x="2" text_y="2" text_flags="no_focus_test"/>
+	<!-- folder tabs' keys of a picture (keys="..."): named for LB and RB, so
+	that a click on one presses it -->
+	<widget name="screens/white_butn_tab_key" type="text" width="30" height="22" font="ui\small_ui" color="#FF2896FF" text_x="2" text_y="2" text_flags="no_focus_test"/>
+	<widget name="screens/black_butn_tab_key" type="text" width="30" height="22" font="ui\small_ui" color="#FF2896FF" text_x="2" text_y="2" text_flags="no_focus_test"/>
 	<!-- a table's columns' titles: a click, a tap or A sorts by one (its
 	arrow after it); a column's search, its magnifying glass, the field
 	typed into in the title's place, and its X -->

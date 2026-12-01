@@ -264,7 +264,7 @@ struct menu_screen_block
 	short title_width;
 	/* (a control column's arrows: the menus' picture of its left arrow,
 	dim and lit, drawn at a value's ends, its words centred between them;
-	NULL, none) */
+	folder tabs' keys="...": the picture drawn as their keys; NULL, none) */
 	char const *arrows;
 	int right;
 	short touch_x, touch_y, touch_width, touch_move, touch_grow;

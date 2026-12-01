@@ -574,7 +574,7 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 
 	if (parent_element == _element_screen && !strcmp(name, "tabs"))
 	{
-		static char const *const names[] = { "id", "current", "if", "when", "style", "marked", NULL };
+		static char const *const names[] = { "id", "current", "if", "when", "style", "marked", "keys", NULL };
 
 		*element = _element_tabs;
 		attributes_read(reader, name, attributes, names, values);
@@ -595,6 +595,9 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 				screen->blocks[block].style = MENU_SCREEN_STYLE_FOLDER;
 			if (!reader->failed && values[5])
 				binding_check(reader, values[5]);
+			screen->blocks[block].arrows = values[6];
+			if (!reader->failed && values[6] && (!values[6][0] || screen->blocks[block].style != MENU_SCREEN_STYLE_FOLDER))
+				reader_problem(reader, "a <tabs>' keys (a picture's name) is of style=\"folder\"", NULL);
 			shown_check(reader, values[2], values[3]);
 		}
 	}
