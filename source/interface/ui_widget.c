@@ -9135,6 +9135,10 @@ static void ui_widgets_process_mouse(
 	}
 	else
 	{
+		/* port: (a resting pointer's jitter, or one not yet moved over a
+		screen come on top, gives no focus: menu_screen_pointer_rests) */
+		if (menu_screen_pointer_rests(ui_mouse_menu(), pointer.x, pointer.y, pointer.moved != 0))
+			pointer.moved = FALSE;
 		if (pointer.moved)
 		{
 			ui_mouse_hover_pending = TRUE;

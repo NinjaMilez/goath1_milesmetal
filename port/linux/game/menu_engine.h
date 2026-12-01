@@ -167,6 +167,11 @@ boolean menu_screen_pointer_keeps_cue(struct widget_instance *widget);
 /* a click on nothing at a place on a screen (ui_widget.c): outside a list
 pop-up's box, which B then closes (TRUE: so) */
 boolean menu_screen_click_outside(struct widget_instance *screen, short x, short y);
+/* whether a read of the pointer at a place (ui_widget.c) is to give no
+focus on a screen with a table of scroll="pixel": a screen come on top
+until the pointer moved 4 units, and while the keys moved the focus last
+a move under 4 units from where it rested (TRUE: no hover) */
+boolean menu_screen_pointer_rests(struct widget_instance *screen, short x, short y, boolean moved);
 /* B or Back on the screen: its back action run (TRUE), else FALSE for the
 engine to take the event */
 boolean menu_screen_back(struct widget_instance *screen, struct event_record *event, boolean *deleted);
