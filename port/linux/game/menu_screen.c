@@ -2744,9 +2744,13 @@ static struct screen_tall *menu_screen_scrolling(struct widget_instance const *w
 
 boolean menu_screen_widget_cut(struct widget_instance const *widget, point2d offset, rectangle2d *cut)
 {
-	struct screen_tall *tall = menu_screen_scrolling(widget);
+	struct screen_open *open = widget ?
+		screen_open_of(widget_instance_get_topmost_parent((struct widget_instance *)widget)) : NULL;
+	struct screen_tall *tall = open ? tall_of(open) : NULL;
 
-	return tall && tall_rows_cut(tall, widget, offset, cut);
+	/* (folders wider than their room between keys of a picture, or a table
+	of scroll="pixel"'s rows) */
+	return tall && (tall_tabs_cut(tall, widget, offset, cut) || tall_rows_cut(tall, widget, offset, cut));
 }
 
 void menu_screen_widget_uncut(void)
