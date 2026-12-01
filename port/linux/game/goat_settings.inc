@@ -2758,7 +2758,21 @@ static void goat_help_add(char *value, unsigned long size, char const *line)
 	snprintf(value + at, size - at, "%s%s", at ? " " : "", line);
 }
 
-/* a choice's value's shown word (UTF-8): the model's, else the value's own */
+/* a choice's word without the model's best marker at its end (" (BEST)",
+tools/port_settings.py's anti-aliasing words): GOAT shows the words as the
+earlier Settings did, SMAA, not SMAA (BEST); a word that is the marker alone
+is kept */
+static void goat_word_unmarked(char *text)
+{
+	static char const mark[] = " (BEST)";
+	unsigned long length = strlen(text), cut = sizeof(mark) - 1;
+
+	if (length > cut && !strcmp(text + length - cut, mark))
+		text[length - cut] = 0;
+}
+
+/* a choice's value's shown word (UTF-8): the model's, else the value's own,
+without the best marker (goat_word_unmarked) */
 static void goat_choice_word(struct goat_row const *listed, struct pc_menu_setting const *setting, short index,
 	char *text, unsigned int size)
 {
@@ -2773,6 +2787,7 @@ static void goat_choice_word(struct goat_row const *listed, struct pc_menu_setti
 		if (shown->value && shown->shown && settings_values_same(shown->value, setting->values[index]))
 		{
 			snprintf(text, size, "%s", shown->shown);
+			goat_word_unmarked(text);
 			return;
 		}
 	}
