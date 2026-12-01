@@ -3581,6 +3581,14 @@ static short tall_control_at(struct screen_row_widgets const *row, short column_
 	return tall_control_thousandths(x, left, width);
 }
 
+/* whether a click on a row with a control cell only focuses the row, its
+action not run: a bar's (a slider's, or a choice's of numbers) off the bar
+and its arrows (side 0, pick NONE), as on its label */
+static boolean tall_control_click_focuses(short control, short side, short pick)
+{
+	return control == MENU_TABLE_CONTROL_BAR && !side && pick == NONE;
+}
+
 /* which of a row's control cell's bar's arrows x (the screen's) is on: -1
 its left, 1 its right, 0 neither (or no bar); each as wide as the room the
 bar keeps for it at its end. A value between its column's arrows
@@ -6398,6 +6406,10 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 					if (menu_table_control_pick != NONE && tall->columns[column_index].block->action)
 						action = tall->columns[column_index].block->action;
 				}
+				/* (a click off a bar and its arrows: the row focused, its
+				value as it was) */
+				if (tall_control_click_focuses(row->control[column_index], side, menu_table_control_pick))
+					return TRUE;
 				if (!action)
 				{
 					menu_table_control_pick = NONE;
