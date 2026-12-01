@@ -695,6 +695,8 @@ MODERN_AIM_THRESHOLDS = [("DEFAULT", "-1")] + [(f"{percent}%", str(percent)) for
 KEYBOARD_LAYOUTS = [("AUTO", "auto"), ("QWERTY", "qwerty"), ("AZERTY", "azerty"), ("QWERTZ", "qwertz"),
                     ("SWEDISH/FINNISH", "swedish"), ("NORWEGIAN", "norwegian"), ("DANISH", "danish"),
                     ("SPANISH", "spanish"), ("PORTUGUESE", "portuguese")]
+# display.menu_language's: the maps' Custom Edition's, or English (port/linux/game/menu_tags.c)
+MENU_LANGUAGES = [("CUSTOM EDITION'S", "maps"), ("ENGLISH", "english")]
 # input.rumble_strength's: the motors' strength, in percent
 RUMBLE_STRENGTHS = [(f"{percent}%", str(percent)) for percent in range(0, 101, 10)]
 STICK_DEAD_ZONES = [("DEFAULT (27%)", "-1")] + [(f"{percent}%", str(percent)) for percent in range(0, 51, 5)]
@@ -1050,6 +1052,11 @@ PAGES = {
             (SECTION, "SOUND"),
             ("OUTPUT DEVICE", "audio.output_device", [("SYSTEM DEFAULT", "default")],
              "Where the game's sound and the other players' voices play.", "desktop"),
+            # (audio.channels: the speakers mixed for, read when the game starts: port/linux/src/dsound_sdl.c)
+            (f"SPEAKERS {RESTART}", "audio.channels",
+             [("AUTO", "auto"), ("STEREO", "stereo"), ("2.1", "2.1"), ("5.1", "5.1"), ("7.1", "7.1")],
+             "The speakers the sound is mixed for. Auto follows the system's. 2.1 puts the bass on a subwoofer; "
+             "7.1 needs Speaker Render's Panned. Takes effect when the game restarts.", "desktop"),
             ("3D AUDIO", "audio.spatial", [("AUTO", "auto"), ("HEADPHONES", "headphones"), ("SPEAKERS", "speakers")],
              "Where the sounds around you come from. Auto and Headphones place each ahead, behind, above or below "
              "you, as the Xbox's 3D audio did on speakers and headphones alike; Speakers pans them left and right.",
@@ -1349,6 +1356,10 @@ PAGES = {
             ("MANAGE PROFILES ›", None, PROFILE_MANAGER,
              "Switch to another player profile, make a new one or delete one. Your changes so far are kept.", None,
              "profiles", "port settings profiles"),
+            # (display.menu_language: the PC menus' text, read as the menus load: menu_tags.c)
+            ("MENU LANGUAGE", "display.menu_language", MENU_LANGUAGES,
+             "The language of the menus' text: your Custom Edition's, from its loc.map, or English. The port's "
+             "own words are English.|Shows after a restart.", None),
             # (input.keyboard_layout: the on-screen keyboard's letters, keyboard_core.c's layouts)
             ("ON-SCREEN KEYBOARD", "input.keyboard_layout", KEYBOARD_LAYOUTS,
              "The letters of the on-screen keyboard that names and chat are typed with. Auto follows your system's "
@@ -3048,7 +3059,7 @@ SETTINGS_NOT_IN_VR = {"menu_cursor", "gamma"}
 # one has restart="true", and GOAT Settings shows RESTART by a change waiting
 # to it (goat_settings.inc). By setting, as one key may be two settings'.
 # (The headset's screens are not model rows: their labels say RESTART.)
-SETTINGS_RESTART = {"audio.speaker_render", "audio.crossover_hz", "display.gpu"}
+SETTINGS_RESTART = {"audio.speaker_render", "audio.crossover_hz", "audio.channels", "display.gpu"}
 
 
 def restart_said(help_text) -> bool:
@@ -3107,6 +3118,8 @@ SETTINGS_ROW_WHEN = {
     "max_fps": "vsync=false",
     # (the audio mode's row: a GOAT feature on a stock page)
     "propagation": "goat_menus",
+    # (the speakers' and the menus' language's rows: settings GOAT Settings shows, on stock pages)
+    "channels": "goat_menus", "menu_language": "goat_menus",
     # (the panned render's rows: GOAT features on a stock page)
     "speaker_render": "goat_menus", "crossover_hz": "goat_menus",
     # (the headset's menus have no desktop pointer; the VR build never curves
@@ -10134,7 +10147,8 @@ GOAT_TABS = [
                            ("audio_settings", "background_volume", "UNFOCUSED VOLUME"),
                            ("audio_settings/advanced_audio", "menu_sounds"), ("audio_settings", "propagation"),
                            ("audio_settings", "listening_mode")]),
-               ("OUTPUT", [("audio_settings", "output_device"), ("audio_settings", "spatial"),
+               ("OUTPUT", [("audio_settings", "output_device"), ("audio_settings", "channels", "SPEAKERS"),
+                           ("audio_settings", "spatial"),
                            ("audio_settings", "reverb")]),
                ("SOUND ENGINE", [("audio_settings/advanced_audio", "stereo_spread"),
                                  ("audio_settings/advanced_audio", "resampler")]),
@@ -10249,7 +10263,7 @@ GOAT_TABS = [
                                 ("match_timer", "practice_keys", "state_file", "input_display")]),
                   ("video_settings/first_person", None), ("interface_settings", None),
                   ("interface_settings/campaign", None)], []),
-    ("SYSTEM", [("LANGUAGE", [("profile_settings", "keyboard_layout")]),
+    ("SYSTEM", [("LANGUAGE", [("profile_settings", "menu_language"), ("profile_settings", "keyboard_layout")]),
                 ("MENUS", [("mouse_settings", "menu_cursor"), ("video_settings/frame_rate", "movies")]),
                 ("MAPS AND MODS", [("network_setup/mcc_packages", "workshop_maps", "STEAM WORKSHOP MAPS"),
                                    ("network_setup/mcc_packages", "mcc_campaigns", "MCC CAMPAIGNS"),

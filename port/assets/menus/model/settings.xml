@@ -119,6 +119,14 @@
 			<help>Where the game's sound and the other players' voices play.</help>
 			<choice shown="SYSTEM DEFAULT" value="default"/>
 		</row>
+		<row key="channels" kind="choice" setting="audio.channels" label="SPEAKERS (RESTART)" crumb="AUDIO › SOUND" search_choices="stereo" when="desktop+goat_menus" restart="true">
+			<help>The speakers the sound is mixed for. Auto follows the system's. 2.1 puts the bass on a subwoofer; 7.1 needs Speaker Render's Panned. Takes effect when the game restarts.</help>
+			<choice shown="AUTO" value="auto"/>
+			<choice shown="STEREO" value="stereo"/>
+			<choice shown="2.1" value="2.1"/>
+			<choice shown="5.1" value="5.1"/>
+			<choice shown="7.1" value="7.1"/>
+		</row>
 		<row key="spatial" kind="choice" setting="audio.spatial" label="3D AUDIO" crumb="AUDIO › SOUND" search_choices="headphones speakers">
 			<help>Where the sounds around you come from. Auto and Headphones place each ahead, behind, above or below you, as the Xbox's 3D audio did on speakers and headphones alike; Speakers pans them left and right.</help>
 			<choice shown="AUTO" value="auto"/>
@@ -141,7 +149,7 @@
 		<row key="voice_chat_settings" kind="link" label="MULTIPLAYER ›" crumb="AUDIO › SOUND" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/voice_chat/voice_chat_screen">
 			<help>Voice chat in network games (your microphone and the other players' voices' volume) and hit sounds.</help>
 		</row>
-		<section key="section_7" title="VOLUME"/>
+		<section key="section_8" title="VOLUME"/>
 		<row key="volume" kind="slider" setting="audio.volume" label="MASTER VOLUME" crumb="AUDIO › VOLUME" least="0" most="110" step="1" typed_least="0" typed_most="110" whole="true" curve="volume">
 			<help>The volume of everything the game plays. 100% is the Xbox's level; up to 200% is louder.</help>
 		</row>
@@ -515,6 +523,12 @@
 		<row key="profiles" kind="link" label="MANAGE PROFILES ›" crumb="PROFILES › PLAYER" when="profile+!in_game" open="main_menu/profile_manager/player_profile_manager" run="port settings profiles">
 			<help>Switch to another player profile, make a new one or delete one. Your changes so far are kept.</help>
 		</row>
+		<row key="menu_language" kind="choice" setting="display.menu_language" label="MENU LANGUAGE" crumb="PROFILES › PLAYER" search_choices="custom edition english" when="goat_menus">
+			<help>The language of the menus' text: your Custom Edition's, from its loc.map, or English. The port's own words are English.</help>
+			<note>Shows after a restart.</note>
+			<choice shown="CUSTOM EDITION'S" value="maps"/>
+			<choice shown="ENGLISH" value="english"/>
+		</row>
 		<row key="keyboard_layout" kind="choice" setting="input.keyboard_layout" label="ON-SCREEN KEYBOARD" crumb="PROFILES › PLAYER" search_choices="qwerty azerty qwertz swedish finnish norwegian danish spanish portuguese">
 			<help>The letters of the on-screen keyboard that names and chat are typed with. Auto follows your system's language.</help>
 			<note>Where a text can't take a letter with a mark (the chat), it types the plain letter.</note>
@@ -528,7 +542,7 @@
 			<choice shown="SPANISH" value="spanish"/>
 			<choice shown="PORTUGUESE" value="portuguese"/>
 		</row>
-		<section key="section_6" title="STORAGE"/>
+		<section key="section_7" title="STORAGE"/>
 		<row key="map_cache_megabytes" kind="choice" setting="game.map_cache_megabytes" label="MAP STORAGE" crumb="PROFILES › STORAGE" search="cache disk" search_choices="instant loading disk space saver">
 			<help>Instant Loading keeps every map unpacked, about 3.0 GB, so loads never wait. Disk Space Saver keeps at most 730 MB, saving 2.3 GB or more, little on most drives. A map it has not kept loads a second or more slower.</help>
 			<note>Switching back unpacks them in the background.</note>
@@ -539,7 +553,7 @@
 			<help>Deletes what the game keeps only to start and load faster: the unpacked maps, their prepared draws, the menus' pictures, the ambient occlusion's volumes and the GPU's pipelines, made again as you play.</help>
 			<note>Select it twice: the first asks, the second clears.</note>
 		</row>
-		<section key="section_9" title="HELP"/>
+		<section key="section_10" title="HELP"/>
 		<row key="report" kind="link" label="REPORT A PROBLEM" crumb="PROFILES › HELP" search="bug crash" run="port settings report">
 			<help>Saves a report (the log, your settings and GPU, the frame rate and a screenshot) and opens a GitHub issue filled in with it: say what happened, drag in the report's file, submit. F8 does the same in a game, its screenshot that moment.</help>
 		</row>
@@ -549,7 +563,7 @@
 			<choice shown="ASK" value="ask"/>
 			<choice shown="OFF" value="off"/>
 		</row>
-		<section key="section_12" title="ABOUT"/>
+		<section key="section_13" title="ABOUT"/>
 		<row key="about" kind="link" label="GOAT H1" crumb="PROFILES › ABOUT" when="!goat_menus">
 			<help>Halo: Combat Evolved, the Xbox game, on this computer, played from your own copy of its maps. GOAT H1 is a free fan project.</help>
 		</row>

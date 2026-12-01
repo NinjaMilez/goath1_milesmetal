@@ -99,6 +99,7 @@
 		<row key="listening_mode" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_settings_screen"/>
 		<section key="section_1" title="OUTPUT"/>
 		<row key="output_device" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_settings_screen"/>
+		<row key="channels" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_settings_screen" label="SPEAKERS"/>
 		<row key="spatial" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_settings_screen"/>
 		<row key="reverb" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/audio_settings_screen"/>
 		<section key="section_2" title="SOUND ENGINE"/>
@@ -283,6 +284,7 @@
 	</screen>
 	<screen name="goat/system" kind="goat" tab="SYSTEM">
 		<section key="section_0" title="LANGUAGE"/>
+		<row key="menu_language" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen"/>
 		<row key="keyboard_layout" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen"/>
 		<section key="section_1" title="MENUS"/>
 		<row key="menu_cursor" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
