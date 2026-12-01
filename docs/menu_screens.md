@@ -938,7 +938,10 @@ row of `model/settings.xml`, so its label, help, choices, slider and conditions 
 its page hides (`when`) is not shown. A tab gathers a page's rows in the page's order, or a section lists its rows
 in an order of its own; a `ref` may carry a `label` of its own, GOAT Settings' words for that row (the table, the
 panel's title and CHANGES), the page keeping its own. A dimmed row (`enabled`) is shown grey and takes no change. The network
-pages are not among them; SYSTEM's ONLINE opens Settings' own network tab.
+pages' own rows are not among them (only the rows of their GAMEPLAY and MCC pages, which play offline: GRAPHICS' MOTION,
+GAMEPLAY's RULES, SYSTEM's MAPS AND MODS); SYSTEM's ONLINE opens Settings' own network tab. CONTROLS' KEYS and ACTIONS
+list Key Bindings' and Button Remapping's actions as rows of their own (`bind`), which stand for those pages' rows that
+set no setting (`goat_bind_rows`).
 
 Its tabs are folders (`style="folder"`), a dot after each tab with a change waiting (`marked="goat.tab_edited"`),
 and its rows plates (`style="plate"`): a row with a change waiting has the plate's bar at its left, and a row its
