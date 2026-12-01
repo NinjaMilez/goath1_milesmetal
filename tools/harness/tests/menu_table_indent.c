@@ -18,6 +18,7 @@ enum { MENU_SCREEN_CELL_PLAIN, MENU_SCREEN_CELL_STRONG };
 enum { MENU_SCREEN_PANEL_HEADING = 1, MENU_SCREEN_PANEL_TEXT, MENU_SCREEN_PAIR };
 
 #define COLUMNS 3
+#define TALL_PLATE_PIN_ROOM 14
 #define ROWS 4
 
 struct widget_instance
@@ -152,38 +153,60 @@ static void rows_indent(void)
 		}
 	}
 	CHECK(tall.rows[0].heading->horizontal_offset == 10, "a heading moved in a table of no pins");
-	/* (a table of pins: the heading back over the pins' room, the labels
-	under it the indent past it) */
+	/* (a table of pins: the heading where it is, at the cells' left, the
+	labels under it the indent past it) */
 	table_make(31, 14);
 	tall_rows_indent(&tall);
-	CHECK(tall.rows[0].heading->horizontal_offset == 10 - 14, "the heading at %d, not back over the pins' room (-4)",
+	CHECK(tall.rows[0].heading->horizontal_offset == 10, "the heading at %d, not at the cells' left (10)",
 		tall.rows[0].heading->horizontal_offset);
 	CHECK(tall.rows[0].text[0]->horizontal_offset == 10, "the heading's row's label moved");
-	CHECK(tall.rows[1].text[0]->horizontal_offset == 10 + 17, "a label under it at %d, not 31 past the heading (27)",
+	CHECK(tall.rows[1].text[0]->horizontal_offset == 10 + 31, "a label under it at %d, not 31 past the heading (41)",
 		tall.rows[1].text[0]->horizontal_offset);
+	CHECK(tall.rows[1].text[1]->horizontal_offset == 10, "a value moved with its label");
 	CHECK(tall.rows[1].heading->horizontal_offset == 10, "a label's row's heading moved");
-	/* (a table of no indent: as it was) */
+	/* (a table of pins and no indent: the labels past the pins' room, the
+	values and the heading where they are) */
 	table_make(0, 14);
 	tall_rows_indent(&tall);
 	for (row = 0; row < ROWS; row++)
 	{
+		short want = (short)(10 + (row == 1 || row == 2 ? 14 : 0));
+
+		CHECK(tall.rows[row].text[0]->horizontal_offset == want, "row %ld's label at %d, not %d", row,
+			tall.rows[row].text[0]->horizontal_offset, want);
+		CHECK(tall.rows[row].text[1]->horizontal_offset == 10, "row %ld's value moved", row);
+		CHECK(tall.rows[row].heading->horizontal_offset == 10, "row %ld's heading moved", row);
+	}
+	/* (a table of neither: as it was) */
+	table_make(0, 0);
+	tall_rows_indent(&tall);
+	for (row = 0; row < ROWS; row++)
+	{
 		for (column = 0; column < 2 + 3 * COLUMNS; column++)
-			CHECK(widgets[row][column].horizontal_offset == 10, "a table of no indent moved row %ld", row);
+			CHECK(widgets[row][column].horizontal_offset == 10, "a table of no indent or pins moved row %ld", row);
 	}
 }
 
-/* a row's in: a table's heading over the pins' room, a label under it the
-indent past it (its pin in that), any other label as placed */
+/* a row's in from the cells' left (the columns start there, pins or not):
+a heading none, a label under it the indent (its pin in that), any other
+label the pins' room (pre's labels, P1); a pin mark that room before its
+label */
 static void row_in(void)
 {
-	CHECK(tall_row_in(31, 14, TRUE, FALSE) == -14, "a heading by %d, not back over the pins' room",
+	CHECK(tall_row_in(31, 14, TRUE, FALSE) == 0, "a heading by %d, not at the cells' left",
 		tall_row_in(31, 14, TRUE, FALSE));
-	CHECK(tall_row_in(31, 14, FALSE, TRUE) == 17, "a label under a heading by %d, not 31 past it",
+	CHECK(tall_row_in(31, 14, FALSE, TRUE) == 31, "a label under a heading by %d, not the indent",
 		tall_row_in(31, 14, FALSE, TRUE));
-	CHECK(tall_row_in(31, 14, FALSE, FALSE) == 0, "a label before the first heading moved");
-	CHECK(tall_row_in(31, 0, TRUE, FALSE) == 0 && tall_row_in(31, 0, FALSE, TRUE) == 31,
-		"a table of no pins: the heading moved or the label not by the indent");
-	CHECK(tall_row_in(0, 14, TRUE, FALSE) == 0 && tall_row_in(0, 14, FALSE, TRUE) == 0, "a table of no indent moved");
+	CHECK(tall_row_in(31, 14, FALSE, FALSE) == 14, "a label before the first heading by %d, not past its pin",
+		tall_row_in(31, 14, FALSE, FALSE));
+	CHECK(tall_row_in(31, 0, TRUE, FALSE) == 0 && tall_row_in(31, 0, FALSE, TRUE) == 31 &&
+		tall_row_in(31, 0, FALSE, FALSE) == 0, "a table of no pins: the heading or a label moved wrongly");
+	CHECK(tall_row_in(0, 14, TRUE, FALSE) == 0 && tall_row_in(0, 14, FALSE, TRUE) == 14 &&
+		tall_row_in(0, 14, FALSE, FALSE) == 14, "a table of pins and no indent: a label not past its pin");
+	CHECK(tall_row_in(0, 0, FALSE, TRUE) == 0, "a table of neither moved");
+	CHECK(tall_pin_in(tall_row_in(31, 14, FALSE, FALSE)) == 0, "a pin mark not at the cells' left");
+	CHECK(tall_pin_in(tall_row_in(31, 14, FALSE, TRUE)) == 17, "a pin mark under a heading at %d, not 17",
+		tall_pin_in(tall_row_in(31, 14, FALSE, TRUE)));
 }
 
 static void panel_scale(void)

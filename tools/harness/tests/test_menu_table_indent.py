@@ -22,12 +22,16 @@ NEGATIVE_CONTROLS = {
     "not-moved": (" || !row->in)", " || 1)", "rows-indent"),
     # a label's pill left where it was
     "pill-left": ("tall_indent_by(row->badge[column_index], row->in);", "", "rows-indent"),
-    # a heading's words left where they were
-    "heading-left": ("tall_indent_by(row->heading, row->in);", "", "rows-indent"),
-    # a heading left past the pins' room: the table that far right of its look
-    "heading-past-pins": ("return (short)-pin_room;", "return 0;", "row-in"),
+    # a heading moved past the pins' room with the labels
+    "heading-past-pins": ("\t\treturn 0;\n\treturn (short)(under", "\t\treturn pin_room;\n\treturn (short)(under", "row-in"),
     # the pins' room and the indent both before a label under a heading
-    "pins-and-indent": ("indent - pin_room : 0", "indent : 0", "row-in"),
+    "pins-and-indent": ("under && indent ? indent : pin_room", "under && indent ? indent + pin_room : pin_room", "row-in"),
+    # a label not past its pin mark: the split's columns moved right instead (P1)
+    "label-on-pin": ("indent ? indent : pin_room", "indent ? indent : 0", "row-in"),
+    # a pin mark at its label's words, not the pins' room before them
+    "pin-on-label": ("return (short)(in - TALL_PLATE_PIN_ROOM);", "return in;", "row-in"),
+    # a table of pins and no indent left as placed
+    "no-indent-unmoved": ("tall->table && index <", "tall->table && tall->table->indent && index <", "rows-indent"),
     # a panel's headings drawn smaller too
     "heading-scaled": ("line->block->kind != MENU_SCREEN_PANEL_TEXT || ", "", "panel-scale"),
     # a scale past 1 taken
@@ -38,7 +42,7 @@ NEGATIVE_CONTROLS = {
 def generated(control=None):
     tall = read(TALL)
     code = "\n\n".join([function(tall, name) for name in
-                        ("tall_indent_by", "tall_row_in", "tall_rows_indent", "tall_panel_text_scale")] +
+                        ("tall_indent_by", "tall_row_in", "tall_pin_in", "tall_rows_indent", "tall_panel_text_scale")] +
                        [function(read(SCREENS), "scale_read")])
     if control:
         code = mutated(code, *NEGATIVE_CONTROLS[control][:2])

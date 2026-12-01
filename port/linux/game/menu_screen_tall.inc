@@ -1520,13 +1520,13 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 	short table_width = touch ? TOUCH_TABLE_WIDTH : TALL_TABLE_WIDTH;
 
 	tall->table = &file->blocks[table_index];
-	/* (a table of plates': its cells from in its plates' left, past a pin
-	mark's room where it has a pin, with no titles; a touchscreen's are the
-	stock rows) */
+	/* (a table of plates': its cells from in its plates' left, with no
+	titles, its labels past a pin mark's room where it has a pin
+	(tall_row_in); a touchscreen's are the stock rows) */
 	tall->plates = !touch && tall->table->style != MENU_SCREEN_STYLE_STOCK && tall->table->lanes < 2;
 	tall->listing = tall->plates && tall->table->style == MENU_SCREEN_STYLE_LIST;
 	if (tall->plates)
-		x = (short)(TALL_PLATE_CELLS_X + (tall->table->pin_action ? TALL_PLATE_PIN_ROOM : 0));
+		x = TALL_PLATE_CELLS_X;
 	/* (a table of lanes': its columns from its rows' left (in from its
 	rounded end), with no titles) */
 	if (tall->table->lanes > 1)
@@ -3861,39 +3861,41 @@ static void tall_indent_by(struct widget_instance *widget, short in)
 		widget->horizontal_offset = (short)(widget->horizontal_offset + in);
 }
 
-/* how far a row's labels move from their column's place in a table of
-indent, whose columns leave its pin marks' room (pin_room, none without
-pins) before the first: a heading's words back over that room, to the
-plates' cells' left; a label under a heading the indent past them, its pin
-mark in the indent's room; any other label where it is, past its pin mark
-(a table of no indent: none moves) */
+/* how far a row's labels move from their column's place, the plates'
+cells' left (a table's columns start there, pins or not): a heading's
+words none; a label under a heading in a table of indent the indent, its
+pin mark in the indent's room; any other label past its pin marks' room
+(pin_room, none without pins), so the labels stay in line */
 static short tall_row_in(short indent, short pin_room, boolean heading, boolean under)
 {
-	if (!indent)
-		return 0;
 	if (heading)
-		return (short)-pin_room;
-	return (short)(under ? indent - pin_room : 0);
+		return 0;
+	return (short)(under && indent ? indent : pin_room);
 }
 
-/* a table of indent's rows moved from where tall_place put them this
-frame, each by its in (tall_row_in): a heading's words, and a label's (a
-strong cell's words, its pill and its lock) */
+/* a plate's pin mark's place past the plates' cells' left: its label's in
+(tall_row_in) less the pins' room, the mark in that room before the words */
+static short tall_pin_in(short in)
+{
+	return (short)(in - TALL_PLATE_PIN_ROOM);
+}
+
+/* a table's rows moved from where tall_place put them this frame, each by
+its in (tall_row_in): a heading's words, and a label's (a strong cell's
+words, its pill and its lock) */
 static void tall_rows_indent(struct screen_tall *tall)
 {
 	long index, column_index;
 
-	for (index = 0; tall->table && tall->table->indent && index < tall->row_count; index++)
+	for (index = 0; tall->table && index < tall->row_count; index++)
 	{
 		struct screen_row_widgets *row = &tall->rows[index];
 
 		if (!row->row || !row->row->visible || !row->in)
 			continue;
+		/* (a heading's words stay at the cells' left, its in none) */
 		if (row->headed)
-		{
-			tall_indent_by(row->heading, row->in);
 			continue;
-		}
 		for (column_index = 0; column_index < tall->column_count; column_index++)
 		{
 			if (tall->columns[column_index].block->cell != MENU_SCREEN_CELL_STRONG)
@@ -5552,9 +5554,9 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 				x0 + TALL_PLATE_BAR_X + TALL_PLATE_BAR_WIDTH, y1 - TALL_PLATE_BAR_INSET, 1.0f, 0.0f, TALL_PLATE_RING,
 				TALL_PLATE_RING);
 		middle = (y0 + y1) * 0.5f;
-		/* (its pin mark in by its labels' in: under a heading, in the
-		indent's room) */
-		x0 += (real)row->in;
+		/* (its pin mark the pins' room before its labels: under a heading,
+		in the indent's room) */
+		x0 += (real)tall_pin_in(row->in);
 		/* (its pin mark, a map pin: filled pinned, edged on the row focused;
 		its head and point, three radii tall, about the row's middle) */
 		if (row->pin)
@@ -6095,7 +6097,8 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 				short left = tall_box_of(tall, tall->rows[target->index].row)->at_x;
 
 				clicked = TRUE;
-				if (x >= left && x < left + TALL_PLATE_CELLS_X + TALL_PLATE_PIN_ROOM + MAX(tall->rows[target->index].in, 0))
+				if (x >= left && x < left + TALL_PLATE_CELLS_X + TALL_PLATE_PIN_ROOM +
+					MAX(tall_pin_in(tall->rows[target->index].in), 0))
 				{
 					screen_action_row = target->index;
 					result = screen_action_run(widget, event, tall->table->pin_action, deleted);
