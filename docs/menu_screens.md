@@ -234,7 +234,8 @@ draws every style as `stock`):
   screen (corners 8.75, shaded navy, ringed blue), as wide as its columns or
   200 at least, as many rows as the source lists up to 10 (more scroll by
   rows); the screen's `<bar>` buttons side by side in the middle under them,
-  the box as wide as they are where they are wider than its rows.
+  the box as wide as they are where they are wider than its rows. A click on
+  nothing outside the box closes it, as B does (not on a touchscreen).
   A screen with one opens as a pop-up, as one with a `<dialog>` does: over the
   screen up, which is kept as it was under it, veiled by the tall layout's
   background (the frame's blue, with the band's line).

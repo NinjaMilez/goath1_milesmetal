@@ -16,7 +16,7 @@ TALL = "port/linux/game/menu_screen_tall.inc"
 SCREENS_C = "port/linux/src/menu_screens.c"
 SCREENS = "port/linux/include/menu_screens.h"
 BLOCKS = "port/assets/menus/screens/blocks.xml"
-CASES = ["dimmed", "pin-mark", "plate-look", "rows-top", "words", "heading", "list-place", "list-buttons",
+CASES = ["dimmed", "pin-mark", "plate-look", "rows-top", "words", "heading", "list-place", "list-buttons", "list-outside",
          "panel-widget"]
 
 # a fault in the code and the case that must catch it
@@ -69,6 +69,15 @@ NEGATIVE_CONTROLS = {
     # the box narrowed to the buttons where the rows are wider
     "buttons-only": ("*left = MIN(x0, middle - (real)(buttons / 2));", "*left = middle - (real)(buttons / 2);",
                      "list-buttons"),
+    # a click in the box's pad taken as outside it
+    "no-pad": ("box[0] = x0 - TALL_LIST_PAD;", "box[0] = x0;", "list-outside"),
+    # the bar's room left out: a click on the buttons closes the pop-up
+    "no-bar-room": ("(bar ? (real)(TALL_LIST_BAR_GAP + PROMPT_TOP + TALL_PROMPT_HEIGHT) : 0.0f)", "0.0f",
+                    "list-outside"),
+    # a click under the box not outside it
+    "foot-open": ("|| y >= box[3]", "", "list-outside"),
+    # the foot edge itself inside
+    "foot-closed": ("y >= box[3]", "y > box[3]", "list-outside"),
 }
 
 def generated(control=None):
@@ -77,6 +86,7 @@ def generated(control=None):
             "\n\n".join(function(source, name) for name in
                         ("tall_plate_dimmed", "tall_plate_pin_mark", "tall_plate_look", "tall_plate_rows_top",
                          "tall_plate_words", "tall_plate_heading", "tall_list_place", "tall_list_across",
+                         "tall_list_box_place", "tall_place_outside",
                          "tall_panel_widget")) + "\n\n" +
             enum_with(read(SCREENS), "MENU_SCREEN_STYLE_LIST") + "\n\n" + function(read(SCREENS_C), "table_rest_fits"))
     if control:

@@ -5,8 +5,9 @@ The plate and list helpers taken from menu_screen_tall.inc. The generated
 under_test.inc supplies tall_plate_dimmed, tall_plate_pin_mark,
 tall_plate_look (with menu_screens.h's enum menu_screen_rest),
 tall_plate_rows_top, tall_plate_words, tall_plate_heading,
-tall_list_place, tall_list_across (a pop-up's box across its buttons as
-well as its rows) and tall_panel_widget.
+tall_list_place, tall_list_across, tall_list_box_place,
+tall_place_outside (a pop-up's box across its buttons as well as its rows,
+a click outside it its B) and tall_panel_widget.
 */
 
 #include "harness.h"
@@ -35,6 +36,7 @@ well as its rows) and tall_panel_widget.
 #define TALL_CONTROL_WORDS 0xCCCCCCFFUL
 #define TALL_CONTROL_WORDS_BLUE 0x2895FFFFUL
 #define TALL_HEADING_COLOR 0x6F9CD0FFUL
+#define TALL_LIST_PAD 8.0f
 
 #include "under_test.inc"
 
@@ -122,6 +124,28 @@ static void list_buttons(void)
 	CHECK(left == 290.0f && right == 510.0f, "the box without buttons from %g to %g, not 290 to 510", left, right);
 }
 
+static void list_outside(void)
+{
+	real box[4];
+
+	/* (rows 220 wide from 210, 2 rows from 100 (53 tall), the bar's room
+	under them (33), buttons 341 wide; the pad 8 past each side) */
+	tall_list_box_place(210.0f, 100.0f, 430.0f, 210, 341, 53.0f, TRUE, box);
+	CHECK(box[0] == 320.0f - 170.0f - 8.0f && box[2] == 320.0f + 171.0f + 8.0f, "the box across from %g to %g, "
+		"not 142 to 499", box[0], box[2]);
+	CHECK(box[1] == 92.0f && box[3] == 100.0f + 53.0f + 33.0f + 8.0f, "the box down from %g to %g, not 92 to 194",
+		box[1], box[3]);
+	CHECK(!tall_place_outside(320.0f, 170.0f, box), "a click on the buttons is outside the box");
+	CHECK(!tall_place_outside(145.0f, 95.0f, box), "a click in the pad is outside the box");
+	CHECK(tall_place_outside(320.0f, 400.0f, box), "a click under the box is not outside it");
+	CHECK(tall_place_outside(100.0f, 120.0f, box), "a click left of the box is not outside it");
+	CHECK(tall_place_outside(320.0f, 194.0f, box), "a click on the box's foot edge is not outside it");
+	/* (no bar shown: the rows' own box, no room under them) */
+	tall_list_box_place(210.0f, 100.0f, 430.0f, 210, 341, 53.0f, FALSE, box);
+	CHECK(box[0] == 202.0f && box[2] == 438.0f && box[3] == 161.0f, "the box without its bar is %g..%g down to %g, "
+		"not 202..438 down to 161", box[0], box[2], box[3]);
+}
+
 static void list_place(void)
 {
 	short x, width, top, rows_height;
@@ -174,6 +198,8 @@ int main(int argc, char **argv)
 		panel_widget();
 	else if (!strcmp(name, "list-buttons"))
 		list_buttons();
+	else if (!strcmp(name, "list-outside"))
+		list_outside();
 	else
 		return 2;
 	return 0;
