@@ -649,7 +649,7 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 	else if (parent_element == _element_screen && !strcmp(name, "table"))
 	{
 		static char const *const names[] = { "id", "source", "sorted", "do", "empty", "lanes", "left", "right", "style", "pin",
-			"scroll", "rest", "fill", "join", "indent", "badge", NULL };
+			"scroll", "rest", "fill", "join", "indent", "badge", "wheel", NULL };
 		char const *rest, *join, *badge;
 
 		*element = _element_table;
@@ -724,6 +724,11 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 				reader_problem(reader, "a <table>'s badge is stock or capsule", NULL);
 			if (badge && !strcmp(badge, "capsule"))
 				table->badge = MENU_SCREEN_BADGE_CAPSULE;
+			table->wheel = attribute_value(names, values, "wheel");
+			if (!reader->failed && table->wheel && (table->wheel[0] < '0' || table->wheel[0] > '9'))
+				binding_check(reader, table->wheel);
+			else if (!reader->failed && table->wheel)
+				number_read(reader, table->wheel, "a <table>'s wheel", 1, 5);
 		}
 	}
 	else if (parent_element == _element_table && !strcmp(name, "lane"))

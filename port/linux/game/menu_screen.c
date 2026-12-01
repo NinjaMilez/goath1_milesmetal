@@ -2791,6 +2791,19 @@ boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x,
 	return TRUE;
 }
 
+long menu_screen_wheel_presses(struct widget_instance *screen, long notches, short x, short y, long most)
+{
+	struct screen_open *open = screen ? screen_open_of(widget_instance_get_topmost_parent(screen)) : NULL;
+	struct screen_tall *tall = open ? tall_of(open) : NULL;
+	char text[16];
+	long rows = 1;
+
+	if (tall && tall->table && tall->table->wheel && tall_rows_over(tall, x, y))
+		rows = atol(tall->table->wheel[0] >= '0' && tall->table->wheel[0] <= '9' ? tall->table->wheel :
+			tall_binding(tall, tall->table->wheel, text, sizeof(text)));
+	return tall_wheel_presses(notches, rows, most);
+}
+
 /* a dialog's bar (its <dialog>'s bar): DIALOG_BAR_HEIGHT tall over its foot,
 inside its picture's margins, from the left as long as its binding's
 thousandths of the room (0 to 1000; none at 0), drawn as its title is */

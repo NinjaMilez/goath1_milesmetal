@@ -9190,6 +9190,7 @@ static void ui_widgets_process_mouse(
 			long index;
 			long step;
 			long steps = ABS(pointer.wheel_steps);
+			long most = 4;
 
 			if (widget)
 				ui_mouse_list_directions(widget, &back, &forward);
@@ -9232,7 +9233,12 @@ static void ui_widgets_process_mouse(
 						room++;
 				}
 			}
-			for (step = 0; step < steps && step < 4 && (room == NONE || step < room); step++)
+			/* port: the desktop wheel over a table's rows steps its wheel=""
+			rows a notch (port/linux/game/menu_screen.c) */
+			if (!touch && (button == _widget_event_dpad_up || button == _widget_event_dpad_down))
+				most = steps = menu_screen_wheel_presses(ui_mouse_menu(), steps, pointer.x, pointer.y,
+					UI_MOUSE_MAXIMUM_PRESSES);
+			for (step = 0; step < steps && step < most && (room == NONE || step < room); step++)
 				ui_mouse_press(button);
 		}
 		if (!ui_mouse_press_count && ui_mouse_hover_pending)
