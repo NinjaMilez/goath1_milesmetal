@@ -64,6 +64,12 @@ long menu_tags_flags(long tag_index);
 short menu_tags_legend_growth(long legends_tag);
 unsigned long menu_tags_pause_rows(short local_player_index);
 int halo_keyboard_prompts(void);
+/* (port/linux/game/hud_key_prompts.c, port/linux/src/controller_buttons.c:
+<header detail-do>'s View key's cap, menu_screen_tall.inc) */
+char const *hud_key_prompt_back_name(int family);
+short hud_key_prompt_cap_advance(short name_left, short name_right);
+int controller_button_style_family(int style);
+int controller_button_style_for_port(short port);
 boolean config_boolean(char const *name);
 struct widget_instance *ui_widget_port_add_child(struct widget_instance *parent, long tag_index,
 	struct widget_instance *before);
@@ -2845,6 +2851,9 @@ void menu_screen_widget_drawing(struct widget_instance const *widget, point2d of
 		/* (its table's plates, under their cells) */
 		if (open->widget && tall_screens[index])
 			tall_plate_draw(tall_screens[index], widget, offset);
+		/* (its <header detail-do>'s link's chevron and frame, under its words) */
+		if (open->widget && tall_screens[index])
+			tall_detail_draw(tall_screens[index], widget, offset);
 		/* (its <buttons style="frame">' frames, under their words) */
 		if (open->widget && tall_screens[index])
 			tall_button_frame_draw(tall_screens[index], widget, offset);

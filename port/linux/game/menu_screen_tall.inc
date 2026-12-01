@@ -47,6 +47,18 @@ draws it (bitmaps\gradient, the name keyboard's backdrop) */
 #define TALL_DETAIL_X 300
 #define TALL_DETAIL_Y 11
 #define TALL_DETAIL_WIDTH 312
+/* (<header detail-do>: its detail a link, a chevron pointing down before its
+words, this wide and tall, this far from them, in their blue; while the
+pointer is over it or the d-pad has it, its words white, the chevron too, and
+<buttons style="frame">'s frame round chevron and words, this far past them;
+this tall, the detail's box's) */
+#define TALL_DETAIL_CHEVRON_WIDTH 7.0f
+#define TALL_DETAIL_CHEVRON_HEIGHT 4.0f
+#define TALL_DETAIL_CHEVRON_GAP 4.0f
+#define TALL_DETAIL_FRAME_PAD 6.0f
+#define TALL_DETAIL_HEIGHT 18.0f
+#define TALL_DETAIL_BLUE 0xFF6F9CD0UL
+#define TALL_DETAIL_LIT 0xFFFFFFFFUL
 /* (the band's button's left: 172 wide (blocks.xml) for the controller's View
 cap, wider than the keyboard's F1, clear of the title at 4:3) */
 #define TALL_BUTTON_X 270
@@ -568,6 +580,12 @@ struct screen_tall
 	the pointer's and its key's) */
 	struct menu_screen_block const *header;
 	struct widget_instance *detail;
+	/* (<header detail-do>'s: the detail in a bar of its own, as the band's
+	button) */
+	struct widget_instance *detail_bar;
+	/* (its View key's cap, left of its words while the pointer does not
+	have the menus: tall_detail_key_frame) */
+	struct widget_instance *detail_key;
 	struct widget_instance *header_bar;
 	struct screen_prompt header_button;
 	/* the tabs */
@@ -1035,10 +1053,30 @@ static void tall_build_header(struct screen_tall *tall, struct widget_instance *
 	tall->header = header;
 	if (header->empty)
 	{
-		tall->detail = touch ?
-			tall_add(tall, screen, tall_tag("header_detail_left"), TOUCH_DETAIL_X, TOUCH_DETAIL_Y, -106, 0, 0, 0) :
-			tall_add(tall, screen, tall_tag("header_detail"), TALL_DETAIL_X, (short)(TALL_DETAIL_Y + tall->drop), 106, 0,
-				TALL_DETAIL_WIDTH, 0);
+		/* (detail-do's: a link, in a bar of its own in the body, so that the
+		pointer clicks it and the d-pad reaches it, as the band's button) */
+		if (!touch && header->action)
+		{
+			tall->detail_bar = tall_add(tall, tall->body, tall_tag("bar"), 0, (short)(TALL_DETAIL_Y + tall->drop), 0, 0, 0, 0);
+			tall->detail = tall_add(tall, tall->detail_bar, tall_tag("header_detail_do"), TALL_DETAIL_X, (short)(TALL_DETAIL_Y + tall->drop),
+				106, 0, TALL_DETAIL_WIDTH, 0);
+			if (tall->detail_bar && tall->detail)
+			{
+				tall->detail_bar->focused_child = tall->detail;
+				tall_target(tall, tall->detail, _target_button, NONE, header->action);
+			}
+			/* (the key's cap in a text of its own, drawn from its left: a
+			cap in the right-aligned words is measured as its token's letters,
+			which cut them short) */
+			tall->detail_key = tall_add(tall, screen, tall_tag("header_detail_left"), TALL_DETAIL_X, (short)(TALL_DETAIL_Y + tall->drop),
+				106, 0, 0, 0);
+			tall_text_set(tall->detail_key, "%back-button");
+			visible_set_safe(tall->detail_key, FALSE);
+		}
+		else
+			tall->detail = touch ?
+				tall_add(tall, screen, tall_tag("header_detail_left"), TOUCH_DETAIL_X, TOUCH_DETAIL_Y, -106, 0, 0, 0) :
+				tall_add(tall, screen, tall_tag("header_detail"), TALL_DETAIL_X, (short)(TALL_DETAIL_Y + tall->drop), 106, 0, TALL_DETAIL_WIDTH, 0);
 	}
 	for (index = 0; index < file->block_count; index++)
 	{
@@ -2041,6 +2079,32 @@ static void tall_build_panel(struct screen_tall *tall, struct screen_open *open,
 		previous = (short)block->kind;
 	}
 	made_panel->lines_bottom = y;
+}
+
+static boolean tall_detail_lit(struct screen_tall *tall);
+static void tall_detail_key_frame(struct screen_tall *tall);
+
+/* <header detail-do>: its link's chevron's left and its frame's box (x0,
+y0, x1, y1), its words words wide ending at right, its box's middle at
+middle; FALSE while it has no words (nothing to click) */
+static boolean tall_detail_link_box(real right, real middle, real words, real *chevron, real box[4])
+{
+	if (words <= 0.0f)
+		return FALSE;
+	*chevron = right - words - TALL_DETAIL_CHEVRON_GAP - TALL_DETAIL_CHEVRON_WIDTH;
+	box[0] = *chevron - TALL_DETAIL_FRAME_PAD;
+	box[1] = middle - TALL_BUTTON_FRAME_HEIGHT * 0.5f;
+	box[2] = right + TALL_DETAIL_FRAME_PAD;
+	box[3] = box[1] + TALL_BUTTON_FRAME_HEIGHT;
+	return TRUE;
+}
+
+/* <header detail-do>: its View key's cap's left, the cap advance wide
+(its width and its gap: hud_key_prompt_cap_advance), ending where the
+detail's words begin, words wide ending at right */
+static short tall_detail_key_left(short right, real words, short advance)
+{
+	return (short)(right - (short)(words + 0.5f) - advance);
 }
 
 /* <buttons style="frame">: a button's slot's width (words: its words'
@@ -4491,6 +4555,18 @@ static void tall_frame(struct screen_open *open)
 			form = end + 1;
 		}
 		pc_menu_text_fit(tall->detail, form, width);
+		/* (detail-do's link: reached and clicked only while it has words;
+		white while lit, tall_detail_draw) */
+		if (tall->detail_bar)
+		{
+			boolean live = form[0] != 0;
+
+			tall->detail_bar->disabled = !live;
+			if (!live && tall->body->focused_child == tall->detail_bar)
+				tall->body->focused_child = NULL;
+			tall_color(tall, tall->detail, tall_detail_lit(tall) ? TALL_DETAIL_LIT : 0);
+			tall_detail_key_frame(tall);
+		}
 	}
 	if (open->header)
 	{
@@ -4600,6 +4676,7 @@ place noted for taps (the screen's units: menu_spartan.c's) */
 long halo_screen_width(void);
 
 /* (port/linux/game/menu_shapes.c) */
+void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, pixel32 color);
 void menu_shape_rounded_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill,
 	pixel32 color);
 void menu_shape_rounded_box_band(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill,
@@ -4699,6 +4776,86 @@ static void tall_button_frame_draw(struct screen_tall *tall, struct widget_insta
 	if (box)
 		tall_button_frame_box((real)box->at_x, (real)box->at_y, width, place);
 	tall_button_frame_shape(frame, box && tall_pointer_in(place[0], place[1], place[2], place[3]));
+}
+
+/* <header detail-do>: its detail's words' width and its link's frame's
+place (the layout's units), FALSE while it has no words */
+static boolean tall_detail_place(struct screen_tall *tall, real *words, real *chevron, real place[4])
+{
+	struct widget_instance *detail = tall->detail;
+	struct screen_box const *box = detail ? tall_box_of(tall, detail) : NULL;
+
+	*words = 0.0f;
+	if (!tall->detail_bar || tall->detail_bar->disabled || !box || detail->disabled || !detail->visible || !detail->parameters.text_box.text)
+		return FALSE;
+	*words = (real)pc_menu_text_width(detail, (unsigned short const *)detail->parameters.text_box.text);
+	return tall_detail_link_box((real)(box->at_x + tall_width(tall, detail)), (real)box->at_y + TALL_DETAIL_HEIGHT * 0.5f,
+		*words, chevron, place);
+}
+
+/* <header detail-do>'s View key's cap, while the pointer does not have
+the menus (with it, the chevron: tall_detail_draw): the key the footer's
+prompts name, the keyboard's F1 or the pad's View (hud_key_prompts.c's cap
+of its name), left of the detail's words (tall_detail_key_left) */
+static void tall_detail_key_frame(struct screen_tall *tall)
+{
+	struct widget_instance *key = tall->detail_key;
+	struct screen_box *box = tall_box_of(tall, key), *detail = tall_box_of(tall, tall->detail);
+	real words, chevron, place[4];
+	unsigned short name[16];
+	short advance;
+
+	if (!key || !box || !detail)
+		return;
+	key->visible = tall_detail_place(tall, &words, &chevron, place) && !ui_widget_port_pointer_focused();
+	if (!key->visible)
+		return;
+	tall_utf16(halo_keyboard_prompts() ? tall_keyboard_key("view") :
+		hud_key_prompt_back_name(controller_button_style_family(controller_button_style_for_port(0))), name,
+		NUMBEROF(name));
+	advance = hud_key_prompt_cap_advance(0, pc_menu_text_width(key, name));
+	box->x = tall_detail_key_left((short)(detail->x + tall_width(tall, tall->detail)), words, advance);
+	box->at_x = (short)(box->x + (detail->at_x - detail->x));
+	key->horizontal_offset = box->at_x;
+}
+
+/* whether <header detail-do>'s link is lit: the pointer over it, or the
+d-pad's or the stick's focus on it */
+static boolean tall_detail_lit(struct screen_tall *tall)
+{
+	real words, chevron, place[4];
+
+	if (!tall_detail_place(tall, &words, &chevron, place))
+		return FALSE;
+	return tall_pointer_in(place[0], place[1], place[2], place[3]) ||
+		(!ui_widget_port_pointer_focused() && tall->body && tall->body->focused_child == tall->detail_bar);
+}
+
+/* <header detail-do>: its link's chevron before its words, and while lit
+its frame round them */
+static void tall_detail_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
+{
+	real words, chevron, place[4], frame[4], right, middle;
+	boolean lit;
+
+	if (!tall->detail_bar || !widget || widget != tall->detail || !widget->visible)
+		return;
+	if (!tall_detail_place(tall, &words, &chevron, place))
+		return;
+	lit = tall_detail_lit(tall);
+	right = (real)(offset.x + widget->horizontal_offset) + (real)tall_width(tall, tall->detail);
+	middle = (real)(offset.y + widget->vertical_offset) + TALL_DETAIL_HEIGHT * 0.5f;
+	tall_detail_link_box(right, middle, words, &chevron, frame);
+	if (lit)
+		tall_button_frame_shape(frame, TRUE);
+	/* (the chevron while the pointer has the menus; else the View key's
+	cap is the cue: tall_detail_key_frame) */
+	if (tall->detail_key && tall->detail_key->visible)
+		return;
+	menu_shape_triangle(chevron, middle - TALL_DETAIL_CHEVRON_HEIGHT * 0.5f,
+		chevron + TALL_DETAIL_CHEVRON_WIDTH, middle - TALL_DETAIL_CHEVRON_HEIGHT * 0.5f,
+		chevron + TALL_DETAIL_CHEVRON_WIDTH * 0.5f, middle + TALL_DETAIL_CHEVRON_HEIGHT * 0.5f,
+		(pixel32)(lit ? TALL_DETAIL_LIT : TALL_DETAIL_BLUE));
 }
 
 static void tall_plate_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)

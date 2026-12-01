@@ -1158,10 +1158,12 @@ static void XMLCALL element_start(void *data, XML_Char const *name, XML_Char con
 	}
 	else if (parent_element == _element_screen && !strcmp(name, "header"))
 	{
-		static char const *const names[] = { "title", "picture", "detail", "fallback", NULL };
+		static char const *const names[] = { "title", "picture", "detail", "fallback", "detail-do", NULL };
+		char const *detail_do;
 
 		element = _element_header;
 		attributes_read(reader, name, attributes, names, values);
+		detail_do = attribute_value(names, values, "detail-do");
 		if (!reader->failed && kind_count(screen, MENU_SCREEN_HEADER))
 			reader_problem(reader, "a screen has one <header>", NULL);
 		if (!reader->failed && (!values[0] || !values[0][0]))
@@ -1171,6 +1173,11 @@ static void XMLCALL element_start(void *data, XML_Char const *name, XML_Char con
 		text_attribute_check(reader, values[3]);
 		if (!reader->failed && values[3] && !values[2])
 			reader_problem(reader, "<header> has a fallback and no detail", NULL);
+		/* (detail-do: a click on its detail, or A on it, runs it) */
+		if (!reader->failed && detail_do && !values[2])
+			reader_problem(reader, "<header> has a detail-do and no detail", NULL);
+		if (!reader->failed && detail_do)
+			action_check(reader, detail_do);
 		block = block_add(reader, MENU_SCREEN_HEADER, -1);
 		if (block >= 0)
 		{
@@ -1178,6 +1185,7 @@ static void XMLCALL element_start(void *data, XML_Char const *name, XML_Char con
 			screen->blocks[block].picture = values[1];
 			screen->blocks[block].empty = values[2];
 			screen->blocks[block].source = values[3];
+			screen->blocks[block].action = detail_do;
 		}
 	}
 	else if (parent_element == _element_screen && !strcmp(name, "cards"))
