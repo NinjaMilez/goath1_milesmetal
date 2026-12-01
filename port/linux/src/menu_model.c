@@ -311,7 +311,7 @@ static void model_row(struct model_reader *reader, char const *element, XML_Char
 		{ "crumb", &row.crumb }, { "search", &row.search }, { "search_choices", &row.search_choices },
 		{ "same_place", NULL, NULL, NULL, &row.same_place }, { "not_in_vr", NULL, NULL, NULL, &row.not_in_vr },
 		{ "named", NULL, NULL, NULL, &row.named }, { "status", NULL, NULL, NULL, &row.status },
-		{ "restart", NULL, NULL, NULL, &row.restart },
+		{ "restart", NULL, NULL, NULL, &row.restart }, { "page", NULL, NULL, NULL, &row.page },
 		{ "least", NULL, NULL, &row.least }, { "most", NULL, NULL, &row.most }, { "step", NULL, NULL, &row.step },
 		{ "typed_least", NULL, NULL, &row.typed_least }, { "typed_most", NULL, NULL, &row.typed_most },
 		{ "whole", NULL, NULL, NULL, &row.whole }, { "curve", &row.curve },

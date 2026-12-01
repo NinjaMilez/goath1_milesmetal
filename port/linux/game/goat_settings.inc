@@ -84,6 +84,9 @@ struct goat_row
 	short bind_kind, bind;
 	/* (a HELP row's: its line of the page shown + 1, 0 for another row) */
 	short help;
+	/* (a page section's row: the section's place in its tab + 1, 0 for
+	another row) */
+	short section;
 };
 
 static struct
@@ -93,6 +96,9 @@ static struct
 	short count, first, chosen;
 	/* (the tab opened afresh: the focus on its first row) */
 	boolean refocus;
+	/* (a page section open, its place in the tab + 1, 0: none; and the
+	section's row to choose back from its page) */
+	short section, section_jump;
 	/* (a page opened from here, and what was kept as it opened: the changes,
 	each its setting's own value then, and the profile edited) */
 	boolean away;
@@ -220,7 +226,8 @@ static char const *goat_help(struct halo_menu_model_screen const *page,
 
 static boolean goat_row_heading(short index)
 {
-	return index >= 0 && index < goat.count && !goat.rows[index].row && !goat.rows[index].help;
+	return index >= 0 && index < goat.count && !goat.rows[index].row && !goat.rows[index].help &&
+		!goat.rows[index].section;
 }
 
 static struct goat_row const *goat_row_at(short index)
@@ -285,6 +292,87 @@ static boolean goat_help_value(char const *name, char *value, unsigned long size
 		snprintf(value, size, "%s", line->label);
 	else if (!strcmp(name, "goat.help"))
 		snprintf(value, size, "%s", line->text);
+	else
+		return FALSE;
+	return TRUE;
+}
+
+/* ---- a page section (page="true" in the model): its tab lists it as one
+row that opens a page, the section's rows under its title; B goes back to
+that row. What a section gives as goat_list reads it, the page section open
+(its place + 1, 0: none) and the section at (its place + 1, its page:
+page="true") */
+#define GOAT_SECTION_NONE 0
+#define GOAT_SECTION_HEADING 1
+#define GOAT_SECTION_LINK 2
+
+static short goat_section_kind(short open, short at, boolean page)
+{
+	if (open)
+		return at == open ? GOAT_SECTION_HEADING : GOAT_SECTION_NONE;
+	return page ? GOAT_SECTION_LINK : GOAT_SECTION_HEADING;
+}
+
+/* whether a row under the section under (its place + 1, 0: before any;
+paged: that section a page) is listed: on a page section's page its rows
+alone, else every row but a page section's */
+static boolean goat_section_lists(short open, short under, boolean paged)
+{
+	if (open)
+		return under == open;
+	return !paged;
+}
+
+/* B on a page section's page: closed, its row the one to choose (TRUE:
+back) */
+static boolean goat_section_back(short *open, short *jump)
+{
+	if (!*open)
+		return FALSE;
+	*jump = *open;
+	*open = 0;
+	return TRUE;
+}
+
+/* a page section's row's section (NULL: not one) */
+static struct halo_menu_model_row const *goat_section_row(short index)
+{
+	struct halo_menu_model const *model = menu_engine_model();
+	struct goat_row const *listed = index >= 0 && index < goat.count ? &goat.rows[index] : NULL;
+
+	if (!model || !listed || !listed->section || !listed->page)
+		return NULL;
+	return &model->rows[listed->page->first_row + listed->section - 1];
+}
+
+/* a page section's row's cells: its title, and a page's arrow */
+static void goat_section_cell(short index, char const *column, struct menu_table_cell *cell)
+{
+	struct halo_menu_model_row const *section = goat_section_row(index);
+
+	if (!section)
+		return;
+	if (!strcmp(column, "label"))
+		halo_menus_utf16(section->title, cell->text, MENU_TABLE_TEXT_LENGTH);
+	else if (!strcmp(column, "value"))
+	{
+		halo_menus_utf16(GOAT_OPENS, cell->text, MENU_TABLE_TEXT_LENGTH);
+		cell->opens = MENU_TABLE_OPENS_PAGE;
+	}
+}
+
+/* the chosen page section's row's panel: its title and its help (TRUE where
+they are its own) */
+static boolean goat_section_value(char const *name, char *value, unsigned long size)
+{
+	struct halo_menu_model_row const *section = goat_section_row(goat.chosen);
+
+	if (!section)
+		return FALSE;
+	if (!strcmp(name, "goat.title"))
+		snprintf(value, size, "%s", section->title ? section->title : "");
+	else if (!strcmp(name, "goat.help"))
+		snprintf(value, size, "%s", section->help ? section->help : "");
 	else
 		return FALSE;
 	return TRUE;
@@ -488,6 +576,10 @@ static void goat_list(void)
 	char name[32];
 	char const *heading = NULL;
 	long index;
+	/* (the section the row read is under, its place + 1, and whether it is
+	a page) */
+	short under = 0;
+	boolean paged = FALSE;
 
 	goat.count = 0;
 	goat_pins_list();
@@ -517,9 +609,23 @@ static void goat_list(void)
 			continue;
 		if (!strcmp(row->kind, "section"))
 		{
-			heading = row->title;
+			short at = (short)(index + 1);
+			short kind = goat_section_kind(goat.section, at, row->page != 0);
+
+			under = at;
+			paged = row->page != 0;
+			heading = kind == GOAT_SECTION_HEADING ? row->title : NULL;
+			/* (a page section: one row, opening its page) */
+			if (kind == GOAT_SECTION_LINK && row->title)
+			{
+				memset(&goat.rows[goat.count], 0, sizeof(goat.rows[goat.count]));
+				goat.rows[goat.count].page = tab;
+				goat.rows[goat.count++].section = at;
+			}
 			continue;
 		}
+		if (!goat_section_lists(goat.section, under, paged))
+			continue;
 		if (!strcmp(row->kind, "ref"))
 		{
 			page = goat_model_screen(row->open);
@@ -562,6 +668,16 @@ static short goat_first_row(void)
 		}
 	}
 	goat_help_at.jump = 0;
+	/* (back from a page section: its row) */
+	for (index = 0; goat.section_jump && index < goat.count; index++)
+	{
+		if (goat.rows[index].section == goat.section_jump)
+		{
+			goat.section_jump = 0;
+			return index;
+		}
+	}
+	goat.section_jump = 0;
 	return (short)(goat_row_heading(0) && goat.count > 1 ? 1 : 0);
 }
 
@@ -1168,6 +1284,7 @@ static void goat_cell(short index, char const *column, int focused, struct menu_
 	if (!listed)
 	{
 		goat_help_cell(index, column, cell);
+		goat_section_cell(index, column, cell);
 		return;
 	}
 	if (listed->bind_kind != GOAT_BIND_NONE)
@@ -1249,6 +1366,7 @@ static void goat_opened(void)
 	goat.tab = (short)(goat_pins.pinned_count > 0 ? GOAT_TAB_PINNED : GOAT_TAB_PINNED + 1);
 	goat.refocus = TRUE;
 	goat_help_reset(&goat_help_at);
+	goat.section = goat.section_jump = 0;
 	goat_notice_clear();
 	goat_notice_migrated();
 	goat_bind_reset();
@@ -1520,6 +1638,8 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 		return value[0] != 0;
 	if (goat_help_value(name, value, size))
 		return value[0] != 0;
+	if (goat_section_value(name, value, size))
+		return value[0] != 0;
 	if (!strcmp(name, "goat.tab"))
 		snprintf(value, size, "%s", goat_tab_ids[PIN(goat.tab, 0, GOAT_TAB_COUNT - 1)]);
 	else if (!strcmp(name, "goat.tab_edited"))
@@ -1606,6 +1726,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 					goat.tab = index;
 					goat.refocus = TRUE;
 					goat_help_reset(&goat_help_at);
+					goat.section = goat.section_jump = 0;
 				}
 				return TRUE;
 			}
@@ -1622,6 +1743,14 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		{
 			goat.refocus = TRUE;
 			platform_log("menus: GOAT settings: help page %s", goat_help_page_of(&goat_help_at)->id);
+			ui_play_audio_feedback_sound(SOUND_BACK);
+			return TRUE;
+		}
+		/* (on a page section's page: back to the row that opened it) */
+		if (goat_section_back(&goat.section, &goat.section_jump))
+		{
+			goat.refocus = TRUE;
+			platform_log("menus: GOAT settings: section page closed");
 			ui_play_audio_feedback_sound(SOUND_BACK);
 			return TRUE;
 		}
@@ -1759,6 +1888,17 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			platform_log("menus: GOAT settings: help page %s", goat_help_page_of(&goat_help_at)->id);
 			ui_play_audio_feedback_sound(SOUND_FORWARD);
 		}
+		return TRUE;
+	}
+	/* (A, or a click, on a page section's row: its page) */
+	index = row != NONE ? row : goat.chosen;
+	if ((!strcmp(name, "goat row") || !strcmp(name, "goat pick")) && goat_section_row(index))
+	{
+		goat.section = goat.rows[index].section;
+		goat.section_jump = 0;
+		goat.refocus = TRUE;
+		platform_log("menus: GOAT settings: section page %s", goat_section_row(index)->title);
+		ui_play_audio_feedback_sound(SOUND_FORWARD);
 		return TRUE;
 	}
 	listed = goat_row_at(row != NONE ? row : goat.chosen);
