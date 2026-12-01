@@ -3049,6 +3049,22 @@ SETTINGS_SAME_PLACE = {"window_size", "about_copy", "left_stick_dead_zone_tested
 # which takes their room: Mouse's Menu Cursor; and Brightness's Gamma, which
 # the VR build hides always (their conditions: SETTINGS_ROW_WHEN)
 SETTINGS_NOT_IN_VR = {"menu_cursor", "gamma"}
+# the settings that take effect when the game starts again, not as they are
+# applied (each row's help says so: restart_said); in the model a row of
+# one has restart="true", and GOAT Settings shows RESTART by a change waiting
+# to it (goat_settings.inc). By setting, as one key may be two settings'.
+# (The headset's screens are not model rows: their labels say RESTART.)
+SETTINGS_RESTART = {"audio.speaker_render", "audio.crossover_hz", "display.gpu"}
+
+
+def restart_said(help_text) -> bool:
+    """whether a row's help says its setting takes effect when the game
+    starts again ("From the next start.", "Takes effect when the game
+    restarts."), not a row about something done as the game starts"""
+    words = " ".join((help_text or "").split()).lower()
+    return bool(re.search(r"\bfrom the next (time the game )?starts?\b|\bwhen the game restarts\b", words))
+
+
 # a Settings row's conditions, in the model (docs/menu_engine.md), which
 # menu_functions.c tests each frame as the page is shown, on either engine
 # (settings_rows_conditions): when the row is there, beside its platforms,
@@ -9988,6 +10004,7 @@ def _model_page(folder: str, page: dict) -> list:
                  ("run", named[1] if len(named) > 1 else None),
                  ("same_place", "true" if key in SETTINGS_SAME_PLACE or setting == "display.window_size" else None),
                  ("not_in_vr", "true" if key in SETTINGS_NOT_IN_VR else None),
+                 ("restart", "true" if setting in SETTINGS_RESTART else None),
                  ("named", "true" if key in SETTINGS_NAMED_ROWS else None),
                  ("status", "true" if key in SETTINGS_STATUS_ROWS and row_kind != "status" else None),
                  *_model_slider(choices)]

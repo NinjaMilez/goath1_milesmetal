@@ -830,6 +830,10 @@ static void goat_cell(short index, char const *column, int focused, struct menu_
 		goat_control(listed, cell);
 		if (goat_row_page(listed))
 			cell->opens = MENU_TABLE_OPENS_PAGE;
+		/* (a change waiting to a setting that takes effect when the game
+		starts again, the model's restart: its RESTART badge) */
+		if (listed->row->restart && goat_row_edited(listed))
+			halo_menus_utf16("RESTART", cell->badge, MENU_TABLE_BADGE_LENGTH);
 	}
 	else
 		return;
