@@ -50,7 +50,8 @@
 		<row key="battery_saver" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen"/>
 		<row key="gpu" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
 		<row key="experimental" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen"/>
-		<section key="section_1" title="DETAIL"/>
+		<section key="page_1" title="ADVANCED GRAPHICS" page="true"/>
+		<section key="section_1" title="DETAIL" inside="true"/>
 		<row key="anti_aliasing" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen" help="Smooths jagged edges. FXAA and SMAA cost little; MSAA is sharper and costs more of the graphics card."/>
 		<row key="anti_aliasing_android" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen" help="Smooths jagged edges. FXAA and SMAA cost little; MSAA is sharper and costs more of the graphics card."/>
 		<row key="anti_aliasing_msaa" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
@@ -59,14 +60,14 @@
 		<row key="draw_distance" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/first_person/first_person_screen"/>
 		<row key="soft_particles" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/brightness/brightness_screen"/>
 		<row key="hd_effects" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
-		<section key="section_2" title="LIGHTING"/>
+		<section key="section_2" title="LIGHTING" inside="true"/>
 		<row key="shadow_resolution" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
 		<row key="shadows" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen"/>
 		<row key="contact_shadows" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
 		<row key="per_pixel_lighting" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen" label="PER-PIXEL LIGHTING"/>
 		<row key="dynamic_lights" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
 		<row key="ambient_occlusion" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
-		<section key="section_3" title="MOTION"/>
+		<section key="section_3" title="MOTION" inside="true"/>
 		<row key="interpolation" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
 		<row key="sim_rate" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/gameplay/gameplay_screen" label="GAME TICK RATE"/>
 		<row key="enhanced_animations" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/gameplay/gameplay_screen" label="ENHANCED ANIMATIONS"/>
@@ -74,10 +75,11 @@
 		<section key="section_4" title="PERFORMANCE"/>
 		<row key="perf_overlay" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen"/>
 		<row key="perf_overlay_corner" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen"/>
-		<section key="section_5" title="TIMINGS"/>
+		<section key="page_5" title="PERFORMANCE TOOLS" page="true"/>
+		<section key="section_5" title="TIMINGS" inside="true"/>
 		<row key="timings" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen"/>
 		<row key="demo_perf_log" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen"/>
-		<section key="section_6" title="BENCHMARK"/>
+		<section key="section_6" title="BENCHMARK" inside="true"/>
 		<row key="benchmark_pacing" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen"/>
 		<row key="benchmark_map" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen"/>
 		<row key="benchmark_bots" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen"/>

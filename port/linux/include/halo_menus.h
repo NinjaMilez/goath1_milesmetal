@@ -197,6 +197,9 @@ struct halo_menu_model_row
 	its setting taking effect when the game starts again; a section whose
 	rows are a page of their own, opened from one row: page="true") */
 	long same_place, not_in_vr, named, status, restart, page;
+	/* (a section inside the page section before it, on that page under its
+	own heading: inside="true") */
+	long inside;
 	/* a slider's track, step and the values it may be typed (whole: in whole
 	numbers; curve "volume": a percentage of a volume's amplitude, NULL: the
 	value itself); its stops, or a spinner's choices, from first_choice */

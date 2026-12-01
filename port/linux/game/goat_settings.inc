@@ -319,6 +319,21 @@ static short goat_section_kind(short open, short at, boolean page)
 	return page ? GOAT_SECTION_LINK : GOAT_SECTION_HEADING;
 }
 
+/* a section as goat_list reads it (at: its place + 1; page: page="true";
+inside: inside="true", a section of the page section before it): what it
+gives (goat_section_kind's), and the section its rows go under (region, its
+place + 1) and whether that one is a page (paged). One inside a page section
+keeps that section's: on its page a heading, on the tab nothing; pre-PR
+Settings' ADVANCED GRAPHICS sub-page, DETAIL, LIGHTING and MOTION */
+static short goat_section_place(short open, short *region, boolean *paged, short at, boolean page, boolean inside)
+{
+	if (inside && *paged)
+		return open && open == *region ? GOAT_SECTION_HEADING : GOAT_SECTION_NONE;
+	*region = at;
+	*paged = page;
+	return goat_section_kind(open, at, page);
+}
+
 /* whether a row under the section under (its place + 1, 0: before any;
 paged: that section a page) is listed: on a page section's page its rows
 alone, else every row but a page section's */
@@ -737,6 +752,9 @@ static void goat_list(void)
 	a page) */
 	short under = 0;
 	boolean paged = FALSE;
+	/* (on a page section's page, a section inside it read: its own page's
+	sections not given) */
+	boolean grouped = FALSE;
 	/* (on a page section's page, the heading of its own page's section last
 	given) */
 	char const *own_heading = NULL;
@@ -771,10 +789,25 @@ static void goat_list(void)
 		if (!strcmp(row->kind, "section"))
 		{
 			short at = (short)(index + 1);
-			short kind = goat_section_kind(goat.section, at, row->page != 0);
+			boolean inner = row->inside != 0 && paged;
+			short kind = goat_section_place(goat.section, &under, &paged, at, row->page != 0, row->inside != 0);
 
-			under = at;
-			paged = row->page != 0;
+			/* (a section inside the page section before it: on that page a
+			heading, the way back listed before the first; on the tab none) */
+			if (inner)
+			{
+				if (kind == GOAT_SECTION_HEADING && goat.count < GOAT_MAXIMUM_ROWS - 2)
+				{
+					if (heading == goat_section_crumb_text)
+					{
+						memset(&goat.rows[goat.count], 0, sizeof(goat.rows[goat.count]));
+						goat.rows[goat.count++].heading = heading;
+					}
+					heading = row->title;
+					grouped = TRUE;
+				}
+				continue;
+			}
 			heading = kind == GOAT_SECTION_HEADING ? row->title : NULL;
 			/* (its page: the way back first, the tab's name) */
 			if (goat.section && kind == GOAT_SECTION_HEADING)
@@ -816,7 +849,7 @@ static void goat_list(void)
 		}
 		/* (on a page section's page, its rows under their own page's
 		sections, as pre-PR's sub-page: HDR) */
-		if (goat.section && goat.count < GOAT_MAXIMUM_ROWS - 2)
+		if (goat.section && !grouped && goat.count < GOAT_MAXIMUM_ROWS - 2)
 		{
 			char const *own = goat_section_heading(own_heading, goat_model_section_title(page, shown));
 
