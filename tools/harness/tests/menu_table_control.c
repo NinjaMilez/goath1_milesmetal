@@ -20,6 +20,10 @@ opens) and tall_plate_dimmed. tall_wide is the layout's move at
 #define TALL_ARROWS_WIDTH 6.0f
 #define TALL_ARROWS_HEIGHT 11.0f
 #define TALL_MARK_BURGER_WIDTH 12.0f
+#define TALL_MARK_ROOM 16
+#ifndef MAX
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#endif
 #define TALL_CONTROL_TAP 48
 #define TALL_PLATE_SEEN 0x020A29UL
 
@@ -179,14 +183,34 @@ static void spin(void)
 
 static void spins(void)
 {
-	CHECK(tall_control_spins(MENU_TABLE_CONTROL_NONE, TRUE, TRUE, 200), "words in a column with arrows have none");
-	CHECK(tall_control_spins(MENU_TABLE_CONTROL_BAR, TRUE, FALSE, 200), "a bar in a column with arrows has none");
-	CHECK(tall_control_spins(MENU_TABLE_CONTROL_PIP, TRUE, TRUE, 200), "a pip's words in a column with arrows have none");
-	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_NONE, FALSE, TRUE, 200), "a column without arrows has them");
-	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_SEGMENTS, TRUE, TRUE, 200), "segments have arrows");
-	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_NONE, TRUE, FALSE, 200), "a cell of no words has arrows");
-	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_BAR, TRUE, TRUE, 20), "a place as narrow as the arrows has them");
-	CHECK(tall_control_spins(MENU_TABLE_CONTROL_BAR, TRUE, TRUE, 21), "a place just past the arrows has none");
+	short none = MENU_TABLE_OPENS_NONE;
+
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_NONE, TRUE, TRUE, 200, none), "words in a column with arrows have none");
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_BAR, TRUE, FALSE, 200, none), "a bar in a column with arrows has none");
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_PIP, TRUE, TRUE, 200, none),
+		"a pip's words in a column with arrows have none");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_NONE, FALSE, TRUE, 200, none), "a column without arrows has them");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_SEGMENTS, TRUE, TRUE, 200, none), "segments have arrows");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_NONE, TRUE, FALSE, 200, none), "a cell of no words has arrows");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_BAR, TRUE, TRUE, 20, none), "a place as narrow as the arrows has them");
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_BAR, TRUE, TRUE, 21, none), "a place just past the arrows has none");
+	/* (a column without arrows: a list's or a change's mark at the right,
+	the words before it; a page's mark, a bar or a pip none) */
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_NONE, FALSE, TRUE, 150, MENU_TABLE_OPENS_REVERT),
+		"a change's revert loop in a column without arrows not shown");
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_NONE, FALSE, TRUE, 150, MENU_TABLE_OPENS_LIST),
+		"a list's burger in a column without arrows not shown");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_NONE, FALSE, TRUE, 150, MENU_TABLE_OPENS_PAGE),
+		"a page's mark at the right of a column without arrows");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_BAR, FALSE, TRUE, 150, MENU_TABLE_OPENS_REVERT) &&
+		!tall_control_spins(MENU_TABLE_CONTROL_PIP, FALSE, TRUE, 150, MENU_TABLE_OPENS_LIST),
+		"a bar or a pip in a column without arrows given a mark");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_SEGMENTS, FALSE, TRUE, 150, MENU_TABLE_OPENS_REVERT),
+		"segments given a mark");
+	/* (the words right-aligned the mark's room before the right) */
+	CHECK(tall_mark_words_from(150, 60) == 150 - TALL_MARK_ROOM - 60, "words of 60 from %d, not %d",
+		tall_mark_words_from(150, 60), 150 - TALL_MARK_ROOM - 60);
+	CHECK(tall_mark_words_from(150, 140) == 0, "words wider than their room start before the place");
 }
 
 static void look(void)

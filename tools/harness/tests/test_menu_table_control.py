@@ -13,7 +13,7 @@ from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E
 
 TALL = "port/linux/game/menu_screen_tall.inc"
 HELPERS = ("tall_control_span", "tall_control_segments_fit", "tall_control_thousandths", "tall_control_at",
-           "tall_control_arrow", "tall_control_spins", "tall_arrows_look", "tall_mark_box", "tall_plate_dimmed")
+           "tall_control_arrow", "tall_control_spins", "tall_mark_words_from", "tall_arrows_look", "tall_mark_box", "tall_plate_dimmed")
 
 CASES = ["thousandths", "span", "at", "arrow", "spin", "spins", "look", "marks", "fit", "dimmed"]
 
@@ -50,11 +50,19 @@ NEGATIVE_CONTROLS = {
     "spin-no-halves": ("return (short)(x < left || x >= left + width ? 0 : x < left + width / 2 ? -1 : 1);",
                        "return 0;", "spin"),
     # segments drawn between arrows
-    "spin-segments": ("if (!arrows || control == MENU_TABLE_CONTROL_SEGMENTS || whole <= 2 * TALL_ARROWS_ROOM)",
-                      "if (!arrows || whole <= 2 * TALL_ARROWS_ROOM)", "spins"),
+    "spin-segments": ("if (control == MENU_TABLE_CONTROL_SEGMENTS || whole <= 2 * TALL_ARROWS_ROOM)",
+                      "if (whole <= 2 * TALL_ARROWS_ROOM)", "spins"),
     # a column without arrows given them
-    "spin-unasked": ("if (!arrows || control == MENU_TABLE_CONTROL_SEGMENTS", "if (control == MENU_TABLE_CONTROL_SEGMENTS",
-                     "spins"),
+    "spin-unasked": ("\tif (!arrows)\n\t\treturn control == MENU_TABLE_CONTROL_NONE && words &&\n",
+                     "\tif (!arrows && 0)\n\t\treturn control == MENU_TABLE_CONTROL_NONE && words &&\n", "spins"),
+    # a mark in a column without arrows dropped (P11: the changes pop-up's revert loop gone)
+    "mark-dropped": ("\t\treturn control == MENU_TABLE_CONTROL_NONE && words &&", "\t\treturn FALSE &&", "spins"),
+    # a page's mark at the right of a column without arrows
+    "page-mark-right": ("(opens == MENU_TABLE_OPENS_LIST || opens == MENU_TABLE_OPENS_REVERT)",
+                        "(opens != MENU_TABLE_OPENS_NONE)", "spins"),
+    # the words over the mark
+    "words-on-mark": ("return (short)MAX(whole - TALL_MARK_ROOM - words, 0);", "return (short)MAX(whole - words, 0);",
+                      "spins"),
     # a cell of no words given arrows
     "spin-empty": ("return control == MENU_TABLE_CONTROL_BAR || words;", "return TRUE;", "spins"),
     # the arrow at its limit not dimmed
