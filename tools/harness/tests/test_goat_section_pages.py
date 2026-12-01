@@ -63,7 +63,7 @@ def wired(goat, model):
         missing.append("model page")
     if "goat_section_lists(goat.section, under, paged)" not in function(goat, "goat_list"):
         missing.append("list")
-    if "goat_section_back(&goat.section, &goat.section_jump)" not in goat:
+    if "if (goat_section_back(&goat.section, &goat.section_jump))" not in goat:
         missing.append("back")
     if "goat.section = goat.rows[index].section;" not in goat:
         missing.append("open")
