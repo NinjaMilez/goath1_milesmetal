@@ -151,6 +151,15 @@ enum menu_screen_rest
 	MENU_SCREEN_REST_NONE
 };
 
+/* a plate's fill (a table of plates' focused row's, a panel of plates'): flat
+(the default), or with the menus' plasma over it, as the engine's focused list
+item has (a flat fill where the map has no plasma map) */
+enum menu_screen_fill
+{
+	MENU_SCREEN_FILL_FLAT,
+	MENU_SCREEN_FILL_PLASMA
+};
+
 /* a <spartan>'s color: the focused <colors> item's, the profile's, or a
 binding's (its value, the block's value: a color's number, random, or none
 for no Spartan) */
@@ -269,6 +278,9 @@ struct menu_screen_block
 	short scroll;
 	/* (a table of plates' rows not focused, MENU_SCREEN_REST_*) */
 	short rest;
+	/* (a table of plates' focused row's or a panel of plates' fill,
+	MENU_SCREEN_FILL_*) */
+	short fill;
 	/* (a <tabs>' marked: the binding naming its marked tabs, their ids split
 	by spaces; NULL, none) */
 	char const *marked;

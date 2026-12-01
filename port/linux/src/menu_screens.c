@@ -371,6 +371,23 @@ static void shown_check(struct reader *reader, char const *condition, char const
 		when_check(reader, when);
 }
 
+/* a <table>'s or a <panel>'s fill (flat or plasma: plasma for one of
+style="plate" alone), if it has one */
+static void fill_read(struct reader *reader, char const *text, char const *element, struct menu_screen_block *block)
+{
+	if (reader->failed || !text)
+		return;
+	if (strcmp(text, "flat") && strcmp(text, "plasma"))
+	{
+		reader_problem(reader, "a %s's fill is flat or plasma", element);
+		return;
+	}
+	if (!strcmp(text, "plasma"))
+		block->fill = MENU_SCREEN_FILL_PLASMA;
+	if (block->fill != MENU_SCREEN_FILL_FLAT && block->style != MENU_SCREEN_STYLE_PLATE)
+		reader_problem(reader, "a %s of fill=\"plasma\" is of style=\"plate\"", element);
+}
+
 /* a column's touch place, "x y width move grow" */
 static void touch_read(struct reader *reader, struct menu_screen_block *column, char const *text)
 {
@@ -612,7 +629,7 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 	else if (parent_element == _element_screen && !strcmp(name, "table"))
 	{
 		static char const *const names[] = { "id", "source", "sorted", "do", "empty", "lanes", "left", "right", "style", "pin",
-			"scroll", "rest", NULL };
+			"scroll", "rest", "fill", NULL };
 		char const *rest;
 
 		*element = _element_table;
@@ -671,6 +688,7 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 				table->rest = MENU_SCREEN_REST_NONE;
 			if (!reader->failed && !table_rest_fits(table->rest, table->style))
 				reader_problem(reader, "a <table> of rest=\"none\" is of style=\"plate\" or \"list\"", NULL);
+			fill_read(reader, attribute_value(names, values, "fill"), "<table>", table);
 		}
 	}
 	else if (parent_element == _element_table && !strcmp(name, "lane"))
@@ -782,7 +800,7 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 	}
 	else if (parent_element == _element_screen && !strcmp(name, "panel"))
 	{
-		static char const *const names[] = { "id", "if", "style", NULL };
+		static char const *const names[] = { "id", "if", "style", "fill", NULL };
 		char const *style;
 
 		*element = _element_panel;
@@ -800,6 +818,7 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 				reader_problem(reader, "a <panel>'s style is stock or plate", NULL);
 			if (style && !strcmp(style, "plate"))
 				screen->blocks[block].style = MENU_SCREEN_STYLE_PLATE;
+			fill_read(reader, attribute_value(names, values, "fill"), "<panel>", &screen->blocks[block]);
 		}
 	}
 	else if ((parent_element == _element_screen || parent_element == _element_panel) && !strcmp(name, "art"))
