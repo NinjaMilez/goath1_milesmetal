@@ -526,6 +526,11 @@ struct screen_row_widgets
 	tall_plate_pin_mark gives it, and whether it is a heading, no plate) */
 	short edited, pin;
 	boolean headed, pinnable;
+	/* (a row under a heading, this frame's, and how far its labels (a
+	heading's words) move from their column's place: tall_row_in,
+	tall_rows_indent; its pin mark that far in too) */
+	boolean under;
+	short in;
 	/* (a control cell's, kind="control": its choices' words, placed each
 	frame (a segment's each, a bar's value and its two arrows); its place
 	as made and its line's height; this frame's control as drawn, NONE
@@ -727,6 +732,10 @@ struct screen_tall
 	short panel_shown;
 	struct widget_instance *panel_widget;
 	struct widget_instance *panel_focus_before;
+	/* (the shown panel's text's size, its scale: 0 at its own, and the
+	tag its lines are of; menu_screen_text_scale, tall_text_scale) */
+	real panel_scale;
+	long panel_text_tag;
 	/* its own <spartan>, a lineup over the table's lanes: the widget its
 	Spartans are drawn at, its height, its screen's <spartan> (NONE: none) */
 	struct widget_instance *lineup;
@@ -3834,6 +3843,57 @@ static void tall_thumb_draw(struct screen_tall *tall, struct widget_instance con
 view's shift, and each row's words and pictures faded by how much of it is
 past the window's top or foot (its plate and controls fade by their band,
 tall_rounded) */
+/* a widget moved right by in, if any */
+static void tall_indent_by(struct widget_instance *widget, short in)
+{
+	if (widget)
+		widget->horizontal_offset = (short)(widget->horizontal_offset + in);
+}
+
+/* how far a row's labels move from their column's place in a table of
+indent, whose columns leave its pin marks' room (pin_room, none without
+pins) before the first: a heading's words back over that room, to the
+plates' cells' left; a label under a heading the indent past them, its pin
+mark in the indent's room; any other label where it is, past its pin mark
+(a table of no indent: none moves) */
+static short tall_row_in(short indent, short pin_room, boolean heading, boolean under)
+{
+	if (!indent)
+		return 0;
+	if (heading)
+		return (short)-pin_room;
+	return (short)(under ? indent - pin_room : 0);
+}
+
+/* a table of indent's rows moved from where tall_place put them this
+frame, each by its in (tall_row_in): a heading's words, and a label's (a
+strong cell's words, its pill and its lock) */
+static void tall_rows_indent(struct screen_tall *tall)
+{
+	long index, column_index;
+
+	for (index = 0; tall->table && tall->table->indent && index < tall->row_count; index++)
+	{
+		struct screen_row_widgets *row = &tall->rows[index];
+
+		if (!row->row || !row->row->visible || !row->in)
+			continue;
+		if (row->headed)
+		{
+			tall_indent_by(row->heading, row->in);
+			continue;
+		}
+		for (column_index = 0; column_index < tall->column_count; column_index++)
+		{
+			if (tall->columns[column_index].block->cell != MENU_SCREEN_CELL_STRONG)
+				continue;
+			tall_indent_by(row->text[column_index], row->in);
+			tall_indent_by(row->badge[column_index], row->in);
+			tall_indent_by(row->lock[column_index], row->in);
+		}
+	}
+}
+
 static void tall_rows_scroll(struct screen_tall *tall)
 {
 	short index;
@@ -3894,6 +3954,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 	boolean touch = ui_widget_port_touch_menus() != 0;
 	long index, column_index;
 	short focused = NONE;
+	short headed = NONE;
 
 	short want = NONE, first_was = view->first, listed_was = 0;
 
@@ -3974,6 +4035,18 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		tall_focus(tall->body, tall->titles);
 	if (tall->lanes > 1)
 		tall_lanes_frame(tall);
+	/* (a table of indent's first heading: the rows after it are under it) */
+	if (tall->table && tall->table->indent && tall->lanes < 2 && tall->source)
+	{
+		unsigned short heading_words[MENU_TABLE_TEXT_LENGTH];
+		short row_index;
+
+		for (row_index = 0; row_index < view->count && headed == NONE; row_index++)
+		{
+			if (tall->source->heading(row_index, heading_words, MENU_TABLE_TEXT_LENGTH))
+				headed = row_index;
+		}
+	}
 	for (index = 0; index < tall->row_count; index++)
 	{
 		struct screen_row_widgets *row = &tall->rows[index];
@@ -4000,6 +4073,9 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		heading = tall->lanes < 2 && tall->source && tall->source->heading(row_index, words, MENU_TABLE_TEXT_LENGTH);
 		visible_set_safe(row->heading, heading);
 		row->headed = heading;
+		row->under = !heading && headed != NONE && row_index > headed;
+		row->in = tall->table ? tall_row_in(tall->table->indent, (short)(tall->plates && tall->table->pin_action ?
+			TALL_PLATE_PIN_ROOM : 0), heading, row->under) : 0;
 		row->edited = 0;
 		row->pin = 0;
 		row->pinnable = FALSE;
@@ -4073,6 +4149,9 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 			}
 			row->text[column_index]->visible = TRUE;
 			width = tall_width(tall, row->text[column_index]);
+			/* (a label under a heading: in by its row's in) */
+			if (row->in > 0 && column->block->cell == MENU_SCREEN_CELL_STRONG)
+				width = (short)(width - row->in);
 			/* (room after the words for its pill and its lock) */
 			if (row->badge[column_index] && cell.badge[0])
 				room = (short)(TALL_BADGE_WIDTH + TALL_BADGE_GAP);
@@ -4410,6 +4489,17 @@ static struct widget_instance *tall_panel_first(struct screen_tall *tall, short 
 	return NULL;
 }
 
+/* a <panel> of scale's <text> line's size, 0 for its own */
+static real tall_panel_text_scale(struct screen_tall const *tall, struct screen_line const *line)
+{
+	if (line->block->kind != MENU_SCREEN_PANEL_TEXT || line->panel < 0 || line->panel >= tall->panel_count ||
+		!tall->panels[line->panel].block->scale)
+	{
+		return 0.0f;
+	}
+	return (real)tall->panels[line->panel].block->scale / 1000.0f;
+}
+
 /* the room a panel's texts leave now (each line's spare): their lines
 they do not fill, where the panel has a picture to take it (the lobby's
 next game: a host's with bots, whose panel is full, has its map's picture
@@ -4435,7 +4525,8 @@ static short tall_panel_spare(struct screen_tall *tall, short shown_panel)
 		short lines = touch ? block->touch_lines : block->lines;
 		char text[MENU_SCREEN_MAXIMUM_TEXT * 2];
 		unsigned short wide_text[MENU_SCREEN_MAXIMUM_TEXT * 2];
-		short used;
+		short used, width;
+		real scale;
 
 		line->spare = 0;
 		if (!picture || line->panel != shown_panel || !line->widget || lines <= 1 ||
@@ -4445,7 +4536,15 @@ static short tall_panel_spare(struct screen_tall *tall, short shown_panel)
 			continue;
 		}
 		tall_utf16(text, wide_text, NUMBEROF(wide_text));
-		used = pc_menu_text_lines(line->widget, wide_text, tall_width(tall, line->widget), lines);
+		width = tall_width(tall, line->widget);
+		/* (a <panel> of scale's text: its lines at that size, tall_panel_frame) */
+		scale = tall_panel_text_scale(tall, line);
+		if (scale > 0.0f)
+		{
+			lines = (short)((real)lines / scale);
+			width = (short)((real)width / scale);
+		}
+		used = pc_menu_text_lines(line->widget, wide_text, width, lines);
 		if (used > 0 && used < lines)
 			line->spare = (short)(line->room / lines * (lines - used));
 		spare = (short)(spare + line->spare);
@@ -4461,6 +4560,25 @@ room; a picture as tall as the room the panel's lines and buttons leave
 it, at most its height (gone below PANEL_PICTURE_LEAST). As another panel
 than the first is shown, the focus goes to its first choice or button, and
 back where it was as the first comes again */
+/* the shown panel of scale's text's size (menu_screen_text_scale): its
+<text> lines' tag at its scale */
+static boolean tall_text_scale(long definition_index, real *scale)
+{
+	long open_index;
+
+	for (open_index = 0; definition_index != NONE && open_index < SCREEN_MAXIMUM_OPEN; open_index++)
+	{
+		struct screen_tall const *tall = screens.open[open_index].widget ? tall_screens[open_index] : NULL;
+
+		if (tall && tall->panel_scale > 0.0f && definition_index == tall->panel_text_tag)
+		{
+			*scale = tall->panel_scale;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 static void tall_panel_frame(struct screen_tall *tall, struct screen_open *open)
 {
 	boolean touch = ui_widget_port_touch_menus() != 0;
@@ -4476,6 +4594,7 @@ static void tall_panel_frame(struct screen_tall *tall, struct screen_open *open)
 		visible_set_safe(tall->panels[index].widget, index == shown_panel);
 	if (shown_panel != NONE)
 		tall->panel_widget = tall->panels[shown_panel].widget;
+	tall->panel_scale = 0.0f;
 	/* (the room the shown panel's lines leave over its buttons shown: its
 	pictures' to take) */
 	if (shown_panel != NONE)
@@ -4600,10 +4719,23 @@ static void tall_panel_frame(struct screen_tall *tall, struct screen_open *open)
 		{
 		case MENU_SCREEN_PANEL_HEADING:
 		case MENU_SCREEN_PANEL_TEXT:
-			pc_menu_text_wrap(line->widget, wide_text, tall_width(tall, line->widget),
-				touch ? block->touch_lines : block->lines);
+		{
+			short width = tall_width(tall, line->widget), lines = touch ? block->touch_lines : block->lines;
+			real scale = tall_panel_text_scale(tall, line);
+
+			/* (a <panel> of scale's text: drawn the smaller, as many lines
+			as its room holds at that size, each as much the wider) */
+			if (scale > 0.0f)
+			{
+				lines = (short)((real)lines / scale);
+				width = (short)((real)width / scale);
+				tall->panel_scale = scale;
+				tall->panel_text_tag = line->widget->definition_tag_index;
+			}
+			pc_menu_text_wrap(line->widget, wide_text, width, lines);
 			lift = (short)(lift + line->spare);
 			break;
+		}
 		case MENU_SCREEN_PAIR:
 			pc_menu_text_fit(line->widget, wide_text, (short)(tall_width(tall, line->widget) - PANEL_PAIR_LABEL_WIDTH));
 			break;
@@ -4930,6 +5062,7 @@ static void tall_frame(struct screen_open *open)
 	faded past its window) */
 	if (tall->scrolls)
 		tall_rows_scroll(tall);
+	tall_rows_indent(tall);
 	/* (the panel's Spartan and pictures: in the middle of the panel as wide
 	as it is now, at their lines' places; the Spartan in its color now) */
 	if (tall->panel_widget)
@@ -5406,6 +5539,9 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 				x0 + TALL_PLATE_BAR_X + TALL_PLATE_BAR_WIDTH, y1 - TALL_PLATE_BAR_INSET, 1.0f, 0.0f, TALL_PLATE_RING,
 				TALL_PLATE_RING);
 		middle = (y0 + y1) * 0.5f;
+		/* (its pin mark in by its labels' in: under a heading, in the
+		indent's room) */
+		x0 += (real)row->in;
 		/* (its pin mark, a map pin: filled pinned, edged on the row focused;
 		its head and point, three radii tall, about the row's middle) */
 		if (row->pin)
@@ -5946,7 +6082,7 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 				short left = tall_box_of(tall, tall->rows[target->index].row)->at_x;
 
 				clicked = TRUE;
-				if (x >= left && x < left + TALL_PLATE_CELLS_X + TALL_PLATE_PIN_ROOM)
+				if (x >= left && x < left + TALL_PLATE_CELLS_X + TALL_PLATE_PIN_ROOM + MAX(tall->rows[target->index].in, 0))
 				{
 					screen_action_row = target->index;
 					result = screen_action_run(widget, event, tall->table->pin_action, deleted);
