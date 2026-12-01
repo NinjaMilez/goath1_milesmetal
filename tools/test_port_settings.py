@@ -754,6 +754,19 @@ def test_goat_access_tab():
     assert not access & audio and "SOUND ENGINE" in tabs["AUDIO"]
 
 
+def test_goat_row_enabled():
+    """the rows GOAT Settings dims (GOAT_ROW_ENABLED): each condition's row
+    and value on each of the row's pages, the stock pages unchanged
+    ("!goat_menus" first); a row a page lacks, a value its row lacks, and a
+    row no page has are each caught (negative controls)"""
+    assert port_settings.goat_enabled_problems(port_settings.GOAT_ROW_ENABLED) == []
+    for key, condition in port_settings.GOAT_ROW_ENABLED.items():
+        assert port_settings.SETTINGS_ROW_ENABLED[key] == f"!goat_menus {condition}", key
+    bad = port_settings.goat_enabled_problems({"volume": "!no_such_row=off", "rumble_strength": "!vibration=maybe",
+                                               "no_such_key": "x=1"})
+    assert len(bad) == 3, bad
+
+
 def test_goat_tabs():
     """GOAT Settings' tabs (display.goat_menus, GOAT_TABS): each tab's rows a
     row of Settings' model by its page's screen and key, none twice, every tab

@@ -3217,6 +3217,56 @@ SETTINGS_ROW_ENABLED = {
     # a GOAT feature on a stock page)
     "inhouse_prebake": "inhouse_heard+goat_menus",
 }
+# Rows GOAT Settings dims while the row they depend on (on the same page) turns them off, the stock pages showing them
+# as before: each SETTINGS_ROW_ENABLED's "!goat_menus <condition>"
+GOAT_ROW_ENABLED = {
+    # (the volumes while the sound is on)
+    **{key: "!enabled=false" for key in ("volume", "music_volume", "effects_volume", "dialogue_volume",
+                                         "background_volume")},
+    # (the gyro's tunables while it aims)
+    **{key: "!gyro_aim=off" for key in ("gyro_sensitivity", "gyro_vertical_sensitivity", "gyro_space",
+                                        "gyro_smoothing")},
+    # (HDR's calibration while HDR is on)
+    **{key: "!hdr=off" for key in ("hdr_mode", "hdr_paper_white_nits", "hdr_ui_nits", "hdr_sdr_curve", "hdr_peak_nits",
+                                   "hdr_gamut", "hdr_highlight_boost")},
+    # (streamer mode's filters while it is on)
+    **{key: "!enabled=false" for key in ("slurs", "swearing", "insults")},
+    "look_acceleration_time": "!look_acceleration_strength=0",
+    "lowered_reticle_amount": "!lowered_reticle=false",
+    "overshield_layer_color": "!overshield_effect=false",
+    "player_name_scale": "!player_names=none",
+    "rumble_strength": "!vibration=false",
+    "shield_glow_intensity": "!shield_glow=false",
+    "subtitles_plate": "mcc_subtitles+subtitles=true",
+    "temporal_aa_sharpness": "!temporal_aa=off",
+    # (the weapon's own rows while it is shown)
+    **{key: "!viewmodel_visible=false" for key in ("viewmodel_fov", "viewmodel_shield", "weapon_position")},
+}
+SETTINGS_ROW_ENABLED.update({key: f"!goat_menus {condition}" for key, condition in GOAT_ROW_ENABLED.items()})
+
+
+def goat_enabled_problems(enabled: dict) -> list:
+    """the conditions of GOAT_ROW_ENABLED's kind that a page cannot test: for each row, on each page that has it,
+    each term's row (row=value) missing from that page or not a row of choices, or its value none of that row's"""
+    problems = []
+    for key, condition in enabled.items():
+        pages = [page for page in PAGES.values()
+                 if any(entry[0] != SECTION and _page_row_key(entry) == key for entry in page["rows"])]
+        if not pages:
+            problems.append(f"{key}: no page has it")
+        for term in (term for alternative in condition.split() for term in alternative.split("+")):
+            if "=" not in term:
+                continue
+            row, value = term.lstrip("!").split("=", 1)
+            for page in pages:
+                rows = {_page_row_key(entry): entry for entry in page["rows"] if entry[0] != SECTION}
+                # (a row of choices: a slider's value is not tested)
+                choices = rows[row][2] if row in rows else None
+                if not isinstance(choices, list):
+                    problems.append(f"{key}: {page['screen']} has no {row} of choices")
+                elif value not in {choice[1] for choice in choices}:
+                    problems.append(f"{key}: {row} has no {value}")
+    return problems
 
 
 def _settings_row_when(key: str, setting, platform):
