@@ -169,6 +169,14 @@ enum menu_screen_join
 	MENU_SCREEN_JOIN_PANEL
 };
 
+/* a <header>'s title's glow (its glow): none, or Custom Edition's (its
+navy about the title's words, its falloff measured on CE's SETTINGS) */
+enum menu_screen_glow
+{
+	MENU_SCREEN_GLOW_NONE,
+	MENU_SCREEN_GLOW_CE
+};
+
 /* a <spartan>'s color: the focused <colors> item's, the profile's, or a
 binding's (its value, the block's value: a color's number, random, or none
 for no Spartan) */
@@ -296,6 +304,10 @@ struct menu_screen_block
 	short fill;
 	/* (a table of plates' focused row's plate with the panel, MENU_SCREEN_JOIN_*) */
 	short join;
+	/* (a <header>'s title's glow, MENU_SCREEN_GLOW_*, and its indent: how
+	far right of its place its title stands, in the menus' units) */
+	short glow;
+	short indent;
 	/* (a <tabs>' marked: the binding naming its marked tabs, their ids split
 	by spaces; NULL, none) */
 	char const *marked;

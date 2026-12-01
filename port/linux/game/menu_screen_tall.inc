@@ -161,6 +161,20 @@ gap from the rows, its width, its least height and its colour (ARGB) */
 corners' radius, ringed and filled as the focused plate is (CE's
 list-detail-panel: corners 9, a 2 ring of #2896FF round #000C21) */
 #define TALL_PANEL_PLATE_RADIUS 9.0f
+/* a <header glow="ce">'s glow behind its title (CE's navy behind its
+SETTINGS): its colour, and its alpha at each distance out from the title's
+words' box (in from it below 0), as measured on CE's; the box from the left
+the title's words are drawn at, as wide as they are, its top and foot under
+the title's top. CE's own glow is cut off at its band's line (y 70), an
+error of CE's: not drawn so here */
+#define TALL_TITLE_GLOW 0x00192EUL
+#define TALL_TITLE_GLOW_TOP 14.0f
+#define TALL_TITLE_GLOW_FOOT 33.0f
+#define TALL_TITLE_GLOW_STEPS 12
+static real const tall_title_glow_outset[TALL_TITLE_GLOW_STEPS] =
+	{ -8.0f, 0.0f, 10.0f, 15.0f, 19.0f, 21.0f, 24.0f, 27.6f, 31.0f, 37.0f, 43.0f, 50.0f };
+static real const tall_title_glow_alpha[TALL_TITLE_GLOW_STEPS] =
+	{ 0.81f, 0.454f, 0.25f, 0.164f, 0.126f, 0.10f, 0.076f, 0.05f, 0.038f, 0.025f, 0.013f, 0.0f };
 /* a cell's words' own color (blocks.xml's screens/cell), 0xRRGGBBAA */
 #define TALL_CELL_COLOR 0xC9DCF7FFUL
 /* a pop-up's table (style="list"): its least width, the most rows it shows
@@ -4870,7 +4884,8 @@ static void tall_frame(struct screen_open *open)
 
 		tall_text(tall, tall->header->label, text, sizeof(text));
 		tall_text_set(open->header, text);
-		open->header->horizontal_offset = (short)(screen->horizontal_offset - ui_widget_port_past_move() / 2);
+		open->header->horizontal_offset = (short)(screen->horizontal_offset - ui_widget_port_past_move() / 2 +
+			tall->header->indent);
 	}
 	tall_keys_poll(tall, screen);
 	tall_tabs_frame(tall);
@@ -4978,6 +4993,8 @@ void menu_shape_rounded_box(real x0, real y0, real x1, real y1, real radius, rea
 void menu_shape_rounded_box_band(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill,
 	pixel32 color, real band_y0, real band_y1, real fade_low, real fade_high);
 void menu_shape_bar_fill(real x0, real y0, real x1, real y1, real radius, real end_radius, pixel32 fill);
+void menu_shape_glow(real x0, real y0, real x1, real y1, pixel32 color, real const *outset, real const *alpha,
+	short count);
 void menu_shape_shaded_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 top, pixel32 bottom,
 	pixel32 color);
 void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bottom);
@@ -5273,6 +5290,39 @@ static boolean tall_join(struct screen_tall *tall, struct widget_instance const 
 		(pixel32)TALL_PLATE_FOCUSED, (pixel32)TALL_PLATE_RING, draw);
 	menu_shape_plasma_set(FALSE);
 	return draw;
+}
+
+/* a <header glow>'s title's glow's box (TALL_TITLE_GLOW): from the left its
+words are drawn at (left, top the title's place on the screen), as wide as
+they are at the title's scale (width, unscaled); FALSE for no words */
+static boolean tall_title_glow_box(real left, real top, short width, real scale, real box[4])
+{
+	if (width <= 0 || scale <= 0.0f)
+		return FALSE;
+	box[0] = left;
+	box[1] = top + TALL_TITLE_GLOW_TOP;
+	box[2] = left + (real)width * scale;
+	box[3] = top + TALL_TITLE_GLOW_FOOT;
+	return TRUE;
+}
+
+/* a <header glow="ce">'s glow, behind its title's words (widget, the
+header's title, at offset: its parent's place) */
+static void tall_title_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
+{
+	unsigned short const *text = (unsigned short const *)widget->parameters.text_box.text;
+	real box[4];
+
+	if (!tall->header || tall->header->glow != MENU_SCREEN_GLOW_CE || !widget->visible || !text ||
+		ui_widget_port_touch_menus())
+	{
+		return;
+	}
+	if (!tall_title_glow_box((real)(offset.x + ui_widget_port_left_in_parent((struct widget_instance *)widget)),
+			(real)(offset.y + widget->vertical_offset), pc_menu_text_width((struct widget_instance *)widget, text), HEADER_TITLE_SCALE, box))
+		return;
+	menu_shape_glow(box[0], box[1], box[2], box[3], (pixel32)TALL_TITLE_GLOW, tall_title_glow_outset,
+		tall_title_glow_alpha, TALL_TITLE_GLOW_STEPS);
 }
 
 static void tall_plate_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
