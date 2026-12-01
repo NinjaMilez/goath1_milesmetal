@@ -950,7 +950,9 @@ page dims is drawn `disabled`. The value column is `kind="control"`: a slider, a
 that are numbers rising (a word before or after them all, as OFF, passed over), are a bar filled to the value,
 notched at its default; another row's value is its words, between its arrows, the arrow at the end its value is
 at dimmed. A click along a bar sets the value there (`goat pick`). A on a choice row steps it on, stopping at its
-last value; a toggle's (two values) alone wraps, flipping it. X (`goat reset`, a key alone: `key-only`) lets go of the chosen row's change (`{goat.edited}`).
+last value; a toggle's (two values) alone wraps, flipping it. The rows scroll by the pixel (`scroll="pixel"`): Up and Down stop at the first and last rows (no
+wrap), the wheel scrolls the view and leaves the row chosen, and the pointer passing over a row chooses it unless
+the row is dimmed (a click, a step or a key still reaches a dimmed row). X (`goat reset`, a key alone: `key-only`) lets go of the chosen row's change (`{goat.edited}`).
 A row whose setting takes effect when the game starts again (`restart="true"` in `model/settings.xml`, from
 `tools/port_settings.py`'s `SETTINGS_RESTART`: SPEAKER RENDER, CROSSOVER and GPU) has a RESTART badge after its
 value while a change to it waits (a bar has none: its cell draws no badge). The table's `badge` draws it.
