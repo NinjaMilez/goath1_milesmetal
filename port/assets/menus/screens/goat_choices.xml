@@ -8,7 +8,7 @@ are menu_functions.c's goat_settings.inc. -->
 	<table source="goat.choices" style="list" rest="none" do="goat choose">
 		<column id="value" label="VALUE" kind="strong" width="120"/>
 	</table>
-	<buttons>
+	<buttons style="frame">
 		<button key="back" label="CANCEL" side="right"/>
 	</buttons>
 </screen>
