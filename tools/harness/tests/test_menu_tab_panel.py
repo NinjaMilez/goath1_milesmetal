@@ -45,15 +45,15 @@ NEGATIVE_CONTROLS = {
     "plate-not-grown": (("*y0 -= edge;", ""), "grow"),
     "plate-grown-twice": (("*y1 += edge;", "*y1 += 2.0f * edge;"), "grow"),
     # (a table of plates' rows the stock pictured row: the CHANGES pop-up's bright focus, P11)
-    "plate-row-pictured": (('plates ? "plate_row" : "row"', '"row"'), "row"),
+    "plate-row-pictured": (('plates ? "plate_row" : steps', 'steps'), "row"),
     # (every row a plate's, a plain table's too)
-    "plain-row-plate": (('plates ? "plate_row" : "row"', '"plate_row"'), "row"),
+    "plain-row-plate": (('plates ? "plate_row" : steps ? "step_row" : "row"', '"plate_row"'), "row"),
 }
 
 
 def rows_by_widget(tall):
     """the rows are made from tall_row_widget, by tall->plates alone (no join, P11)"""
-    return "tall_tag(tall_row_widget(laned, touch, tall->plates))" in function(tall, "tall_build_table")
+    return "tall_tag(tall_row_widget(laned, touch, tall->plates," in function(tall, "tall_build_table")
 
 
 def test_rows_by_widget():
@@ -62,8 +62,8 @@ def test_rows_by_widget():
 
 def test_rows_by_widget_negative_control():
     tall = read(TALL)
-    assert not rows_by_widget(mutated(tall, "tall_row_widget(laned, touch, tall->plates)",
-                                      "tall_row_widget(laned, touch, tall->plates && tall->table->join)"))
+    assert not rows_by_widget(mutated(tall, "tall_row_widget(laned, touch, tall->plates,",
+                                      "tall_row_widget(laned, touch, tall->plates && tall->table->join,"))
 
 
 def joined_grown(tall):

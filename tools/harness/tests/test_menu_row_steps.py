@@ -19,6 +19,10 @@ FUNCTIONS = ("tall_row_widget", "tall_table_steps")
 NEGATIVE_CONTROLS = {
     # a table that steps given the plain row
     "plain-row": ('steps ? "step_row" : "row"', '"row"', "widget"),
+    # a table of plates' rows the stock pictured ones (the CHANGES pop-up's bright focus, P11)
+    "plate-pictured": ('plates ? "plate_row" : ', "", "widget"),
+    # every row a plate's, a plain table's too
+    "plain-plate": ('steps ? "step_row" : "row"', '"plate_row"', "widget"),
     # a table with right alone left without steps
     "left-only": ("(tall->table->left_action || tall->table->right_action)", "tall->table->left_action", "steps"),
     # the rows that step with display.goat_menus off too
@@ -60,6 +64,21 @@ def test_negative_control(control):
     case = NEGATIVE_CONTROLS[control][2]
     status, output = run(build("menu_row_steps", generated(control)), case)
     assert status == CHECK_FAILED, f"the code with a fault ({control}) passed '{case}': the test cannot see it"
+
+
+def rows_by_widget(tall):
+    """the rows are made from tall_row_widget, by tall->plates alone (no join, P11)"""
+    return "tall_tag(tall_row_widget(laned, touch, tall->plates," in function(tall, "tall_build_table")
+
+
+def test_rows_by_widget():
+    assert rows_by_widget(read(SOURCE).replace("\r\n", "\n")), "tall_build_table's rows not from tall_row_widget"
+
+
+def test_rows_by_widget_negative_control():
+    tall = read(SOURCE).replace("\r\n", "\n")
+    assert not rows_by_widget(mutated(tall, "tall_row_widget(laned, touch, tall->plates,",
+                                      "tall_row_widget(laned, touch, tall->plates && tall->table->join,"))
 
 
 def test_rows():

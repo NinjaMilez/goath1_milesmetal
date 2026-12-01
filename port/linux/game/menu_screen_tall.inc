@@ -200,6 +200,15 @@ and the room each end of the value keeps for its arrow */
 #define TALL_ARROWS_WIDTH 6.0f
 #define TALL_ARROWS_HEIGHT 11.0f
 #define TALL_ARROWS_ROOM 10
+/* a bar between a column's arrows, Custom Edition's slider: its fill's end
+square up to this much of the way along, rounded as the track's end over the
+rest; its grip at the value, a light blue tab in the chosen ring's blue, its
+width, its corners and its reach past the bar above and below */
+#define TALL_BAR_ROUND_FROM 0.95f
+#define TALL_BAR_GRIP 0x8CC8FFUL
+#define TALL_BAR_GRIP_WIDTH 8.0f
+#define TALL_BAR_GRIP_RADIUS 2.5f
+#define TALL_BAR_GRIP_REACH 1.0f
 #define TALL_CONTROL_WORDS_BLUE 0x2895FFFFUL
 #define TALL_BARS_WIDTH 24
 #define TALL_BARS_GAP 2
@@ -3417,6 +3426,41 @@ static boolean tall_control_spins(short control, boolean arrows, boolean words, 
 	return control == MENU_TABLE_CONTROL_BAR || words;
 }
 
+/* a bar between a column's arrows (tall_control_spins): its fill's end's
+corners' radius at value (thousandths), radius the track's: none up to
+TALL_BAR_ROUND_FROM of the way along, radius at its end, eased between
+(smoothstep, so that the corner starts and ends its change gently) */
+static real tall_bar_end_radius(short value, real radius)
+{
+	real along = (real)value / 1000.0f;
+
+	if (!(radius > 0.0f) || !(along > TALL_BAR_ROUND_FROM))
+		return 0.0f;
+	if (along >= 1.0f)
+		return radius;
+	along = (along - TALL_BAR_ROUND_FROM) / (1.0f - TALL_BAR_ROUND_FROM);
+	return radius * along * along * (3.0f - 2.0f * along);
+}
+
+/* the same bar's grip's left (width wide) about filled, the fill's end,
+kept inside the track from x0 to x1 */
+static real tall_bar_grip_left(real filled, real x0, real x1, real width)
+{
+	real half = width * 0.5f;
+
+	if (x1 - x0 < width)
+		return (x0 + x1) * 0.5f - half;
+	return MIN(MAX(filled, x0 + half), x1 - half) - half;
+}
+
+/* whether that grip (from left, width wide) is under the bar's words (half
+wide each side of the middle, 0 for none): then its ring alone is drawn,
+the words on the bar's own dark */
+static boolean tall_bar_grip_hollow(real left, real width, real middle, real half)
+{
+	return half > 0.0f && left + width > middle - half && left < middle + half;
+}
+
 /* a column's arrow's look (side: -1 the left, 1 the right): its picture's
 frame, lit (1) on the focused row or under the pointer, dim (0) while the
 pointer is on the other (hover, the side a click takes, 0 none); its alpha,
@@ -4796,6 +4840,7 @@ void menu_shape_rounded_box(real x0, real y0, real x1, real y1, real radius, rea
 	pixel32 color);
 void menu_shape_rounded_box_band(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 fill,
 	pixel32 color, real band_y0, real band_y1, real fade_low, real fade_high);
+void menu_shape_bar_fill(real x0, real y0, real x1, real y1, real radius, real end_radius, pixel32 fill);
 void menu_shape_shaded_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 top, pixel32 bottom,
 	pixel32 color);
 void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bottom);
@@ -5410,12 +5455,35 @@ static void tall_control_draw(struct screen_tall *tall, struct widget_instance c
 				x1 -= (real)TALL_CONTROL_ARROW;
 				filled = x0 + (x1 - x0) * (real)value / 1000.0f;
 				/* (filled to its value, none at its least: one box, its
-				corners no rounder than half its length) */
-				if (value > 0)
+				corners no rounder than half its length; between its column's
+				arrows, Custom Edition's slider's fill: rounded at its start,
+				its end square but over the last of the way, one path,
+				tall_bar_end_radius; cut to a scrolled table's window, the
+				box) */
+				if (value > 0 && row->control_spin[column_index] && !tall_band.on)
+					menu_shape_bar_fill(x0, y0, MAX(filled, x0 + 2.0f * TALL_CONTROL_RADIUS), y1, TALL_CONTROL_RADIUS,
+						tall_bar_end_radius(value, TALL_CONTROL_RADIUS), fill);
+				else if (value > 0)
 					tall_rounded(x0, y0, filled, y1, MIN(TALL_CONTROL_RADIUS, (filled - x0) * 0.5f), 0.0f,
 						fill, 0);
 				tall_rounded(x0, y0, x1, y1, TALL_CONTROL_RADIUS, 2.0f, 0, ring);
-				if (mark != NONE)
+				/* (between its column's arrows: its grip at the value, as
+				Custom Edition's sliders have it; under the value's words its
+				ring alone; no notch at its mark) */
+				if (row->control_spin[column_index])
+				{
+					struct widget_instance *words = row->choice[column_index][0];
+					real left = tall_bar_grip_left(filled, x0, x1, TALL_BAR_GRIP_WIDTH);
+					real half = words && words->visible && words->parameters.text_box.text ?
+						(real)pc_menu_text_width(words, (unsigned short const *)words->parameters.text_box.text) * 0.5f +
+						TALL_CONTROL_INSET : 0.0f;
+					unsigned long alpha = disabled ? 0x55UL : 0xFFUL;
+
+					tall_rounded(left, y0 - TALL_BAR_GRIP_REACH, left + TALL_BAR_GRIP_WIDTH, y1 + TALL_BAR_GRIP_REACH,
+						TALL_BAR_GRIP_RADIUS, 1.5f, tall_bar_grip_hollow(left, TALL_BAR_GRIP_WIDTH, (x0 + x1) * 0.5f,
+						half) ? 0 : (pixel32)(alpha << 24 | TALL_BAR_GRIP), (pixel32)(alpha << 24 | TALL_CONTROL_CHOSEN_RING));
+				}
+				else if (mark != NONE)
 				{
 					real at = x0 + (x1 - x0) * (real)PIN(mark, 0, 1000) / 1000.0f;
 					pixel32 notch = (pixel32)((unsigned long)(TALL_CONTROL_NOTCH / (disabled ? 3 : 1)) << 24 |

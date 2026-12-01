@@ -30,10 +30,13 @@ int main(int argc, char **argv)
 
 	CASE("widget")
 	{
-		CHECK(!strcmp(tall_row_widget(FALSE, FALSE, TRUE), "step_row"), "a table that steps: the row that steps");
-		CHECK(!strcmp(tall_row_widget(FALSE, FALSE, FALSE), "row"), "one that does not: the plain row");
-		CHECK(!strcmp(tall_row_widget(TRUE, FALSE, TRUE), "lane_row"), "a lane's row stays a lane's");
-		CHECK(!strcmp(tall_row_widget(FALSE, TRUE, TRUE), "touch_row"), "a touchscreen's row stays a touchscreen's");
+		CHECK(!strcmp(tall_row_widget(FALSE, FALSE, FALSE, TRUE), "step_row"), "a table that steps: the row that steps");
+		CHECK(!strcmp(tall_row_widget(FALSE, FALSE, FALSE, FALSE), "row"), "one that does not: the plain row");
+		CHECK(!strcmp(tall_row_widget(TRUE, FALSE, TRUE, TRUE), "lane_row"), "a lane's row stays a lane's");
+		CHECK(!strcmp(tall_row_widget(FALSE, TRUE, TRUE, TRUE), "touch_row"), "a touchscreen's row stays a touchscreen's");
+		CHECK(!strcmp(tall_row_widget(FALSE, FALSE, TRUE, TRUE), "plate_row"), "a table of plates that steps: no picture");
+		CHECK(!strcmp(tall_row_widget(FALSE, FALSE, TRUE, FALSE), "plate_row"),
+			"a list of plates (the CHANGES pop-up): no picture (P11)");
 		return 0;
 	}
 	CASE("steps")
