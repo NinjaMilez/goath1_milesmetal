@@ -765,11 +765,14 @@ def test_goat_row_enabled():
     bad = port_settings.goat_enabled_problems({"volume": "!no_such_row=off", "rumble_strength": "!vibration=maybe",
                                                "no_such_key": "x=1"})
     assert len(bad) == 3, bad
-    # (Resolution and Window Size: the stock page shows the mode's one, GOAT
-    # Settings both, the mode's other dimmed)
+    # (Resolution, Window Size and Refresh Rate: the stock page shows the
+    # mode's own, GOAT Settings all of them, those the mode does not use dimmed)
     for key, mode in (("resolution", "!mode=windowed"), ("window_size", "mode=windowed")):
         assert port_settings.SETTINGS_ROW_WHEN[key].split() == [mode, "goat_menus"], key
         assert port_settings.GOAT_ROW_ENABLED[key] == mode, key
+    assert port_settings.SETTINGS_ROW_WHEN["refresh_rate"].split() == ["mode=fullscreen+refresh_rates",
+                                                                      "goat_menus+refresh_rates"]
+    assert port_settings.GOAT_ROW_ENABLED["refresh_rate"] == "mode=fullscreen"
 
 
 def test_goat_tabs():

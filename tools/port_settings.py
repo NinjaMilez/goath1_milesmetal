@@ -3106,14 +3106,14 @@ SETTINGS_ROW_WHEN = {
     # menus, settings_condition_term's goat_menus)
     "subtitles_plate": "goat_menus",
     # (Window Size the window's, Resolution fullscreen's and borderless's, in
-    # one place; Refresh Rate fullscreen's. GOAT Settings shows both, the
-    # mode's other dimmed: GOAT_ROW_ENABLED)
+    # one place; Refresh Rate fullscreen's. GOAT Settings shows all three,
+    # those the mode does not use dimmed: GOAT_ROW_ENABLED)
     "resolution": "!mode=windowed goat_menus", "window_size": "mode=windowed goat_menus",
     # (Render Resolution's AUTO where Metal has MetalFX: settings_condition_term's temporal_metalfx)
     # (... and AUTO with NVIDIA's modes where Vulkan has DLSS: temporal_dlss)
     "render_resolution": "!temporal_metalfx+!temporal_dlss", "render_resolution_metalfx": "temporal_metalfx",
     "render_resolution_dlss": "temporal_dlss+!temporal_metalfx",
-    "refresh_rate": "mode=fullscreen+refresh_rates",
+    "refresh_rate": "mode=fullscreen+refresh_rates goat_menus+refresh_rates",
     "hud_button_style": "high_res_hud=true",
     # (with vsync on the display paces the frames)
     "max_fps": "vsync=false",
@@ -3222,8 +3222,9 @@ SETTINGS_ROW_ENABLED = {
 # as before: each SETTINGS_ROW_ENABLED's "!goat_menus <condition>"
 GOAT_ROW_ENABLED = {
     # (Resolution with the screen fullscreen or borderless, Window Size with
-    # it windowed: both shown, the mode's other dimmed)
-    "resolution": "!mode=windowed", "window_size": "mode=windowed",
+    # it windowed, Refresh Rate fullscreen: all shown, those the mode does not
+    # use dimmed)
+    "resolution": "!mode=windowed", "window_size": "mode=windowed", "refresh_rate": "mode=fullscreen",
     # (the volumes while the sound is on)
     **{key: "!enabled=false" for key in ("volume", "music_volume", "effects_volume", "dialogue_volume",
                                          "background_volume")},

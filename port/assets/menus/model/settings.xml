@@ -20,7 +20,7 @@
 			<help>The window's size: 4:3 first, then 16:10, 16:9 and 21:9. Its edges can also be dragged.</help>
 			<choice shown="1280 x 960" value="1280x960"/>
 		</row>
-		<row key="refresh_rate" kind="choice" setting="display.refresh_rate" label="REFRESH RATE" crumb="VIDEO › DISPLAY" search="hz monitor" when="computer+mode=fullscreen+refresh_rates">
+		<row key="refresh_rate" kind="choice" setting="display.refresh_rate" label="REFRESH RATE" crumb="VIDEO › DISPLAY" search="hz monitor" when="computer+mode=fullscreen+refresh_rates computer+goat_menus+refresh_rates" enabled="!goat_menus mode=fullscreen">
 			<help>How many times a second the display shows a picture while the game is fullscreen. Auto keeps the display's own. VSync and Max FPS's Auto follow it.</help>
 			<choice shown="AUTO" value="0"/>
 		</row>
