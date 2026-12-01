@@ -718,6 +718,24 @@ def test_goat_only_rows():
     assert tabs["SYSTEM"][:2] == ["menu_language", "keyboard_layout"]
 
 
+def test_goat_help():
+    """a GOAT tab's own help for a row (GOAT_HELP): only for rows the tabs
+    show, each differing from its page row's and naming no page the tabs do
+    not have; a row without one keeps its page's (negative control), and the
+    frame rate limit's names its last choice as the row does"""
+    folders = {f"{port_settings.PE}/{folder}/{page['screen']}": folder for folder, page in port_settings.PAGES.items()}
+    shown = {(folders[screen], key) for _, sections, _ in port_settings.GOAT_TABS
+             for _, rows in port_settings.goat_tab_rows(sections) for screen, key, _ in rows}
+    stock = {(folder, port_settings._page_row_key(entry)): entry for folder, page in port_settings.PAGES.items()
+             for entry in page["rows"] if entry[0] != port_settings.SECTION}
+    for (folder, key), text in port_settings.GOAT_HELP.items():
+        assert (folder, key) in shown and (folder, key) in stock, key
+        assert text not in repr(stock[(folder, key)]) and "(Frame Rate" not in text, key
+    assert port_settings.goat_help("video_settings/frame_rate", "interpolation") is None
+    assert "None draws" in port_settings.goat_help("video_settings/frame_rate", "max_fps")
+    assert ("NONE", "-1") in port_settings.FRAME_RATE_LIMITS.stops
+
+
 def test_goat_tabs():
     """GOAT Settings' tabs (display.goat_menus, GOAT_TABS): each tab's rows a
     row of Settings' model by its page's screen and key, none twice, every tab

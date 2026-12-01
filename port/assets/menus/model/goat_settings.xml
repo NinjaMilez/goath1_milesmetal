@@ -3,7 +3,7 @@
 <model>
 	<screen name="goat/display" kind="goat" tab="DISPLAY">
 		<section key="section_0" title="SCREEN"/>
-		<row key="mode" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen" label="DISPLAY MODE"/>
+		<row key="mode" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen" label="DISPLAY MODE" help="How the game takes the screen. Fullscreen sets the display to the game's resolution. Borderless is a window as big as the screen that other windows can open over. Windowed is a window you move and resize. F11 switches between the window and the fullscreen kind set here."/>
 		<row key="monitor" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen"/>
 		<row key="resolution" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen"/>
 		<row key="window_size" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen"/>
@@ -27,10 +27,10 @@
 		<row key="hdr_gamut" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/brightness/brightness_screen"/>
 		<row key="hdr_highlight_boost" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/brightness/brightness_screen"/>
 		<section key="section_3" title="FRAME RATE"/>
-		<row key="vsync" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen"/>
+		<row key="vsync" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen" help="Waits for the display's next refresh before showing each frame. The picture never tears, and the frame rate stays at or under the refresh rate. With Low Latency it adds almost no input lag. It is on in the Steam Deck's Game Mode."/>
 		<row key="vrr" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen"/>
 		<row key="vrr_cap_margin" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen"/>
-		<row key="max_fps" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen" label="FRAME RATE LIMIT"/>
+		<row key="max_fps" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen" label="FRAME RATE LIMIT" help="The most frames the game draws each second while VSync is off. Auto is twice the display's refresh rate. More frames feel smoother and use more power; None draws as fast as it can."/>
 		<row key="menu_max_fps" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen" label="MENU FRAME LIMIT"/>
 		<row key="low_latency" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen"/>
 	</screen>
@@ -51,8 +51,8 @@
 		<row key="gpu" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
 		<row key="experimental" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/video_settings_screen"/>
 		<section key="section_1" title="DETAIL"/>
-		<row key="anti_aliasing" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
-		<row key="anti_aliasing_android" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
+		<row key="anti_aliasing" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen" help="Smooths jagged edges. FXAA and SMAA cost little; MSAA is sharper and costs more of the graphics card."/>
+		<row key="anti_aliasing_android" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen" help="Smooths jagged edges. FXAA and SMAA cost little; MSAA is sharper and costs more of the graphics card."/>
 		<row key="anti_aliasing_msaa" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
 		<row key="anisotropic_filtering" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
 		<row key="model_detail" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>

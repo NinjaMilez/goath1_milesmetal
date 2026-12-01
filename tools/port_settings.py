@@ -10279,6 +10279,33 @@ GOAT_TABS = [
 # (a tab's bind rows, after a section's rows (by its title): every action of Key Bindings' page, or of Button
 # Remapping's, a row of its own under its group's heading, beside the row that opens that page, which stays. Each
 # is one row of kind "bind" here, its key saying which (goat_settings.inc's goat_bind_list), opening that page)
+# A GOAT tab's own help for a row (folder, key), where the stock page's would mislead on the tab (it names a page the
+# tab does not have) or leaves out what the tab's layout no longer shows beside it; the ref row's help=, which GOAT
+# Settings shows in place of the page row's
+GOAT_HELP = {
+    ("video_settings", "mode"):
+        "How the game takes the screen. Fullscreen sets the display to the game's resolution. Borderless is a window as "
+        "big as the screen that other windows can open over. Windowed is a window you move and resize. F11 switches "
+        "between the window and the fullscreen kind set here.",
+    ("video_settings/frame_rate", "vsync"):
+        "Waits for the display's next refresh before showing each frame. The picture never tears, and the frame rate "
+        "stays at or under the refresh rate. With Low Latency it adds almost no input lag. It is on in the Steam Deck's "
+        "Game Mode.",
+    ("video_settings/frame_rate", "max_fps"):
+        "The most frames the game draws each second while VSync is off. Auto is twice the display's refresh rate. More "
+        "frames feel smoother and use more power; None draws as fast as it can.",
+    ("video_settings/advanced", "anti_aliasing"):
+        "Smooths jagged edges. FXAA and SMAA cost little; MSAA is sharper and costs more of the graphics card.",
+    ("video_settings/advanced", "anti_aliasing_android"):
+        "Smooths jagged edges. FXAA and SMAA cost little; MSAA is sharper and costs more of the graphics card.",
+}
+
+
+def goat_help(folder: str, key: str):
+    """a row's help as a GOAT tab gives it (GOAT_HELP), else None: the page row's is shown"""
+    return GOAT_HELP.get((folder, key))
+
+
 GOAT_BINDS = {
     "CONTROLS": {"KEYS": ("keys", "KEY BINDINGS", KEY_BINDINGS),
                  "ACTIONS": ("buttons", "BUTTON REMAPPING", BUTTON_REMAPPING)},
@@ -10393,13 +10420,15 @@ def _model_goat() -> list:
              "<!-- The GOAT Settings screen's tabs (display.goat_menus; docs/menu_screens.md, \"GOAT Settings\"; "
              "tools/port_settings.py's GOAT_TABS): Settings' own rows by their pages' screens and keys -->",
              "<model>"]
+    folders = {f"{PE}/{folder}/{page['screen']}": folder for folder, page in PAGES.items()}
     for tab, sections, links in GOAT_TABS:
         inner = []
         binds = GOAT_BINDS.get(tab, {})
         for index, (title, rows) in enumerate(goat_tab_rows(sections)):
             inner += _model_element("section", [("key", f"section_{index}"), ("title", title)])
             inner += [f"\t\t<row{attributes([('key', key), ('kind', 'ref'), ('open', screen),
-                                                ('label', label)])}/>"
+                                                ('label', label),
+                                                ('help', goat_help(folders[screen], key))])}/>"
                       for screen, key, label in rows]
             if title in binds:
                 key, label, (folder, screen) = binds[title]
