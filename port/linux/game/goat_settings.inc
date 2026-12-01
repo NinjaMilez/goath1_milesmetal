@@ -693,11 +693,39 @@ static short goat_choice_default(struct pc_menu_setting const *setting)
 	return NONE;
 }
 
-/* whether a choice of count values, drawn as a bar or not, opens them in
-the pop-up: GOAT_LIST_LEAST or more, not a bar */
-static int goat_choices_lists(int count, int bar)
+/* the choices that open their values in the pop-up from two values on, as
+a list to pick from (the display's and the devices' the game fills in, and
+others), by their rows' keys */
+static char const goat_choices_dropdowns[] =
+	"monitor resolution window_size refresh_rate render_resolution render_resolution_metalfx "
+	"render_resolution_dlss resolution_scale shadow_resolution benchmark_map output_device input_device "
+	"look_sensitivity invert_look flight_inversion autocenter button_preset joystick_preset subtitles_language";
+
+/* whether a row's key is one of goat_choices_dropdowns */
+static int goat_choices_dropdown(char const *key)
 {
-	return count >= GOAT_LIST_LEAST && !bar;
+	char const *word = goat_choices_dropdowns;
+	unsigned long length = key ? (unsigned long)strlen(key) : 0;
+
+	while (length && *word)
+	{
+		unsigned long size = (unsigned long)strcspn(word, " ");
+
+		if (size == length && !strncmp(word, key, length))
+			return 1;
+		word += size;
+		while (*word == ' ')
+			word++;
+	}
+	return 0;
+}
+
+/* whether a choice of count values, drawn as a bar or not, a dropdown's or
+not, opens them in the pop-up: two or more for a dropdown's, else
+GOAT_LIST_LEAST or more, never a bar */
+static int goat_choices_lists(int count, int bar, int dropdown)
+{
+	return count >= (dropdown ? 2 : GOAT_LIST_LEAST) && !bar;
 }
 
 /* the pop-up's first row as it opens, the value chosen in the middle of
@@ -717,7 +745,8 @@ static boolean goat_choice_listed(struct goat_row const *listed)
 	struct pc_menu_setting *setting;
 
 	goat_choice_index(listed, &setting);
-	return setting && goat_choices_lists(setting->value_count, goat_choice_bar(listed, setting));
+	return setting && goat_choices_lists(setting->value_count, goat_choice_bar(listed, setting),
+		goat_choices_dropdown(listed->row->key));
 }
 
 /* a slider's value's place along its bar, in thousandths */
@@ -917,6 +946,8 @@ static void goat_cell(short index, char const *column, int focused, struct menu_
 		goat_control(listed, cell);
 		if (goat_row_page(listed))
 			cell->opens = MENU_TABLE_OPENS_PAGE;
+		else if (goat_choice_listed(listed))
+			cell->opens = MENU_TABLE_OPENS_LIST;
 		/* (a change waiting to a setting that takes effect when the game
 		starts again, the model's restart: its RESTART badge) */
 		if (listed->row->restart && goat_row_edited(listed))
