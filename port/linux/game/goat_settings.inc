@@ -331,6 +331,18 @@ static boolean goat_section_lists(short open, short under, boolean paged)
 
 /* B on a page section's page: closed, its row the one to choose (TRUE:
 back) */
+static boolean goat_section_back(short *open, short *jump);
+
+/* the first row shown back from a page section's page: the row that
+opened it (chosen) in the middle, as pre-PR's sub-page's jump (half the rows
+shown above it), not at the foot; not back (FALSE): the fallback */
+static short goat_back_first(boolean back, short fallback, short chosen, short shown)
+{
+	if (!back || shown <= 0)
+		return fallback;
+	return (short)MAX(0, chosen - shown / 2);
+}
+
 static boolean goat_section_back(short *open, short *jump)
 {
 	if (!*open)
@@ -1461,9 +1473,13 @@ static void goat_scroll_frame(struct menu_table_view *view)
 	goat_scroll.takes_data = NULL;
 	if (goat.refocus && goat.count > 0)
 	{
+		/* (back from a page section's page: its row in the middle) */
+		boolean back = goat.section_jump != 0;
+		short fit = (short)MAX(1, (short)(view->window / view->step));
+
 		goat.refocus = FALSE;
 		goat_scroll.chosen = goat_first_row();
-		menu_scroll_to(&goat_scroll, 0.0f);
+		menu_scroll_to(&goat_scroll, (float)goat_back_first(back, 0, goat_scroll.chosen, fit) * goat_scroll.step);
 		menu_scroll_reveal(&goat_scroll, goat_scroll.chosen);
 		goat_scroll.offset = goat_scroll.target;
 		goat_scroll_told = NONE;
@@ -1559,9 +1575,11 @@ static void goat_update(struct menu_table_view *view)
 	}
 	if (goat.refocus && shown > 0 && goat.count > 0)
 	{
+		boolean back = goat.section_jump != 0;
+
 		goat.refocus = FALSE;
 		goat.chosen = goat_first_row();
-		goat.first = (short)MAX(0, goat.chosen - shown + 1);
+		goat.first = goat_back_first(back, (short)MAX(0, goat.chosen - shown + 1), goat.chosen, shown);
 		focused = (short)(goat.chosen - goat.first);
 		view->focus = focused;
 	}
