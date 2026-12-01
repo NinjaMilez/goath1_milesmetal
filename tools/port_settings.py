@@ -10060,17 +10060,36 @@ def _model_search() -> list:
 # goat_settings.inc): each tab Settings' own rows, gathered from its pages' sections (a page's folder in PAGES, its
 # section's title or None for all of them), each row by its page's screen and its key, its label, help, choices and
 # conditions the page's own (its row in model/settings.xml). A row that opens a page whose rows the tab lists is
-# left out; a link of a tab's own (its words and the screen it opens) follows them. Written to
+# left out; a link of a tab's own (its words and the screen it opens) follows them. Or a section listed: its title
+# and its rows in order, each (page's folder, row's key) or (folder, key, the tab's own label for it). Written to
 # port/assets/menus/model/goat_settings.xml
 GOAT_MODEL_FILE = "model/goat_settings.xml"
 GOAT_TABS = [
-    ("DISPLAY", [("video_settings", "DISPLAY"), ("video_settings/brightness", None),
-                 ("video_settings/screen_layout", None)], []),
+    ("DISPLAY", [("SCREEN", [("video_settings", "mode", "DISPLAY MODE"), ("video_settings/frame_rate", "monitor"),
+                             ("video_settings", "resolution"), ("video_settings", "window_size"),
+                             ("video_settings", "refresh_rate"), ("video_settings", "orientation"),
+                             ("video_settings/screen_layout", "picture_position"),
+                             ("video_settings/screen_layout", "picture_shape"),
+                             ("video_settings/screen_layout", "frame_style"), ("video_settings", "safe_area")]),
+                 ("PICTURE", [("video_settings/brightness", "gamma", "BRIGHTNESS"),
+                              ("video_settings/brightness", "output_depth"), ("video_settings/brightness", "hdr")]),
+                 ("HDR", [("video_settings/brightness", "hdr_display"), ("video_settings/brightness", "hdr_mode"),
+                          ("video_settings/brightness", "hdr_paper_white_nits"),
+                          ("video_settings/brightness", "hdr_ui_nits"), ("video_settings/brightness", "hdr_sdr_curve"),
+                          ("video_settings/brightness", "hdr_peak_nits"), ("video_settings/brightness", "hdr_gamut"),
+                          ("video_settings/brightness", "hdr_highlight_boost")]),
+                 ("FRAME RATE", [("video_settings/frame_rate", "vsync"), ("video_settings/frame_rate", "vrr"),
+                                 ("video_settings/frame_rate", "vrr_cap_margin"),
+                                 ("video_settings/frame_rate", "max_fps", "FRAME RATE LIMIT"),
+                                 ("video_settings/frame_rate", "menu_max_fps", "MENU FRAME LIMIT"),
+                                 ("video_settings/frame_rate", "low_latency")])], []),
     ("GRAPHICS", [("video_settings", "GRAPHICS"), ("video_settings/advanced", None),
-                  ("video_settings/frame_rate", None)], []),
+                  ("video_settings/frame_rate", None), ("DETAIL", [("video_settings/brightness", "soft_particles")])],
+     []),
     ("AUDIO", [("audio_settings", None), ("audio_settings/advanced_audio", None)], []),
     ("CONTROLS", [("mouse_settings", None), ("gamepad_setup", None)], []),
-    ("GAMEPLAY", [("video_settings/first_person", None), ("interface_settings", None),
+    ("GAMEPLAY", [("VIEW", [("video_settings", "fov")]), ("video_settings/first_person", None),
+                  ("interface_settings", None),
                   ("interface_settings/campaign", None)], []),
     ("SYSTEM", [("profile_settings", None), ("mods_settings", None), ("interface_settings/streaming", None)],
      [("ONLINE", "network_setup")]),
@@ -10101,13 +10120,32 @@ def _goat_page_title(folder: str) -> str:
     return folder.rsplit("/", 1)[-1].replace("_", " ").upper()
 
 
+def goat_listed(section) -> bool:
+    """whether a GOAT tab's section lists its rows (its title, then its rows), not a page's gathered"""
+    return isinstance(section[1], list)
+
+
+def goat_section_folders(section) -> list:
+    """the pages' folders a GOAT tab's section takes rows from"""
+    return [row[0] for row in section[1]] if goat_listed(section) else [section[0]]
+
+
 def goat_tab_rows(sections: list) -> list:
-    """a GOAT tab's sections, each its title and its rows' (screen, key) in the order their pages have them (a
-    title two pages share one section)"""
+    """a GOAT tab's sections, each its title and its rows' (screen, key, label: the tab's own or None) in the order
+    their pages have them, or a listed section's in its own (a title two sections share one section)"""
     screens = {f"{PE}/{folder}/{PAGES[folder]['screen']}" for _, tab_sections, _ in GOAT_TABS
-               for folder, _ in tab_sections}
+               for section in tab_sections for folder in goat_section_folders(section)}
+    # (a row a section lists, on any tab, is not gathered again)
+    taken = {(folder, row[1]) for _, tab_sections, _ in GOAT_TABS for section in tab_sections
+             if goat_listed(section) for row in section[1] for folder in row[:1]}
     out = {}
-    for folder, wanted in sections:
+    for section in sections:
+        if goat_listed(section):
+            rows = out.setdefault(section[0], [])
+            for folder, key, *label in section[1]:
+                rows.append((f"{PE}/{folder}/{PAGES[folder]['screen']}", key, label[0] if label else None))
+            continue
+        folder, wanted = section
         screen = f"{PE}/{folder}/{PAGES[folder]['screen']}"
         # (a page gathered whole: its rows before its first heading go under one named for the page, as the link to
         # it is labelled, so that none is left off)
@@ -10119,11 +10157,33 @@ def goat_tab_rows(sections: list) -> list:
                 continue
             key = _page_row_key(entry)
             opens = entry[2] if isinstance(entry[2], str) else None
-            if rows is None or key in seen or (opens and opens in screens):
+            if rows is None or key in seen or (opens and opens in screens) or (folder, key) in taken:
                 continue
             seen.add(key)
-            rows.append((screen, key))
+            rows.append((screen, key, None))
     return [(title, rows) for title, rows in out.items() if rows]
+
+
+def goat_rows_left_out(tabs: list) -> list:
+    """the rows of the pages GOAT tabs take rows from that are on no tab, each "TAB: folder's LABEL" (TAB the first
+    tab naming its page); only a link to a page whose rows a tab takes may be left out"""
+    named = {}
+    for tab, sections, _ in tabs:
+        for section in sections:
+            for folder in goat_section_folders(section):
+                named.setdefault(folder, tab)
+    screens = {f"{PE}/{folder}/{PAGES[folder]['screen']}" for folder in named}
+    on_tabs = {(screen, key) for _, sections, _ in tabs for _, rows in goat_tab_rows(sections)
+               for screen, key, _ in rows}
+    out = []
+    for folder, tab in named.items():
+        screen = f"{PE}/{folder}/{PAGES[folder]['screen']}"
+        for entry in PAGES[folder]["rows"]:
+            if entry[0] == SECTION or (entry[1] is None and isinstance(entry[2], str) and entry[2] in screens):
+                continue
+            if (screen, _page_row_key(entry)) not in on_tabs:
+                out.append(f"{tab}: {folder}'s {entry[0]}")
+    return out
 
 
 def _model_goat() -> list:
@@ -10136,8 +10196,9 @@ def _model_goat() -> list:
         binds = GOAT_BINDS.get(tab, {})
         for index, (title, rows) in enumerate(goat_tab_rows(sections)):
             inner += _model_element("section", [("key", f"section_{index}"), ("title", title)])
-            inner += [f"\t\t<row{attributes([('key', key), ('kind', 'ref'), ('open', screen)])}/>"
-                      for screen, key in rows]
+            inner += [f"\t\t<row{attributes([('key', key), ('kind', 'ref'), ('open', screen),
+                                                ('label', label)])}/>"
+                      for screen, key, label in rows]
             if title in binds:
                 key, label, (folder, screen) = binds[title]
                 inner += _model_element("row", [("key", key), ("kind", "bind"), ("label", label),

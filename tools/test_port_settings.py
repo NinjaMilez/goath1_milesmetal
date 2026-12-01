@@ -592,14 +592,19 @@ def test_output_depth_row_negative_control():
 
 def test_goat_tabs_keep_every_row():
     """every row of a page a GOAT tab gathers is on that tab, those before the
-    page's first heading included (under one named for the page); only a link
-    to a page whose rows are on a tab is left out"""
+    page's first heading included (under one named for the page), unless a
+    section lists it (on any tab); only a link to a page whose rows are on a
+    tab is left out; and no row of a page a tab takes rows from is on none"""
     pe = port_settings.PE
     gathered = {f"{pe}/{folder}/{port_settings.PAGES[folder]['screen']}"
-                for _, sections, _ in port_settings.GOAT_TABS for folder, _ in sections}
+                for _, sections, _ in port_settings.GOAT_TABS for section in sections
+                for folder in port_settings.goat_section_folders(section)}
+    taken = {(f"{pe}/{row[0]}/{port_settings.PAGES[row[0]]['screen']}", row[1])
+             for _, sections, _ in port_settings.GOAT_TABS for section in sections
+             if port_settings.goat_listed(section) for row in section[1]}
     for tab, sections, _ in port_settings.GOAT_TABS:
-        listed = {ref for _, rows in port_settings.goat_tab_rows(sections) for ref in rows}
-        for folder, wanted in sections:
+        listed = {(screen, key) for _, rows in port_settings.goat_tab_rows(sections) for screen, key, _ in rows}
+        for folder, wanted in (section for section in sections if not port_settings.goat_listed(section)):
             page = port_settings.PAGES[folder]
             screen = f"{pe}/{folder}/{page['screen']}"
             heading = None
@@ -612,7 +617,40 @@ def test_goat_tabs_keep_every_row():
                 if entry[1] is None and isinstance(entry[2], str) and entry[2] in gathered:
                     continue
                 key = port_settings._page_row_key(entry)
-                assert (screen, key) in listed, f"{tab}: {folder}'s {entry[0]} is on no tab"
+                assert (screen, key) in listed | taken, f"{tab}: {folder}'s {entry[0]} is on no tab"
+    assert port_settings.goat_rows_left_out(port_settings.GOAT_TABS) == []
+
+
+def test_goat_listed_sections():
+    """a GOAT tab's section may list its rows, each (folder, key) or (folder,
+    key, the tab's own label): written in that order, the label on the ref
+    row; a page's row a listed section leaves off is on no tab (negative
+    controls)"""
+    import xml.etree.ElementTree as ElementTree
+    pe = port_settings.PE
+    screen = f"{pe}/video_settings/{port_settings.PAGES['video_settings']['screen']}"
+    keys = [port_settings._page_row_key(entry) for entry in port_settings.PAGES["video_settings"]["rows"]
+            if entry[0] != port_settings.SECTION]
+    listed = [("video_settings", keys[1], "MY WORDS"), ("video_settings", keys[0])]
+    assert port_settings.goat_listed(("FIRST", listed)) and not port_settings.goat_listed(("video_settings", None))
+    assert port_settings.goat_section_folders(("FIRST", listed)) == ["video_settings", "video_settings"]
+    assert port_settings.goat_tab_rows([("FIRST", listed)]) == [
+        ("FIRST", [(screen, keys[1], "MY WORDS"), (screen, keys[0], None)])]
+    whole = [("TAB", [("ONE", [("video_settings", key) for key in keys])], [])]
+    assert port_settings.goat_rows_left_out(whole) == []
+    # (negative controls: a row dropped from the list, or a listed section
+    # beside a gathered one that leaves a row out)
+    short = [("TAB", [("ONE", [("video_settings", key) for key in keys[1:]])], [])]
+    assert len(port_settings.goat_rows_left_out(short)) == 1
+    assert port_settings.goat_rows_left_out(short)[0].startswith("TAB: video_settings's ")
+    original = port_settings.GOAT_TABS
+    try:
+        port_settings.GOAT_TABS = [("DISPLAY", [("FIRST", listed)], [])] + original[1:]
+        goat = ElementTree.fromstring("\n".join(port_settings.model_files()[port_settings.GOAT_MODEL_FILE]))
+    finally:
+        port_settings.GOAT_TABS = original
+    rows = [row for row in goat.find("screen").iter("row")]
+    assert [(row.get("key"), row.get("label")) for row in rows] == [(keys[1], "MY WORDS"), (keys[0], None)]
 
 
 def test_goat_tabs():
