@@ -36,9 +36,11 @@ NEGATIVE_CONTROLS = {
     # rows under folders without the gap
     "rows-gap-lost": ("+ TALL_FOLDER_ROWS_GAP);", ");", "rows-top"),
     # the focused label blue as well
-    "words-focus-blue": ("&& frame == 0 ? TALL_CONTROL_WORDS_BLUE", "? TALL_CONTROL_WORDS_BLUE", "words"),
-    # rest=fill's labels blue too
-    "words-any-rest": ("rest == MENU_SCREEN_REST_NONE && frame == 0", "frame == 0", "words"),
+    "words-focus-blue": ("frame == 0 ? TALL_CONTROL_WORDS_BLUE", "1 ? TALL_CONTROL_WORDS_BLUE", "words"),
+    # the focused label white, as the split had it (P2)
+    "words-focus-white": (": TALL_CONTROL_WORDS;", ": 0xFFFFFFFFUL;", "words"),
+    # rest=fill's labels blue and grey too
+    "words-any-rest": ("if (rest == MENU_SCREEN_REST_NONE)", "if (rest == MENU_SCREEN_REST_NONE || 1)", "words"),
     # a cell's own color overridden
     "words-own-lost": ("unsigned long color)\n{\n\tif (color)\n\t\treturn color;", "unsigned long color)\n{", "words"),
     # headings left their dim blue

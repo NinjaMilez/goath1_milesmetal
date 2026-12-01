@@ -1308,15 +1308,17 @@ static short tall_plate_rows_top(short rest, boolean folders, short titles_top, 
 
 /* a table of plates' cell's words' color as Custom Edition's lists have
 them in a table of rest="none": a strong cell's blue on a row at rest
-(frame 0), white on the focused or the chosen; else the cell's own color
-(0 none) or a strong cell's white */
+(frame 0), light grey (TALL_CONTROL_WORDS) on the focused or the chosen;
+else the cell's own color (0 none) or a strong cell's white */
 static unsigned long tall_plate_words(short rest, boolean strong, short frame, unsigned long color)
 {
 	if (color)
 		return color;
 	if (!strong)
 		return 0;
-	return rest == MENU_SCREEN_REST_NONE && frame == 0 ? TALL_CONTROL_WORDS_BLUE : 0xFFFFFFFFUL;
+	if (rest == MENU_SCREEN_REST_NONE)
+		return frame == 0 ? TALL_CONTROL_WORDS_BLUE : TALL_CONTROL_WORDS;
+	return 0xFFFFFFFFUL;
 }
 
 /* a table of plates' heading's color: Custom Edition's blue in a table of

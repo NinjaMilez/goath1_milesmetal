@@ -207,8 +207,8 @@ draws every style as `stock`):
   2 ring of the menus' blue. A heading has no plate. With `rest="none"` the
   rows not focused have no plate, their words alone (Custom Edition's lists);
   the focused row's plate is the only one (`tall_plate_look`). Its `strong`
-  cells' words are Custom Edition's blue on a row at rest and white on the
-  focused or chosen one (`tall_plate_words`), its headings the same blue
+  cells' words are Custom Edition's blue on a row at rest and its light
+  grey (204) on the focused or chosen one (`tall_plate_words`), its headings the same blue
   (`tall_plate_heading`); under `style="folder"` tabs its rows start 9 under
   the folders' line (`tall_plate_rows_top`). `rest` is of a
   `plate` table only.

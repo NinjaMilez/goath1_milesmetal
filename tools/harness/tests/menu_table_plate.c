@@ -24,6 +24,7 @@ tall_list_place.
 #define TALL_TAB_HEIGHT 22
 #define TALL_FOLDER_HEIGHT 29
 #define TALL_FOLDER_ROWS_GAP 9
+#define TALL_CONTROL_WORDS 0xCCCCCCFFUL
 #define TALL_CONTROL_WORDS_BLUE 0x2895FFFFUL
 #define TALL_HEADING_COLOR 0x6F9CD0FFUL
 
@@ -77,10 +78,12 @@ static void words(void)
 {
 	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, TRUE, 0, 0) == TALL_CONTROL_WORDS_BLUE,
 		"a resting strong cell of rest=none is not blue");
-	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, TRUE, 1, 0) == 0xFFFFFFFFUL,
-		"the focused strong cell of rest=none is not white");
-	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, TRUE, 2, 0) == 0xFFFFFFFFUL,
-		"the chosen strong cell of rest=none is not white");
+	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, TRUE, 1, 0) == TALL_CONTROL_WORDS,
+		"the focused strong cell of rest=none is not CE's light grey (P2)");
+	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, TRUE, 2, 0) == TALL_CONTROL_WORDS,
+		"the chosen strong cell of rest=none is not CE's light grey (P2)");
+	CHECK(tall_plate_words(MENU_SCREEN_REST_FILL, TRUE, 1, 0) == 0xFFFFFFFFUL,
+		"the focused strong cell of rest=fill is not white");
 	CHECK(tall_plate_words(MENU_SCREEN_REST_FILL, TRUE, 0, 0) == 0xFFFFFFFFUL,
 		"a resting strong cell of rest=fill is not white");
 	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, FALSE, 0, 0) == 0, "a plain cell is given a color");
