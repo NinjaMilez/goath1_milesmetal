@@ -509,6 +509,10 @@
 		<frame png="ce/port/main_menu/menu_coop__0.png" width="256" height="64"/>
 		<frame png="ce/port/main_menu/menu_coop__1.png" width="256" height="64"/>
 	</bitmap>
+	<bitmap name="parts/arrow_sm">
+		<frame svg="vector/elements/arrow_sm-67e06c8fe412.svg" width="6" height="11"/>
+		<frame svg="vector/elements/arrow_sm-9d4efade3f69.svg" width="6" height="11"/>
+	</bitmap>
 	<bitmap name="mods/status">
 		<frame png="ce/port/mods/status__0.png" width="24" height="24"/>
 		<frame png="ce/port/mods/status__1.png" width="24" height="24"/>

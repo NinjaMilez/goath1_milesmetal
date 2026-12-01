@@ -53,6 +53,7 @@ void menu_shape_rounded_picture(struct bitmap_data *bitmap, real x0, real y0, re
 void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bottom);
 void menu_shape_caret(real x, real y0, real y1, real width, pixel32 color);
 void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, pixel32 color);
+void menu_shape_bar_fill(real x0, real y0, real x1, real y1, real radius, real end_radius, pixel32 fill);
 void menu_shape_folder(real x0, real y0, real x1, real y1, real left, real right, real radius, real edge, pixel32 fill,
 	pixel32 color);
 real menu_shape_pixels(void);
@@ -886,6 +887,39 @@ void menu_shape_caret(
 	shadow = MAX(floorf(scale * pixels + 0.5f), 1.0f);
 	menu_shape_rectangle(white, NULL, pixels, left + shadow, top + shadow, right + shadow, bottom + shadow, dark, dark);
 	menu_shape_rectangle(white, NULL, pixels, left, top, right, bottom, color, color);
+}
+
+/* a bar's fill in the screen's units, its sides on the display's pixels'
+edges as menu_shape_rounded_box's: its left corners rounded by radius, its
+right ones by end_radius (0 square), each no rounder than half the box;
+filled, its sides blended over the pixel about them: one path
+(menu_shape_path_draw) */
+void menu_shape_bar_fill(
+	real x0,
+	real y0,
+	real x1,
+	real y1,
+	real radius,
+	real end_radius,
+	pixel32 fill)
+{
+	static struct menu_shape_path path;
+	struct bitmap_data *white = menu_shape_white();
+	real pixels = menu_shape_pixels();
+	real left = menu_shape_pixel_edge(x0, pixels), top = menu_shape_pixel_edge(y0, pixels);
+	real right = menu_shape_pixel_edge(x1, pixels), bottom = menu_shape_pixel_edge(y1, pixels);
+	real most = MIN(right - left, bottom - top) * 0.5f;
+	real start = MIN(MAX(radius * pixels, 0.0f), most), end = MIN(MAX(end_radius * pixels, 0.0f), most);
+	real quarter = MENU_SHAPE_PATH_QUARTER_TURN;
+
+	if (!white || !(fill >> 24) || right <= left || bottom <= top)
+		return;
+	path.count = 0;
+	menu_shape_path_arc(&path, left + start, top + start, start, 2.0f * quarter, 3.0f * quarter);
+	menu_shape_path_arc(&path, right - end, top + end, end, 3.0f * quarter, 4.0f * quarter);
+	menu_shape_path_arc(&path, right - end, bottom - end, end, 0.0f, quarter);
+	menu_shape_path_arc(&path, left + start, bottom - start, start, quarter, 2.0f * quarter);
+	menu_shape_path_draw(white, NULL, pixels, &path, 0.0f, fill, 0);
 }
 
 /* a triangle in the screen's units, its corners in the display's pixels

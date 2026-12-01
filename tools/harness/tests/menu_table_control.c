@@ -4,7 +4,8 @@ MENU_TABLE_CONTROL.C (test)
 The control cell's helpers taken from menu_screen_tall.inc (kind="control").
 The generated under_test.inc supplies tall_control_span,
 tall_control_segments_fit, tall_control_thousandths, tall_control_at,
-tall_control_arrow and tall_plate_dimmed. tall_wide is the layout's move at
+tall_control_arrow, tall_control_spins, tall_arrows_look (a control
+column's arrows="...") and tall_plate_dimmed. tall_wide is the layout's move at
 16:9; here it is the move as given, times wide (0 at 4:3).
 */
 
@@ -14,6 +15,7 @@ tall_control_arrow and tall_plate_dimmed. tall_wide is the layout's move at
 #define TALL_MAXIMUM_COLUMNS 8
 #define MENU_TABLE_CHOICES 4
 #define TALL_CONTROL_ARROW 12
+#define TALL_ARROWS_ROOM 10
 #define TALL_CONTROL_TAP 48
 #define TALL_PLATE_SEEN 0x020A29UL
 
@@ -30,6 +32,7 @@ struct screen_row_widgets
 	short control_x[TALL_MAXIMUM_COLUMNS], control_move[TALL_MAXIMUM_COLUMNS],
 		control_width[TALL_MAXIMUM_COLUMNS], control_grow[TALL_MAXIMUM_COLUMNS];
 	short control[TALL_MAXIMUM_COLUMNS];
+	short control_spin[TALL_MAXIMUM_COLUMNS];
 };
 
 static short wide;
@@ -126,6 +129,74 @@ static void arrow(void)
 	CHECK(tall_control_arrow(&row, 1, 300) == 0, "a bar too narrow for its arrows has them");
 }
 
+/* a value between its column's arrows (arrows="..."): a bar's arrows the
+room the arrows keep, words' halves the arrows */
+static void spin(void)
+{
+	struct screen_row_widgets row = row_of(MENU_TABLE_CONTROL_BAR);
+
+	wide = 0;
+	row.control_spin[1] = TRUE;
+	CHECK(tall_control_arrow(&row, 1, 300) == -1 && tall_control_arrow(&row, 1, 309) == -1,
+		"a bar's left picture arrow missed");
+	CHECK(tall_control_arrow(&row, 1, 310) == 0 && tall_control_arrow(&row, 1, 489) == 0,
+		"a bar between picture arrows is an arrow");
+	CHECK(tall_control_arrow(&row, 1, 490) == 1 && tall_control_arrow(&row, 1, 499) == 1,
+		"a bar's right picture arrow missed");
+	CHECK(tall_control_at(&row, 1, 309) == NONE && tall_control_at(&row, 1, 310) == 0 &&
+		tall_control_at(&row, 1, 400) == 500 && tall_control_at(&row, 1, 490) == NONE,
+		"a bar between picture arrows is picked in the wrong place");
+	/* (words: the halves) */
+	row.control[1] = MENU_TABLE_CONTROL_NONE;
+	CHECK(tall_control_arrow(&row, 1, 300) == -1 && tall_control_arrow(&row, 1, 399) == -1,
+		"the words' left half is not the left arrow");
+	CHECK(tall_control_arrow(&row, 1, 400) == 1 && tall_control_arrow(&row, 1, 499) == 1,
+		"the words' right half is not the right arrow");
+	CHECK(tall_control_arrow(&row, 1, 299) == 0 && tall_control_arrow(&row, 1, 500) == 0,
+		"off the words is an arrow");
+	CHECK(tall_control_at(&row, 1, 400) == NONE, "words between arrows are picked along");
+	wide = 1;
+	CHECK(tall_control_arrow(&row, 1, 310) == -1 && tall_control_arrow(&row, 1, 549) == 1 &&
+		tall_control_arrow(&row, 1, 429) == -1 && tall_control_arrow(&row, 1, 430) == 1,
+		"the words' halves do not follow the place at 16:9");
+	wide = 0;
+	/* (words with no arrows: none) */
+	row.control_spin[1] = FALSE;
+	CHECK(tall_control_arrow(&row, 1, 300) == 0, "words without arrows have arrows");
+}
+
+static void spins(void)
+{
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_NONE, TRUE, TRUE, 200), "words in a column with arrows have none");
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_BAR, TRUE, FALSE, 200), "a bar in a column with arrows has none");
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_PIP, TRUE, TRUE, 200), "a pip's words in a column with arrows have none");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_NONE, FALSE, TRUE, 200), "a column without arrows has them");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_SEGMENTS, TRUE, TRUE, 200), "segments have arrows");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_NONE, TRUE, FALSE, 200), "a cell of no words has arrows");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_BAR, TRUE, TRUE, 20), "a place as narrow as the arrows has them");
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_BAR, TRUE, TRUE, 21), "a place just past the arrows has none");
+}
+
+static void look(void)
+{
+	short frame = -1;
+
+	/* (a row not focused: dim, whole) */
+	CHECK(tall_arrows_look(-1, 0, 0, FALSE, FALSE, &frame) == 0xFF && frame == 0, "a resting row's arrow is not dim");
+	/* (the focused row: lit) */
+	CHECK(tall_arrows_look(1, 0, 0, TRUE, FALSE, &frame) == 0xFF && frame == 1, "the focused row's arrow is not lit");
+	/* (at a limit: that side's a third) */
+	CHECK(tall_arrows_look(-1, -1, 0, TRUE, FALSE, &frame) == 0x55, "the arrow at its limit is not a third");
+	CHECK(tall_arrows_look(1, -1, 0, TRUE, FALSE, &frame) == 0xFF, "the arrow away from the limit is faint");
+	/* (the pointer on the right: it lit, the left dim and a third) */
+	CHECK(tall_arrows_look(1, 0, 1, TRUE, FALSE, &frame) == 0xFF && frame == 1, "the arrow under the pointer is not lit");
+	CHECK(tall_arrows_look(-1, 0, 1, TRUE, FALSE, &frame) == 0x55 && frame == 0,
+		"the arrow away from the pointer is not dim and a third");
+	/* (not enabled: a third, and a third again) */
+	CHECK(tall_arrows_look(-1, 0, 0, FALSE, TRUE, &frame) == 0x55, "a control not enabled's arrow is not a third");
+	CHECK(tall_arrows_look(-1, -1, 0, FALSE, TRUE, &frame) == 0x1C, "a control not enabled's arrow at its limit is not a ninth");
+}
+
 static void fit(void)
 {
 	CHECK(!tall_control_segments_fit(1, 200, FALSE), "one segment fits");
@@ -158,6 +229,12 @@ int main(int argc, char **argv)
 		at();
 	else if (!strcmp(name, "arrow"))
 		arrow();
+	else if (!strcmp(name, "spin"))
+		spin();
+	else if (!strcmp(name, "spins"))
+		spins();
+	else if (!strcmp(name, "look"))
+		look();
 	else if (!strcmp(name, "fit"))
 		fit();
 	else if (!strcmp(name, "dimmed"))

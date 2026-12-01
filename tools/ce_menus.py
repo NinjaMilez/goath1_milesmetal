@@ -229,8 +229,14 @@ VECTOR_BITMAPS = {
 # the port's own bitmaps of vector elements, by name: each frame's SVGs
 # (one, or two separated by a space, the second over the first), width,
 # height and slice (four edges for each SVG, its element's sizing), for the
-# screens whose originals have frames (<item backdrop=...>); none yet
-VECTOR_PORT_BITMAPS = {}
+# screens whose originals have frames (<item backdrop=...>)
+VECTOR_PORT_BITMAPS = {
+    # (Custom Edition's small arrow, arrow_sm, dim and lit, pointing left: a
+    # control column's arrows="parts/arrow_sm", menu_screen_tall.inc's
+    # tall_arrows_draw, the right one drawn turned over)
+    "parts/arrow_sm": [("vector/elements/arrow_sm-67e06c8fe412.svg", 6, 11, None),
+                       ("vector/elements/arrow_sm-9d4efade3f69.svg", 6, 11, None)],
+}
 # the frames with no redraw that are drawn from a frame of the Xbox map's
 # bitmap of the same name, whose other frames differ (<frame map=...>):
 # the same picture, or for the profile settings the Xbox's for the same

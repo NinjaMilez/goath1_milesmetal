@@ -240,10 +240,10 @@ int main(int argc, char **argv)
 	}
 	CASE("row")
 	{
-		CHECK(!strcmp(tall_row_widget(FALSE, FALSE, TRUE), "plate_row"), "a table of plates' row has a picture");
-		CHECK(!strcmp(tall_row_widget(FALSE, FALSE, FALSE), "row"), "a plain table's row lost its picture");
-		CHECK(!strcmp(tall_row_widget(TRUE, FALSE, TRUE), "lane_row"), "a lane's row not a lane's");
-		CHECK(!strcmp(tall_row_widget(FALSE, TRUE, TRUE), "touch_row"), "a touchscreen's row not a touchscreen's");
+		CHECK(!strcmp(tall_row_widget(FALSE, FALSE, TRUE, FALSE), "plate_row"), "a table of plates' row has a picture");
+		CHECK(!strcmp(tall_row_widget(FALSE, FALSE, FALSE, FALSE), "row"), "a plain table's row lost its picture");
+		CHECK(!strcmp(tall_row_widget(TRUE, FALSE, TRUE, FALSE), "lane_row"), "a lane's row not a lane's");
+		CHECK(!strcmp(tall_row_widget(FALSE, TRUE, TRUE, FALSE), "touch_row"), "a touchscreen's row not a touchscreen's");
 		return 0;
 	}
 	fprintf(stderr, "no such case: %s\n", case_name);

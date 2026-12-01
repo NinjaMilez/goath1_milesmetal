@@ -728,7 +728,7 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 	else if (parent_element == _element_table && !strcmp(name, "column"))
 	{
 		static char const *const names[] = { "id", "label", "kind", "width", "grow", "align", "sort", "do", "touch",
-			"when", "gap", "title-width", "if", NULL };
+			"when", "gap", "title-width", "if", "arrows", NULL };
 		static char const *const kinds[] = { "text", "strong", "ping", "star", "dot", "swatch", "symbol", "control" };
 
 		*element = _element_column;
@@ -772,6 +772,9 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 			if (!reader->failed && values[5] && strcmp(values[5], "left") && strcmp(values[5], "right"))
 				reader_problem(reader, "a <column>'s align is left or right", NULL);
 			column->right = values[5] && !strcmp(values[5], "right");
+			column->arrows = attribute_value(names, values, "arrows");
+			if (!reader->failed && column->arrows && (!column->arrows[0] || column->cell != MENU_SCREEN_CELL_CONTROL))
+				reader_problem(reader, "a <column>'s arrows (a picture's name) is of kind=\"control\"", NULL);
 			text_attribute_check(reader, column->label);
 			if (!reader->failed && column->sort)
 				action_check(reader, column->sort);

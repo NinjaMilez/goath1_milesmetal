@@ -27,6 +27,7 @@ kept on the item of the same id.
 #include "math/integer_math.h"
 #include "text/draw_string.h"
 #include "tag_files/tag_groups.h"
+#include "bitmaps/bitmap_group.h"
 #include "text/text_group.h"
 #include "interface/player_ui.h"
 #include "saved games/player_profile.h"
