@@ -3848,6 +3848,15 @@ static short tall_row_frame(boolean heading, boolean marked, boolean focused, bo
 	return (short)(heading ? 0 : marked ? 2 : focused && !scrolls ? 1 : 0);
 }
 
+/* whether a table's row (its slot on the table, the engine's focus on it or
+not) has the focused plate: the engine's focus's, but on a table of
+scroll="pixel" only while that slot holds the chosen row (first: the row
+in the first slot), none while the wheel has the chosen row out of sight */
+static boolean tall_plate_focus(boolean focus_here, short slot, short first, short chosen, boolean scrolls)
+{
+	return focus_here && (!scrolls || (short)(first + slot) == chosen);
+}
+
 /* a table of scroll="pixel"'s thumb, in the screen's units: its x, its top
 along its track (the rows window, from its top), its height and the
 track's; FALSE while its rows fit in the window (no thumb) */
@@ -4158,7 +4167,8 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		short row_index = (short)(view->first + index);
 		unsigned short words[MENU_TABLE_TEXT_LENGTH];
 		boolean heading;
-		boolean row_focused = tall->body->focused_child == row->row;
+		boolean row_focused = tall_plate_focus(tall->body->focused_child == row->row, (short)index, view->first,
+			view->chosen, tall->scrolls && tall->lanes < 2);
 		boolean disabled = FALSE;
 		int state = MENU_TABLE_ROW_PLAIN;
 
@@ -5631,7 +5641,8 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 			tall_list_box_draw(tall, x0, y0, x1);
 		if (row->headed)
 			return;
-		focused = tall->body->focused_child == row->row;
+		focused = tall_plate_focus(tall->body->focused_child == row->row, index, tall->view.first, tall->view.chosen,
+			tall->scrolls && tall->lanes < 2);
 		if (focused && tall_join(tall, widget, x0, y0, FALSE))
 		{
 			if (tall_drawn_before(widget, tall_join_panel(tall)->widget))

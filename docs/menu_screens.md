@@ -244,7 +244,9 @@ unit, where its row source steps them (`step`, `wheel` and `scroll_to` in
 `rows`). Its rows are eased to where the d-pad's step (the chosen row, no
 further than the first and last rows, never round), the wheel over them (a
 row a notch, the view alone) or its thumb put them; the row under the
-pointer is chosen once it moves. They are drawn in their window, from where
+pointer is chosen once it moves. Only the chosen row has the focused plate
+(and its words' and controls' focused look): while the wheel has it out of
+sight, no row does (`tall_plate_focus`). They are drawn in their window, from where
 the titles would be to the panel's foot, a slot more than fit, partly in
 view at the foot: cut to it, and a row scrolled part past an end faded in
 from nothing there (its plate and controls over 8 units, its words and

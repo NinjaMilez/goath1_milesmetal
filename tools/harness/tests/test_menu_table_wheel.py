@@ -10,9 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
 
 SOURCE = "port/linux/game/menu_screen_tall.inc"
-FUNCTIONS = ("tall_wheel_rows", "tall_wheel_scrolls", "tall_row_frame")
+FUNCTIONS = ("tall_wheel_rows", "tall_wheel_scrolls", "tall_row_frame", "tall_plate_focus")
 DEFINES = "#define TALL_WHEEL_MOST_ROWS 5\n\n"
-CASES = ["unset", "rows", "up", "anywhere", "frames"]
+CASES = ["unset", "rows", "up", "anywhere", "frames", "plate"]
 RULE = "MIN(MAX(rows, 1), TALL_WHEEL_MOST_ROWS)"
 
 # a fault in the code, and the case that must catch it
@@ -39,6 +39,13 @@ NEGATIVE_CONTROLS = {
     "focus-never": ("focused && !scrolls ? 1", "FALSE ? 1", "frames"),
     # the chosen row not marked
     "chosen-unmarked": ("marked ? 2 :", "", "frames"),
+    # the engine's focus slot plated with the chosen row wheeled out of sight (P22, preview8)
+    "plate-slot": ("focus_here && (!scrolls || (short)(first + slot) == chosen)", "focus_here", "plate"),
+    # the slot taken as the row, the first shown not added
+    "plate-no-first": ("(short)(first + slot) == chosen", "slot == chosen", "plate"),
+    # a table that does not scroll plating nothing
+    "plate-scroll-only": ("(!scrolls || (short)(first + slot) == chosen)", "((short)(first + slot) == chosen)",
+                          "plate"),
 }
 
 

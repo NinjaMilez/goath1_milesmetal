@@ -56,6 +56,16 @@ static void frames(void)
 	CHECK(tall_row_frame(FALSE, FALSE, FALSE, FALSE) == 0, "a row neither chosen nor focused is plated");
 }
 
+/* the focused plate: rows 3 on in the first slot, the chosen row 5 */
+static void plate(void)
+{
+	CHECK(tall_plate_focus(TRUE, 2, 3, 5, TRUE), "a scrolling table's focus slot with the chosen row not plated");
+	CHECK(!tall_plate_focus(TRUE, 0, 3, 5, TRUE),
+		"a scrolling table plates the first slot with the chosen row wheeled out of sight (P22)");
+	CHECK(!tall_plate_focus(FALSE, 2, 3, 5, TRUE), "a slot without the engine's focus plated");
+	CHECK(tall_plate_focus(TRUE, 0, 3, 5, FALSE), "a table that does not scroll does not plate its focus");
+}
+
 int main(int argc, char **argv)
 {
 	char const *name = argc > 1 ? argv[1] : "";
@@ -70,6 +80,8 @@ int main(int argc, char **argv)
 		anywhere();
 	else if (!strcmp(name, "frames"))
 		frames();
+	else if (!strcmp(name, "plate"))
+		plate();
 	else
 		return 2;
 	return 0;
