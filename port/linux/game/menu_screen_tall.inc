@@ -190,6 +190,11 @@ buttons, its box's corners and its fill, shaded down */
 #define TALL_CELL_ICON_Y 4
 #define TALL_BADGE_GAP 4
 #define TALL_BADGE_WIDTH 30
+/* a <table badge="capsule">'s badge: a capsule its words' width and a pad
+each side wide (the stock pill's width at least), as tall as the pill, its
+fill and ring the controls' blue (a focused control's fill, opaque ring) */
+#define TALL_BADGE_PAD 5
+#define TALL_BADGE_HEIGHT 16
 #define TALL_LOCK_WIDTH 14
 /* a control cell's (kind="control"): its bar's and segments' height and
 corners, an arrow's room at each end of a bar, a pip's size and its gap
@@ -1795,7 +1800,8 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 				row->text[column_index] = tall_add(tall, row->row, tall_tag(touch && !laned ? (large ? (block->right ?
 					"touch_cell_large_right" : "touch_cell_large") : (block->right ? "touch_cell_right" : "touch_cell")) :
 					block->right ? "cell_right" : "cell"), cx, cy, cmove, cgrow, cw, 0);
-				row->badge[column_index] = tall_add(tall, row->row, tall_tag("cell_badge"), cx,
+				row->badge[column_index] = tall_add(tall, row->row, tall_tag(tall->table->badge ==
+					MENU_SCREEN_BADGE_CAPSULE ? "cell_badge_capsule" : "cell_badge"), cx,
 					(short)(cy + (touch && !laned ? 2 : icon_y)), cmove, 0, 0, 0);
 				row->lock[column_index] = tall_add(tall, row->row, tall_tag("cell_lock"), cx,
 					(short)(cy + (touch && !laned ? 2 : icon_y)), cmove, 0, 0, 0);
@@ -2820,6 +2826,15 @@ static void tall_place(struct screen_tall *tall, struct widget_instance *screen)
 		box->widget->horizontal_offset = (short)(box->at_x - (parent ? parent->at_x : 0));
 		box->widget->vertical_offset = (short)(box->at_y - (parent ? parent->at_y : 0));
 	}
+}
+
+/* a badge's width: the stock pill's, or a capsule's (badge="capsule") its
+words' (words, their width) and a pad each side, the pill's at least */
+static short tall_badge_width(short badge, short words)
+{
+	if (badge != MENU_SCREEN_BADGE_CAPSULE)
+		return TALL_BADGE_WIDTH;
+	return (short)MAX(TALL_BADGE_WIDTH, words + 2 * TALL_BADGE_PAD);
 }
 
 /* a box's width now (its growth too) */
@@ -4111,7 +4126,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		{
 			struct screen_column const *column = &tall->columns[column_index];
 			struct menu_table_cell cell;
-			short width, drawn, room = 0, x;
+			short width, drawn, room = 0, pill = 0, x;
 			struct screen_box *box;
 
 			row->symbol_fill[column_index] = 0;
@@ -4167,7 +4182,11 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 				width = (short)(width - row->in);
 			/* (room after the words for its pill and its lock) */
 			if (row->badge[column_index] && cell.badge[0])
-				room = (short)(TALL_BADGE_WIDTH + TALL_BADGE_GAP);
+			{
+				pill = tall_badge_width(tall->table->badge, (short)pc_menu_text_width(row->badge[column_index],
+					cell.badge));
+				room = (short)(pill + TALL_BADGE_GAP);
+			}
 			if (cell.lock)
 				room = (short)(room + TALL_LOCK_WIDTH + TALL_BADGE_GAP);
 			/* (its shorter words where its own would be cut short) */
@@ -4210,9 +4229,11 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 				row->badge[column_index]->visible = room && cell.badge[0];
 				tall_text_set(row->badge[column_index], badge);
 				tall_box_of(tall, row->badge[column_index])->x = x;
+				if (tall->table->badge == MENU_SCREEN_BADGE_CAPSULE && pill)
+					tall_box_of(tall, row->badge[column_index])->width = pill;
 				row->badge[column_index]->animation.current_frame_index = 0;
 				if (cell.badge[0])
-					x = (short)(x + TALL_BADGE_WIDTH + TALL_BADGE_GAP);
+					x = (short)(x + pill + TALL_BADGE_GAP);
 			}
 			if (row->lock[column_index])
 			{
@@ -5826,6 +5847,53 @@ static void tall_arrows_draw(struct screen_tall *tall, struct screen_row_widgets
 			menu_shape_rounded_picture(picture, left, middle - half, left + TALL_ARROWS_WIDTH, middle + half,
 				side < 0 ? 0.0f : 1.0f, 0.0f, side < 0 ? 1.0f : 0.0f, 1.0f, 0.0f,
 				(pixel32)(alpha << 24 | 0xFFFFFFUL));
+	}
+}
+
+/* a <table badge="capsule">'s badge's capsule's box: from its box's left
+and top (left, top), as wide as its box (width), as tall as the pill;
+FALSE for none */
+static boolean tall_badge_box(real left, real top, short width, real box[4])
+{
+	if (width <= 0)
+		return FALSE;
+	box[0] = left;
+	box[1] = top;
+	box[2] = left + (real)width;
+	box[3] = top + (real)TALL_BADGE_HEIGHT;
+	return TRUE;
+}
+
+/* a <table badge="capsule">'s badge's capsule, under its words (widget, a
+row's badge, at offset: its row's place), round at its ends */
+static void tall_badge_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
+{
+	short row_index, column_index;
+	struct screen_box const *box;
+	real at[4];
+
+	if (!tall->table || tall->table->badge != MENU_SCREEN_BADGE_CAPSULE || !widget->visible)
+		return;
+	for (row_index = 0; row_index < tall->row_count; row_index++)
+	{
+		struct screen_row_widgets const *row = &tall->rows[row_index];
+
+		if (!row->row || !row->row->visible)
+			continue;
+		for (column_index = 0; column_index < tall->column_count; column_index++)
+		{
+			if (row->badge[column_index] != widget)
+				continue;
+			box = tall_box_of(tall, widget);
+			if (box && tall_badge_box((real)(offset.x + widget->horizontal_offset),
+					(real)(offset.y + widget->vertical_offset), box->width, at))
+			{
+				tall_rounded(at[0], at[1], at[2], at[3], (real)TALL_BADGE_HEIGHT * 0.5f, 1.0f,
+					(pixel32)((unsigned long)TALL_CONTROL_FILL_FOCUSED << 24 | TALL_CONTROL_BLUE),
+					(pixel32)(0xFFUL << 24 | TALL_CONTROL_BLUE));
+			}
+			return;
+		}
 	}
 }
 
