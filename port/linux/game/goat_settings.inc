@@ -49,7 +49,7 @@ static void goat_notice_migrated(void);
 static boolean goat_not_saved_stay(void);
 static boolean goat_notice_value(char const *name, char *value, unsigned long size);
 static void goat_notice_help_first(char *value, unsigned long size);
-static void goat_help_more(struct goat_row const *listed, char *value, unsigned long size);
+static void goat_help_more(struct goat_row const *listed, boolean on_default, char *value, unsigned long size);
 /* (port_config.h's: whether config.toml sets a setting, why its last write
 failed, and the settings this start carried over from an older version's) */
 int config_is_set(char const *name);
@@ -1114,9 +1114,12 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 		if (listed && listed->row->help)
 			snprintf(value, size, "%s%s%s", listed->row->help, listed->row->note ? "\n\n" : "",
 				listed->row->note ? listed->row->note : "");
-		goat_help_more(listed, value, size);
+		goat_help_more(listed, FALSE, value, size);
 		goat_notice_help_first(value, size);
 	}
+	/* (the chosen row's default, on the panel's line under its title) */
+	else if (!strcmp(name, "goat.default"))
+		goat_help_more(listed, TRUE, value, size);
 	else if (!strcmp(name, "goat.changed"))
 	{
 		if (settings_pending.count > 0)
@@ -1545,7 +1548,7 @@ static void goat_choice_word(struct goat_row const *listed, struct pc_menu_setti
 /* the help's lines before the row's own (the panel's lines cut its end): a
 value hand-set in config.toml the row cannot show (none while a change
 waits), then its default and whether the player set it */
-static void goat_help_more(struct goat_row const *listed, char *value, unsigned long size)
+static void goat_help_more(struct goat_row const *listed, boolean on_default, char *value, unsigned long size)
 {
 	struct pc_menu_setting *setting = NULL;
 	struct settings_slider const *slider = NULL;
@@ -1561,7 +1564,7 @@ static void goat_help_more(struct goat_row const *listed, char *value, unsigned 
 	choice = !strcmp(listed->row->kind, "choice");
 	if (!choice && (slider = goat_slider(listed)) == NULL)
 		return;
-	if (!settings_pending_value(key) && setting_text(key, stored, sizeof(stored), FALSE))
+	if (!on_default && !settings_pending_value(key) && setting_text(key, stored, sizeof(stored), FALSE))
 	{
 		line[0] = 0;
 		if (choice)
@@ -1596,8 +1599,15 @@ static void goat_help_more(struct goat_row const *listed, char *value, unsigned 
 		set_by_you = config_is_set(key) != 0;
 	else
 		set_by_you = setting_text(key, stored, sizeof(stored), FALSE) && !settings_values_same(stored, fallback);
-	/* (a value the row cannot show: its line says what was set) */
-	goat_notice_default(word, shown, set_by_you && !more[0], line, sizeof(line));
+	/* (the default on its own line, goat.default; the help says whether the
+	player set it, but not over a value the row cannot show: its line says
+	what was set) */
+	if (on_default)
+	{
+		goat_notice_default(word, shown, FALSE, value, size);
+		return;
+	}
+	goat_notice_set_by_you(word, shown, set_by_you && !more[0], line, sizeof(line));
 	goat_help_add(more, sizeof(more), line);
 	if (more[0])
 	{

@@ -6,11 +6,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import build, mutated, read, run, CHECK_FAILED
 
 CASES = ['not_saved_empty', 'not_saved_one', 'not_saved_more', 'not_saved_help', 'default_empty',
-         'default_plain', 'default_same', 'default_changed', 'choice',
+         'default_plain', 'default_same', 'default_changed', 'set_by_you_unset', 'set_by_you_same',
+         'set_by_you_changed', 'set_by_you_bounded', 'choice',
          'number_invalid', 'number_range', 'number_inside', 'raw_long',
          'truncation', 'size_zero']
 CONTROLS = [('count - 1', 'count', 'not_saved_more'),
             ('if (!set_by_you)', 'if (1)', 'default_changed'),
+            ('if (!set_by_you || default_word', 'if (default_word', 'set_by_you_unset'),
+            ('strcmp(default_word, value_word) == 0)\n\t\tgoat_notice_put(out, size, &used, "Set by you.")',
+             'strcmp(default_word, value_word) != 0)\n\t\tgoat_notice_put(out, size, &used, "Set by you.")',
+             'set_by_you_changed'),
+            ('"Set by you: "', '"Set by you "', 'set_by_you_changed'),
             ('value < least || value > most', 'value <= least || value >= most', 'number_inside'),
             ("if (*end != '\\0')", 'if (0)', 'number_invalid'),
             ('shown = GOAT_NOTICE_RAW_MOST;', 'shown = length;', 'raw_long'),

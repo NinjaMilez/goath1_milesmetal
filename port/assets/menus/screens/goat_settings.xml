@@ -6,7 +6,8 @@ tools/port_settings.py's GOAT_TABS), drawn as folders, a dot after a tab with a 
 in the table at the left, under their sections' headings, each on a plate (style="plate"), its label and its
 value (a choice's word, a slider's number, › for a row that opens a page; a slider and a choice of numbers
 drawn as a bar, notched at its default: kind="control"), a bar at the plate's left while it has a change
-waiting, dimmed where its page dims it; and in the panel the chosen row's label and help. Left and right step
+waiting, dimmed where its page dims it; and in the panel the chosen row's label, its default (a choice's or a
+slider's: goat.default) and help. Left and right step
 a choice or a slider, A steps a choice (a toggle flips) or opens the row's page, the changes kept as they are
 on that page; a click along a bar sets it there; X (RESET, a key alone) lets go of the chosen row's change;
 R3 (a key alone) or a click on the plate's pin mark pins the row or unpins it (display.menu_pins, written at
@@ -34,6 +35,7 @@ page of rows; Home and End go to the first and last rows. -->
 	</table>
 	<panel>
 		<heading text="{goat.title}" lines="2"/>
+		<text text="{goat.default}" if="goat.default" lines="1"/>
 		<text text="{goat.help}" lines="8" touch-lines="4"/>
 	</panel>
 	<buttons>

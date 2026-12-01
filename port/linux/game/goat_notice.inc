@@ -203,6 +203,29 @@ static int goat_notice_default(char const *default_word, char const *value_word,
 	return goat_notice_written(out, size);
 }
 
+/* make the Settings help line saying the player set a setting whose default
+goat.default gives on its own line: "Set by you." while its value is the
+default (or not given), else "Set by you: <value>."; none while the player
+has not set it or it has no default to set it from */
+static int goat_notice_set_by_you(char const *default_word, char const *value_word, int set_by_you, char *out, unsigned long size)
+{
+	unsigned long used;
+
+	goat_notice_begin(out, size);
+	if (!set_by_you || default_word == NULL || default_word[0] == '\0' || out == NULL)
+		return 0;
+	used = 0;
+	if (value_word == NULL || value_word[0] == '\0' || strcmp(default_word, value_word) == 0)
+		goat_notice_put(out, size, &used, "Set by you.");
+	else
+	{
+		goat_notice_put(out, size, &used, "Set by you: ");
+		goat_notice_put(out, size, &used, value_word);
+		goat_notice_put(out, size, &used, ".");
+	}
+	return goat_notice_written(out, size);
+}
+
 /* make the Settings help line for a config value the row cannot represent */
 static int goat_notice_unshown(char const *raw, int number_row, double least, double most, int matched, char *out, unsigned long size)
 {
