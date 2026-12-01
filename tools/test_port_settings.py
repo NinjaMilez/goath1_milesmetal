@@ -701,6 +701,23 @@ def test_goat_bind_rows():
     assert "CONTROLS: controls_setup's SHOW" in left_out and len(left_out) == 1 + 9 + 2 + 6
 
 
+def test_goat_only_rows():
+    """SPEAKERS and MENU LANGUAGE, settings only config.toml set before, are
+    rows of their stock pages shown with the GOAT menus alone, and on GOAT
+    Settings' AUDIO and SYSTEM tabs; a stock row (OUTPUT DEVICE) is shown
+    without them (negative control)"""
+    when = port_settings.SETTINGS_ROW_WHEN
+    for folder, key in (("audio_settings", "channels"), ("profile_settings", "menu_language")):
+        keys = [port_settings._page_row_key(entry) for entry in port_settings.PAGES[folder]["rows"]
+                if entry[0] != port_settings.SECTION]
+        assert key in keys and when[key] == "goat_menus", key
+    assert "goat_menus" not in when.get("output_device", "")
+    tabs = {tab: [key for _, rows in port_settings.goat_tab_rows(sections) for _, key, _ in rows]
+            for tab, sections, _ in port_settings.GOAT_TABS}
+    assert tabs["AUDIO"].index("channels") == tabs["AUDIO"].index("output_device") + 1
+    assert tabs["SYSTEM"][:2] == ["menu_language", "keyboard_layout"]
+
+
 def test_goat_tabs():
     """GOAT Settings' tabs (display.goat_menus, GOAT_TABS): each tab's rows a
     row of Settings' model by its page's screen and key, none twice, every tab
