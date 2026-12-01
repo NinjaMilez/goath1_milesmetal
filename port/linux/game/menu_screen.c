@@ -2784,24 +2784,17 @@ boolean menu_screen_pointer_keeps_cue(struct widget_instance *widget)
 boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x, short y)
 {
 	struct screen_tall *tall = menu_screen_scrolling(screen);
-
-	if (!tall || !notches || !tall->source->wheel || !tall_rows_over(tall, x, y))
-		return FALSE;
-	tall->source->wheel((float)notches);
-	return TRUE;
-}
-
-long menu_screen_wheel_presses(struct widget_instance *screen, long notches, short x, short y, long most)
-{
-	struct screen_open *open = screen ? screen_open_of(widget_instance_get_topmost_parent(screen)) : NULL;
-	struct screen_tall *tall = open ? tall_of(open) : NULL;
 	char text[16];
 	long rows = 1;
 
-	if (tall && tall->table && tall->table->wheel && tall_rows_over(tall, x, y))
+	if (!tall || !notches || !tall->source->wheel || !tall_rows_over(tall, x, y))
+		return FALSE;
+	/* (a table's wheel="": that many rows a notch) */
+	if (tall->table && tall->table->wheel)
 		rows = atol(tall->table->wheel[0] >= '0' && tall->table->wheel[0] <= '9' ? tall->table->wheel :
 			tall_binding(tall, tall->table->wheel, text, sizeof(text)));
-	return tall_wheel_presses(notches, rows, most);
+	tall->source->wheel(tall_wheel_rows((float)notches, rows));
+	return TRUE;
 }
 
 /* a dialog's bar (its <dialog>'s bar): DIALOG_BAR_HEIGHT tall over its foot,

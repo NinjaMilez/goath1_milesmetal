@@ -1,6 +1,5 @@
-"""A table's wheel="" (port/linux/game/menu_screen_tall.inc's tall_wheel_presses): the presses of up or down a
-desktop wheel's notches make over its rows, a notch each its wheel's rows (1 to 5; 1 when it has none), no more
-than 4 notches' and the presses' most."""
+"""A table's wheel="" (port/linux/game/menu_screen_tall.inc's tall_wheel_rows): the rows a desktop wheel's notches
+scroll a table of scroll="pixel"'s view, each notch its wheel's rows (1 to 5; 1 when it has none), up or down."""
 
 import sys
 from pathlib import Path
@@ -11,24 +10,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
 
 SOURCE = "port/linux/game/menu_screen_tall.inc"
-FUNCTIONS = ("tall_wheel_presses",)
-DEFINES = "#define TALL_WHEEL_MOST_ROWS 5\n#define TALL_WHEEL_MOST_NOTCHES 4\n\n"
-CASES = ["unset", "rows", "most"]
+FUNCTIONS = ("tall_wheel_rows",)
+DEFINES = "#define TALL_WHEEL_MOST_ROWS 5\n\n"
+CASES = ["unset", "rows", "up"]
+RULE = "MIN(MAX(rows, 1), TALL_WHEEL_MOST_ROWS)"
 
 # a fault in the code, and the case that must catch it
 NEGATIVE_CONTROLS = {
     # the rows not multiplied: a notch a row whatever the wheel says
-    "rows-ignored": ("MIN(MAX(rows, 1), TALL_WHEEL_MOST_ROWS)", "1", "rows"),
+    "rows-ignored": (RULE, "1", "rows"),
     # the rows not kept to 5
-    "no-rows-cap": ("MIN(MAX(rows, 1), TALL_WHEEL_MOST_ROWS)", "MAX(rows, 1)", "rows"),
+    "no-rows-cap": (RULE, "MAX(rows, 1)", "rows"),
     # a wheel under 1 not taken as 1
-    "no-floor": ("MIN(MAX(rows, 1), TALL_WHEEL_MOST_ROWS)", "MIN(rows, TALL_WHEEL_MOST_ROWS)", "unset"),
-    # the stock 4 notches a frame dropped
-    "no-notch-cap": ("MIN(notches, TALL_WHEEL_MOST_NOTCHES)", "notches", "unset"),
-    # the presses' most ignored
-    "most-ignored": ("return MIN(presses, most);", "return presses;", "most"),
-    # one press short of the most
-    "most-short": ("return MIN(presses, most);", "return MIN(presses, most - 1);", "most"),
+    "no-floor": (RULE, "MIN(rows, TALL_WHEEL_MOST_ROWS)", "unset"),
+    # the notches' direction lost: up scrolls down
+    "no-sign": ("return notches *", "return (notches < 0 ? -notches : notches) *", "up"),
+    # notches rounded to whole ones (a fine wheel's half notch lost)
+    "whole-notches": ("return notches *", "return (float)(long)notches *", "rows"),
 }
 
 

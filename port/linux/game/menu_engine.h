@@ -164,10 +164,6 @@ boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x,
 last as it was (ui_widget.c's ui_mouse_give_focus): a tall screen's
 <header detail-do> link, which the d-pad's cue keeps */
 boolean menu_screen_pointer_keeps_cue(struct widget_instance *widget);
-/* the presses of up or down the wheel's notches make at a place on a screen
-(ui_widget.c): over a table's rows, each notch its wheel="" rows (1 when
-it has none), no more than 4 notches' and most */
-long menu_screen_wheel_presses(struct widget_instance *screen, long notches, short x, short y, long most);
 /* B or Back on the screen: its back action run (TRUE), else FALSE for the
 engine to take the event */
 boolean menu_screen_back(struct widget_instance *screen, struct event_record *event, boolean *deleted);

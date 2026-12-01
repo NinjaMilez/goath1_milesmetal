@@ -1,9 +1,9 @@
 /*
 MENU_TABLE_WHEEL.C (test)
 
-A table's wheel="": the presses of up or down a desktop wheel's notches make
-over its rows. The generated under_test.inc supplies tall_wheel_presses from
-menu_screen_tall.inc.
+A table's wheel="": the rows a desktop wheel's notches scroll a table of
+scroll="pixel"'s view. The generated under_test.inc supplies tall_wheel_rows
+from menu_screen_tall.inc.
 */
 
 #include "harness.h"
@@ -15,28 +15,25 @@ menu_screen_tall.inc.
 
 static void unset(void)
 {
-	long notches;
-
-	for (notches = 1; notches <= 8; notches++)
-		CHECK(tall_wheel_presses(notches, 1, 16) == MIN(notches, 4),
-			"a table with no wheel steps other than a row a notch, up to 4");
-	CHECK(tall_wheel_presses(2, 0, 16) == 2, "a wheel under 1 is not a row a notch");
-	CHECK(tall_wheel_presses(2, -3, 16) == 2, "a negative wheel is not a row a notch");
+	CHECK(tall_wheel_rows(1.0f, 1) == 1.0f, "a table with no wheel scrolls other than a row a notch");
+	CHECK(tall_wheel_rows(3.0f, 1) == 3.0f, "three notches with no wheel are not three rows");
+	CHECK(tall_wheel_rows(2.0f, 0) == 2.0f, "a wheel under 1 is not a row a notch");
+	CHECK(tall_wheel_rows(2.0f, -3) == 2.0f, "a negative wheel is not a row a notch");
 }
 
 static void rows(void)
 {
-	CHECK(tall_wheel_presses(1, 3, 16) == 3, "a notch does not step the wheel's rows");
-	CHECK(tall_wheel_presses(2, 5, 16) == 10, "two notches do not step twice the wheel's rows");
-	CHECK(tall_wheel_presses(1, 9, 16) == 5, "a wheel past 5 is not 5 rows");
-	CHECK(tall_wheel_presses(6, 2, 16) == 8, "more than 4 notches are not 4 notches");
+	CHECK(tall_wheel_rows(1.0f, 3) == 3.0f, "a notch does not scroll the wheel's rows");
+	CHECK(tall_wheel_rows(2.0f, 5) == 10.0f, "two notches do not scroll twice the wheel's rows");
+	CHECK(tall_wheel_rows(1.0f, 9) == 5.0f, "a wheel past 5 is not 5 rows");
+	CHECK(tall_wheel_rows(0.5f, 2) == 1.0f, "half a notch (a fine wheel) is not half the rows");
 }
 
-static void most(void)
+static void up(void)
 {
-	CHECK(tall_wheel_presses(4, 5, 16) == 16, "the presses go past the most");
-	CHECK(tall_wheel_presses(3, 5, 16) == 15, "presses under the most are cut");
-	CHECK(tall_wheel_presses(1, 1, 16) == 1, "a single press is cut");
+	CHECK(tall_wheel_rows(-1.0f, 3) == -3.0f, "a notch up does not scroll the rows up");
+	CHECK(tall_wheel_rows(-2.0f, 9) == -10.0f, "a wheel past 5 up is not 5 rows a notch");
+	CHECK(tall_wheel_rows(0.0f, 4) == 0.0f, "no notch scrolls");
 }
 
 int main(int argc, char **argv)
@@ -47,8 +44,8 @@ int main(int argc, char **argv)
 		unset();
 	else if (!strcmp(name, "rows"))
 		rows();
-	else if (!strcmp(name, "most"))
-		most();
+	else if (!strcmp(name, "up"))
+		up();
 	else
 		return 2;
 	return 0;

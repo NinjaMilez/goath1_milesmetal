@@ -3822,16 +3822,13 @@ static boolean tall_rows_over(struct screen_tall *tall, short x, short y)
 }
 
 #define TALL_WHEEL_MOST_ROWS 5
-#define TALL_WHEEL_MOST_NOTCHES 4
 
-/* the presses of up or down a desktop wheel's notches make over a table's
-rows: a notch each (no more than TALL_WHEEL_MOST_NOTCHES), each its
-wheel's rows (1 to TALL_WHEEL_MOST_ROWS; under 1, 1), no more than most */
-static long tall_wheel_presses(long notches, long rows, long most)
+/* a desktop wheel's notches (down positive) over a table of
+scroll="pixel"'s rows, as its source's wheel takes them: each notch its
+wheel=""'s rows (1 to TALL_WHEEL_MOST_ROWS; under 1, 1) */
+static float tall_wheel_rows(float notches, long rows)
 {
-	long presses = MIN(notches, TALL_WHEEL_MOST_NOTCHES) * MIN(MAX(rows, 1), TALL_WHEEL_MOST_ROWS);
-
-	return MIN(presses, most);
+	return notches * (float)MIN(MAX(rows, 1), TALL_WHEEL_MOST_ROWS);
 }
 
 /* a table of scroll="pixel"'s thumb, in the screen's units: its x, its top
