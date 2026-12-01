@@ -891,6 +891,136 @@ static short goat_off_heading(struct menu_table_view *view, short focused, short
 	return focused;
 }
 
+/* (a table of scroll="pixel"'s: its rows eased to where the d-pad's step,
+the wheel or the thumb put them, never moved by the focus but to reveal it;
+the row chosen the one under the pointer while the pointer moved last, else
+the d-pad's; the engine's focus as it was last put on a row, the first
+row's index plus its place on the table, NONE none yet) */
+static struct menu_scroll goat_scroll;
+static short goat_scroll_told = NONE;
+static float goat_scroll_pointer_was = -1.0f;
+
+/* whether a row takes the focus on a table of scroll="pixel": any but a
+heading */
+static int goat_scroll_takes(void *data, short row)
+{
+	(void)data;
+	return row >= 0 && row < goat.count && !goat_row_heading(row);
+}
+
+/* whether a row the pointer passes over takes the focus on a table of
+scroll="pixel": one that takes it and is not dimmed (a click, a step or a
+key still reaches a dimmed one) */
+static int goat_scroll_hover_takes(void *data, short row)
+{
+	struct goat_row const *listed;
+
+	if (!goat_scroll_takes(data, row))
+		return FALSE;
+	listed = goat_row_at(row);
+	return !listed || !goat_row_dimmed(listed);
+}
+
+/* each frame of a table of scroll="pixel": the tab opened afresh at its
+top, its first row chosen; a key's row (keys="extended") chosen and
+revealed; a row the engine's focus moved onto (a click, the pointer) chosen;
+the view eased; the row under the pointer chosen as it moves or the rows
+scroll under it; the focus on the chosen row's slot, or the nearest end's
+while it is scrolled out of sight */
+static void goat_scroll_frame(struct menu_table_view *view)
+{
+	short shown = view->shown, focus;
+
+	if (goat_scroll.step != view->step)
+		menu_scroll_init(&goat_scroll, goat.count, view->step, view->window);
+	else
+		menu_scroll_resize(&goat_scroll, goat.count, view->window);
+	goat_scroll.takes = goat_scroll_takes;
+	goat_scroll.takes_data = NULL;
+	if (goat.refocus && goat.count > 0)
+	{
+		goat.refocus = FALSE;
+		goat_scroll.chosen = goat_first_row();
+		menu_scroll_to(&goat_scroll, 0.0f);
+		goat_scroll.offset = goat_scroll.target;
+		goat_scroll_told = NONE;
+	}
+	else if (view->want != NONE && view->want >= 0 && view->want < goat.count)
+	{
+		menu_scroll_device(&goat_scroll);
+		goat_scroll.chosen = view->want;
+		menu_scroll_reveal(&goat_scroll, view->want);
+	}
+	else if (view->focused != NONE && (short)(goat.first + view->focused) != goat_scroll_told &&
+		(ui_widget_port_hover_focused() ? goat_scroll_hover_takes : goat_scroll_takes)(NULL,
+			(short)(goat.first + view->focused)))
+	{
+		goat_scroll.chosen = (short)(goat.first + view->focused);
+	}
+	menu_scroll_tick(&goat_scroll, view->elapsed, FALSE);
+	goat_scroll.pointer_active = view->pointer >= 0.0f;
+	if (goat_scroll.pointer_active)
+	{
+		short was = goat_scroll.chosen;
+
+		goat_scroll.pointer_y = view->pointer;
+		menu_scroll_after_scroll(&goat_scroll, goat_scroll_hover_takes, NULL);
+		/* (a row the pointer moved onto that takes the focus sounds once;
+		none the wheel brought under it, and one only part in sight that
+		the pointer moved onto scrolled whole into sight) */
+		if (goat_scroll.entered != MENU_SCROLL_NONE && view->pointer != goat_scroll_pointer_was)
+			ui_play_audio_feedback_sound(SOUND_CURSOR);
+		goat_scroll.entered = MENU_SCROLL_NONE;
+		if (goat_scroll.chosen != was && goat_scroll.chosen == goat_scroll.hover &&
+			view->pointer != goat_scroll_pointer_was)
+			menu_scroll_reveal(&goat_scroll, goat_scroll.chosen);
+	}
+	goat_scroll_pointer_was = view->pointer;
+	if (goat.count && (goat_scroll.chosen == MENU_SCROLL_NONE || !goat_scroll_takes(NULL, goat_scroll.chosen)))
+		menu_scroll_step(&goat_scroll, 1, goat_scroll_takes, NULL);
+	goat.first = menu_scroll_first(&goat_scroll);
+	goat.chosen = (short)PIN(goat_scroll.chosen != MENU_SCROLL_NONE ? goat_scroll.chosen : 0, 0,
+		MAX(0, goat.count - 1));
+	focus = (short)PIN(goat.chosen - goat.first, 0, MAX(0, shown - 1));
+	goat_scroll_told = (short)(goat.first + focus);
+	view->focus = focus;
+	view->count = goat.count;
+	view->first = goat.first;
+	view->chosen = goat.count ? goat.chosen : NONE;
+	view->shift = menu_scroll_shift(&goat_scroll);
+	view->offset = goat_scroll.offset;
+	view->content = goat_scroll.content;
+}
+
+/* a d-pad step of the chosen row (+1 down) on a table of scroll="pixel":
+the next row that takes it, no further than the ends (no wrap), revealed;
+always taken, so that the engine's focus does not wrap round */
+static int goat_scroll_step(short vertical)
+{
+	if (goat_scroll.step <= 0.0f)
+		return FALSE;
+	menu_scroll_device(&goat_scroll);
+	menu_scroll_step(&goat_scroll, vertical, goat_scroll_takes, NULL);
+	return TRUE;
+}
+
+/* the wheel's notches (+ down; the table's wheel="" rows each already): the
+view scrolled alone, the row chosen kept */
+static void goat_scroll_wheel(float notches)
+{
+	if (goat_scroll.step > 0.0f)
+		menu_scroll_wheel(&goat_scroll, notches, 1.0f);
+}
+
+/* the view put at offset at once (its thumb dragged) */
+static void goat_scroll_to(float offset)
+{
+	if (goat_scroll.step <= 0.0f)
+		return;
+	menu_scroll_to(&goat_scroll, offset);
+	goat_scroll.offset = goat_scroll.target;
+}
+
 static void goat_update(struct menu_table_view *view)
 {
 	short shown = view->shown;
@@ -898,6 +1028,12 @@ static void goat_update(struct menu_table_view *view)
 
 	goat_list();
 	goat_bind_frame();
+	/* (a table of scroll="pixel"'s: goat_scroll_frame) */
+	if (view->step > 0.0f)
+	{
+		goat_scroll_frame(view);
+		return;
+	}
 	if (goat.refocus && shown > 0 && goat.count > 0)
 	{
 		goat.refocus = FALSE;
@@ -1043,7 +1179,7 @@ static void goat_opened(void)
 
 struct menu_table_source const pc_menu_goat_source =
 {
-	goat_update, goat_heading, goat_cell, goat_opened,
+	goat_update, goat_heading, goat_cell, goat_opened, NULL, goat_scroll_step, goat_scroll_wheel, goat_scroll_to,
 };
 
 #include "goat_keep_revert.inc"
