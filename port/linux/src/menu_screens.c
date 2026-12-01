@@ -40,6 +40,8 @@ the building blocks' widgets (read by menu_files.c, not here) */
 /* the watched folder looked at no more often than this */
 #define SCREENS_POLL_MILLISECONDS 500
 #define SCREENS_MAXIMUM_DEPTH 6
+/* the most attributes one element may have (attributes_read) */
+#define MENU_SCREEN_READER_ATTRIBUTES 24
 
 /* ---------- reading */
 
@@ -270,8 +272,9 @@ static void when_check(struct reader *reader, char const *when)
 	}
 }
 
-/* an element's attributes: each one of the names (NULL-ended) it may have,
-into the values (NULL where not written) */
+/* an element's attributes: each one of the names (NULL-ended, at most
+MENU_SCREEN_READER_ATTRIBUTES) it may have, into the values (NULL where not
+written) */
 static void attributes_read(struct reader *reader, char const *element, XML_Char const **attributes,
 	char const *const *names, char const **values)
 {
@@ -293,6 +296,20 @@ static void attributes_read(struct reader *reader, char const *element, XML_Char
 		}
 		values[name] = reader_string(reader, attributes[index + 1]);
 	}
+}
+
+/* the value attributes_read read for one of an element's names (NULL where
+not written): an attribute found by its name, not its place in the names */
+static char const *attribute_value(char const *const *names, char const *const *values, char const *name)
+{
+	int index;
+
+	for (index = 0; names[index]; index++)
+	{
+		if (!strcmp(names[index], name))
+			return values[index];
+	}
+	return NULL;
 }
 
 static int block_add(struct reader *reader, int kind, int parent)
@@ -527,7 +544,7 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 	int parent_block, int *element)
 {
 	struct menu_screen *screen = reader->screen;
-	char const *values[16];
+	char const *values[MENU_SCREEN_READER_ATTRIBUTES];
 	int block = -1;
 
 	if (parent_element == _element_screen && !strcmp(name, "tabs"))
@@ -998,7 +1015,7 @@ static void XMLCALL element_start(void *data, XML_Char const *name, XML_Char con
 	int parent_block = reader->depth ? reader->blocks[reader->depth - 1] : -1;
 	int element = -1;
 	int block = -1;
-	char const *values[16];
+	char const *values[MENU_SCREEN_READER_ATTRIBUTES];
 
 	if (reader->failed)
 		return;

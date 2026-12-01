@@ -8,9 +8,11 @@ keys, source/interface/virtual_keyboard.c; the keyboard's panels shaded
 from one colour at the top to another at the bottom), a picture with its corners cut
 round (a menu bitmap's radius: the campaign's mission pictures,
 source/interface/ui_widget.c), a text field's caret (a bar about the
-capitals, source/interface/ui_widget.c), and a band shaded from one colour
+capitals, source/interface/ui_widget.c), a band shaded from one colour
 at its top to another at its bottom (the name keyboard's backdrop, as the
-menus' bitmaps\gradient has it). Each is drawn as quadrilaterals of the
+menus' bitmaps\gradient has it), and a triangle; a shape whose outline is
+one closed path (menu_shape_path.h) is drawn from that path alone, its fill,
+edge and blended rim sharing its corners. Each is drawn as quadrilaterals of the
 maps' white texture (the game globals' default textures), or of the
 picture's, their corners in the display's pixels, so that it is as sharp
 at any resolution as the high-res text drawn with it.
@@ -26,6 +28,7 @@ Only what this machine draws: nothing is sent.
 #include "scenario/scenario.h"
 
 #include "menu_shape_band.h"
+#include "menu_shape_path.h"
 
 #include <math.h>
 
@@ -47,6 +50,7 @@ void menu_shape_rounded_picture(struct bitmap_data *bitmap, real x0, real y0, re
 	real u1, real v1, real radius, pixel32 color);
 void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bottom);
 void menu_shape_caret(real x, real y0, real y1, real width, pixel32 color);
+void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, pixel32 color);
 void menu_shape_folder(real x0, real y0, real x1, real y1, real left, real right, real radius, real edge, pixel32 fill,
 	pixel32 color);
 real menu_shape_pixels(void);
@@ -354,6 +358,119 @@ static void menu_shape_folder_drawn(struct bitmap_data *white, real pixels, real
 	}
 }
 
+/* a quadrilateral whichever way its corners turn, drawn as the rectangles'
+turn (which the renderer may cull otherwise); nothing for none */
+static void menu_shape_quad_turned(struct bitmap_data *white, struct menu_shape_texture const *texture, real pixels,
+	real const x[4], real const y[4], pixel32 const color[4])
+{
+	real area = menu_shape_path_turn(x, y, 4);
+	short index;
+
+	if (area > 0.0f)
+		menu_shape_quad(white, texture, pixels, x, y, color);
+	else if (area < 0.0f)
+	{
+		real rx[4], ry[4];
+		pixel32 rcolor[4];
+
+		for (index = 0; index < 4; index++)
+		{
+			rx[index] = x[(4 - index) % 4];
+			ry[index] = y[(4 - index) % 4];
+			rcolor[index] = color[(4 - index) % 4];
+		}
+		menu_shape_quad(white, texture, pixels, rx, ry, rcolor);
+	}
+}
+
+/* a strip between two of a path's offsets (as many corners each), from
+a_color along the one to b_color along the other: each quadrilateral
+sharing its sides with the next, none overlapping, no gap */
+static void menu_shape_strip(struct bitmap_data *white, struct menu_shape_texture const *texture, real pixels,
+	real const *ax, real const *ay, real const *bx, real const *by, short count, pixel32 a_color, pixel32 b_color)
+{
+	short index;
+
+	if (!(a_color >> 24) && !(b_color >> 24))
+		return;
+	for (index = 0; index < count; index++)
+	{
+		short next = (short)((index + 1) % count);
+		real x[4], y[4];
+		pixel32 colors[4];
+
+		x[0] = ax[index]; y[0] = ay[index];
+		x[1] = ax[next]; y[1] = ay[next];
+		x[2] = bx[next]; y[2] = by[next];
+		x[3] = bx[index]; y[3] = by[index];
+		colors[0] = colors[1] = a_color;
+		colors[2] = colors[3] = b_color;
+		menu_shape_quad_turned(white, texture, pixels, x, y, colors);
+	}
+}
+
+/* a closed path drawn (menu_shape_path.h): its inside filled with fill (and
+the texture's picture or shade), edged edge pixels wide in color (none for
+0, or a colour of no alpha), its rim blended over the pixel about the path,
+and the edge's inner side blended into the fill as well; every triangle and
+strip sharing its corners with the next, so nothing is pieced and nothing
+meets at a seam */
+static void menu_shape_path_draw(struct bitmap_data *white, struct menu_shape_texture const *texture, real pixels,
+	struct menu_shape_path *path, real edge, pixel32 fill, pixel32 color)
+{
+	static real ax[MENU_SHAPE_PATH_MAXIMUM], ay[MENU_SHAPE_PATH_MAXIMUM];
+	static real bx[MENU_SHAPE_PATH_MAXIMUM], by[MENU_SHAPE_PATH_MAXIMUM];
+	static short corners[3 * MENU_SHAPE_PATH_MAXIMUM];
+	boolean edged = edge > 0.0f && (color >> 24) != 0;
+	pixel32 rim = edged ? color : fill;
+	short count, triangles, index;
+
+	if (!menu_shape_path_close(path))
+		return;
+	count = path->count;
+	/* (the fill, to the edge's inner rim, or to the path's) */
+	menu_shape_path_offset(path, edged ? edge - 0.5f : 0.5f, ax, ay);
+	triangles = (fill >> 24) ? menu_shape_path_triangles(ax, ay, count, corners) : 0;
+	for (index = 0; index < triangles; index++)
+	{
+		real x[4], y[4];
+		pixel32 colors[4];
+		short corner;
+
+		for (corner = 0; corner < 4; corner++)
+		{
+			short at = corners[index * 3 + (corner < 3 ? corner : 2)];
+
+			x[corner] = ax[at];
+			y[corner] = ay[at];
+			colors[corner] = fill;
+		}
+		menu_shape_quad_turned(white, texture, pixels, x, y, colors);
+	}
+	/* (the rim: from nothing half a pixel out to the edge's colour, or the
+	fill's, half a pixel in) */
+	menu_shape_path_offset(path, -0.5f, ax, ay);
+	menu_shape_path_offset(path, 0.5f, bx, by);
+	menu_shape_strip(white, edged ? NULL : texture, pixels, ax, ay, bx, by, count, rim & 0x00FFFFFFUL, rim);
+	if (!edged)
+		return;
+	if (edge > 1.0f)
+	{
+		menu_shape_path_offset(path, edge - 0.5f, ax, ay);
+		menu_shape_strip(white, NULL, pixels, bx, by, ax, ay, count, color, color);
+	}
+	else
+	{
+		for (index = 0; index < count; index++)
+		{
+			ax[index] = bx[index];
+			ay[index] = by[index];
+		}
+	}
+	menu_shape_path_offset(path, edge + 0.5f, bx, by);
+	menu_shape_strip(white, NULL, pixels, ax, ay, bx, by, count, color, color & 0x00FFFFFFUL);
+}
+
 /* a position in the screen's units as the display's pixel edge nearest it */
 static real menu_shape_pixel_edge(real units, real pixels)
 {
@@ -595,4 +712,30 @@ void menu_shape_caret(
 	shadow = MAX(floorf(scale * pixels + 0.5f), 1.0f);
 	menu_shape_rectangle(white, NULL, pixels, left + shadow, top + shadow, right + shadow, bottom + shadow, dark, dark);
 	menu_shape_rectangle(white, NULL, pixels, left, top, right, bottom, color, color);
+}
+
+/* a triangle in the screen's units, its corners in the display's pixels
+where they fall (not on their edges: a point's place is its own), filled,
+its sides blended over the pixel about them: one path
+(menu_shape_path_draw) */
+void menu_shape_triangle(
+	real x0,
+	real y0,
+	real x1,
+	real y1,
+	real x2,
+	real y2,
+	pixel32 color)
+{
+	static struct menu_shape_path path;
+	struct bitmap_data *white = menu_shape_white();
+	real pixels = menu_shape_pixels();
+
+	if (!white || !(color >> 24))
+		return;
+	path.count = 0;
+	menu_shape_path_point(&path, (x0 - MENU_SHAPE_PIXEL_ORIGIN) * pixels, (y0 - MENU_SHAPE_PIXEL_ORIGIN) * pixels);
+	menu_shape_path_point(&path, (x1 - MENU_SHAPE_PIXEL_ORIGIN) * pixels, (y1 - MENU_SHAPE_PIXEL_ORIGIN) * pixels);
+	menu_shape_path_point(&path, (x2 - MENU_SHAPE_PIXEL_ORIGIN) * pixels, (y2 - MENU_SHAPE_PIXEL_ORIGIN) * pixels);
+	menu_shape_path_draw(white, NULL, pixels, &path, 0.0f, color, 0);
 }
