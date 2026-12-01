@@ -121,15 +121,17 @@ enum menu_screen_block_kind
 screens draw it); a <table>'s rows as plates, or as plates in a pop-up's box
 in the middle of the screen; <tabs> as folders (the current one's outline
 open into a line across the strip, the others their words, a marked one with
-a dot after them); or a <dialog>'s alert (the stock alert's box: 159 tall at
-least, its words at its top from the left in the title's blue) */
+a dot after them); a <dialog>'s alert (the stock alert's box: 159 tall at
+least, its words at its top from the left in the title's blue); or
+<buttons>' frames (each button in a rounded frame, no picture) */
 enum menu_screen_style
 {
 	MENU_SCREEN_STYLE_STOCK,
 	MENU_SCREEN_STYLE_PLATE,
 	MENU_SCREEN_STYLE_LIST,
 	MENU_SCREEN_STYLE_FOLDER,
-	MENU_SCREEN_STYLE_ALERT
+	MENU_SCREEN_STYLE_ALERT,
+	MENU_SCREEN_STYLE_FRAME
 };
 
 /* how a <table>'s rows scroll (its scroll): a row at a time, as the stock
@@ -250,8 +252,8 @@ struct menu_screen_block
 	char const *left_action;
 	char const *right_action;
 	char const *dim;
-	/* (a block's style, MENU_SCREEN_STYLE_*: a <table>'s, a <tabs>' or a
-	<dialog>'s; and a table's action of a click on a row's pin mark, NULL for
+	/* (a block's style, MENU_SCREEN_STYLE_*: a <table>'s, a <tabs>', a
+	<dialog>'s or <buttons>'; and a table's action of a click on a row's pin mark, NULL for
 	none) */
 	short style;
 	char const *pin_action;

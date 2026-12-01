@@ -209,6 +209,26 @@ its prompts' margin and the gap between them, their height and words' left */
 #define TALL_PROMPT_HEIGHT 24
 #define TALL_PROMPT_TEXT_X 5
 #define TALL_PROMPT_RIGHT_ROOM 4
+/* <buttons style="frame">: each button in a rounded frame (CE's PC button
+frame, 126 by 20): its glow (radius 8), and inset 1.5 its navy fill edged a
+unit wide; each in a 128 wide slot (wider only for words it cannot hold,
+TALL_BUTTON_FRAME_PAD each side), the frame inset a unit each side and in
+its height's middle, the slots TALL_PROMPT_GAP apart and 2 from the screen's
+edges, the words in its middle (screens/prompt_frame); while the pointer is
+over it, outlined */
+#define TALL_BUTTON_FRAME_HEIGHT 20.0f
+#define TALL_BUTTON_FRAME_RADIUS 8.0f
+#define TALL_BUTTON_FRAME_INSET 1.5f
+#define TALL_BUTTON_FRAME_SIDE 1.0f
+#define TALL_BUTTON_FRAME_SLOT 128
+#define TALL_BUTTON_FRAME_PAD 7
+#define TALL_BUTTON_FRAME_MARGIN 2
+#define TALL_BUTTON_FRAME_GLOW 0x552299FFUL
+#define TALL_BUTTON_FRAME_FILL 0xFF002244UL
+#define TALL_BUTTON_FRAME_RING 0xFF2288FFUL
+#define TALL_BUTTON_FRAME_FOCUS_OUT 0xFFBBDDFFUL
+#define TALL_BUTTON_FRAME_FOCUS_EDGE 0xFFEEFFFFUL
+#define TALL_BUTTON_FRAME_FOCUS_IN 0xFA3192F3UL
 
 /* a touchscreen's (_touch_browser's): a tap target's size, the gap between
 two, the chips' top and left, the rows' top and width, the panel beside
@@ -577,6 +597,8 @@ struct screen_tall
 	pop-up's, "list": its rows' left and width, from its columns, its rows'
 	top and height and its bar's place now, from how many it lists) */
 	boolean plates, listing;
+	/* (<buttons style="frame">'s, not on a touchscreen) */
+	boolean framed;
 	short list_x, list_width, list_top, list_rows_height, list_bar_y;
 	struct widget_instance *table_bar;
 	struct screen_prompt table_button;
@@ -1960,12 +1982,36 @@ static void tall_build_panel(struct screen_tall *tall, struct screen_open *open,
 	made_panel->lines_bottom = y;
 }
 
-/* a computer's prompt's width: as wide as its words, or its width */
+/* <buttons style="frame">: a button's slot's width (words: its words'
+width), the bar's margin, and its frame's box in a slot at x, y of width
+(x0, y0, x1, y1) */
+static short tall_button_frame_width(short words)
+{
+	return (short)MAX(TALL_BUTTON_FRAME_SLOT, words + 2 * TALL_BUTTON_FRAME_PAD + 2);
+}
+
+static short tall_bar_margin(boolean framed)
+{
+	return framed ? TALL_BUTTON_FRAME_MARGIN : TALL_PROMPT_MARGIN;
+}
+
+static void tall_button_frame_box(real x, real y, real width, real box[4])
+{
+	box[0] = x + TALL_BUTTON_FRAME_SIDE;
+	box[1] = y + ((real)TALL_PROMPT_HEIGHT - TALL_BUTTON_FRAME_HEIGHT) * 0.5f;
+	box[2] = x + width - TALL_BUTTON_FRAME_SIDE;
+	box[3] = box[1] + TALL_BUTTON_FRAME_HEIGHT;
+}
+
+/* a computer's prompt's width: as wide as its words, or its width (in a
+frame, its slot's) */
 static short tall_prompt_width(struct screen_tall *tall, struct menu_screen_block const *button)
 {
 	char label[MENU_SCREEN_MAXIMUM_TEXT];
 
 	tall_text(tall, button->label, label, sizeof(label));
+	if (tall->framed)
+		return tall_button_frame_width(tall_small_width(label));
 	return (short)MAX(button->width,
 		TALL_PROMPT_TEXT_X + tall_prompt_end(button->key, label, FALSE) + TALL_PROMPT_RIGHT_ROOM);
 }
@@ -1987,7 +2033,7 @@ from the edges, each as wide as the controller's pictures need */
 static void tall_bar_lay_out(struct screen_tall *tall, unsigned long shown)
 {
 	boolean touch = ui_widget_port_touch_menus() != 0;
-	short x = touch ? TOUCH_MARGIN : TALL_PROMPT_MARGIN, place;
+	short x = touch ? TOUCH_MARGIN : tall_bar_margin(tall->framed), place;
 	short slot_x[TALL_MAXIMUM_PROMPTS], widths[TALL_MAXIMUM_PROMPTS], grown[TALL_MAXIMUM_PROMPTS];
 	struct screen_prompt *prompts[TALL_MAXIMUM_PROMPTS];
 	boolean on_left[TALL_MAXIMUM_PROMPTS];
@@ -2024,7 +2070,7 @@ static void tall_bar_lay_out(struct screen_tall *tall, unsigned long shown)
 		if (tall_prompt_right(prompt->block) && !right_begun)
 		{
 			right_begun = TRUE;
-			x = (short)MAX(x, 640 - TALL_PROMPT_MARGIN - right_width);
+			x = (short)MAX(x, 640 - tall_bar_margin(tall->framed) - right_width);
 			shared = FALSE;
 		}
 		place = shared && count ? slot_x[count - 1] : x;
@@ -2176,6 +2222,7 @@ static void tall_build_bar(struct screen_tall *tall, struct menu_screen const *f
 	short y = touch ? TOUCH_BAR_Y : tall->listing ? tall->list_bar_y : (short)(TALL_BAR_Y - tall->lift);
 	long index, count = 0, last_right = NONE;
 
+	tall->framed = !touch && bar_index >= 0 && file->blocks[bar_index].style == MENU_SCREEN_STYLE_FRAME;
 	tall->bar = tall_add(tall, tall->body, tall_tag(touch ? "bar" : "prompts"), 0, y, 0, 0, 0, touch ? TOUCH_TAP : 0);
 	if (!tall->bar)
 		return;
@@ -2214,10 +2261,12 @@ static void tall_build_bar(struct screen_tall *tall, struct menu_screen const *f
 		}
 		prompt->block = button;
 		snprintf(prompt->key, sizeof(prompt->key), "%s", button->key);
-		prompt->widget = tall_add(tall, tall->bar, tall_tag(touch ? "touch_button" : "prompt_spread"), 0,
-			(short)(y + (touch ? 0 : PROMPT_TOP)), 0, 0, width, 0);
-		tall_box_picture(tall, prompt->widget, touch ? "main_menu/parts/touch_button_%dx%d" :
-			"main_menu/parts/item_%dx%d", width, touch ? TOUCH_TAP : TALL_PROMPT_HEIGHT);
+		prompt->widget = tall_add(tall, tall->bar, tall_tag(touch ? "touch_button" : tall->framed ? "prompt_frame" :
+			"prompt_spread"), 0, (short)(y + (touch ? 0 : PROMPT_TOP)), 0, 0, width, 0);
+		/* (a frame's drawn as vectors: tall_button_frame_draw) */
+		if (!tall->framed)
+			tall_box_picture(tall, prompt->widget, touch ? "main_menu/parts/touch_button_%dx%d" :
+				"main_menu/parts/item_%dx%d", width, touch ? TOUCH_TAP : TALL_PROMPT_HEIGHT);
 		if (button->action)
 			tall_target(tall, prompt->widget, _target_button, NONE, button->action);
 		if (tall_prompt_right(button) && !button->key_only)
@@ -4207,6 +4256,10 @@ static void tall_bar_frame(struct screen_tall *tall)
 		prompt->widget->visible = !prompt->block->key_only && tall_shown(tall, prompt->block);
 		tall_text(tall, prompt->block->label, label, sizeof(label));
 		snprintf(text, sizeof(text), touch ? "%s%s" : "%s %s", touch ? "" : tall_key_picture(prompt->key), label);
+		/* (in a frame with the keyboard's prompts, its words alone, as CE's;
+		its key still works) */
+		if (tall->framed && halo_keyboard_prompts())
+			snprintf(text, sizeof(text), "%s", label);
 		tall_text_set(prompt->widget, text);
 	}
 	tall_focus_off_hidden(tall->bar);
@@ -4532,6 +4585,51 @@ static void tall_rounded(real x0, real y0, real x1, real y1, real radius, real e
 	}
 	menu_shape_rounded_box_band(x0, y0, x1, y1, radius, edge, fill, color, tall_band.low, tall_band.high,
 		y0 < tall_band.low ? TALL_ROWS_FADE : 0.0f, y1 > tall_band.high ? TALL_ROWS_FADE : 0.0f);
+}
+
+/* <buttons style="frame">'s frame (x0, y0, x1, y1, the screen's units): its
+glow, and inset its fill edged a unit wide; outlined, its focus's rings */
+static void tall_button_frame_shape(real const frame[4], boolean outlined)
+{
+	menu_shape_rounded_box(frame[0], frame[1], frame[2], frame[3], TALL_BUTTON_FRAME_RADIUS, 0.0f,
+		(pixel32)TALL_BUTTON_FRAME_GLOW, 0);
+	menu_shape_rounded_box(frame[0] + TALL_BUTTON_FRAME_INSET, frame[1] + TALL_BUTTON_FRAME_INSET,
+		frame[2] - TALL_BUTTON_FRAME_INSET, frame[3] - TALL_BUTTON_FRAME_INSET,
+		TALL_BUTTON_FRAME_RADIUS - TALL_BUTTON_FRAME_INSET, 1.0f, (pixel32)TALL_BUTTON_FRAME_FILL,
+		(pixel32)TALL_BUTTON_FRAME_RING);
+	if (!outlined)
+		return;
+	menu_shape_rounded_box(frame[0] - 1.0f, frame[1] - 1.0f, frame[2] + 1.0f, frame[3] + 1.0f,
+		TALL_BUTTON_FRAME_RADIUS + 1.0f, 1.0f, 0, (pixel32)TALL_BUTTON_FRAME_FOCUS_OUT);
+	menu_shape_rounded_box(frame[0], frame[1], frame[2], frame[3], TALL_BUTTON_FRAME_RADIUS, 1.0f, 0,
+		(pixel32)TALL_BUTTON_FRAME_FOCUS_EDGE);
+	menu_shape_rounded_box(frame[0] + 1.0f, frame[1] + 1.0f, frame[2] - 1.0f, frame[3] - 1.0f,
+		TALL_BUTTON_FRAME_RADIUS - 1.0f, 1.0f, 0, (pixel32)TALL_BUTTON_FRAME_FOCUS_IN);
+}
+
+/* <buttons style="frame">: a button's frame, under its words; outlined while
+the pointer is over it (not the keyboard's or a controller's focus) */
+static void tall_button_frame_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
+{
+	struct screen_box const *box;
+	real frame[4], place[4];
+	real width;
+	long index;
+
+	if (!tall->framed || !widget || !widget->visible)
+		return;
+	for (index = 0; index < tall->prompt_count && tall->prompts[index].widget != widget; index++)
+	{
+	}
+	if (index >= tall->prompt_count)
+		return;
+	width = (real)tall_width(tall, tall->prompts[index].widget);
+	box = tall_box_of(tall, widget);
+	tall_button_frame_box((real)(offset.x + widget->horizontal_offset), (real)(offset.y + widget->vertical_offset),
+		width, frame);
+	if (box)
+		tall_button_frame_box((real)box->at_x, (real)box->at_y, width, place);
+	tall_button_frame_shape(frame, box && tall_pointer_in(place[0], place[1], place[2], place[3]));
 }
 
 static void tall_plate_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
