@@ -2845,6 +2845,9 @@ void menu_screen_widget_drawing(struct widget_instance const *widget, point2d of
 		/* (its table's plates, under their cells) */
 		if (open->widget && tall_screens[index])
 			tall_plate_draw(tall_screens[index], widget, offset);
+		/* (its <buttons style="frame">' frames, under their words) */
+		if (open->widget && tall_screens[index])
+			tall_button_frame_draw(tall_screens[index], widget, offset);
 		/* (its folders' line, the current one's outline and their dots,
 		under their words) */
 		if (open->widget && tall_screens[index])

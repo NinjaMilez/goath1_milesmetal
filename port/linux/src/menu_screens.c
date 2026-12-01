@@ -1371,13 +1371,22 @@ static void XMLCALL element_start(void *data, XML_Char const *name, XML_Char con
 	}
 	else if (parent_element == _element_screen && !strcmp(name, "buttons"))
 	{
-		static char const *const names[] = { NULL };
+		static char const *const names[] = { "style", NULL };
 
 		element = _element_buttons;
 		attributes_read(reader, name, attributes, names, values);
 		if (kind_count(screen, MENU_SCREEN_BUTTONS))
 			reader_problem(reader, "a screen has one <buttons>", NULL);
 		block = block_add(reader, MENU_SCREEN_BUTTONS, -1);
+		/* (style="frame": each in a rounded frame, menu_screen_tall.inc's
+		tall_button_frame_draw) */
+		if (!reader->failed && block >= 0 && values[0])
+		{
+			if (!strcmp(values[0], "frame"))
+				screen->blocks[block].style = MENU_SCREEN_STYLE_FRAME;
+			else
+				reader_problem(reader, "<buttons>' style is frame", values[0]);
+		}
 	}
 	else if (parent_element == _element_buttons && !strcmp(name, "button"))
 	{
