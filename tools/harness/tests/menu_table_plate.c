@@ -5,10 +5,18 @@ The plate and list helpers taken from menu_screen_tall.inc. The generated
 under_test.inc supplies tall_plate_dimmed, tall_plate_pin_mark,
 tall_plate_look (with menu_screens.h's enum menu_screen_rest),
 tall_plate_rows_top, tall_plate_words, tall_plate_heading,
-tall_list_place and tall_panel_widget.
+tall_list_place, tall_list_across (a pop-up's box across its buttons as
+well as its rows) and tall_panel_widget.
 */
 
 #include "harness.h"
+
+#ifndef MIN
+#define MIN(a, b) ((a) > (b) ? (b) : (a))
+#endif
+#ifndef MAX
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#endif
 
 #define TALL_ROW_HEIGHT 24
 #define TALL_PLATE_STEP 29
@@ -97,6 +105,23 @@ static void heading(void)
 	CHECK(tall_plate_heading(MENU_SCREEN_REST_FILL) == TALL_HEADING_COLOR, "rest=fill's heading changed");
 }
 
+static void list_buttons(void)
+{
+	real left, right;
+
+	/* (rows 220 wide at 210 of 640, drawn 80 in on a wider screen; buttons
+	341 wide in all) */
+	tall_list_across(290.0f, 510.0f, 210, 341, &left, &right);
+	CHECK(left == 80.0f + 320.0f - 170.0f, "the box's left at %g, not the buttons' 230", left);
+	CHECK(right == 80.0f + 320.0f + 171.0f, "the box's right at %g, not the buttons' 571", right);
+	/* (buttons narrower than the rows: the rows' own) */
+	tall_list_across(290.0f, 510.0f, 210, 100, &left, &right);
+	CHECK(left == 290.0f && right == 510.0f, "the box from %g to %g, not the rows' 290 to 510", left, right);
+	/* (no buttons) */
+	tall_list_across(290.0f, 510.0f, 210, 0, &left, &right);
+	CHECK(left == 290.0f && right == 510.0f, "the box without buttons from %g to %g, not 290 to 510", left, right);
+}
+
 static void list_place(void)
 {
 	short x, width, top, rows_height;
@@ -147,6 +172,8 @@ int main(int argc, char **argv)
 		rest_fits();
 	else if (!strcmp(name, "panel-widget"))
 		panel_widget();
+	else if (!strcmp(name, "list-buttons"))
+		list_buttons();
 	else
 		return 2;
 	return 0;
