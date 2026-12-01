@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from tools import port_settings
-from tools.port_settings import (PAGES, PAGE_TOP, SECTION, SETTINGS_NOT_IN_VR, SETTINGS_ROW_HEIGHT,
+from tools.port_settings import (PAGES, PAGE_TOP, SECTION, SETTINGS_NOT_IN_VR, SETTINGS_RESTART, SETTINGS_ROW_HEIGHT,
                                  SETTINGS_ROW_STEP, SETTINGS_ROWS_BOTTOM, SETTINGS_SAME_PLACE, SETTINGS_SECTION_GAP,
                                  SETTINGS_SECTION_STEP, SETTINGS_TOP)
 
@@ -635,3 +635,38 @@ def test_goat_tabs():
         assert all(row.get("open") in names for row in tab.iter("row")), tab.get("tab")
     committed = Path(__file__).resolve().parent.parent / "port/assets/menus" / port_settings.GOAT_MODEL_FILE
     assert committed.read_text().splitlines() == files[port_settings.GOAT_MODEL_FILE][:-1]
+
+def test_restart_rows_say_so():
+    """SETTINGS_RESTART is every setting a row's help says takes effect when
+    the game starts again, and no other; the model marks each of their rows
+    restart="true" and the committed model is the one written"""
+    said, settings = set(), set()
+    for page in PAGES.values():
+        for entry in page["rows"]:
+            if entry[0] == SECTION or not entry[1]:
+                continue
+            settings.add(entry[1])
+            if port_settings.restart_said(entry[3]):
+                said.add(entry[1])
+    assert said == SETTINGS_RESTART
+    assert SETTINGS_RESTART <= settings
+    model = ElementTree.fromstring("\n".join(port_settings.model_files()[port_settings.MODEL_FILE]))
+    marked = {row.get("setting") for row in model.iter("row") if row.get("restart") == "true"}
+    assert marked == SETTINGS_RESTART
+    committed = Path(__file__).resolve().parent.parent / "port/assets/menus" / port_settings.MODEL_FILE
+    assert {row.get("setting") for row in ElementTree.parse(committed).getroot().iter("row")
+            if row.get("restart") == "true"} == SETTINGS_RESTART
+
+
+@pytest.mark.parametrize("help_text, said", [
+    ("The graphics card that draws the game, from the next start.", True),
+    ("Seated: your eyes where they are when you\nrecentre. From the next time the game starts.", True),
+    ("80 Hz suits most. Takes effect when the game restarts.", True),
+    # (negative controls: done as the game starts, a level restarted)
+    ("Looks for a new version when the game starts.", False),
+    ("Keys that save and load a state and restart the level.", False),
+    ("They show PRACTICE until a fresh start.", False),
+    (None, False),
+])
+def test_restart_said(help_text, said):
+    assert port_settings.restart_said(help_text) is said

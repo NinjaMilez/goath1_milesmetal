@@ -193,8 +193,9 @@ struct halo_menu_model_row
 	own with help_choices; NONE: none) */
 	long help_index, help_choices;
 	/* (in the place of the row before it; hidden while the game plays in
-	the headset; a label the game writes; a status row's value beside it) */
-	long same_place, not_in_vr, named, status;
+	the headset; a label the game writes; a status row's value beside it;
+	its setting taking effect when the game starts again) */
+	long same_place, not_in_vr, named, status, restart;
 	/* a slider's track, step and the values it may be typed (whole: in whole
 	numbers; curve "volume": a percentage of a volume's amplitude, NULL: the
 	value itself); its stops, or a spinner's choices, from first_choice */

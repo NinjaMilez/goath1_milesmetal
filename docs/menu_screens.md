@@ -939,6 +939,9 @@ page dims is drawn `disabled`. The value column is `kind="control"`: a slider, a
 that are numbers rising (a word before or after them all, as OFF, passed over), are a bar filled to the value,
 notched at its default; another row's value is its words. A click along a bar sets the value there
 (`goat pick`). X (`goat reset`, a key alone: `key-only`) lets go of the chosen row's change (`{goat.edited}`).
+A row whose setting takes effect when the game starts again (`restart="true"` in `model/settings.xml`, from
+`tools/port_settings.py`'s `SETTINGS_RESTART`: SPEAKER RENDER, CROSSOVER and GPU) has a RESTART badge after its
+value while a change to it waits (a bar has none: its cell draws no badge). The table's `badge` draws it.
 
 A row may be pinned: R3 (`goat pin`, a key alone) or a click on its plate's pin mark (the table's `pin`) pins it
 or unpins it, written at once to `display.menu_pins` (the rows' ids, `<page>:<key>`, in the order pinned). PINNED,
