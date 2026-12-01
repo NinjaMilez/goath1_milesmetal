@@ -4861,6 +4861,7 @@ void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bo
 void menu_shape_plasma_set(boolean on);
 boolean menu_shape_tab_panel(real tab_x0, real tab_y0, real tab_y1, real x0, real y0, real x1, real y1,
 	real tab_radius, real panel_radius, real edge, pixel32 fill, pixel32 color, boolean draw);
+void menu_shape_pin(real cx, real cy, real radius, real line, pixel32 fill, pixel32 color);
 
 /* its frame, band= or foot= (tall_frame_pieces): on the widget made for it,
 under everything, across the screen's whole width */
@@ -5232,14 +5233,12 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 				x0 + TALL_PLATE_BAR_X + TALL_PLATE_BAR_WIDTH, y1 - TALL_PLATE_BAR_INSET, 1.0f, 0.0f, TALL_PLATE_RING,
 				TALL_PLATE_RING);
 		middle = (y0 + y1) * 0.5f;
-		if (row->pin == 2)
-			tall_rounded(x0 + TALL_PLATE_CELLS_X - TALL_PLATE_PIN_RADIUS, middle - TALL_PLATE_PIN_RADIUS,
-				x0 + TALL_PLATE_CELLS_X + TALL_PLATE_PIN_RADIUS, middle + TALL_PLATE_PIN_RADIUS, TALL_PLATE_PIN_RADIUS,
-				0.0f, TALL_PLATE_PIN_FILLED, TALL_PLATE_PIN_FILLED);
-		else if (row->pin == 1)
-			tall_rounded(x0 + TALL_PLATE_CELLS_X - TALL_PLATE_PIN_RADIUS, middle - TALL_PLATE_PIN_RADIUS,
-				x0 + TALL_PLATE_CELLS_X + TALL_PLATE_PIN_RADIUS, middle + TALL_PLATE_PIN_RADIUS, TALL_PLATE_PIN_RADIUS,
-				1.0f, 0, TALL_PLATE_PIN_HOLLOW);
+		/* (its pin mark, a map pin: filled pinned, edged on the row focused;
+		its head and point, three radii tall, about the row's middle) */
+		if (row->pin)
+			menu_shape_pin(x0 + TALL_PLATE_CELLS_X + TALL_PLATE_PIN_RADIUS, middle - 0.5f * TALL_PLATE_PIN_RADIUS,
+				TALL_PLATE_PIN_RADIUS, row->pin == 2 ? 0.0f : 1.0f, row->pin == 2 ? TALL_PLATE_PIN_FILLED : 0,
+				row->pin == 2 ? 0 : TALL_PLATE_PIN_HOLLOW);
 		return;
 	}
 }

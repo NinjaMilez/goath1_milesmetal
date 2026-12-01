@@ -152,5 +152,40 @@ int main(int argc, char **argv)
 		area = solid_area();
 		CHECK(area > 0.6f * expected && area < expected, "the loop filled over %g, not about %g", area, expected);
 	}
+	CASE("pin")
+	{
+		static struct menu_shape_path outline;
+		real const cx = 50.0f, cy = 50.0f, r = 6.0f;
+		/* (the head's five sixths of a round, and the kite from its middle
+		to the point: two right triangles of sides r and r*sqrt(3)) */
+		real expected = (5.0f / 6.0f) * 3.14159265f * r * r + r * r * sqrtf(3.0f), area;
+		int index, point = 0;
+
+		menu_shape_pin_path(&outline, cx, cy, r);
+		CHECK(outline.count > 8 && outline.count < MENU_SHAPE_PATH_MAXIMUM, "the pin's path of %d corners",
+			outline.count);
+		for (index = 0; index < outline.count; index++)
+		{
+			real dx = outline.x[index] - cx, dy = outline.y[index] - cy;
+			real distance = sqrtf(dx * dx + dy * dy);
+
+			if (fabsf(dx) < 0.001f && fabsf(dy - 2.0f * r) < 0.001f)
+				point++;
+			else
+			{
+				CHECK(fabsf(distance - r) < 0.01f, "a corner at %g, %g off the pin's head", outline.x[index],
+					outline.y[index]);
+				/* (the head's lowest corners where the point's sides touch it:
+				half a radius below its middle) */
+				CHECK(dy <= 0.5f * r + 0.01f, "a corner at %g, %g below where the point's sides touch the head",
+					outline.x[index], outline.y[index]);
+			}
+		}
+		CHECK(point == 1, "the pin without its point, twice its radius straight below");
+		quad_count = 0;
+		menu_shape_path_draw(&white, NULL, 2.0f, &outline, 0.0f, 0xFFFFFFFFUL, 0);
+		area = solid_area();
+		CHECK(area > 0.6f * expected && area < expected, "the pin filled over %g, not about %g", area, expected);
+	}
 	return 0;
 }

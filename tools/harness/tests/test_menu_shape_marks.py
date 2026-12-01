@@ -1,7 +1,8 @@
 """A control cell's marks' shapes (port/linux/game/menu_shapes.c, a cell's opens in a column with arrows="..."): a
 page's triangle filled inside its corners, its rim blended about them, turned back where its corners turn the other
 way; a change's revert loop one path, open at its top left with its head there pointing left, filled about as much as
-a three-quarter ring and its head."""
+a three-quarter ring and its head; a table's pin mark one path, a round head and a point below it whose sides
+touch the head."""
 
 import sys
 from pathlib import Path
@@ -17,7 +18,7 @@ HEADER = "port/linux/game/menu_shape_path.h"
 PATH_FUNCTIONS = ("menu_shape_path_point", "menu_shape_path_arc", "menu_shape_path_turn", "menu_shape_path_close",
                   "menu_shape_path_offset", "menu_shape_path_inside", "menu_shape_path_triangles")
 FUNCTIONS = ("menu_shape_quad_turned", "menu_shape_strip", "menu_shape_path_draw", "menu_shape_triangle",
-             "menu_shape_revert_path")
+             "menu_shape_revert_path", "menu_shape_pin_path")
 
 # a fault in the code, and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -36,6 +37,10 @@ NEGATIVE_CONTROLS = {
     # the loop's head pointing right
     "revert-head-right": ("menu_shape_path_point(path, x - 1.5f * wing, y - r);",
                           "menu_shape_path_point(path, x + 1.5f * wing, y - r);", "revert"),
+    # the pin a plain round: its point gone
+    "pin-pointless": ("\tmenu_shape_path_point(path, x, y + 2.0f * r);\n", "", "pin"),
+    # the pin's point's sides cutting into its head, not tangent
+    "pin-untangent": ("side = 2.0f * quarter / 3.0f;", "side = quarter / 3.0f;", "pin"),
 }
 
 
@@ -49,7 +54,7 @@ def generated(fault=None):
     return (("under_test.inc", code + "\n"),)
 
 
-@pytest.mark.parametrize("case", ["triangle", "revert"])
+@pytest.mark.parametrize("case", ["triangle", "revert", "pin"])
 def test_case(case):
     status, output = run(build("menu_shape_marks", generated()), case)
     assert status == 0, output
