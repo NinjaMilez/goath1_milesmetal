@@ -6019,12 +6019,30 @@ static boolean tall_mark_box(short opens, real x0, real x1, real middle, real *l
 	return FALSE;
 }
 
+/* how much of a picture from y0 to y1 shows in the rows' band, low to high
+(tall_rows_cut), 0 to 1: none wholly past an end; one partly past fades out
+over fade units of what is past, as the band's boxes fade at its ends */
+static real tall_band_shown(real y0, real y1, real low, real high, real fade)
+{
+	real past = 0.0f;
+
+	if (y1 <= low || y0 >= high)
+		return 0.0f;
+	if (low - y0 > past)
+		past = low - y0;
+	if (y1 - high > past)
+		past = y1 - high;
+	if (past <= 0.0f)
+		return 1.0f;
+	return past >= fade ? 0.0f : 1.0f - past / fade;
+}
+
 /* a row's mark in the place of its arrows (tall_mark_box), white, a third
 as strong not enabled: a triangle pointing right, three rounded bars, an
 anticlockwise open loop its head at its top pointing left; each one path */
-static void tall_mark_draw(short opens, real x0, real x1, real middle, boolean disabled)
+static void tall_mark_draw(short opens, real x0, real x1, real middle, boolean disabled, real shown)
 {
-	pixel32 color = (pixel32)((disabled ? 0x55UL : 0xFFUL) << 24 | 0xFFFFFFUL);
+	pixel32 color = (pixel32)((unsigned long)((disabled ? 85.0f : 255.0f) * shown) << 24 | 0xFFFFFFUL);
 	real left, top, right, bottom;
 
 	if (!tall_mark_box(opens, x0, x1, middle, &left, &top, &right, &bottom))
@@ -6065,10 +6083,15 @@ static void tall_arrows_draw(struct screen_tall *tall, struct screen_row_widgets
 	real half = TALL_ARROWS_HEIGHT * 0.5f;
 	short hover = 0, side, pointer_x, pointer_y;
 	boolean held = FALSE;
+	/* (in the rows' band, as its boxes are: tall_band_shown) */
+	real shown = tall_band.on ?
+		tall_band_shown(middle - half, middle + half, tall_band.low, tall_band.high, TALL_ROWS_FADE) : 1.0f;
 
+	if (shown <= 0.0f)
+		return;
 	if (row->control_opens[column_index] != MENU_TABLE_OPENS_NONE)
 	{
-		tall_mark_draw(row->control_opens[column_index], x0, x1, middle, disabled);
+		tall_mark_draw(row->control_opens[column_index], x0, x1, middle, disabled, shown);
 		return;
 	}
 	if (focused && !disabled && ui_widget_port_pointer_focused() &&
@@ -6086,7 +6109,7 @@ static void tall_arrows_draw(struct screen_tall *tall, struct screen_row_widgets
 		if (picture)
 			menu_shape_rounded_picture(picture, left, middle - half, left + TALL_ARROWS_WIDTH, middle + half,
 				side < 0 ? 0.0f : 1.0f, 0.0f, side < 0 ? 1.0f : 0.0f, 1.0f, 0.0f,
-				(pixel32)(alpha << 24 | 0xFFFFFFUL));
+				(pixel32)((unsigned long)((real)alpha * shown) << 24 | 0xFFFFFFUL));
 	}
 }
 
