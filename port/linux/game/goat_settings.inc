@@ -1700,8 +1700,17 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 	return value[0] != 0;
 }
 
+/* the index in goat.rows of the table's row an action is for: row, its
+place on the table (screen_action_row, from the first shown), or NONE for
+the chosen one */
+static short goat_action_index(short row, short first, short chosen)
+{
+	return row == NONE ? chosen : (short)(first + row);
+}
+
 /* an action of GOAT Settings' ("goat <what>"; row: the table's row it is
-for, NONE for the chosen one): FALSE if it did nothing */
+for, its place on the table, NONE for the chosen one): FALSE if it did
+nothing */
 int pc_menu_goat_action(struct widget_instance *widget, struct event_record *event, char const *name, short row,
 	int *deleted)
 {
@@ -1879,7 +1888,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	/* (A, or a click, on a HELP row with a link: its page) */
 	if ((!strcmp(name, "goat row") || !strcmp(name, "goat pick")) && goat.tab == GOAT_TAB_HELP)
 	{
-		index = row != NONE ? row : goat.chosen;
+		index = goat_action_index(row, goat.first, goat.chosen);
 		if (!goat_help_row(index))
 			return FALSE;
 		if (goat_help_open_line(&goat_help_at, (short)(goat.rows[index].help - 1)))
@@ -1891,7 +1900,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		return TRUE;
 	}
 	/* (A, or a click, on a page section's row: its page) */
-	index = row != NONE ? row : goat.chosen;
+	index = goat_action_index(row, goat.first, goat.chosen);
 	if ((!strcmp(name, "goat row") || !strcmp(name, "goat pick")) && goat_section_row(index))
 	{
 		goat.section = goat.rows[index].section;
@@ -1901,7 +1910,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		ui_play_audio_feedback_sound(SOUND_FORWARD);
 		return TRUE;
 	}
-	listed = goat_row_at(row != NONE ? row : goat.chosen);
+	listed = goat_row_at(goat_action_index(row, goat.first, goat.chosen));
 	if (!listed)
 		return FALSE;
 	if (listed->bind_kind != GOAT_BIND_NONE)
