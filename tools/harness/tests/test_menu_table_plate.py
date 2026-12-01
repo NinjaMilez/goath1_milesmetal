@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run  # noqa: E402
 
 TALL = "port/linux/game/menu_screen_tall.inc"
+SCREENS_C = "port/linux/src/menu_screens.c"
 SCREENS = "port/linux/include/menu_screens.h"
 CASES = ["dimmed", "pin-mark", "plate-look", "rows-top", "words", "heading", "list-place"]
 
@@ -51,16 +52,22 @@ NEGATIVE_CONTROLS = {
     "list-least-lost": ("columns > TALL_LIST_LEAST ? columns : TALL_LIST_LEAST", "columns", "list-place"),
     # the bar's room left out of the list's height: the list not centered with its buttons
     "bar-room-lost": ("(bar ? TALL_LIST_BAR_GAP + PROMPT_TOP + TALL_PROMPT_HEIGHT : 0)", "0", "list-place"),
+    # a list's rest="none" refused, as before (P29)
+    "list-rest-refused": (" || style == MENU_SCREEN_STYLE_LIST;", ";", "rest-fits"),
+    # rest="none" taken on any table
+    "rest-any-style": ("return rest == MENU_SCREEN_REST_FILL ||", "return 1 ||", "rest-fits"),
 }
 
 def generated(control=None):
     source = read(TALL)
+    code = (enum_with(read(SCREENS), "MENU_SCREEN_REST_NONE") + "\n\n" +
+            "\n\n".join(function(source, name) for name in
+                        ("tall_plate_dimmed", "tall_plate_pin_mark", "tall_plate_look", "tall_plate_rows_top",
+                         "tall_plate_words", "tall_plate_heading", "tall_list_place")) + "\n\n" +
+            enum_with(read(SCREENS), "MENU_SCREEN_STYLE_LIST") + "\n\n" + function(read(SCREENS_C), "table_rest_fits"))
     if control:
-        source = mutated(source, *NEGATIVE_CONTROLS[control][:2])
-    return (("under_test.inc", enum_with(read(SCREENS), "MENU_SCREEN_REST_NONE") + "\n\n" +
-             "\n\n".join(function(source, name) for name in
-                         ("tall_plate_dimmed", "tall_plate_pin_mark", "tall_plate_look", "tall_plate_rows_top",
-                          "tall_plate_words", "tall_plate_heading", "tall_list_place")) + "\n"),)
+        code = mutated(code, *NEGATIVE_CONTROLS[control][:2])
+    return (("under_test.inc", code + "\n"),)
 
 
 @pytest.mark.parametrize("case", CASES)

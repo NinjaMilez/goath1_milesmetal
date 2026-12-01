@@ -210,6 +210,14 @@ static void source_check(struct reader *reader, char const *source)
 }
 
 /* a number of an attribute's, from least to most (0, a problem) */
+/* whether a <table>'s rest suits its style: rest="none" (rows at rest with
+no plate, their words alone) is for tables of plates, style="plate" or a
+pop-up's style="list" */
+static boolean table_rest_fits(short rest, short style)
+{
+	return rest == MENU_SCREEN_REST_FILL || style == MENU_SCREEN_STYLE_PLATE || style == MENU_SCREEN_STYLE_LIST;
+}
+
 static short number_read(struct reader *reader, char const *text, char const *what, long least, long most)
 {
 	char *end = NULL;
@@ -661,8 +669,8 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 				reader_problem(reader, "a <table>'s rest is fill or none", NULL);
 			if (rest && !strcmp(rest, "none"))
 				table->rest = MENU_SCREEN_REST_NONE;
-			if (!reader->failed && table->rest != MENU_SCREEN_REST_FILL && table->style != MENU_SCREEN_STYLE_PLATE)
-				reader_problem(reader, "a <table> of rest=\"none\" is of style=\"plate\"", NULL);
+			if (!reader->failed && !table_rest_fits(table->rest, table->style))
+				reader_problem(reader, "a <table> of rest=\"none\" is of style=\"plate\" or \"list\"", NULL);
 		}
 	}
 	else if (parent_element == _element_table && !strcmp(name, "lane"))

@@ -204,14 +204,15 @@ draws every style as `stock`):
 - `plate`: each row a rounded plate (radius 10, navy at 0.6) in the place of
   its picture, 24 tall and 29 apart, from where the titles would be (there are
   none), its cells 14 in from its left. The focused plate is darker, with a
-  2 ring of the menus' blue. A heading has no plate. With `rest="none"` the
+  2 ring of the menus' blue. A heading has no plate. With `rest="none"` (a `plate` table's or a
+  `list` pop-up's) the
   rows not focused have no plate, their words alone (Custom Edition's lists);
   the focused row's plate is the only one (`tall_plate_look`). Its `strong`
   cells' words are Custom Edition's blue on a row at rest and its light
   grey (204) on the focused or chosen one (`tall_plate_words`), its headings the same blue
   (`tall_plate_heading`); under `style="folder"` tabs its rows start 9 under
   the folders' line (`tall_plate_rows_top`). `rest` is of a
-  `plate` table only.
+  `plate` table or a `list` pop-up.
 - `list`: a pop-up's table. Its rows are plates, in a box in the middle of the
   screen (corners 8.75, shaded navy, ringed blue), as wide as its columns or
   200 at least, as many rows as the source lists up to 10 (more scroll by

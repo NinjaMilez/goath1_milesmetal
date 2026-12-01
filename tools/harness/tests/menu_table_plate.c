@@ -111,6 +111,14 @@ static void list_place(void)
 	CHECK(x == 200 && width == 240 && top == 183 && rows_height == 82, "three rows with a bar are wrong");
 }
 
+static void rest_fits(void)
+{
+	CHECK(table_rest_fits(MENU_SCREEN_REST_NONE, MENU_SCREEN_STYLE_PLATE), "rest=none refused on a plate table");
+	CHECK(table_rest_fits(MENU_SCREEN_REST_NONE, MENU_SCREEN_STYLE_LIST), "rest=none refused on a list (P29)");
+	CHECK(!table_rest_fits(MENU_SCREEN_REST_NONE, MENU_SCREEN_STYLE_STOCK), "rest=none taken on a stock table");
+	CHECK(table_rest_fits(MENU_SCREEN_REST_FILL, MENU_SCREEN_STYLE_STOCK), "rest=fill refused on a stock table");
+}
+
 int main(int argc, char **argv)
 {
 	char const *name = argc > 1 ? argv[1] : "";
@@ -129,6 +137,8 @@ int main(int argc, char **argv)
 		heading();
 	else if (!strcmp(name, "list-place"))
 		list_place();
+	else if (!strcmp(name, "rest-fits"))
+		rest_fits();
 	else
 		return 2;
 	return 0;
