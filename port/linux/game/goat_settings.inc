@@ -410,6 +410,18 @@ static void goat_section_cell(short index, char const *column, struct menu_table
 	}
 }
 
+/* a page section's row's help: its section's own (help), else what it opens,
+"Opens HDR CALIBRATION." (its title), as pre-PR's submenu link */
+static void goat_section_help(char const *help, char const *title, char *value, unsigned long size)
+{
+	if (help && help[0])
+		snprintf(value, size, "%s", help);
+	else if (title && title[0])
+		snprintf(value, size, "Opens %s.", title);
+	else
+		value[0] = 0;
+}
+
 /* the chosen page section's row's panel: its title and its help (TRUE where
 they are its own) */
 static boolean goat_section_value(char const *name, char *value, unsigned long size)
@@ -421,7 +433,7 @@ static boolean goat_section_value(char const *name, char *value, unsigned long s
 	if (!strcmp(name, "goat.title"))
 		snprintf(value, size, "%s", section->title ? section->title : "");
 	else if (!strcmp(name, "goat.help"))
-		snprintf(value, size, "%s", section->help ? section->help : "");
+		goat_section_help(section->help, section->title, value, size);
 	else
 		return FALSE;
 	return TRUE;
