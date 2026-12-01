@@ -206,7 +206,11 @@ draws every style as `stock`):
   none), its cells 14 in from its left. The focused plate is darker, with a
   2 ring of the menus' blue. A heading has no plate. With `rest="none"` the
   rows not focused have no plate, their words alone (Custom Edition's lists);
-  the focused row's plate is the only one (`tall_plate_look`). `rest` is of a
+  the focused row's plate is the only one (`tall_plate_look`). Its `strong`
+  cells' words are Custom Edition's blue on a row at rest and white on the
+  focused or chosen one (`tall_plate_words`), its headings the same blue
+  (`tall_plate_heading`); under `style="folder"` tabs its rows start 9 under
+  the folders' line (`tall_plate_rows_top`). `rest` is of a
   `plate` table only.
 - `list`: a pop-up's table. Its rows are plates, in a box in the middle of the
   screen (corners 8.75, shaded navy, ringed blue), as wide as its columns or

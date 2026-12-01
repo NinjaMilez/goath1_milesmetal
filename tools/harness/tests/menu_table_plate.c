@@ -3,7 +3,8 @@ MENU_TABLE_PLATE.C (test)
 
 The plate and list helpers taken from menu_screen_tall.inc. The generated
 under_test.inc supplies tall_plate_dimmed, tall_plate_pin_mark,
-tall_plate_look (with menu_screens.h's enum menu_screen_rest) and
+tall_plate_look (with menu_screens.h's enum menu_screen_rest),
+tall_plate_rows_top, tall_plate_words, tall_plate_heading and
 tall_list_place.
 */
 
@@ -20,6 +21,11 @@ tall_list_place.
 #define TALL_LIST_BAR_GAP 8
 #define PROMPT_TOP 1
 #define TALL_PROMPT_HEIGHT 24
+#define TALL_TAB_HEIGHT 22
+#define TALL_FOLDER_HEIGHT 29
+#define TALL_FOLDER_ROWS_GAP 9
+#define TALL_CONTROL_WORDS_BLUE 0x2895FFFFUL
+#define TALL_HEADING_COLOR 0x6F9CD0FFUL
 
 #include "under_test.inc"
 
@@ -57,6 +63,37 @@ static void plate_look(void)
 		edge == TALL_PLATE_EDGE, "the focused row of rest=none is not on its ringed plate");
 }
 
+static void rows_top(void)
+{
+	/* (under folders, rest="none": the strip's top, half the tab and the
+	folder, then the gap: 46 + 26 + 9) */
+	CHECK(tall_plate_rows_top(MENU_SCREEN_REST_NONE, TRUE, 74, 46) == 81, "rest=none's rows not under the folders' gap");
+	CHECK(tall_plate_rows_top(MENU_SCREEN_REST_NONE, TRUE, 80, 52) == 87, "the strip's own top not followed");
+	CHECK(tall_plate_rows_top(MENU_SCREEN_REST_NONE, FALSE, 74, 46) == 74, "rest=none's rows moved with no folders");
+	CHECK(tall_plate_rows_top(MENU_SCREEN_REST_FILL, TRUE, 74, 46) == 74, "rest=fill's rows moved under folders");
+}
+
+static void words(void)
+{
+	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, TRUE, 0, 0) == TALL_CONTROL_WORDS_BLUE,
+		"a resting strong cell of rest=none is not blue");
+	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, TRUE, 1, 0) == 0xFFFFFFFFUL,
+		"the focused strong cell of rest=none is not white");
+	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, TRUE, 2, 0) == 0xFFFFFFFFUL,
+		"the chosen strong cell of rest=none is not white");
+	CHECK(tall_plate_words(MENU_SCREEN_REST_FILL, TRUE, 0, 0) == 0xFFFFFFFFUL,
+		"a resting strong cell of rest=fill is not white");
+	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, FALSE, 0, 0) == 0, "a plain cell is given a color");
+	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, TRUE, 0, 0x11223344UL) == 0x11223344UL,
+		"a cell's own color is not kept");
+}
+
+static void heading(void)
+{
+	CHECK(tall_plate_heading(MENU_SCREEN_REST_NONE) == TALL_CONTROL_WORDS_BLUE, "rest=none's heading not blue");
+	CHECK(tall_plate_heading(MENU_SCREEN_REST_FILL) == TALL_HEADING_COLOR, "rest=fill's heading changed");
+}
+
 static void list_place(void)
 {
 	short x, width, top, rows_height;
@@ -81,6 +118,12 @@ int main(int argc, char **argv)
 		pin_mark();
 	else if (!strcmp(name, "plate-look"))
 		plate_look();
+	else if (!strcmp(name, "rows-top"))
+		rows_top();
+	else if (!strcmp(name, "words"))
+		words();
+	else if (!strcmp(name, "heading"))
+		heading();
 	else if (!strcmp(name, "list-place"))
 		list_place();
 	else

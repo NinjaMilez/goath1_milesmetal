@@ -1,5 +1,6 @@
 """A <table>'s plate and list styles in the tall layout (port/linux/game/menu_screen_tall.inc): a disabled row's
-words dimmed, a row's pin mark, a plate's look (rest="none": the focused row's plate the only one), a list's place in
+words dimmed, a row's pin mark, a plate's look (rest="none": the focused row's plate the only one; its rows under folders by their gap, its strong
+words and headings Custom Edition's blue at rest), a list's place in
 the middle of the screen."""
 
 import sys
@@ -13,7 +14,7 @@ from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 
 TALL = "port/linux/game/menu_screen_tall.inc"
 SCREENS = "port/linux/include/menu_screens.h"
-CASES = ["dimmed", "pin-mark", "plate-look", "list-place"]
+CASES = ["dimmed", "pin-mark", "plate-look", "rows-top", "words", "heading", "list-place"]
 
 # a fault in the code and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -30,6 +31,18 @@ NEGATIVE_CONTROLS = {
                        "plate-look"),
     # the focused plate's ring lost
     "ring-lost": ("*edge = focused ? TALL_PLATE_EDGE : 0.0f;", "*edge = 0.0f;", "plate-look"),
+    # rows under folders moved for rest=fill too
+    "rows-any-rest": ("if (rest == MENU_SCREEN_REST_NONE && folders)", "if (folders)", "rows-top"),
+    # rows under folders without the gap
+    "rows-gap-lost": ("+ TALL_FOLDER_ROWS_GAP);", ");", "rows-top"),
+    # the focused label blue as well
+    "words-focus-blue": ("&& frame == 0 ? TALL_CONTROL_WORDS_BLUE", "? TALL_CONTROL_WORDS_BLUE", "words"),
+    # rest=fill's labels blue too
+    "words-any-rest": ("rest == MENU_SCREEN_REST_NONE && frame == 0", "frame == 0", "words"),
+    # a cell's own color overridden
+    "words-own-lost": ("unsigned long color)\n{\n\tif (color)\n\t\treturn color;", "unsigned long color)\n{", "words"),
+    # headings left their dim blue
+    "heading-kept": ("rest == MENU_SCREEN_REST_NONE ? TALL_CONTROL_WORDS_BLUE", "0 ? TALL_CONTROL_WORDS_BLUE", "heading"),
     # a list of more rows than fit not clamped: taller than the screen
     "list-unclamped": ("listed > TALL_LIST_MOST ? TALL_LIST_MOST : listed", "listed", "list-place"),
     # a list narrower than the least
@@ -44,7 +57,8 @@ def generated(control=None):
         source = mutated(source, *NEGATIVE_CONTROLS[control][:2])
     return (("under_test.inc", enum_with(read(SCREENS), "MENU_SCREEN_REST_NONE") + "\n\n" +
              "\n\n".join(function(source, name) for name in
-                         ("tall_plate_dimmed", "tall_plate_pin_mark", "tall_plate_look", "tall_list_place")) + "\n"),)
+                         ("tall_plate_dimmed", "tall_plate_pin_mark", "tall_plate_look", "tall_plate_rows_top",
+                          "tall_plate_words", "tall_plate_heading", "tall_list_place")) + "\n"),)
 
 
 @pytest.mark.parametrize("case", CASES)

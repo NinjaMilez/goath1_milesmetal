@@ -79,6 +79,9 @@ each side, wider by the dot's room while marked, at least a gap apart */
 #define TALL_FOLDER_DOT_COLOR 0xFF2996FFUL
 #define TALL_FOLDER_PAD 12
 #define TALL_FOLDER_GAP 2
+/* (a table of plates of rest="none" under folders: its rows under the
+folders' line by a gap of their own, as Custom Edition's lists are) */
+#define TALL_FOLDER_ROWS_GAP 9
 #define TALL_FOLDER_DOT_ROOM ((short)(TALL_FOLDER_DOT_GAP + 2.0f * TALL_FOLDER_DOT))
 /* the table: its left and width, its titles' top, the line under them, the
 rows' top, height and step, the bottom they end over (the panel's) */
@@ -1293,6 +1296,36 @@ static boolean tall_plate_look(short rest, boolean focused, unsigned long *fill,
 	return TRUE;
 }
 
+/* where a table of plates' rows start: from where the titles would be
+(titles_top), or, rest="none" under folders, TALL_FOLDER_ROWS_GAP under the
+folders' line (the strip from tabs_top) */
+static short tall_plate_rows_top(short rest, boolean folders, short titles_top, short tabs_top)
+{
+	if (rest == MENU_SCREEN_REST_NONE && folders)
+		return (short)(tabs_top + (TALL_TAB_HEIGHT + TALL_FOLDER_HEIGHT + 1) / 2 + TALL_FOLDER_ROWS_GAP);
+	return titles_top;
+}
+
+/* a table of plates' cell's words' color as Custom Edition's lists have
+them in a table of rest="none": a strong cell's blue on a row at rest
+(frame 0), white on the focused or the chosen; else the cell's own color
+(0 none) or a strong cell's white */
+static unsigned long tall_plate_words(short rest, boolean strong, short frame, unsigned long color)
+{
+	if (color)
+		return color;
+	if (!strong)
+		return 0;
+	return rest == MENU_SCREEN_REST_NONE && frame == 0 ? TALL_CONTROL_WORDS_BLUE : 0xFFFFFFFFUL;
+}
+
+/* a table of plates' heading's color: Custom Edition's blue in a table of
+rest="none", else dimmer than the rows under it */
+static unsigned long tall_plate_heading(short rest)
+{
+	return rest == MENU_SCREEN_REST_NONE ? TALL_CONTROL_WORDS_BLUE : TALL_HEADING_COLOR;
+}
+
 /* a row's pin mark as it is drawn: 0 none, 1 hollow (unpinned, while its
 row is focused), 2 filled (pinned) */
 static short tall_plate_pin_mark(short pin, int focused)
@@ -1461,7 +1494,8 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 	/* (plates from where the titles would be, a step apart) */
 	if (tall->plates)
 	{
-		tall->rows_y = (short)(TALL_TITLES_Y + tall->drop);
+		tall->rows_y = tall_plate_rows_top(tall->table->rest, tall->folders, (short)(TALL_TITLES_Y + tall->drop),
+			(short)(TALL_TABS_Y + tall->drop));
 		tall->row_step = TALL_PLATE_STEP;
 		tall->row_count = (short)MIN(TALL_MAXIMUM_ROWS, (tall_rows_bottom(tall) - tall->rows_y +
 			tall->row_step - tall->row_height) / tall->row_step);
@@ -3601,7 +3635,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		{
 			pc_menu_text_fit(row->heading, words, tall_width(tall, row->heading));
 			/* (dimmer than the rows under it, a section's label, not a row) */
-			tall_color(tall, row->heading, TALL_HEADING_COLOR);
+			tall_color(tall, row->heading, tall->plates ? tall_plate_heading(tall->table->rest) : TALL_HEADING_COLOR);
 		}
 		for (column_index = 0; column_index < tall->column_count; column_index++)
 		{
@@ -3676,6 +3710,12 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 			{
 				unsigned long color = cell.color ? cell.color :
 					column->block->cell == MENU_SCREEN_CELL_STRONG ? 0xFFFFFFFFUL : 0;
+
+				/* (a table of plates of rest="none"'s, Custom Edition's
+				blue at rest) */
+				if (tall->plates)
+					color = tall_plate_words(tall->table->rest, column->block->cell == MENU_SCREEN_CELL_STRONG,
+						row->row->animation.current_frame_index, cell.color);
 
 				/* (a row not enabled's words, toward its plate) */
 				if (tall->plates && disabled)
