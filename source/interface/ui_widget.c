@@ -9358,7 +9358,14 @@ static void ui_widgets_process_mouse(
 					if (ui_mouse_targets[index].kind != _ui_mouse_target_button)
 						break;
 				}
-				if (index == ui_mouse_target_count)
+				/* port: (a click outside a list pop-up's box is its B:
+				menu_screen_click_outside) */
+				if (!ui_mouse_pointer_is_touch &&
+					menu_screen_click_outside(ui_mouse_menu(), ui_mouse_click_x, ui_mouse_click_y))
+				{
+					ui_mouse_press(_gamepad_analog_button_b);
+				}
+				else if (index == ui_mouse_target_count)
 					ui_mouse_press(_gamepad_analog_button_a);
 			}
 		}

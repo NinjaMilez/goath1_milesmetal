@@ -2792,6 +2792,14 @@ boolean menu_screen_pointer_keeps_cue(struct widget_instance *widget)
 	return tall && tall_pointer_keeps_cue(widget, tall->detail, tall->detail_bar);
 }
 
+boolean menu_screen_click_outside(struct widget_instance *screen, short x, short y)
+{
+	struct screen_open *open = screen ? screen_open_of(widget_instance_get_topmost_parent(screen)) : NULL;
+	struct screen_tall *tall = open ? tall_of(open) : NULL;
+
+	return tall && tall_list_outside(tall, x, y);
+}
+
 boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x, short y)
 {
 	struct screen_tall *tall = menu_screen_scrolling(screen);

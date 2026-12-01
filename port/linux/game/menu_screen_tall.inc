@@ -699,6 +699,9 @@ struct screen_tall
 	/* (<buttons style="frame">'s, not on a touchscreen) */
 	boolean framed;
 	short list_x, list_width, list_top, list_rows_height, list_bar_y;
+	/* (a pop-up's buttons' width in all, side by side in the middle:
+	tall_bar_lay_out; 0 for none) */
+	short list_buttons;
 	struct widget_instance *table_bar;
 	struct screen_prompt table_button;
 	struct menu_table_view view;
@@ -2450,6 +2453,7 @@ static void tall_bar_lay_out(struct screen_tall *tall, unsigned long shown)
 
 		for (index = 0; index < count; index++)
 			total = (short)(total + (index ? TALL_PROMPT_GAP : 0) + widths[index]);
+		tall->list_buttons = total;
 		place = (short)(320 - total / 2);
 		for (index = 0; index < count; index++)
 		{
@@ -5336,15 +5340,65 @@ static void tall_frame_draw(struct screen_tall *tall, struct widget_instance con
 		menu_shape_band(left, (real)offset.y + top[index], right, (real)offset.y + bottom[index], from[index], to[index]);
 }
 
+/* a pop-up's box across: its rows (from x0 to x1, placed at list_x of the
+640 wide screen) and its buttons (buttons wide in all, about the screen's
+middle), whichever is wider at each side */
+static void tall_list_across(real x0, real x1, short list_x, short buttons, real *left, real *right)
+{
+	real middle = x0 - (real)list_x + 320.0f;
+
+	*left = MIN(x0, middle - (real)(buttons / 2));
+	*right = MAX(x1, middle + (real)((buttons + 1) / 2));
+}
+
+/* a pop-up's box (left, top, right, foot): round its rows (from x0 to x1,
+its first's top y0, rows_height tall), its bar's room under them while it
+shows a prompt (bar) and its buttons (buttons wide), a pad past each side */
+static void tall_list_box_place(real x0, real y0, real x1, short list_x, short buttons, real rows_height,
+	boolean bar, real box[4])
+{
+	real foot = y0 + rows_height + (bar ? (real)(TALL_LIST_BAR_GAP + PROMPT_TOP + TALL_PROMPT_HEIGHT) : 0.0f);
+
+	tall_list_across(x0, x1, list_x, (short)(bar ? buttons : 0), &x0, &x1);
+	box[0] = x0 - TALL_LIST_PAD;
+	box[1] = y0 - TALL_LIST_PAD;
+	box[2] = x1 + TALL_LIST_PAD;
+	box[3] = foot + TALL_LIST_PAD;
+}
+
+/* whether a place is outside a box (left, top, right, foot) */
+static boolean tall_place_outside(real x, real y, real const box[4])
+{
+	return x < box[0] || x >= box[2] || y < box[1] || y >= box[3];
+}
+
 /* a pop-up's box behind its rows (from x0 to x1, its first's top y0) and
-its bar's room under them while it shows a prompt: one shaded box */
+its bar's room under them while it shows a prompt, across its buttons too:
+one shaded box */
 static void tall_list_box_draw(struct screen_tall const *tall, real x0, real y0, real x1)
 {
-	real foot = y0 + (real)tall->list_rows_height + (tall->bar && tall->bar_shown ?
-		(real)(TALL_LIST_BAR_GAP + PROMPT_TOP + TALL_PROMPT_HEIGHT) : 0.0f);
+	real box[4];
 
-	menu_shape_shaded_box(x0 - TALL_LIST_PAD, y0 - TALL_LIST_PAD, x1 + TALL_LIST_PAD, foot + TALL_LIST_PAD,
-		TALL_LIST_RADIUS, TALL_PLATE_EDGE, TALL_LIST_TOP, TALL_LIST_FOOT, TALL_PLATE_RING);
+	tall_list_box_place(x0, y0, x1, tall->list_x, tall->list_buttons, (real)tall->list_rows_height,
+		tall->bar && tall->bar_shown, box);
+	menu_shape_shaded_box(box[0], box[1], box[2], box[3], TALL_LIST_RADIUS, TALL_PLATE_EDGE, TALL_LIST_TOP,
+		TALL_LIST_FOOT, TALL_PLATE_RING);
+}
+
+/* whether a place (the pointer's) is outside a pop-up's box as it is drawn
+(FALSE on a screen with none) */
+static boolean tall_list_outside(struct screen_tall *tall, short x, short y)
+{
+	struct widget_instance *first = tall->row_count && tall->rows[0].row && tall->rows[0].row->visible ?
+		tall->rows[0].row : tall->empty;
+	struct screen_box *at = tall->listing && first ? tall_box_of(tall, first) : NULL;
+	real box[4];
+
+	if (!at)
+		return FALSE;
+	tall_list_box_place((real)at->at_x, (real)at->at_y, (real)(at->at_x + tall_width(tall, first)), tall->list_x,
+		tall->list_buttons, (real)tall->list_rows_height, tall->bar && tall->bar_shown, box);
+	return tall_place_outside((real)x, (real)y, box);
 }
 
 /* a table of plates' plates, each drawn as its row's widget is, under its

@@ -164,6 +164,9 @@ boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x,
 last as it was (ui_widget.c's ui_mouse_give_focus): a tall screen's
 <header detail-do> link, which the d-pad's cue keeps */
 boolean menu_screen_pointer_keeps_cue(struct widget_instance *widget);
+/* a click on nothing at a place on a screen (ui_widget.c): outside a list
+pop-up's box, which B then closes (TRUE: so) */
+boolean menu_screen_click_outside(struct widget_instance *screen, short x, short y);
 /* B or Back on the screen: its back action run (TRUE), else FALSE for the
 engine to take the event */
 boolean menu_screen_back(struct widget_instance *screen, struct event_record *event, boolean *deleted);
