@@ -3839,6 +3839,15 @@ static boolean tall_wheel_scrolls(boolean over_rows, char const *wheel)
 	return over_rows || wheel != NULL;
 }
 
+/* a table row's frame: none a heading's; 2 the chosen row's while marked;
+1 the engine's focus on a table that does not scroll (one of
+scroll="pixel" keeps its focus on the chosen row's slot, or on the nearest
+end's while the wheel has it out of sight, no row to mark then); else 0 */
+static short tall_row_frame(boolean heading, boolean marked, boolean focused, boolean scrolls)
+{
+	return (short)(heading ? 0 : marked ? 2 : focused && !scrolls ? 1 : 0);
+}
+
 /* a table of scroll="pixel"'s thumb, in the screen's units: its x, its top
 along its track (the rows window, from its top), its height and the
 track's; FALSE while its rows fit in the window (no thumb) */
@@ -4179,9 +4188,9 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		/* (the game chosen marked while the focus is on the rows, the
 		pointer's or the keyboard's; with a controller's prompts not while
 		it is on another block, which alone looks focused then) */
-		row->row->animation.current_frame_index = (short)(heading ? 0 : row_index == view->chosen &&
-			(focused != NONE || view->hover || halo_keyboard_prompts() || ui_widget_port_pointer_focused()) ? 2 :
-			row_focused ? 1 : 0);
+		row->row->animation.current_frame_index = tall_row_frame(heading, row_index == view->chosen &&
+			(focused != NONE || view->hover || halo_keyboard_prompts() || ui_widget_port_pointer_focused()),
+			row_focused, tall->scrolls);
 		if (tall->lanes > 1)
 			row->row->animation.current_frame_index = (short)((state == MENU_TABLE_ROW_MARKED ? 2 : 0) + row_focused);
 		if (heading)

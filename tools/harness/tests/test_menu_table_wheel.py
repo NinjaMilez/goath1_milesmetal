@@ -10,9 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
 
 SOURCE = "port/linux/game/menu_screen_tall.inc"
-FUNCTIONS = ("tall_wheel_rows", "tall_wheel_scrolls")
+FUNCTIONS = ("tall_wheel_rows", "tall_wheel_scrolls", "tall_row_frame")
 DEFINES = "#define TALL_WHEEL_MOST_ROWS 5\n\n"
-CASES = ["unset", "rows", "up", "anywhere"]
+CASES = ["unset", "rows", "up", "anywhere", "frames"]
 RULE = "MIN(MAX(rows, 1), TALL_WHEEL_MOST_ROWS)"
 
 # a fault in the code, and the case that must catch it
@@ -33,6 +33,12 @@ NEGATIVE_CONTROLS = {
     "always": ("return over_rows || wheel != NULL;", "return TRUE;", "anywhere"),
     # a table with a wheel scrolling only off its rows
     "off-only": ("return over_rows || wheel != NULL;", "return over_rows != (wheel != NULL);", "anywhere"),
+    # the focus slot plated on a scrolling table, as the split had it (P22)
+    "slot-plated": ("focused && !scrolls ? 1", "focused ? 1", "frames"),
+    # no table plating its focus
+    "focus-never": ("focused && !scrolls ? 1", "FALSE ? 1", "frames"),
+    # the chosen row not marked
+    "chosen-unmarked": ("marked ? 2 :", "", "frames"),
 }
 
 

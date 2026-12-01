@@ -45,6 +45,17 @@ static void anywhere(void)
 	CHECK(tall_wheel_scrolls(TRUE, "3"), "a table with a wheel does not scroll at the wheel over its rows");
 }
 
+static void frames(void)
+{
+	CHECK(tall_row_frame(FALSE, TRUE, TRUE, TRUE) == 2, "the chosen row of a scrolling table is not marked");
+	CHECK(tall_row_frame(FALSE, TRUE, FALSE, FALSE) == 2, "the chosen row is not marked");
+	CHECK(tall_row_frame(FALSE, FALSE, TRUE, TRUE) == 0,
+		"a scrolling table plates its focus slot with the chosen row out of sight (P22)");
+	CHECK(tall_row_frame(FALSE, FALSE, TRUE, FALSE) == 1, "a table that does not scroll does not plate its focus");
+	CHECK(tall_row_frame(TRUE, TRUE, TRUE, FALSE) == 0, "a heading is plated");
+	CHECK(tall_row_frame(FALSE, FALSE, FALSE, FALSE) == 0, "a row neither chosen nor focused is plated");
+}
+
 int main(int argc, char **argv)
 {
 	char const *name = argc > 1 ? argv[1] : "";
@@ -57,6 +68,8 @@ int main(int argc, char **argv)
 		up();
 	else if (!strcmp(name, "anywhere"))
 		anywhere();
+	else if (!strcmp(name, "frames"))
+		frames();
 	else
 		return 2;
 	return 0;
