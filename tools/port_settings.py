@@ -10377,6 +10377,12 @@ GOAT_HELP = {
 # sub-page under PICTURE: page="true" on its model section, which menu_model.c's model_row must know)
 GOAT_SECTION_PAGES = {"HDR CALIBRATION"}
 
+# (sections a GOAT tab shows on one page, opened from one row, as pre-PR Settings' sub-pages (its settings_spec rows'
+# submenu): by tab, the page's title and its sections, which must follow each other; the page a section of its own
+# (page="true") before them, each of them inside="true", which menu_model.c's model_row must know)
+GOAT_SECTION_GROUPS = {"GRAPHICS": {"ADVANCED GRAPHICS": ("DETAIL", "LIGHTING", "MOTION"),
+                                    "PERFORMANCE TOOLS": ("TIMINGS", "BENCHMARK")}}
+
 
 def goat_help(folder: str, key: str):
     """a row's help as a GOAT tab gives it (GOAT_HELP), else None: the page row's is shown"""
@@ -10501,9 +10507,16 @@ def _model_goat() -> list:
     for tab, sections, links in GOAT_TABS:
         inner = []
         binds = GOAT_BINDS.get(tab, {})
+        grouped = {title: page for page, titles in GOAT_SECTION_GROUPS.get(tab, {}).items() for title in titles}
+        opened = set()
         for index, (title, rows) in enumerate(goat_tab_rows(sections)):
+            page = grouped.get(title)
+            if page and page not in opened:
+                opened.add(page)
+                inner += _model_element("section", [("key", f"page_{index}"), ("title", page), ("page", "true")])
             inner += _model_element("section", [("key", f"section_{index}"), ("title", title),
-                                                ("page", "true" if title in GOAT_SECTION_PAGES else None)])
+                                                ("page", "true" if title in GOAT_SECTION_PAGES else None),
+                                                ("inside", "true" if page else None)])
             inner += [f"\t\t<row{attributes([('key', key), ('kind', 'ref'), ('open', screen),
                                                 ('label', label),
                                                 ('help', goat_help(folders[screen], key))])}/>"

@@ -811,7 +811,8 @@ def _goat_hdr_calibration_problems(tabs, pages_sections, model_sections):
         problems.append("not the HDR calibration rows")
     if "HDR CALIBRATION" not in pages_sections:
         problems.append("not a page")
-    if any(title != "HDR CALIBRATION" and page == "true" for title, page in model_sections):
+    groups = {page for pages in port_settings.GOAT_SECTION_GROUPS.values() for page in pages}
+    if any(title != "HDR CALIBRATION" and title not in groups and page == "true" for title, page in model_sections):
         problems.append("another section is a page")
     return problems
 
@@ -834,6 +835,53 @@ def test_goat_hdr_calibration():
     assert _goat_hdr_calibration_problems(port_settings.GOAT_TABS, set(), sections) == ["not a page"]
     assert _goat_hdr_calibration_problems(port_settings.GOAT_TABS, port_settings.GOAT_SECTION_PAGES,
                                           sections + [("FRAME RATE", "true")]) == ["another section is a page"]
+
+
+def _goat_group_problems(screen):
+    """what keeps a GOAT tab's model screen (its sections: title, page, inside) from pre-PR Settings' sub-pages
+    (GOAT_SECTION_GROUPS): each page a section of page="true" right before its sections, they inside="true" and
+    together; no other section inside"""
+    problems = []
+    titles = [title for title, _, _ in screen]
+    for page, inside in port_settings.GOAT_SECTION_GROUPS.get("GRAPHICS", {}).items():
+        if page not in titles:
+            problems.append(f"no {page}")
+            continue
+        at = titles.index(page)
+        if screen[at][1] != "true":
+            problems.append(f"{page} not a page")
+        if titles[at + 1:at + 1 + len(inside)] != list(inside):
+            problems.append(f"{page}'s sections not after it")
+        elif any(entry[2] != "true" for entry in screen[at + 1:at + 1 + len(inside)]):
+            problems.append(f"{page}'s sections not inside")
+    held = {title for pages in port_settings.GOAT_SECTION_GROUPS.values() for inside in pages.values()
+            for title in inside}
+    if any(entry[2] == "true" and entry[0] not in held for entry in screen):
+        problems.append("another section inside")
+    return problems
+
+
+def test_goat_section_groups():
+    """GRAPHICS's ADVANCED GRAPHICS and PERFORMANCE TOOLS are sub-pages as pre-PR's (DETAIL, LIGHTING, MOTION;
+    TIMINGS, BENCHMARK); no other tab has a section inside; negative controls: the page not a page, a section moved
+    out, one not inside, and another section inside"""
+    model = ElementTree.fromstring("".join(port_settings._model_goat()[1:]))
+    screens = {screen.get("tab"): [(section.get("title"), section.get("page"), section.get("inside"))
+                                   for section in screen.iter("section")] for screen in model.iter("screen")}
+    graphics = screens["GRAPHICS"]
+    assert _goat_group_problems(graphics) == []
+    assert [title for title, _, _ in graphics] == ["QUALITY", "ADVANCED GRAPHICS", "DETAIL", "LIGHTING", "MOTION",
+                                                   "PERFORMANCE", "PERFORMANCE TOOLS", "TIMINGS", "BENCHMARK"]
+    assert all(inside is None for tab, sections in screens.items() if tab != "GRAPHICS"
+               for _, _, inside in sections)
+    flat = [(title, None if title == "ADVANCED GRAPHICS" else page, inside) for title, page, inside in graphics]
+    assert _goat_group_problems(flat) == ["ADVANCED GRAPHICS not a page"]
+    moved = [entry for entry in graphics if entry[0] != "MOTION"] + [entry for entry in graphics if entry[0] == "MOTION"]
+    assert _goat_group_problems(moved) == ["ADVANCED GRAPHICS's sections not after it"]
+    loose = [(title, page, None if title == "LIGHTING" else inside) for title, page, inside in graphics]
+    assert _goat_group_problems(loose) == ["ADVANCED GRAPHICS's sections not inside"]
+    extra = [(title, page, "true" if title == "QUALITY" else inside) for title, page, inside in graphics]
+    assert _goat_group_problems(extra) == ["another section inside"]
 
 
 def test_goat_tabs():
