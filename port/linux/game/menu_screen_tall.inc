@@ -143,6 +143,13 @@ gap from the rows, its width, its least height and its colour (ARGB) */
 #define TALL_THUMB_WIDTH 2.0f
 #define TALL_THUMB_LEAST 16.0f
 #define TALL_THUMB_COLOR 0xAA2299FFUL
+/* (the thumb's grip: past its drawn width, this much more to its right that
+a press takes it in; its width while the pointer is on it or its grip, or
+it is held, so that it reads as one to take, grown and shrunk over
+TALL_THUMB_GROW_MS) */
+#define TALL_THUMB_GRIP 6.0f
+#define TALL_THUMB_WIDE 5.0f
+#define TALL_THUMB_GROW_MS 90.0f
 #define TALL_PLATE_CELLS_X 14
 #define TALL_PLATE_RADIUS 10.0f
 #define TALL_PLATE_FILL 0x99000021UL
@@ -702,6 +709,8 @@ struct screen_tall
 	boolean thumb_held, pointer_was_held;
 	short thumb_y0;
 	real thumb_top0;
+	/* (how wide its thumb is grown: 0 its own width, 1 TALL_THUMB_WIDE) */
+	real thumb_wide;
 	/* its lanes: how many, the rows each has, and each one's block, panel,
 	title and detail; the panel across them all, while a lane's label has
 	no value (one lane then) */
@@ -1673,6 +1682,7 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 	tall->shift = 0;
 	tall->frame_at = 0;
 	tall->thumb_held = FALSE;
+	tall->thumb_wide = 0.0f;
 	if (tall->scrolls)
 		tall->row_count = (short)MIN(TALL_MAXIMUM_ROWS, tall->row_count + 1);
 	/* (a pop-up's: its most rows, in the middle; tall_list_frame moves them
@@ -3815,6 +3825,26 @@ static boolean tall_thumb_place(struct screen_tall *tall, real *x, real *top, re
 	return TRUE;
 }
 
+/* whether the pointer (pointer_x, and along: its y from the track's top) is
+on a table of scroll="pixel"'s thumb at x or its grip: from TALL_THUMB_GAP
+left of it to TALL_THUMB_GRIP right of its drawn width, along its track */
+static boolean tall_thumb_on(real x, real track, real pointer_x, real along)
+{
+	return pointer_x >= x - TALL_THUMB_GAP && pointer_x < x + TALL_THUMB_WIDTH + TALL_THUMB_GRIP &&
+		along >= 0.0f && along < track;
+}
+
+/* a thumb's growth (wide, 0 to 1) a frame on, toward 1 while it is on
+(wanted) and 0 while not, elapsed milliseconds after the last: the whole
+way in TALL_THUMB_GROW_MS, at once for no time known */
+static real tall_thumb_grow(real wide, boolean wanted, long elapsed)
+{
+	real want = wanted ? 1.0f : 0.0f;
+	real step = elapsed > 0 ? (real)elapsed / TALL_THUMB_GROW_MS : 1.0f;
+
+	return want > wide ? MIN(want, wide + step) : MAX(want, wide - step);
+}
+
 /* a table of scroll="pixel"'s thumb taken by a left press on it or on its
 track (the thumb's middle then under the pointer), then dragged until let
 go: the view put where the thumb is (its source's scroll_to) */
@@ -3827,7 +3857,16 @@ static void tall_thumb_frame(struct screen_tall *tall, struct menu_table_view co
 	real x, top, height, track, range;
 
 	tall->pointer_was_held = read && held;
-	if (!read || !held || !tall_thumb_place(tall, &x, &top, &height, &track))
+	if (!tall_thumb_place(tall, &x, &top, &height, &track))
+	{
+		tall->thumb_held = FALSE;
+		tall->thumb_wide = 0.0f;
+		return;
+	}
+	/* (wider while the pointer is on it or its grip, or it is held) */
+	tall->thumb_wide = tall_thumb_grow(tall->thumb_wide, tall->thumb_held || (read &&
+		tall_thumb_on(x, track, (real)pointer_x, (real)(pointer_y - tall->rows_y))), view->elapsed);
+	if (!read || !held)
 	{
 		tall->thumb_held = FALSE;
 		return;
@@ -3837,11 +3876,8 @@ static void tall_thumb_frame(struct screen_tall *tall, struct menu_table_view co
 		real along = (real)(pointer_y - tall->rows_y);
 
 		/* (pressed there: not a press that began elsewhere and came) */
-		if (!pressed || (real)pointer_x < x - TALL_THUMB_GAP ||
-			(real)pointer_x >= x + TALL_THUMB_WIDTH + TALL_THUMB_GAP || along < 0.0f || along >= track)
-		{
+		if (!pressed || !tall_thumb_on(x, track, (real)pointer_x, along))
 			return;
-		}
 		tall->thumb_held = TRUE;
 		tall->thumb_y0 = pointer_y;
 		tall->thumb_top0 = along >= top && along < top + height ? top : along - height / 2.0f;
@@ -3862,7 +3898,7 @@ static void tall_thumb_draw(struct screen_tall *tall, struct widget_instance con
 		return;
 	base = (real)(offset.y + body->vertical_offset - box->at_y + tall->rows_y);
 	menu_shape_caret((real)(offset.x + body->horizontal_offset - box->at_x) + x, base + top, base + top + height,
-		TALL_THUMB_WIDTH, TALL_THUMB_COLOR);
+		TALL_THUMB_WIDTH + (TALL_THUMB_WIDE - TALL_THUMB_WIDTH) * tall->thumb_wide, TALL_THUMB_COLOR);
 }
 
 /* a table of scroll="pixel"'s rows after they are placed: drawn up by the
