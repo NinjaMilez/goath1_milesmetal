@@ -204,7 +204,8 @@ draws every style as `stock`):
 - `plate`: each row a rounded plate (radius 10, navy at 0.6) in the place of
   its picture, 24 tall and 29 apart, from where the titles would be (there are
   none), its cells 14 in from its left. The focused plate is darker, with a
-  2 ring of the menus' blue. A heading has no plate. With `rest="none"` (a `plate` table's or a
+  2 ring of the menus' blue, and stands that 2 out of its row on every side
+  (`tall_plate_grow`; joined to a panel, on all but its joined side). A heading has no plate. With `rest="none"` (a `plate` table's or a
   `list` pop-up's) the
   rows not focused have no plate, their words alone (Custom Edition's lists);
   the focused row's plate is the only one (`tall_plate_look`). Its `strong`

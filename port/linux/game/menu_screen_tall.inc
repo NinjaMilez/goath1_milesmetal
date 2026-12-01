@@ -1341,6 +1341,18 @@ static boolean tall_plate_look(short rest, boolean focused, unsigned long *fill,
 	return TRUE;
 }
 
+/* a plate's box as it is drawn: grown by its ring's edge on every side
+(the focused plate's, TALL_PLATE_EDGE: Custom Edition's focused tab stands
+out of the rows, 28 units tall on rows of 24); a plate of no ring (edge 0)
+its row's own */
+static void tall_plate_grow(real edge, real *x0, real *y0, real *x1, real *y1)
+{
+	*x0 -= edge;
+	*y0 -= edge;
+	*x1 += edge;
+	*y1 += edge;
+}
+
 /* where a table of plates' rows start: from where the titles would be
 (titles_top), or, rest="none" under folders, TALL_FOLDER_ROWS_GAP under the
 folders' line (the strip from tabs_top) */
@@ -4957,7 +4969,7 @@ static boolean tall_join(struct screen_tall *tall, struct widget_instance const 
 	struct screen_panel const *panel = tall_join_panel(tall);
 	struct widget_instance *focused = tall->body ? tall->body->focused_child : NULL;
 	struct screen_box *box, *row_box, *panel_box;
-	real base_x, base_y, tab_x0, tab_x1, tab_y0, tab_y1, x0, y0;
+	real base_x, base_y, tab_x0, tab_x1, tab_y0, tab_y1, x0, y0, joined_x1;
 	short index;
 
 	if (!panel || !focused || !focused->visible || !(box = tall_box_of(tall, widget)) ||
@@ -4975,6 +4987,9 @@ static boolean tall_join(struct screen_tall *tall, struct widget_instance const 
 	tab_x1 = tab_x0 + (real)tall_width(tall, focused);
 	tab_y0 = base_y + (real)(row_box->at_y - tall->shift);
 	tab_y1 = tab_y0 + (real)tall->row_height;
+	/* (grown as a focused plate is, but at its right, run into the panel) */
+	joined_x1 = tab_x1;
+	tall_plate_grow(TALL_PLATE_EDGE, &tab_x0, &tab_y0, &joined_x1, &tab_y1);
 	x0 = base_x + (real)panel_box->at_x;
 	y0 = base_y + (real)panel_box->at_y;
 	if (tab_x1 > x0)
@@ -5061,8 +5076,12 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 		}
 		else if (tall_plate_look(tall->table->rest, focused, &fill, &edge))
 		{
+			real plate_x0 = x0, plate_y0 = y0, plate_x1 = x1, plate_y1 = y1;
+
+			tall_plate_grow(edge, &plate_x0, &plate_y0, &plate_x1, &plate_y1);
 			menu_shape_plasma_set(tall_plate_plasma(tall->table->fill, focused));
-			tall_rounded(x0, y0, x1, y1, TALL_PLATE_RADIUS, edge, (pixel32)fill, TALL_PLATE_RING);
+			tall_rounded(plate_x0, plate_y0, plate_x1, plate_y1, TALL_PLATE_RADIUS, edge, (pixel32)fill,
+				TALL_PLATE_RING);
 			menu_shape_plasma_set(FALSE);
 		}
 		if (row->edited)

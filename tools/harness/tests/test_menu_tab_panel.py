@@ -17,10 +17,10 @@ HEADER = "port/linux/game/menu_shape_path.h"
 TALL = "port/linux/game/menu_screen_tall.inc"
 BLOCKS = "port/assets/menus/screens/blocks.xml"
 SCREENS = "port/linux/include/menu_screens.h"
-CASES = ["closed", "corner-meet", "triangles", "refused", "ready", "order"]
+CASES = ["closed", "corner-meet", "triangles", "refused", "ready", "order", "grow"]
 FUNCTIONS = ("menu_shape_path_point", "menu_shape_path_arc", "menu_shape_path_turn", "menu_shape_path_close",
              "menu_shape_path_offset", "menu_shape_path_inside", "menu_shape_path_triangles", "menu_shape_path_tab_panel")
-TALL_FUNCTIONS = ("tall_join_ready", "tall_drawn_before")
+TALL_FUNCTIONS = ("tall_join_ready", "tall_drawn_before", "tall_plate_grow")
 
 NEGATIVE_CONTROLS = {
     # (the tab's top run to the panel's corner, not its side)
@@ -41,7 +41,28 @@ NEGATIVE_CONTROLS = {
     "order-reversed": (("for (a = a_under->next; a; a = a->next)\n\t{\n\t\tif (a == b_under)",
                         "for (a = b_under->next; a; a = a->next)\n\t{\n\t\tif (a == a_under)"), "order"),
     "outer-last": (("return b && !a_under && b_under;", "return b && a_under && !b_under;"), "order"),
+    # (the focused plate its row's size, as the split had it: P3)
+    "plate-not-grown": (("*y0 -= edge;", ""), "grow"),
+    "plate-grown-twice": (("*y1 += edge;", "*y1 += 2.0f * edge;"), "grow"),
 }
+
+
+def joined_grown(tall):
+    """tall_join's tab grown as a focused plate (all but its joined right), and the plain focused plate grown"""
+    join = function(tall, "tall_join")
+    draw = function(tall, "tall_plate_draw")
+    return ("tall_plate_grow(TALL_PLATE_EDGE, &tab_x0, &tab_y0, &joined_x1, &tab_y1);" in join and
+            "tab_x1 = tab_x0 + (real)tall_width(tall, focused);" in join and
+            "tall_plate_grow(edge, &plate_x0, &plate_y0, &plate_x1, &plate_y1);" in draw)
+
+
+def test_focused_plates_grown():
+    assert joined_grown(read(TALL)), "tall_join or tall_plate_draw does not grow the focused plate (P3)"
+
+
+def test_focused_plates_grown_negative_control():
+    tall = read(TALL)
+    assert not joined_grown(mutated(tall, "tall_plate_grow(TALL_PLATE_EDGE, &tab_x0", "(void)(TALL_PLATE_EDGE, &tab_x0"))
 
 
 def generated(fault=None):

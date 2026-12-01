@@ -133,6 +133,22 @@ int main(int argc, char **argv)
 	char const *case_name = argc > 1 ? argv[1] : "";
 	static struct menu_shape_path path;
 
+	if (!strcmp(case_name, "grow"))
+	{
+		/* (a focused plate on a row of 24 units: 2 out on every side, 28
+		tall, as Custom Edition's; one of no ring its row's) */
+		real x0 = 10.0f, y0 = 20.0f, x1 = 110.0f, y1 = 44.0f;
+
+		tall_plate_grow(2.0f, &x0, &y0, &x1, &y1);
+		CHECK(NEAR(x0, 8.0f, 1e-4) && NEAR(x1, 112.0f, 1e-4), "the plate at x %f to %f, not 8 to 112", x0, x1);
+		CHECK(NEAR(y0, 18.0f, 1e-4) && NEAR(y1 - y0, 28.0f, 1e-4), "the plate %f tall from %f, not 28 from 18 (P3)",
+			y1 - y0, y0);
+		x0 = 10.0f, y0 = 20.0f, x1 = 110.0f, y1 = 44.0f;
+		tall_plate_grow(0.0f, &x0, &y0, &x1, &y1);
+		CHECK(x0 == 10.0f && y0 == 20.0f && x1 == 110.0f && y1 == 44.0f, "a plate of no ring grown");
+		return 0;
+	}
+
 	if (!strcmp(case_name, "closed"))
 	{
 		/* (along the panel's side: square joins where the tab's top and foot
