@@ -1,5 +1,6 @@
 """A <table>'s plate and list styles in the tall layout (port/linux/game/menu_screen_tall.inc): a disabled row's
-words dimmed, a row's pin mark, a list's place in the middle of the screen."""
+words dimmed, a row's pin mark, a plate's look (rest="none": the focused row's plate the only one), a list's place in
+the middle of the screen."""
 
 import sys
 from pathlib import Path
@@ -8,10 +9,11 @@ from xml.etree import ElementTree
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
+from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run  # noqa: E402
 
 TALL = "port/linux/game/menu_screen_tall.inc"
-CASES = ["dimmed", "pin-mark", "list-place"]
+SCREENS = "port/linux/include/menu_screens.h"
+CASES = ["dimmed", "pin-mark", "plate-look", "list-place"]
 
 # a fault in the code and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -21,6 +23,13 @@ NEGATIVE_CONTROLS = {
     "dim-third": ("+ 2 * ((TALL_PLATE_SEEN", "* 2 + ((TALL_PLATE_SEEN", "dimmed"),
     # an unpinned row's hollow mark shown with the row not focused
     "hollow-unfocused": ("pin == 1 && focused ? 1 : 0", "pin == 1 ? 1 : 0", "pin-mark"),
+    # rest="none" not kept: every row on a plate
+    "rest-ignored": ("if (!focused && rest == MENU_SCREEN_REST_NONE)", "if (0)", "plate-look"),
+    # the focused row's plate left out with its rest
+    "focused-hidden": ("if (!focused && rest == MENU_SCREEN_REST_NONE)", "if (rest == MENU_SCREEN_REST_NONE)",
+                       "plate-look"),
+    # the focused plate's ring lost
+    "ring-lost": ("*edge = focused ? TALL_PLATE_EDGE : 0.0f;", "*edge = 0.0f;", "plate-look"),
     # a list of more rows than fit not clamped: taller than the screen
     "list-unclamped": ("listed > TALL_LIST_MOST ? TALL_LIST_MOST : listed", "listed", "list-place"),
     # a list narrower than the least
@@ -33,8 +42,9 @@ def generated(control=None):
     source = read(TALL)
     if control:
         source = mutated(source, *NEGATIVE_CONTROLS[control][:2])
-    return (("under_test.inc", "\n\n".join(function(source, name) for name in
-             ("tall_plate_dimmed", "tall_plate_pin_mark", "tall_list_place")) + "\n"),)
+    return (("under_test.inc", enum_with(read(SCREENS), "MENU_SCREEN_REST_NONE") + "\n\n" +
+             "\n\n".join(function(source, name) for name in
+                         ("tall_plate_dimmed", "tall_plate_pin_mark", "tall_plate_look", "tall_list_place")) + "\n"),)
 
 
 @pytest.mark.parametrize("case", CASES)

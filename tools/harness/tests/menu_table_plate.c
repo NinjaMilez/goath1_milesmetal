@@ -2,7 +2,8 @@
 MENU_TABLE_PLATE.C (test)
 
 The plate and list helpers taken from menu_screen_tall.inc. The generated
-under_test.inc supplies tall_plate_dimmed, tall_plate_pin_mark and
+under_test.inc supplies tall_plate_dimmed, tall_plate_pin_mark,
+tall_plate_look (with menu_screens.h's enum menu_screen_rest) and
 tall_list_place.
 */
 
@@ -11,6 +12,9 @@ tall_list_place.
 #define TALL_ROW_HEIGHT 24
 #define TALL_PLATE_STEP 29
 #define TALL_PLATE_SEEN 0x020A29UL
+#define TALL_PLATE_FILL 0x99000021UL
+#define TALL_PLATE_FOCUSED 0xFF000C21UL
+#define TALL_PLATE_EDGE 2.0f
 #define TALL_LIST_LEAST 200
 #define TALL_LIST_MOST 10
 #define TALL_LIST_BAR_GAP 8
@@ -35,6 +39,24 @@ static void pin_mark(void)
 	CHECK(tall_plate_pin_mark(2, 0) == 2 && tall_plate_pin_mark(2, 1) == 2, "a pinned row is not filled");
 }
 
+static void plate_look(void)
+{
+	unsigned long fill = 0;
+	real edge = -1.0f;
+
+	CHECK(tall_plate_look(MENU_SCREEN_REST_FILL, FALSE, &fill, &edge) && fill == TALL_PLATE_FILL && edge == 0.0f,
+		"a resting row of rest=fill is not on an unringed plate");
+	fill = 0;
+	edge = -1.0f;
+	CHECK(tall_plate_look(MENU_SCREEN_REST_FILL, TRUE, &fill, &edge) && fill == TALL_PLATE_FOCUSED &&
+		edge == TALL_PLATE_EDGE, "the focused row of rest=fill is not on its ringed plate");
+	CHECK(!tall_plate_look(MENU_SCREEN_REST_NONE, FALSE, &fill, &edge), "a resting row of rest=none has a plate");
+	fill = 0;
+	edge = -1.0f;
+	CHECK(tall_plate_look(MENU_SCREEN_REST_NONE, TRUE, &fill, &edge) && fill == TALL_PLATE_FOCUSED &&
+		edge == TALL_PLATE_EDGE, "the focused row of rest=none is not on its ringed plate");
+}
+
 static void list_place(void)
 {
 	short x, width, top, rows_height;
@@ -57,6 +79,8 @@ int main(int argc, char **argv)
 		dimmed();
 	else if (!strcmp(name, "pin-mark"))
 		pin_mark();
+	else if (!strcmp(name, "plate-look"))
+		plate_look();
 	else if (!strcmp(name, "list-place"))
 		list_place();
 	else
