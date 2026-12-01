@@ -3831,6 +3831,14 @@ static float tall_wheel_rows(float notches, long rows)
 	return notches * (float)MIN(MAX(rows, 1), TALL_WHEEL_MOST_ROWS);
 }
 
+/* whether the desktop wheel at a place scrolls a table of scroll="pixel"'s
+view: over its rows; a table with a wheel="", anywhere on its screen, as the
+pre-split GOAT Settings' list did */
+static boolean tall_wheel_scrolls(boolean over_rows, char const *wheel)
+{
+	return over_rows || wheel != NULL;
+}
+
 /* a table of scroll="pixel"'s thumb, in the screen's units: its x, its top
 along its track (the rows window, from its top), its height and the
 track's; FALSE while its rows fit in the window (no thumb) */

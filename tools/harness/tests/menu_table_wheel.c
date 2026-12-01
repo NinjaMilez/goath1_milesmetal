@@ -36,6 +36,15 @@ static void up(void)
 	CHECK(tall_wheel_rows(0.0f, 4) == 0.0f, "no notch scrolls");
 }
 
+static void anywhere(void)
+{
+	CHECK(tall_wheel_scrolls(TRUE, NULL), "a table's view does not scroll at the wheel over its rows");
+	CHECK(!tall_wheel_scrolls(FALSE, NULL), "a table with no wheel scrolls at the wheel off its rows");
+	CHECK(tall_wheel_scrolls(FALSE, "3"), "a table with a wheel does not scroll at the wheel off its rows (P22)");
+	CHECK(tall_wheel_scrolls(FALSE, "goat.menu.wheel"), "a table whose wheel is a binding does not scroll off its rows");
+	CHECK(tall_wheel_scrolls(TRUE, "3"), "a table with a wheel does not scroll at the wheel over its rows");
+}
+
 int main(int argc, char **argv)
 {
 	char const *name = argc > 1 ? argv[1] : "";
@@ -46,6 +55,8 @@ int main(int argc, char **argv)
 		rows();
 	else if (!strcmp(name, "up"))
 		up();
+	else if (!strcmp(name, "anywhere"))
+		anywhere();
 	else
 		return 2;
 	return 0;

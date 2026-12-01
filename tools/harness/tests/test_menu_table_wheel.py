@@ -10,9 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
 
 SOURCE = "port/linux/game/menu_screen_tall.inc"
-FUNCTIONS = ("tall_wheel_rows",)
+FUNCTIONS = ("tall_wheel_rows", "tall_wheel_scrolls")
 DEFINES = "#define TALL_WHEEL_MOST_ROWS 5\n\n"
-CASES = ["unset", "rows", "up"]
+CASES = ["unset", "rows", "up", "anywhere"]
 RULE = "MIN(MAX(rows, 1), TALL_WHEEL_MOST_ROWS)"
 
 # a fault in the code, and the case that must catch it
@@ -27,6 +27,12 @@ NEGATIVE_CONTROLS = {
     "no-sign": ("return notches *", "return (notches < 0 ? -notches : notches) *", "up"),
     # notches rounded to whole ones (a fine wheel's half notch lost)
     "whole-notches": ("return notches *", "return (float)(long)notches *", "rows"),
+    # the wheel off the rows stepping the focus, as before (P22)
+    "rows-only": ("return over_rows || wheel != NULL;", "return over_rows;", "anywhere"),
+    # every table scrolling off its rows
+    "always": ("return over_rows || wheel != NULL;", "return TRUE;", "anywhere"),
+    # a table with a wheel scrolling only off its rows
+    "off-only": ("return over_rows || wheel != NULL;", "return over_rows != (wheel != NULL);", "anywhere"),
 }
 
 
