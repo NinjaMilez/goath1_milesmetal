@@ -262,6 +262,10 @@ struct menu_screen_block
 	short width, grow, gap;
 	/* (its title's width, 0: as its words need) */
 	short title_width;
+	/* (a control column's arrows: the menus' picture of its left arrow,
+	dim and lit, drawn at a value's ends, its words centred between them;
+	NULL, none) */
+	char const *arrows;
 	int right;
 	short touch_x, touch_y, touch_width, touch_move, touch_grow;
 	/* (a <button>'s key-only="true": its key works while its if holds, but

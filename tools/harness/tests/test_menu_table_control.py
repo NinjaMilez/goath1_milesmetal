@@ -1,6 +1,7 @@
 """A <column kind="control"> in the tall layout (port/linux/game/menu_screen_tall.inc): where along a control's
 segments or bar a click is, which of a bar's arrows it is on, whether segments fit, a control's place at 4:3 and
-16:9 and its dimmed words."""
+16:9 and its dimmed words; a column's arrows (arrows="..."): which values have them, where a click on them is, and
+each arrow's frame and strength."""
 
 import sys
 from pathlib import Path
@@ -12,9 +13,9 @@ from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E
 
 TALL = "port/linux/game/menu_screen_tall.inc"
 HELPERS = ("tall_control_span", "tall_control_segments_fit", "tall_control_thousandths", "tall_control_at",
-           "tall_control_arrow", "tall_plate_dimmed")
+           "tall_control_arrow", "tall_control_spins", "tall_arrows_look", "tall_plate_dimmed")
 
-CASES = ["thousandths", "span", "at", "arrow", "fit", "dimmed"]
+CASES = ["thousandths", "span", "at", "arrow", "spin", "spins", "look", "fit", "dimmed"]
 
 # a fault in the code and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -27,19 +28,40 @@ NEGATIVE_CONTROLS = {
     "span-ungrown": ("*width = (short)(row->control_width[column_index] + tall_wide(grow, TRUE, FALSE));",
                      "*width = row->control_width[column_index];", "span"),
     # a bar's arrows taken as along it
-    "bar-arrows-picked": ("\tif (control == MENU_TABLE_CONTROL_BAR)\n\t{\n\t\tleft = (short)(left + TALL_CONTROL_ARROW);",
-                          "\tif (0)\n\t{\n\t\tleft = (short)(left + TALL_CONTROL_ARROW);", "at"),
+    "bar-arrows-picked": ("\tif (control == MENU_TABLE_CONTROL_BAR)\n\t{\n\t\tleft = (short)(left + room);",
+                          "\tif (0)\n\t{\n\t\tleft = (short)(left + room);", "at"),
     # a pip picked along as if it were segments
     "pip-picked": ("if (control != MENU_TABLE_CONTROL_SEGMENTS && control != MENU_TABLE_CONTROL_BAR)\n\t\treturn NONE;",
                    "if (control == MENU_TABLE_CONTROL_NONE)\n\t\treturn NONE;", "at"),
     # segments given a bar's arrows
-    "segments-arrows": ("if (row->control[column_index] != MENU_TABLE_CONTROL_BAR)\n\t\treturn 0;",
-                        "if (row->control[column_index] == MENU_TABLE_CONTROL_NONE)\n\t\treturn 0;", "arrow"),
+    "segments-arrows": ("if (row->control[column_index] != MENU_TABLE_CONTROL_BAR && !row->control_spin[column_index])",
+                        "if (row->control[column_index] == MENU_TABLE_CONTROL_NONE)", "arrow"),
     # the right arrow at the bar's far right only, not its whole room
-    "right-arrow-narrow": ("if (x >= left + width - TALL_CONTROL_ARROW && x < left + width)",
+    "right-arrow-narrow": ("if (x >= left + width - room && x < left + width)",
                            "if (x == left + width - 1)", "arrow"),
     # a bar too narrow for its arrows still has them
-    "narrow-arrows": ("if (width < 2 * TALL_CONTROL_ARROW)\n\t\treturn 0;", "", "arrow"),
+    "narrow-arrows": ("if (width < 2 * room)\n\t\treturn 0;", "", "arrow"),
+    # a bar between picture arrows keeping words' arrows' room
+    "spin-room-ignored": ("short room = (short)(row->control_spin[column_index] ? TALL_ARROWS_ROOM : TALL_CONTROL_ARROW);\n"
+                          "\n\tif (row->control[column_index] != MENU_TABLE_CONTROL_BAR",
+                          "short room = TALL_CONTROL_ARROW;\n\n\tif (row->control[column_index] != MENU_TABLE_CONTROL_BAR",
+                          "spin"),
+    # words between arrows given no halves
+    "spin-no-halves": ("return (short)(x < left || x >= left + width ? 0 : x < left + width / 2 ? -1 : 1);",
+                       "return 0;", "spin"),
+    # segments drawn between arrows
+    "spin-segments": ("if (!arrows || control == MENU_TABLE_CONTROL_SEGMENTS || whole <= 2 * TALL_ARROWS_ROOM)",
+                      "if (!arrows || whole <= 2 * TALL_ARROWS_ROOM)", "spins"),
+    # a column without arrows given them
+    "spin-unasked": ("if (!arrows || control == MENU_TABLE_CONTROL_SEGMENTS", "if (control == MENU_TABLE_CONTROL_SEGMENTS",
+                     "spins"),
+    # a cell of no words given arrows
+    "spin-empty": ("return control == MENU_TABLE_CONTROL_BAR || words;", "return TRUE;", "spins"),
+    # the arrow at its limit not dimmed
+    "limit-bright": ("return limit == side || hover == -side ? shown / 3 : shown;", "return hover == -side ? shown / 3 : shown;",
+                     "look"),
+    # the arrow under the pointer not lit over the focus
+    "hover-unlit": ("*frame = (short)(hover ? hover == side : focused);", "*frame = (short)focused;", "look"),
     # one segment taken as a control
     "one-segment": ("if (count < 2 || count > MENU_TABLE_CHOICES)", "if (count < 1 || count > MENU_TABLE_CHOICES)",
                     "fit"),
