@@ -1189,6 +1189,21 @@ static BOOL menu_keys_keystroke(const struct platform_keystroke *keystroke)
 	return key >= '1' && key <= '9' && (keystroke->flags & XINPUT_DEBUG_KEYSTROKE_FLAG_CTRL) != 0;
 }
 
+/* whether the keys k press X: Delete, and E (Load Game's, Profiles' and the
+gametypes' delete); in a server browser Tab instead of E, its sort, drawn as
+Tab in the menus' prompts while the keyboard and mouse play (ui_widget.c),
+but on a screen of the keyboard's own keys, whose Tab moves through its
+rows. On such a screen (menu_keys) E is its next tab alone, RB, not also
+X: its X is Delete, drawn as Del */
+static BOOL keyboard_x_pressed(const unsigned char *k, BOOL browser, BOOL menu_keys)
+{
+	if (k[SDL_SCANCODE_DELETE])
+		return TRUE;
+	if (menu_keys)
+		return FALSE;
+	return browser ? k[SDL_SCANCODE_TAB] != 0 : k[SDL_SCANCODE_E] != 0;
+}
+
 static void keyboard_gamepad(const struct platform_input_state *input, XINPUT_GAMEPAD *pad)
 {
 	const unsigned char *k = input->keys;
@@ -1245,14 +1260,11 @@ static void keyboard_gamepad(const struct platform_input_state *input, XINPUT_GA
 	/* the system back key (gesture or button) backs out of menus */
 	pad->bAnalogButtons[XINPUT_GAMEPAD_B] |= analog(k[SDL_SCANCODE_AC_BACK]);
 #endif
-	/* (Delete and E as X: Load Game's, Profiles' and the gametypes' delete;
-	in a server browser Tab instead, its sort, drawn as Tab in the menus'
-	prompts while the keyboard and mouse play: ui_widget.c; but on a screen
-	of the keyboard's own keys, whose Tab moves through its rows) */
-	pad->bAnalogButtons[XINPUT_GAMEPAD_X] |= analog(k[SDL_SCANCODE_DELETE] ||
-		(browser ? !menu_keys && k[SDL_SCANCODE_TAB] : k[SDL_SCANCODE_E]));
+	/* (Delete and E as X, Tab in a server browser: keyboard_x_pressed) */
+	pad->bAnalogButtons[XINPUT_GAMEPAD_X] |= analog(keyboard_x_pressed(k, browser, menu_keys));
 	/* (Q and E as LB and RB, the white and black buttons: Settings' and the
-	server browsers' tabs) */
+	server browsers' tabs; on a screen of the keyboard's own keys E is not
+	also X) */
 	pad->bAnalogButtons[XINPUT_GAMEPAD_WHITE] |= analog(k[SDL_SCANCODE_Q]);
 	pad->bAnalogButtons[XINPUT_GAMEPAD_BLACK] |= analog(k[SDL_SCANCODE_E]);
 	/* (F as Y: the server browsers' favorite, drawn as F; Tab too but in a

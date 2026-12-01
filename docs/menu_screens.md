@@ -158,6 +158,7 @@ a search, the chat's line):
 | Tab, Shift+Tab | The focus to the first row of the next heading's rows, or back to the first of its own (from its first, the one before's); a heading with no row the focus takes is passed over |
 | Page Down, Page Up | The focus a table's rows on or back (as many as it shows), stopping at the last or the first |
 | Home, End | The focus to the first row, or the last |
+| E, Delete | E the next tab alone (RB), not also X; X (a row's reset) is Delete, its prompt drawn as Del |
 
 The focus moves among the rows the focus takes: a heading or a row the source
 says is not there (`MENU_TABLE_ROW_NONE`) is passed over, and a table of
