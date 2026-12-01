@@ -57,6 +57,8 @@ void menu_shape_folder(real x0, real y0, real x1, real y1, real left, real right
 	pixel32 color);
 real menu_shape_pixels(void);
 void menu_shape_plasma_set(boolean on);
+boolean menu_shape_tab_panel(real tab_x0, real tab_y0, real tab_y1, real x0, real y0, real x1, real y1,
+	real tab_radius, real panel_radius, real edge, pixel32 fill, pixel32 color, boolean draw);
 
 /* ---------- constants */
 
@@ -577,6 +579,71 @@ Off again once they are drawn */
 void menu_shape_plasma_set(boolean on)
 {
 	menu_shape_plasma_now = on;
+}
+
+/* a table's focused plate's tab (its left tab_x0, from tab_y0 to tab_y1)
+and the panel it runs into (x0, y0 to x1, y1), in the screen's units, as one
+path (menu_shape_path_tab_panel: the tab's left corners rounded by
+tab_radius, its top and foot meeting the panel's left edge square, the
+panel's corners rounded by panel_radius), filled with fill (the menus'
+plasma over it while menu_shape_plasma_set has it on) and edged edge units
+wide in color; each in the display's pixels, so that each curve meets the
+next exactly. FALSE, nothing drawn, where they do not join (draw FALSE:
+nothing drawn, only whether they would) */
+boolean menu_shape_tab_panel(
+	real tab_x0,
+	real tab_y0,
+	real tab_y1,
+	real x0,
+	real y0,
+	real x1,
+	real y1,
+	real tab_radius,
+	real panel_radius,
+	real edge,
+	pixel32 fill,
+	pixel32 color,
+	boolean draw)
+{
+	static struct menu_shape_path path;
+	struct bitmap_data *white = menu_shape_white();
+	struct menu_shape_texture plasma;
+	real pixels = menu_shape_pixels();
+	real top = menu_shape_pixel_edge(tab_y0, pixels), foot = menu_shape_pixel_edge(tab_y1, pixels);
+	short index;
+
+	/* (the tab's corners no rounder than half its height, as a plate's:
+	menu_shape_rounded) */
+	tab_radius = MIN(floorf(tab_radius * pixels + 0.5f), floorf((foot - top) / 2.0f));
+	if (!menu_shape_path_tab_panel(&path, menu_shape_pixel_edge(tab_x0, pixels), top, foot,
+		menu_shape_pixel_edge(x0, pixels), menu_shape_pixel_edge(y0, pixels), menu_shape_pixel_edge(x1, pixels),
+		menu_shape_pixel_edge(y1, pixels), tab_radius, floorf(panel_radius * pixels + 0.5f), 0.0f))
+	{
+		return FALSE;
+	}
+	if (!draw || !white)
+		return TRUE;
+	edge = edge > 0.0f ? MAX(floorf(edge * pixels + 0.5f), 1.0f) : 0.0f;
+	if (!menu_shape_plasma_now)
+	{
+		menu_shape_path_draw(white, NULL, pixels, &path, edge, fill, color);
+		return TRUE;
+	}
+	/* (the plasma over the fill alone: the edge is drawn without it) */
+	csmemset(&plasma, 0, sizeof(plasma));
+	plasma.x0 = plasma.x1 = path.x[0];
+	plasma.y0 = plasma.y1 = path.y[0];
+	for (index = 1; index < path.count; index++)
+	{
+		plasma.x0 = MIN(plasma.x0, path.x[index]);
+		plasma.x1 = MAX(plasma.x1, path.x[index]);
+		plasma.y0 = MIN(plasma.y0, path.y[index]);
+		plasma.y1 = MAX(plasma.y1, path.y[index]);
+	}
+	plasma.top = plasma.bottom = 0xFFFFFFFFUL;
+	plasma.plasma = TRUE;
+	menu_shape_path_draw(white, &plasma, pixels, &path, edge, fill, color);
+	return TRUE;
 }
 
 /* a box in the display's pixels (its sides on their edges), its corners

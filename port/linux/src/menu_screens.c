@@ -629,12 +629,13 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 	else if (parent_element == _element_screen && !strcmp(name, "table"))
 	{
 		static char const *const names[] = { "id", "source", "sorted", "do", "empty", "lanes", "left", "right", "style", "pin",
-			"scroll", "rest", "fill", NULL };
-		char const *rest;
+			"scroll", "rest", "fill", "join", NULL };
+		char const *rest, *join;
 
 		*element = _element_table;
 		attributes_read(reader, name, attributes, names, values);
 		rest = attribute_value(names, values, "rest");
+		join = attribute_value(names, values, "join");
 		one_check(reader, MENU_SCREEN_TABLE, "table");
 		block = block_add(reader, MENU_SCREEN_TABLE, -1);
 		if (block >= 0 && !reader->failed)
@@ -689,6 +690,12 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 			if (!reader->failed && !table_rest_fits(table->rest, table->style))
 				reader_problem(reader, "a <table> of rest=\"none\" is of style=\"plate\" or \"list\"", NULL);
 			fill_read(reader, attribute_value(names, values, "fill"), "<table>", table);
+			if (!reader->failed && join && strcmp(join, "none") && strcmp(join, "panel"))
+				reader_problem(reader, "a <table>'s join is none or panel", NULL);
+			if (join && !strcmp(join, "panel"))
+				table->join = MENU_SCREEN_JOIN_PANEL;
+			if (!reader->failed && table->join != MENU_SCREEN_JOIN_NONE && table->style != MENU_SCREEN_STYLE_PLATE)
+				reader_problem(reader, "a <table> of join=\"panel\" is of style=\"plate\"", NULL);
 		}
 	}
 	else if (parent_element == _element_table && !strcmp(name, "lane"))

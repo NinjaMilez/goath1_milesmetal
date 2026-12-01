@@ -160,6 +160,15 @@ enum menu_screen_fill
 	MENU_SCREEN_FILL_PLASMA
 };
 
+/* a table of plates' focused row's plate: its own (the default), or as one
+shape with the panel of plates beside it, the plate's tab running into the
+panel's left edge (the tall layout's alone; not on touchscreens) */
+enum menu_screen_join
+{
+	MENU_SCREEN_JOIN_NONE,
+	MENU_SCREEN_JOIN_PANEL
+};
+
 /* a <spartan>'s color: the focused <colors> item's, the profile's, or a
 binding's (its value, the block's value: a color's number, random, or none
 for no Spartan) */
@@ -281,6 +290,8 @@ struct menu_screen_block
 	/* (a table of plates' focused row's or a panel of plates' fill,
 	MENU_SCREEN_FILL_*) */
 	short fill;
+	/* (a table of plates' focused row's plate with the panel, MENU_SCREEN_JOIN_*) */
+	short join;
 	/* (a <tabs>' marked: the binding naming its marked tabs, their ids split
 	by spaces; NULL, none) */
 	char const *marked;

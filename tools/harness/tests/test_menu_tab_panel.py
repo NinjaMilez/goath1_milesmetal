@@ -1,0 +1,89 @@
+"""A table of join="panel"'s focused plate and the panel as one shape: one closed path round both, crossing itself
+nowhere, the tab's top and foot meeting the panel's edge square or its corner's curve, its inside cut into triangles
+that make up its whole area; refused where the tab cannot join; the join only where asked and ready; and which of the
+two widgets is drawn first (the one that draws the shape)."""
+
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run  # noqa: E402
+
+SOURCE = "port/linux/game/menu_shape_path.c"
+HEADER = "port/linux/game/menu_shape_path.h"
+TALL = "port/linux/game/menu_screen_tall.inc"
+BLOCKS = "port/assets/menus/screens/blocks.xml"
+SCREENS = "port/linux/include/menu_screens.h"
+CASES = ["closed", "corner-meet", "triangles", "refused", "ready", "order"]
+FUNCTIONS = ("menu_shape_path_point", "menu_shape_path_arc", "menu_shape_path_turn", "menu_shape_path_close",
+             "menu_shape_path_offset", "menu_shape_path_inside", "menu_shape_path_triangles", "menu_shape_path_tab_panel")
+TALL_FUNCTIONS = ("tall_join_ready", "tall_drawn_before")
+
+NEGATIVE_CONTROLS = {
+    # (the tab's top run to the panel's corner, not its side)
+    "top-to-corner": (("menu_shape_path_arc(path, x0 - f, fy, f, quarter, 0.0f);", ""), "closed"),
+    # (the tangent case's meeting point not taken from the corner's curve)
+    "no-corner-meet": (("float fx = cx - sqrtf(reach > 0.0f ? reach : 0.0f);\n\t\tfloat at = atan2f(cy - fy, cx - fx);"
+                        "\n\n\t\tmenu_shape_path_arc(path, fx, fy, f, quarter, at);",
+                        "float fx = x0;\n\t\tfloat at = atan2f(cy - fy, cx - fx);"
+                        "\n\n\t\tmenu_shape_path_arc(path, fx, fy, f, quarter, at);"), "corner-meet"),
+    "tab-not-rounded": (("menu_shape_path_arc(path, tab_x0 + rt, tab_y0 + rt, rt, 2.0f * quarter, 3.0f * quarter);",
+                         "menu_shape_path_point(path, tab_x0, tab_y0);"), "closed"),
+    # (a concave path fanned as if convex: triangles turned the wrong way)
+    "always-fan": (("if (convex)\n\t{", "if (1)\n\t{"), "triangles"),
+    "tab-above-joined": (("if (tab_y0 < y0 ||", "if ("), "refused"),
+    "touch-joined": (("&& !touch ", "&& 1 "), "ready"),
+    "lanes-joined": (("lanes < 2", "lanes < 3"), "ready"),
+    # (siblings taken in turn the wrong way)
+    "order-reversed": (("for (a = a_under->next; a; a = a->next)\n\t{\n\t\tif (a == b_under)",
+                        "for (a = b_under->next; a; a = a->next)\n\t{\n\t\tif (a == a_under)"), "order"),
+    "outer-last": (("return b && !a_under && b_under;", "return b && a_under && !b_under;"), "order"),
+}
+
+
+def generated(fault=None):
+    source = read(SOURCE)
+    tall = read(TALL)
+    code = read(HEADER) + "\n\n" + "\n\n".join(function(source, name) for name in FUNCTIONS)
+    code += "\n\n" + enum_with(read(SCREENS), "MENU_SCREEN_JOIN_PANEL")
+    code += "\n\n" + "\n\n".join(function(tall, name) for name in TALL_FUNCTIONS)
+    if fault:
+        code = mutated(code, *fault)
+    return (("under_test.inc", "#include <math.h>\n\n" + code + "\n"),)
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_case(case):
+    status, output = run(build("menu_tab_panel", generated()), case)
+    assert status == 0, output
+
+
+@pytest.mark.parametrize("control", NEGATIVE_CONTROLS)
+def test_negative_control(control):
+    fault, case = NEGATIVE_CONTROLS[control]
+    status, output = run(build("menu_tab_panel", generated(fault)), case)
+    assert status == CHECK_FAILED, "the code with a fault (%s) passed '%s': %s" % (control, case, output)
+
+
+def check_plate_row(blocks):
+    found = re.search(r'<widget name="screens/plate_row"[^>]*>(.*?)</widget>', blocks, re.S)
+    assert found, "blocks.xml has no screens/plate_row"
+    events = dict(re.findall(r'<on event="(\w+)" run="([^"]+)"/>', found.group(1)))
+    assert events.get("left") == "port screen left" and events.get("right") == "port screen right", events
+    assert events.get("a") == "port screen do", events
+
+
+def test_plate_row_steps():
+    check_plate_row(read(BLOCKS).replace("\r\n", "\n"))
+
+
+def test_plate_row_negative_control():
+    # (the joined row without its right: left and right did nothing on it)
+    blocks = read(BLOCKS).replace("\r\n", "\n")
+    row = re.search(r'<widget name="screens/plate_row".*?</widget>', blocks, re.S).group(0)
+    blocks = blocks.replace(row, mutated(row, '\t\t<on event="right" run="port screen right"/>\n', ""))
+    with pytest.raises(AssertionError):
+        check_plate_row(blocks)

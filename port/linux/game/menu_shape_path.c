@@ -2,7 +2,9 @@
 MENU_SHAPE_PATH.C
 
 A shape's outline as one closed path in the display's pixels
-(menu_shape_path.h), for menu_shapes.c's shapes drawn as one path.
+(menu_shape_path.h), for menu_shapes.c's shapes drawn as one path: among
+them a table of join="panel"'s focused plate's tab and the panel it runs
+into (menu_shapes.c's menu_shape_tab_panel).
 */
 
 #include "menu_shape_path.h"
@@ -204,4 +206,61 @@ short menu_shape_path_triangles(float const *x, float const *y, short count, sho
 		corners[made * 3 + 2] = ring[index + 1];
 	}
 	return made;
+}
+
+int menu_shape_path_tab_panel(struct menu_shape_path *path, float tab_x0, float tab_y0, float tab_y1, float x0,
+	float y0, float x1, float y1, float tab_radius, float panel_radius, float join_radius)
+{
+	float quarter = MENU_SHAPE_PATH_QUARTER_TURN;
+	float rt = tab_radius, rp = panel_radius, f = join_radius;
+	float cx = x0 + rp, cy, fy;
+
+	path->count = 0;
+	if (tab_y0 < y0 || tab_y1 > y1 || tab_y1 - tab_y0 < 2.0f * rt || tab_x0 + rt > x0 || x1 - x0 < 2.0f * rp ||
+		y1 - y0 < 2.0f * rp)
+	{
+		return 0;
+	}
+	/* (the tab's top left corner) */
+	menu_shape_path_arc(path, tab_x0 + rt, tab_y0 + rt, rt, 2.0f * quarter, 3.0f * quarter);
+	/* (the tab's top into the panel: along its side, or into its corner) */
+	fy = tab_y0 - f;
+	cy = y0 + rp;
+	if (fy >= cy)
+	{
+		menu_shape_path_arc(path, x0 - f, fy, f, quarter, 0.0f);
+		menu_shape_path_arc(path, cx, cy, rp, 2.0f * quarter, 3.0f * quarter);
+	}
+	else
+	{
+		float dy = fy - cy, reach = (rp + f) * (rp + f) - dy * dy;
+		float fx = cx - sqrtf(reach > 0.0f ? reach : 0.0f);
+		float at = atan2f(cy - fy, cx - fx);
+
+		menu_shape_path_arc(path, fx, fy, f, quarter, at);
+		menu_shape_path_arc(path, cx, cy, rp, at + 2.0f * quarter, 3.0f * quarter);
+	}
+	/* (the panel's right corners) */
+	menu_shape_path_arc(path, x1 - rp, y0 + rp, rp, 3.0f * quarter, 4.0f * quarter);
+	menu_shape_path_arc(path, x1 - rp, y1 - rp, rp, 0.0f, quarter);
+	/* (the panel's foot into the tab's) */
+	fy = tab_y1 + f;
+	cy = y1 - rp;
+	if (fy <= cy)
+	{
+		menu_shape_path_arc(path, cx, cy, rp, quarter, 2.0f * quarter);
+		menu_shape_path_arc(path, x0 - f, fy, f, 0.0f, -quarter);
+	}
+	else
+	{
+		float dy = fy - cy, reach = (rp + f) * (rp + f) - dy * dy;
+		float fx = cx - sqrtf(reach > 0.0f ? reach : 0.0f);
+		float at = atan2f(cy - fy, cx - fx);
+
+		menu_shape_path_arc(path, cx, cy, rp, quarter, at + 2.0f * quarter);
+		menu_shape_path_arc(path, fx, fy, f, at, -quarter);
+	}
+	/* (the tab's foot left corner) */
+	menu_shape_path_arc(path, tab_x0 + rt, tab_y1 - rt, rt, quarter, 2.0f * quarter);
+	return menu_shape_path_close(path);
 }
