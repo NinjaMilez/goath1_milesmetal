@@ -7602,13 +7602,34 @@ static void settings_slider_number(struct settings_slider const *slider, double 
 		text[--length] = 0;
 }
 
-/* a value as the slider shows it: its stop's word, else its number */
+/* the decimals a slider's number is shown to: its step's (0.05: two, so
+1.00), more for a value finer than its step (one typed in); one at least,
+three at most */
+static int settings_slider_decimals(double step, double value)
+{
+	int decimals = 1;
+	double scale = 10.0;
+
+	while (decimals < 3 && (fabs(step * scale - floor(step * scale + 0.5)) > 1e-6 * scale ||
+		fabs(value * scale - floor(value * scale + 0.5)) > 1e-6 * scale))
+	{
+		decimals++;
+		scale *= 10.0;
+	}
+	return decimals;
+}
+
+/* a value as the slider shows it: its stop's word, else its number (to its
+step's decimals, settings_slider_decimals; a volume's and a whole one's as
+written) */
 static void settings_slider_text(struct settings_slider const *slider, double value, char *text, unsigned int size)
 {
 	short word = settings_slider_word(slider, value);
 
 	if (word != NONE)
 		snprintf(text, size, "%s", slider->stops[word].word);
+	else if (!slider->volume && !slider->whole)
+		snprintf(text, size, "%.*f", settings_slider_decimals(slider->step, value), value);
 	else
 		settings_slider_number(slider, slider->volume ? settings_volume_shown(value) : value, text, size);
 	/* (a volume's, a percentage) */
