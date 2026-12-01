@@ -26,6 +26,24 @@ BROWSER_TALL, _browser and _touch_browser) */
 
 /* the band, its title's detail at its right, a button in it */
 #define TALL_BAND 40
+/* (and its footer's line, its band under it to the screen's foot) */
+#define TALL_FOOT 443
+/* a screen's frame drawn as vectors, its lines where its band= and foot= put
+them (docs/menu_screens.md): the top band to the band's line, the line, the
+body shaded down to the footer's line, the line, and the footer's band, this
+tall under its line where foot= moves it (a prompt's height and its gap each
+side), to the screen's foot where not; the band and everything under it
+lower by the band's line's move, the bar and the rows' and the panel's foot
+higher by the footer's; in the colours of the PC version's gradient as CE
+draws it (bitmaps\gradient, the name keyboard's backdrop) */
+#define TALL_FRAME_PIECES 5
+#define TALL_FRAME_FOOT_BAND 34
+#define TALL_FRAME_TOP 0xB2000000UL
+#define TALL_FRAME_BAND_LINE 0xFF36AFFFUL
+#define TALL_FRAME_BODY_TOP 0xB0072954UL
+#define TALL_FRAME_BODY_BOTTOM 0xB0020408UL
+#define TALL_FRAME_FOOT_LINE 0xFF2896FFUL
+#define TALL_FRAME_FOOTER 0xB2000000UL
 #define TALL_DETAIL_X 300
 #define TALL_DETAIL_Y 11
 #define TALL_DETAIL_WIDTH 312
@@ -511,6 +529,13 @@ struct screen_tall
 	struct screen_values values;
 	/* the screen (the parts that take no focus), and its body (the rest) */
 	struct widget_instance *owner, *body;
+	/* (its frame drawn as vectors, band= or foot= off a touchscreen: the
+	widget it is drawn on, the band and all under it this much lower
+	(tall_frame_drop), the bar and the rows' and the panel's foot this much
+	higher (tall_frame_lift); its lines, the file's) */
+	struct widget_instance *frame;
+	short drop, lift;
+	short band, foot;
 	/* the header's detail and the band's button (in a bar of its own, the
 	body's first: the d-pad's and the stick's, up from the tabs, as well as
 	the pointer's and its key's) */
@@ -900,6 +925,59 @@ static short tall_prompt_end(char const *key, char const *label, boolean control
 	return (short)(advance + tall_small_width(spaced));
 }
 
+/* ---------- the frame (band= and foot=) */
+
+/* how much lower a screen's band and all under it are: its band's line's
+move down from the tall layout's (0 where it has none) */
+static short tall_frame_drop(short band)
+{
+	return band > TALL_BAND ? (short)(band - TALL_BAND) : 0;
+}
+
+/* how much higher its bar and its rows' and panel's foot are: its footer's
+line's move up from the tall layout's (0 where it has none) */
+static short tall_frame_lift(short foot)
+{
+	return foot > 0 && foot < TALL_FOOT ? (short)(TALL_FOOT - foot) : 0;
+}
+
+/* the frame's pieces down the screen (band and foot its lines, 0 the tall
+layout's): each's top and bottom, its colours there; how many */
+static short tall_frame_pieces(short band, short foot, real top[TALL_FRAME_PIECES],
+	real bottom[TALL_FRAME_PIECES], pixel32 from[TALL_FRAME_PIECES], pixel32 to[TALL_FRAME_PIECES])
+{
+	real band_line = (real)(band > 0 ? band : TALL_BAND);
+	real foot_line = (real)(foot > 0 ? foot : TALL_FOOT);
+	real footer = foot > 0 ? foot_line + 1.0f + TALL_FRAME_FOOT_BAND : (real)SCREEN_HEIGHT;
+	real edges[TALL_FRAME_PIECES + 1];
+	static pixel32 const colours[TALL_FRAME_PIECES][2] = {
+		{ TALL_FRAME_TOP, TALL_FRAME_TOP },
+		{ TALL_FRAME_BAND_LINE, TALL_FRAME_BAND_LINE },
+		{ TALL_FRAME_BODY_TOP, TALL_FRAME_BODY_BOTTOM },
+		{ TALL_FRAME_FOOT_LINE, TALL_FRAME_FOOT_LINE },
+		{ TALL_FRAME_FOOTER, TALL_FRAME_FOOTER },
+	};
+	short index, count = 0;
+
+	edges[0] = 0.0f;
+	edges[1] = band_line;
+	edges[2] = band_line + 1.0f;
+	edges[3] = foot_line;
+	edges[4] = foot_line + 1.0f;
+	edges[5] = footer;
+	for (index = 0; index < TALL_FRAME_PIECES; index++)
+	{
+		if (edges[index + 1] <= edges[index])
+			continue;
+		top[count] = edges[index];
+		bottom[count] = edges[index + 1];
+		from[count] = colours[index][0];
+		to[count] = colours[index][1];
+		count++;
+	}
+	return count;
+}
+
 /* ---------- making the screen */
 
 static long tall_tag(char const *name)
@@ -923,7 +1001,8 @@ static void tall_build_header(struct screen_tall *tall, struct widget_instance *
 	{
 		tall->detail = touch ?
 			tall_add(tall, screen, tall_tag("header_detail_left"), TOUCH_DETAIL_X, TOUCH_DETAIL_Y, -106, 0, 0, 0) :
-			tall_add(tall, screen, tall_tag("header_detail"), TALL_DETAIL_X, TALL_DETAIL_Y, 106, 0, TALL_DETAIL_WIDTH, 0);
+			tall_add(tall, screen, tall_tag("header_detail"), TALL_DETAIL_X, (short)(TALL_DETAIL_Y + tall->drop), 106, 0,
+				TALL_DETAIL_WIDTH, 0);
 	}
 	for (index = 0; index < file->block_count; index++)
 	{
@@ -937,8 +1016,10 @@ static void tall_build_header(struct screen_tall *tall, struct widget_instance *
 		body's first, so that the d-pad and the stick reach it as they reach
 		every other focusable block, up from the tabs (or the first row), and
 		A presses it) */
-		tall->header_bar = tall_add(tall, tall->body, tall_tag("bar"), 0, TALL_BUTTON_Y, 0, 0, 0, 0);
-		made = tall_add(tall, tall->header_bar, screens.button_tag, TALL_BUTTON_X, TALL_BUTTON_Y, 0, 0, 0, 0);
+		tall->header_bar = tall_add(tall, tall->body, tall_tag("bar"), 0, (short)(TALL_BUTTON_Y + tall->drop), 0, 0, 0,
+			0);
+		made = tall_add(tall, tall->header_bar, screens.button_tag, TALL_BUTTON_X, (short)(TALL_BUTTON_Y + tall->drop),
+			0, 0, 0, 0);
 		tall_centred(tall, made);
 		if (made)
 			tall->header_bar->focused_child = made;
@@ -958,7 +1039,7 @@ static void tall_build_tabs(struct screen_tall *tall, struct widget_instance *sc
 {
 	boolean touch = ui_widget_port_touch_menus() != 0;
 	long index, count = 0, made_index = 0;
-	short y = touch ? TOUCH_CHIPS_Y : TALL_TABS_Y;
+	short y = touch ? TOUCH_CHIPS_Y : (short)(TALL_TABS_Y + tall->drop);
 
 	tall->tabs = &file->blocks[tabs_index];
 	tall->folders = !touch && tall->tabs->style == MENU_SCREEN_STYLE_FOLDER;
@@ -1042,7 +1123,7 @@ static void tall_build_search(struct screen_tall *tall, struct menu_screen_block
 	search->block = block;
 	if (column)
 	{
-		short y = TALL_TITLES_Y;
+		short y = (short)(TALL_TITLES_Y + tall->drop);
 		short field_width = (short)(column->width - 16 - TALL_SEARCH_GAP);
 
 		search->list = tall->titles;
@@ -1097,7 +1178,7 @@ static void tall_lanes_frame(struct screen_tall *tall);
 /* the table's rows' foot: over its chat, if it has one */
 static short tall_rows_bottom(struct screen_tall const *tall)
 {
-	short bottom = ui_widget_port_touch_menus() ? TOUCH_ROWS_BOTTOM : TALL_ROWS_BOTTOM;
+	short bottom = ui_widget_port_touch_menus() ? TOUCH_ROWS_BOTTOM : (short)(TALL_ROWS_BOTTOM - tall->lift);
 
 	return (short)(tall->chat ? bottom - tall->chat_height - TALL_CHAT_GAP : bottom);
 }
@@ -1106,8 +1187,7 @@ static short tall_rows_bottom(struct screen_tall const *tall)
 each one's width */
 static short tall_lanes_base(struct screen_tall const *tall)
 {
-	(void)tall;
-	return ui_widget_port_touch_menus() ? TOUCH_CHIPS_Y : TALL_TITLES_Y;
+	return ui_widget_port_touch_menus() ? TOUCH_CHIPS_Y : (short)(TALL_TITLES_Y + tall->drop);
 }
 
 static short tall_lanes_top(struct screen_tall const *tall)
@@ -1263,7 +1343,8 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 	/* (the titles, a searched column's with room for its glass) */
 	if (!touch && tall->table->lanes < 2 && !tall->plates)
 	{
-		tall->titles = tall_add(tall, tall->body, tall_tag("titles"), 0, TALL_TITLES_Y, 0, 0, 0, 0);
+		tall->titles = tall_add(tall, tall->body, tall_tag("titles"), 0, (short)(TALL_TITLES_Y + tall->drop), 0, 0, 0,
+			0);
 		for (column_index = 0; column_index < tall->column_count; column_index++)
 		{
 			struct screen_column *column = &tall->columns[column_index];
@@ -1286,16 +1367,17 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 			if (!block->label || !block->label[0])
 				continue;
 			column->title = tall_add(tall, tall->titles, tall_tag(block->right ? "title_right" : "title"),
-				(short)(TALL_TABLE_X + column->title_x), TALL_TITLES_Y, (short)(-106 + column->move),
-				searched || block->right ? 0 : column->grow, column->title_width, 0);
+				(short)(TALL_TABLE_X + column->title_x), (short)(TALL_TITLES_Y + tall->drop),
+				(short)(-106 + column->move), searched || block->right ? 0 : column->grow, column->title_width, 0);
 			tall_text(tall, block->label, label, sizeof(label));
 			tall_text_set(column->title, label);
 			if (block->sort)
 				tall_target(tall, column->title, _target_title, (short)column_index, block->sort);
 			column->arrow_up = tall_add(tall, column->title, tall_tag("sort_up"), (short)(TALL_TABLE_X + column->title_x),
-				TALL_TITLES_Y, (short)(-106 + column->move), 0, 0, 0);
+				(short)(TALL_TITLES_Y + tall->drop), (short)(-106 + column->move), 0, 0, 0);
 			column->arrow_down = tall_add(tall, column->title, tall_tag("sort_down"),
-				(short)(TALL_TABLE_X + column->title_x), TALL_TITLES_Y, (short)(-106 + column->move), 0, 0, 0);
+				(short)(TALL_TABLE_X + column->title_x), (short)(TALL_TITLES_Y + tall->drop), (short)(-106 + column->move),
+				0, 0, 0);
 			for (child = 0; child < file->block_count; child++)
 			{
 				if (file->blocks[child].kind == MENU_SCREEN_SEARCH && file->blocks[child].parent ==
@@ -1315,7 +1397,7 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 				takes |= tall->columns[column_index].title && tall->columns[column_index].block->sort;
 			tall->titles->disabled = !takes;
 		}
-		tall->line = tall_add(tall, tall->owner, tall_tag("table_line"), TALL_TABLE_X, TALL_LINE_Y, -106,
+		tall->line = tall_add(tall, tall->owner, tall_tag("table_line"), TALL_TABLE_X, (short)(TALL_LINE_Y + tall->drop), -106,
 			TALL_TABLE_GROW, TALL_TABLE_WIDTH, 0);
 		tall_box_picture(tall, tall->line, "main_menu/parts/line_%d", TALL_TABLE_WIDTH, 0);
 	}
@@ -1324,7 +1406,7 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 	tall->lanes = (short)MAX(1, MIN(tall->table->lanes, TALL_MAXIMUM_LANES));
 	if (tall->lanes > 1)
 		tall_build_lanes(tall, file, table_index);
-	tall->rows_y = touch ? TOUCH_ROWS_Y : TALL_ROWS_Y;
+	tall->rows_y = touch ? TOUCH_ROWS_Y : (short)(TALL_ROWS_Y + tall->drop);
 	tall->row_height = touch ? TOUCH_TAP : TALL_ROW_HEIGHT;
 	tall->row_step = touch ? TOUCH_ROW_STEP : TALL_ROW_HEIGHT;
 	tall->row_count = (short)MIN(TALL_MAXIMUM_ROWS, (tall_rows_bottom(tall) - tall->rows_y +
@@ -1341,7 +1423,7 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 	/* (plates from where the titles would be, a step apart) */
 	if (tall->plates)
 	{
-		tall->rows_y = TALL_TITLES_Y;
+		tall->rows_y = (short)(TALL_TITLES_Y + tall->drop);
 		tall->row_step = TALL_PLATE_STEP;
 		tall->row_count = (short)MIN(TALL_MAXIMUM_ROWS, (tall_rows_bottom(tall) - tall->rows_y +
 			tall->row_step - tall->row_height) / tall->row_step);
@@ -1597,9 +1679,9 @@ static void tall_build_panel(struct screen_tall *tall, struct screen_open *open,
 {
 	boolean touch = ui_widget_port_touch_menus() != 0;
 	short left = touch ? TOUCH_PANEL_X : TALL_PANEL_X;
-	short top = touch ? TOUCH_ROWS_Y : TALL_PANEL_Y;
+	short top = touch ? TOUCH_ROWS_Y : (short)(TALL_PANEL_Y + tall->drop);
 	short width = touch ? TOUCH_PANEL_WIDTH : TALL_PANEL_WIDTH;
-	short height = touch ? TOUCH_PANEL_HEIGHT : TALL_PANEL_HEIGHT;
+	short height = touch ? TOUCH_PANEL_HEIGHT : (short)(TALL_PANEL_HEIGHT - tall->drop - tall->lift);
 	short inner_x, inner_width = (short)(width - 2 * TALL_PANEL_INSET);
 	short y, previous = NONE;
 	short button_height = touch ? TOUCH_TAP : TALL_PROMPT_HEIGHT, buttons = 0;
@@ -2091,7 +2173,7 @@ tall_bar_lay_out */
 static void tall_build_bar(struct screen_tall *tall, struct menu_screen const *file, long bar_index)
 {
 	boolean touch = ui_widget_port_touch_menus() != 0;
-	short y = touch ? TOUCH_BAR_Y : tall->listing ? tall->list_bar_y : TALL_BAR_Y;
+	short y = touch ? TOUCH_BAR_Y : tall->listing ? tall->list_bar_y : (short)(TALL_BAR_Y - tall->lift);
 	long index, count = 0, last_right = NONE;
 
 	tall->bar = tall_add(tall, tall->body, tall_tag(touch ? "bar" : "prompts"), 0, y, 0, 0, 0, touch ? TOUCH_TAP : 0);
@@ -2158,7 +2240,7 @@ static void tall_build_chat(struct screen_tall *tall)
 {
 	boolean touch = ui_widget_port_touch_menus() != 0;
 	short width = touch ? TOUCH_TABLE_WIDTH : TALL_TABLE_WIDTH;
-	short bottom = touch ? TOUCH_ROWS_BOTTOM : TALL_ROWS_BOTTOM;
+	short bottom = touch ? TOUCH_ROWS_BOTTOM : (short)(TALL_ROWS_BOTTOM - tall->lift);
 	short top = (short)(bottom - tall->chat_height), y;
 	short line_height = touch ? TOUCH_CHAT_LINE : TALL_CHAT_LINE;
 	short input_height = touch ? TOUCH_CHAT_INPUT : TALL_CHAT_INPUT;
@@ -2229,11 +2311,27 @@ static boolean tall_build(struct screen_open *open, struct menu_screen const *sc
 	whose generated screen's was its inner screen's); or in place of that
 	screen's own where the file asks for it (Profile Color's, whose
 	generated screen's is the PC version's gradient, its band's line lower:
-	drawn over it, both lines would show) */
-	if (screen->tall_background)
-		menu_tags_background_set(widget->definition_tag_index, tall_tag("background"));
-	if (menu_tags_background(widget->definition_tag_index) == NONE)
-		tall_add(tall, widget, tall_tag("background"), 0, 0, 0, 0, 0, 0);
+	drawn over it, both lines would show); or, where the file puts its
+	lines, band= or foot= (off a touchscreen: there the tall layout's), its
+	frame drawn as vectors in place of either (tall_frame_draw), on a
+	picture of none */
+	if (!ui_widget_port_touch_menus() && (screen->band || screen->foot))
+	{
+		tall->band = screen->band;
+		tall->foot = screen->foot;
+		tall->drop = tall_frame_drop(screen->band);
+		tall->lift = tall_frame_lift(screen->foot);
+		menu_tags_background_set(widget->definition_tag_index, tall_tag("frame"));
+		if (menu_tags_background(widget->definition_tag_index) == NONE)
+			tall->frame = tall_add(tall, widget, tall_tag("frame"), 0, 0, 0, 0, 0, 0);
+	}
+	else
+	{
+		if (screen->tall_background)
+			menu_tags_background_set(widget->definition_tag_index, tall_tag("background"));
+		if (menu_tags_background(widget->definition_tag_index) == NONE)
+			tall_add(tall, widget, tall_tag("background"), 0, 0, 0, 0, 0, 0);
+	}
 	/* (its <art>, over its background, behind the rest) */
 	screen_art_add(open, widget, screen, NONE);
 	/* (the parts that take no focus are the screen's, the rest the body's,
@@ -2286,7 +2384,7 @@ static boolean tall_build(struct screen_open *open, struct menu_screen const *sc
 		{
 			char label[MENU_SCREEN_MAXIMUM_TEXT];
 
-			open->header = screen_widget_add(widget, screens.header_text_tag, 0, 0);
+			open->header = screen_widget_add(widget, screens.header_text_tag, 0, tall->drop);
 			open->header_picture = NONE;
 			tall_text(tall, block->label, label, sizeof(label));
 			tall_text_set(open->header, label);
@@ -4388,6 +4486,24 @@ void menu_shape_rounded_box_band(real x0, real y0, real x1, real y1, real radius
 	pixel32 color, real band_y0, real band_y1, real fade_low, real fade_high);
 void menu_shape_shaded_box(real x0, real y0, real x1, real y1, real radius, real edge, pixel32 top, pixel32 bottom,
 	pixel32 color);
+void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bottom);
+
+/* its frame, band= or foot= (tall_frame_pieces): on the widget made for it,
+under everything, across the screen's whole width */
+static void tall_frame_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
+{
+	real top[TALL_FRAME_PIECES], bottom[TALL_FRAME_PIECES];
+	pixel32 from[TALL_FRAME_PIECES], to[TALL_FRAME_PIECES];
+	real side = (real)MAX((halo_screen_width() - SCREEN_WIDTH) / 2, 0);
+	real left = (real)offset.x - side, right = (real)(offset.x + SCREEN_WIDTH) + side;
+	short index, count;
+
+	if (!tall->frame || widget != tall->frame)
+		return;
+	count = tall_frame_pieces(tall->band, tall->foot, top, bottom, from, to);
+	for (index = 0; index < count; index++)
+		menu_shape_band(left, (real)offset.y + top[index], right, (real)offset.y + bottom[index], from[index], to[index]);
+}
 
 /* a pop-up's box behind its rows (from x0 to x1, its first's top y0) and
 its bar's room under them while it shows a prompt: one shaded box */
@@ -4699,7 +4815,7 @@ static void tall_chat_keyboard_draw(struct screen_tall *tall, point2d offset)
 	{
 		x0 = panel->at_x;
 		x1 = (short)(panel->at_x + tall_width(tall, tall->panel_widget));
-		y1 = (short)(TALL_PANEL_Y + TALL_PANEL_HEIGHT - 4);
+		y1 = (short)(TALL_PANEL_Y + TALL_PANEL_HEIGHT - tall->lift - 4);
 	}
 	y0 = (short)(y1 - 5 * TALL_CHAT_KEYBOARD_ROW);
 	{

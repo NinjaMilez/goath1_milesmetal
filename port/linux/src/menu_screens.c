@@ -430,7 +430,7 @@ static int button_read(struct reader *reader, XML_Char const **attributes, int p
 			action_check(reader, button->action);
 		if (!reader->failed && values[4])
 			button->width = number_read(reader, values[4], "a <button>'s width", 1, 640);
-		if (!reader->failed && values[7])
+		if (!reader->failed && attribute_value(names, values, "band"))
 			button->touch_width = number_read(reader, values[7], "a <button>'s touch-width", 1, 640);
 		shown_check(reader, button->condition, button->when);
 	}
@@ -1026,7 +1026,8 @@ static void XMLCALL element_start(void *data, XML_Char const *name, XML_Char con
 	}
 	if (!strcmp(name, "screen") && parent_element == -1)
 	{
-		static char const *const names[] = { "name", "back", "start", "background", "keys", "sky", "sky-layers", NULL };
+		static char const *const names[] = { "name", "back", "start", "background", "keys", "sky", "sky-layers", "band", "foot",
+			NULL };
 
 		element = _element_screen;
 		attributes_read(reader, name, attributes, names, values);
@@ -1053,6 +1054,12 @@ static void XMLCALL element_start(void *data, XML_Char const *name, XML_Char con
 			reader_problem(reader, "a <screen>'s sky-layers are stock or baked: \"%s\"", values[6]);
 		screen->sky_layers = !values[6] ? MENU_SCREEN_SKY_UNSET : !strcmp(values[6], "baked") ?
 			MENU_SCREEN_SKY_GALAXY : MENU_SCREEN_SKY_STOCK;
+		/* (its frame's lines: the band's from the tall layout's 40 down to
+		160, the footer's from its 443 up to 320) */
+		if (!reader->failed && attribute_value(names, values, "band"))
+			screen->band = number_read(reader, attribute_value(names, values, "band"), "a <screen>'s band", 40, 160);
+		if (!reader->failed && attribute_value(names, values, "foot"))
+			screen->foot = number_read(reader, attribute_value(names, values, "foot"), "a <screen>'s foot", 320, 443);
 	}
 	else if (parent_element == _element_screen && (!strcmp(name, "title-art") || !strcmp(name, "space")))
 	{
