@@ -1027,6 +1027,10 @@ seconds leaves it as it was. Each change waits as any row's (a button's as `pad.
 of it, APPLY writes it (a player's whole layout), and RESET ALL KEYS or RESET ALL BUTTONS puts the defaults
 back as changes waiting. The code is `goat_bind.inc`.
 
+DISPLAY's HDR CALIBRATION (DISPLAY PEAK and HDR MODE to HIGHLIGHT BOOST) follows HDR under PICTURE as one
+section of the model marked `page="true"` (`GOAT_SECTION_PAGES`), a page of its own rows in pre-PR Settings, which the
+model loader (menu_model.c, model_row) must take as a section's attribute.
+
 ## Leaving an editor with changes not saved
 
 The gametype editor (Edit Gametypes' EDIT, a generated screen) takes B, Back
