@@ -305,9 +305,12 @@ struct menu_screen_block
 	/* (a table of plates' focused row's plate with the panel, MENU_SCREEN_JOIN_*) */
 	short join;
 	/* (a <header>'s title's glow, MENU_SCREEN_GLOW_*, and its indent: how
-	far right of its place its title stands, in the menus' units) */
+	far right of its place its title stands, in the menus' units; a
+	<table>'s indent: how far in its rows' labels under a heading stand) */
 	short glow;
 	short indent;
+	/* (a <panel>'s text's size, in thousandths of its own: 0, as it is) */
+	short scale;
 	/* (a <tabs>' marked: the binding naming its marked tabs, their ids split
 	by spaces; NULL, none) */
 	char const *marked;

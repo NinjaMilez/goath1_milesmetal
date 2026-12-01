@@ -3428,6 +3428,8 @@ boolean menu_screen_back(struct widget_instance *widget, struct event_record *ev
 the larger, from 4:3 to 16:9 */
 boolean menu_screen_text_scale(long definition_index, short wide_extra, real *scale)
 {
+	if (screens.blocks_found && tall_text_scale(definition_index, scale))
+		return TRUE;
 	if (screens.blocks_found && definition_index == screens.header_text_tag)
 	{
 		*scale = HEADER_TITLE_SCALE;

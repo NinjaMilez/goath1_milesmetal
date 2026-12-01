@@ -234,6 +234,23 @@ static short number_read(struct reader *reader, char const *text, char const *wh
 	return (short)number;
 }
 
+/* a size, 0.5 to 1 (as "0.875"), in thousandths */
+static short scale_read(struct reader *reader, char const *text, char const *what)
+{
+	char *end = NULL;
+	double scale = strtod(text, &end);
+
+	if (!end || end == text || *end || !(scale >= 0.5 && scale <= 1.0))
+	{
+		char detail[128];
+
+		snprintf(detail, sizeof(detail), "%s is a size, 0.5 to 1: \"%.32s\"", what, text);
+		reader_problem(reader, "%s", detail);
+		return 0;
+	}
+	return (short)(scale * 1000.0 + 0.5);
+}
+
 /* the SVG an <art> names: in the menus' folder, its own path (no drive,
 no .., not from its root, / between its folders, no space: menu_files.c
 reads a space as between an SVG's layers) */
@@ -632,7 +649,7 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 	else if (parent_element == _element_screen && !strcmp(name, "table"))
 	{
 		static char const *const names[] = { "id", "source", "sorted", "do", "empty", "lanes", "left", "right", "style", "pin",
-			"scroll", "rest", "fill", "join", NULL };
+			"scroll", "rest", "fill", "join", "indent", NULL };
 		char const *rest, *join;
 
 		*element = _element_table;
@@ -699,6 +716,9 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 				table->join = MENU_SCREEN_JOIN_PANEL;
 			if (!reader->failed && table->join != MENU_SCREEN_JOIN_NONE && table->style != MENU_SCREEN_STYLE_PLATE)
 				reader_problem(reader, "a <table> of join=\"panel\" is of style=\"plate\"", NULL);
+			if (!reader->failed && attribute_value(names, values, "indent"))
+				table->indent = number_read(reader, attribute_value(names, values, "indent"), "a <table>'s indent", 0,
+					120);
 		}
 	}
 	else if (parent_element == _element_table && !strcmp(name, "lane"))
@@ -813,7 +833,7 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 	}
 	else if (parent_element == _element_screen && !strcmp(name, "panel"))
 	{
-		static char const *const names[] = { "id", "if", "style", "fill", NULL };
+		static char const *const names[] = { "id", "if", "style", "fill", "scale", NULL };
 		char const *style;
 
 		*element = _element_panel;
@@ -832,6 +852,9 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 			if (style && !strcmp(style, "plate"))
 				screen->blocks[block].style = MENU_SCREEN_STYLE_PLATE;
 			fill_read(reader, attribute_value(names, values, "fill"), "<panel>", &screen->blocks[block]);
+			if (!reader->failed && attribute_value(names, values, "scale"))
+				screen->blocks[block].scale = scale_read(reader, attribute_value(names, values, "scale"),
+					"a <panel>'s scale");
 		}
 	}
 	else if ((parent_element == _element_screen || parent_element == _element_panel) && !strcmp(name, "art"))
@@ -1708,7 +1731,9 @@ int menu_screen_text(char const *text, menu_screen_value value, void *context, c
 
 		if (*text == '{' && (end = strchr(text, '}')) != NULL)
 		{
-			char name[64], found[MENU_SCREEN_MAXIMUM_TEXT];
+			/* (a binding as long as a panel's text: a row's help with its
+			default before it runs past MENU_SCREEN_MAXIMUM_TEXT) */
+			char name[64], found[MENU_SCREEN_MAXIMUM_TEXT * 2];
 			unsigned long length;
 
 			snprintf(name, sizeof(name), "%.*s", (int)(end - text - 1), text + 1);

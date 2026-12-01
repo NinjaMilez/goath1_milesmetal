@@ -1,5 +1,6 @@
 """Plate tables' columns fit their plates (docs/menu_screens.md, `style`): in a `plate` table every screen's
-columns, from the cells' start (14 in from the plate's left, past a pin mark's 14 where the table has a pin),
+columns, from the cells' start (14 in from the plate's left, with or without a pin: a pin mark's room moves
+only the labels, menu_screen_tall.inc's tall_row_in),
 one after another with their gaps (4 where none is given), end no further right than 14 in from the plate's
 right, and their growth is no more than the plate's. A column past that edge draws its value and arrows under
 the panel beside the plates. The numbers are read from port/linux/game/menu_screen_tall.inc. Each check has a
@@ -18,7 +19,7 @@ DEFAULT_GAP = 4
 
 def defines(text):
     found = dict(re.findall(r"^#define (TALL_\w+) (-?\d+)\s*$", text, re.M))
-    wanted = ("TALL_TABLE_WIDTH", "TALL_TABLE_GROW", "TALL_PLATE_CELLS_X", "TALL_PLATE_PIN_ROOM")
+    wanted = ("TALL_TABLE_WIDTH", "TALL_TABLE_GROW", "TALL_PLATE_CELLS_X")
     missing = [name for name in wanted if name not in found]
     if missing:
         raise ValueError("menu_screen_tall.inc has no " + ", ".join(missing))
@@ -27,7 +28,7 @@ def defines(text):
 
 def plate_fit(table, numbers):
     """(end, inner edge, grow) of a <table style="plate">'s columns."""
-    x = numbers["TALL_PLATE_CELLS_X"] + (numbers["TALL_PLATE_PIN_ROOM"] if table.get("pin") else 0)
+    x = numbers["TALL_PLATE_CELLS_X"]
     grow = 0
     for index, column in enumerate(table.iter("column")):
         if index:
@@ -69,10 +70,10 @@ def test_exact_fit_passes_and_one_over_fails():
     assert misfits(screen([f'width="{edge + 1}"']), NUMBERS)
 
 
-def test_pin_takes_room():
+def test_pin_takes_no_column_room():
     width = NUMBERS["TALL_TABLE_WIDTH"] - 2 * NUMBERS["TALL_PLATE_CELLS_X"]
-    assert misfits(screen([f'width="{width}"']), NUMBERS) == []
-    assert misfits(screen([f'width="{width}"'], pin=True), NUMBERS)
+    assert misfits(screen([f'width="{width}"'], pin=True), NUMBERS) == []
+    assert misfits(screen([f'width="{width + 1}"'], pin=True), NUMBERS)
 
 
 def test_default_gap_counts():
