@@ -1190,12 +1190,15 @@ static void XMLCALL element_start(void *data, XML_Char const *name, XML_Char con
 	}
 	else if (parent_element == _element_screen && !strcmp(name, "header"))
 	{
-		static char const *const names[] = { "title", "picture", "detail", "fallback", "detail-do", NULL };
-		char const *detail_do;
+		static char const *const names[] = { "title", "picture", "detail", "fallback", "detail-do", "glow", "indent",
+			NULL };
+		char const *detail_do, *glow, *indent;
 
 		element = _element_header;
 		attributes_read(reader, name, attributes, names, values);
 		detail_do = attribute_value(names, values, "detail-do");
+		glow = attribute_value(names, values, "glow");
+		indent = attribute_value(names, values, "indent");
 		if (!reader->failed && kind_count(screen, MENU_SCREEN_HEADER))
 			reader_problem(reader, "a screen has one <header>", NULL);
 		if (!reader->failed && (!values[0] || !values[0][0]))
@@ -1210,6 +1213,8 @@ static void XMLCALL element_start(void *data, XML_Char const *name, XML_Char con
 			reader_problem(reader, "<header> has a detail-do and no detail", NULL);
 		if (!reader->failed && detail_do)
 			action_check(reader, detail_do);
+		if (!reader->failed && glow && strcmp(glow, "none") && strcmp(glow, "ce"))
+			reader_problem(reader, "a <header>'s glow is none or ce", NULL);
 		block = block_add(reader, MENU_SCREEN_HEADER, -1);
 		if (block >= 0)
 		{
@@ -1218,6 +1223,10 @@ static void XMLCALL element_start(void *data, XML_Char const *name, XML_Char con
 			screen->blocks[block].empty = values[2];
 			screen->blocks[block].source = values[3];
 			screen->blocks[block].action = detail_do;
+			if (glow && !strcmp(glow, "ce"))
+				screen->blocks[block].glow = MENU_SCREEN_GLOW_CE;
+			if (indent)
+				screen->blocks[block].indent = number_read(reader, indent, "a <header>'s indent", 0, 120);
 		}
 	}
 	else if (parent_element == _element_screen && !strcmp(name, "cards"))

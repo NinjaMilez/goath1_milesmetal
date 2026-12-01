@@ -2870,6 +2870,9 @@ void menu_screen_widget_drawing(struct widget_instance const *widget, point2d of
 		/* (its <buttons style="frame">' frames, under their words) */
 		if (open->widget && tall_screens[index])
 			tall_button_frame_draw(tall_screens[index], widget, offset);
+		/* (its header's glow, under its title: <header glow>) */
+		if (open->widget && tall_screens[index] && widget == open->header)
+			tall_title_draw(tall_screens[index], widget, offset);
 		/* (its folders' line, the current one's outline and their dots,
 		under their words) */
 		if (open->widget && tall_screens[index])

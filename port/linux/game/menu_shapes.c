@@ -64,6 +64,8 @@ real menu_shape_pixels(void);
 void menu_shape_plasma_set(boolean on);
 boolean menu_shape_tab_panel(real tab_x0, real tab_y0, real tab_y1, real x0, real y0, real x1, real y1,
 	real tab_radius, real panel_radius, real edge, pixel32 fill, pixel32 color, boolean draw);
+void menu_shape_glow(real x0, real y0, real x1, real y1, pixel32 color, real const *outset, real const *alpha,
+	short count);
 
 /* ---------- constants */
 
@@ -591,6 +593,38 @@ static void menu_shape_pin_path(struct menu_shape_path *path, real x, real y, re
 	menu_shape_path_point(path, x, y + 2.0f * r);
 }
 
+/* (a glow's path's points about each of a box's corners, less one: its
+quarter turn's steps) */
+#define MENU_SHAPE_GLOW_STEPS 12
+#define MENU_SHAPE_GLOW_POINTS (4 * (MENU_SHAPE_GLOW_STEPS + 1))
+
+/* a glow's path at a distance from a box's sides (more than 0: out, round
+about its corners; less: in, mitred), clockwise from its top left corner's
+first point, the same number of points at every distance
+(MENU_SHAPE_GLOW_POINTS), so that the bands between two of them share their
+corners; its count */
+static short menu_shape_glow_path(real left, real top, real right, real bottom, real distance, real *x, real *y)
+{
+	static real const corners[4][2] = { { -1.0f, -1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f } };
+	real quarter = 0.5f * (real)M_PI;
+	short corner, step, count = 0;
+
+	for (corner = 0; corner < 4; corner++)
+	{
+		real cx = corners[corner][0] < 0.0f ? left : right, cy = corners[corner][1] < 0.0f ? top : bottom;
+		real start = (real)((corner + 2) % 4) * quarter;
+
+		for (step = 0; step <= MENU_SHAPE_GLOW_STEPS; step++)
+		{
+			real angle = start + quarter * (real)step / (real)MENU_SHAPE_GLOW_STEPS;
+
+			x[count] = distance >= 0.0f ? cx + distance * cosf(angle) : cx + distance * corners[corner][0];
+			y[count++] = distance >= 0.0f ? cy + distance * sinf(angle) : cy + distance * corners[corner][1];
+		}
+	}
+	return count;
+}
+
 /* a position in the screen's units as the display's pixel edge nearest it */
 static real menu_shape_pixel_edge(real units, real pixels)
 {
@@ -1028,4 +1062,79 @@ void menu_shape_pin(
 	menu_shape_pin_path(&path, (cx - MENU_SHAPE_PIXEL_ORIGIN) * pixels, (cy - MENU_SHAPE_PIXEL_ORIGIN) * pixels, r);
 	menu_shape_path_draw(white, NULL, pixels, &path, line > 0.0f ? MAX(floorf(line * pixels + 0.5f), 1.0f) : 0.0f,
 		fill, color);
+}
+
+/* a soft glow about a box in the screen's units: color's red, green and
+blue at each of count distances from the box's sides (outset, rising, 0
+among them; less than 0, in from them, at most to the box's middle) at that
+alpha, blended between them: round about the box's corners out past it, a
+solid core inside the first (a <header glow>'s title glow) */
+void menu_shape_glow(
+	real x0,
+	real y0,
+	real x1,
+	real y1,
+	pixel32 color,
+	real const *outset,
+	real const *alpha,
+	short count)
+{
+	static real ax[MENU_SHAPE_GLOW_POINTS], ay[MENU_SHAPE_GLOW_POINTS];
+	static real bx[MENU_SHAPE_GLOW_POINTS], by[MENU_SHAPE_GLOW_POINTS];
+	struct bitmap_data *white = menu_shape_white();
+	real pixels = menu_shape_pixels();
+	real left = (x0 - MENU_SHAPE_PIXEL_ORIGIN) * pixels, top = (y0 - MENU_SHAPE_PIXEL_ORIGIN) * pixels;
+	real right = (x1 - MENU_SHAPE_PIXEL_ORIGIN) * pixels, bottom = (y1 - MENU_SHAPE_PIXEL_ORIGIN) * pixels;
+	real half = 0.5f * MIN(right - left, bottom - top);
+	short index, point, points;
+
+	if (!white || count < 2 || half <= 0.0f)
+		return;
+	/* (one path at each distance, the same corners at all of them: the core
+	filled inside the first, fanned from the box's middle, each band a strip
+	between two) */
+	for (index = 0; index + 1 < count; index++)
+	{
+		real d0 = MAX(outset[index] * pixels, -half), d1 = MAX(outset[index + 1] * pixels, -half);
+		pixel32 c0 = (color & 0xFFFFFFUL) | ((pixel32)(PIN(alpha[index], 0.0f, 1.0f) * 255.0f + 0.5f) << 24);
+		pixel32 c1 = (color & 0xFFFFFFUL) | ((pixel32)(PIN(alpha[index + 1], 0.0f, 1.0f) * 255.0f + 0.5f) << 24);
+
+		points = menu_shape_glow_path(left, top, right, bottom, d0, ax, ay);
+		if (index == 0 && d0 > -half)
+		{
+			for (point = 0; point < points; point++)
+			{
+				real x[4], y[4];
+				pixel32 colors[4] = { c0, c0, c0, c0 };
+				short next = (short)((point + 1) % points);
+
+				x[0] = 0.5f * (left + right);
+				y[0] = 0.5f * (top + bottom);
+				x[1] = ax[point];
+				y[1] = ay[point];
+				x[2] = x[3] = ax[next];
+				y[2] = y[3] = ay[next];
+				menu_shape_quad_turned(white, NULL, pixels, x, y, colors);
+			}
+		}
+		if (d1 <= d0)
+			continue;
+		menu_shape_glow_path(left, top, right, bottom, d1, bx, by);
+		for (point = 0; point < points; point++)
+		{
+			real x[4], y[4];
+			pixel32 colors[4] = { c1, c1, c0, c0 };
+			short next = (short)((point + 1) % points);
+
+			x[0] = bx[point];
+			y[0] = by[point];
+			x[1] = bx[next];
+			y[1] = by[next];
+			x[2] = ax[next];
+			y[2] = ay[next];
+			x[3] = ax[point];
+			y[3] = ay[point];
+			menu_shape_quad_turned(white, NULL, pixels, x, y, colors);
+		}
+	}
 }
