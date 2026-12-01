@@ -5,7 +5,7 @@ it. Each value is a row (the row source goat.choices), worded as the row shows i
 opens. A, or a click, keeps the value as a change and closes it; B (CANCEL) closes it as it was. The rows and actions
 are menu_functions.c's goat_settings.inc. -->
 <screen name="goat_choices">
-	<table source="goat.choices" style="list" do="goat choose">
+	<table source="goat.choices" style="list" rest="none" do="goat choose">
 		<column id="value" label="VALUE" kind="strong" width="200"/>
 	</table>
 	<buttons>
