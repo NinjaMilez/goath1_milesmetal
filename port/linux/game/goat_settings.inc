@@ -1152,6 +1152,9 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 		if (goat_pins_shown())
 			snprintf(value, size, "1");
 	}
+	/* (the table's rows a wheel notch: display.menu_scroll_speed) */
+	else if (!strcmp(name, "goat.menu.wheel"))
+		snprintf(value, size, "%ld", (long)PIN(config_integer("display.menu_scroll_speed"), 1, 5));
 	else if (!strcmp(name, "goat.edited"))
 	{
 		if (goat_row_edited(listed))
