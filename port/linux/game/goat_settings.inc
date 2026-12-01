@@ -385,6 +385,91 @@ static boolean goat_row_dimmed(struct goat_row const *listed)
 	return listed->row->enabled && !goat_model_condition(listed->page, listed->row->enabled);
 }
 
+/* a term of the game's state's reason, a dimmed row's (term: its words,
+length long, without its "!"; not: it had one): what it needs, or what it
+cannot be with; NULL for a term of none (another row's value, or one with
+no reason to give) */
+static char const *goat_state_reason(char const *term, unsigned long length, boolean not)
+{
+	static struct
+	{
+		char const *term, *with, *without;
+	} const terms[] =
+	{
+		{ "in_game", "Only during a game.", "Main menu only." },
+		{ "hdr", "Only on an HDR display, with HDR on in the system.", "Not on an HDR display." },
+		{ "vrr_system", "Only while the system's variable refresh is on.",
+			"Not while the system's variable refresh is on." },
+		{ "weapon_held", "Only with a weapon held, during a game.", "Not with a weapon held." },
+		{ "dlss_addon_installed", "Only with the DLSS add-on installed.", "Not with the DLSS add-on installed." },
+		{ "temporal_upscale", "This graphics card or its driver cannot run AMD FSR.", "Not with AMD FSR." },
+		{ "temporal_dlss", "Only with NVIDIA DLSS.", "Not with NVIDIA DLSS." },
+		{ "dlss_addon_offer", "Only while the DLSS add-on can be downloaded.", "Not while the DLSS add-on is offered." },
+		{ "temporal_metalfx", "Only with Apple's MetalFX.", "Not with Apple's MetalFX." },
+		{ "soft_effects", "Only with the Vulkan renderer.", "Not with the Vulkan renderer." },
+		{ "ray_queries", "Needs a graphics card and driver with ray tracing (Vulkan ray queries).",
+			"Not with ray tracing." },
+		{ "refresh_rates", "The system sets this display's refresh rate.", "Not where the refresh rate can be set." },
+		{ "displays", "Only one display is connected.", "Not with more than one display." },
+		{ "gyro", "Needs a controller with a gyro (motion sensor), connected.", "Not with a gyro controller." },
+		{ "touch", "Only on a touchscreen.", "Not on a touchscreen." },
+		{ "vr", "Only while playing in VR.", "Not while playing in VR." },
+	};
+	unsigned long index;
+
+	for (index = 0; index < sizeof(terms) / sizeof(terms[0]); index++)
+	{
+		if (strlen(terms[index].term) == length && !strncmp(terms[index].term, term, length))
+			return not ? terms[index].without : terms[index].with;
+	}
+	return NULL;
+}
+
+/* a dimmed row's reason: the first of its enabled= terms of the game's state
+that fails (goat_state_reason), "" if none does */
+static void goat_dimmed_reason(struct goat_row const *listed, char *text, unsigned long size)
+{
+	char const *condition = listed->row->enabled;
+
+	text[0] = 0;
+	while (condition && *condition)
+	{
+		unsigned long term = (unsigned long)strcspn(condition, "+ ");
+		boolean not = *condition == '!';
+		char const *reason = goat_state_reason(condition + not, term - not, not);
+		char one[96];
+
+		if (reason && term < sizeof(one))
+		{
+			memcpy(one, condition, term);
+			one[term] = 0;
+			if (!goat_model_condition(listed->page, one))
+			{
+				snprintf(text, size, "%s", reason);
+				return;
+			}
+		}
+		condition += term;
+		while (*condition == '+' || *condition == ' ')
+			condition++;
+	}
+}
+
+/* a dimmed row's help: its reason first (a long help is cut short at the
+panel's foot, and the reason is what the player needs) */
+static void goat_help_reason_first(struct goat_row const *listed, char *value, unsigned long size)
+{
+	char reason[160], rest[1024];
+
+	if (!listed || !goat_row_dimmed(listed))
+		return;
+	goat_dimmed_reason(listed, reason, sizeof(reason));
+	if (!reason[0])
+		return;
+	snprintf(rest, sizeof(rest), "%s", value);
+	snprintf(value, size, "%s%s%s", reason, rest[0] ? " " : "", rest);
+}
+
 /* a choice row's setting (NULL: none, or not a choice), and its value's
 index among the setting's values (NONE: none of them) */
 static short goat_choice_index(struct goat_row const *listed, struct pc_menu_setting **setting)
@@ -1678,6 +1763,7 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 		if (listed && goat_help(listed->page, listed->row))
 			snprintf(value, size, "%s%s%s", goat_help(listed->page, listed->row), listed->row->note ? "\n\n" : "",
 				listed->row->note ? listed->row->note : "");
+		goat_help_reason_first(listed, value, size);
 		goat_help_more(listed, FALSE, value, size);
 		goat_notice_help_first(value, size);
 		goat_help_lit(value, size);

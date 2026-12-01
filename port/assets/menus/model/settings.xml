@@ -882,7 +882,6 @@
 	<screen name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen" kind="settings" layout="page" geometry="tall" title="FRAME RATE &amp; SYNC">
 		<row key="monitor" kind="choice" setting="display.monitor" label="DISPLAY" crumb="VIDEO › FRAME RATE &amp; SYNC" search="monitor" search_choices="main display" when="computer+goat_menus" enabled="displays">
 			<help>Which display the game opens on, centered. Main display is the system's own main one. A display unplugged stays chosen; until it is back, the game opens on the main one.</help>
-			<note>Dimmed while only one display is connected.</note>
 			<choice shown="MAIN DISPLAY" value="main"/>
 		</row>
 		<row key="vsync" kind="choice" setting="display.vsync" label="VSYNC" crumb="VIDEO › FRAME RATE &amp; SYNC">
