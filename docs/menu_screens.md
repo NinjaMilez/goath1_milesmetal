@@ -212,7 +212,8 @@ draws every style as `stock`):
   grey (204) on the focused or chosen one (`tall_plate_words`), its headings the same blue
   (`tall_plate_heading`); under `style="folder"` tabs its rows start 9 under
   the folders' line (`tall_plate_rows_top`). `rest` is of a
-  `plate` table or a `list` pop-up.
+  `plate` table or a `list` pop-up. Its columns, from its
+  cells' start (past a pin mark's 14), end 14 in from its right at the most.
 - `list`: a pop-up's table. Its rows are plates, in a box in the middle of the
   screen (corners 8.75, shaded navy, ringed blue), as wide as its columns or
   200 at least, as many rows as the source lists up to 10 (more scroll by
