@@ -961,7 +961,10 @@ While it is the tab its rows are held, so a row unpinned there keeps its place, 
 is chosen. A link of a tab's own (no key) has no pin.
 
 Left and right step a choice or a slider; A steps a choice (a toggle flips) or opens a row's page (a link, or a
-row neither choice nor slider), the changes kept on the way. Changes wait in Settings' pending list, their count
+row neither choice nor slider), the changes kept on the way. A on a choice of 5 values or more not drawn as a bar
+opens `screens/goat_choices.xml`, a pop-up over Settings (a table of `style="list"`): its values as rows (the row
+source `goat.choices`), the one chosen in view; A (`goat choose`) keeps the value as a change and closes it, B
+(CANCEL) closes it as it was. Changes wait in Settings' pending list, their count
 in the band (`{goat.pending}`): Y (APPLY, `goat apply`) writes them to the profile, B (`goat cancel`) goes back
 and lets go of them. With changes waiting, B asks first, `screens/goat_leave.xml` (SAVE CHANGES?, an alert):
 SAVE (`goat leave save`) writes them as APPLY does and goes back (if the display changed, KEEP or REVERT is asked
