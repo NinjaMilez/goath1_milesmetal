@@ -37,7 +37,7 @@ static struct goat_help_line const goat_help_topics[] =
 	{ "KEYBOARD", "The keyboard's own keys on Settings.", "keyboard" },
 	{ "CHANGES & SAVING", "How a change is marked, kept, undone and saved.", "changes" },
 	{ "PINS", "Keeping the settings you use most on a tab of their own.", "pins" },
-	{ "SLIDERS & TYPING", "Sliders, typing a number, and lists of values.", "sliders" },
+	{ "SLIDERS & CHOICES", "Sliders, choices, and lists of values.", "sliders" },
 	{ "PAGES", "Rows that open a page of their own.", "pages" },
 };
 
@@ -95,7 +95,8 @@ static struct goat_help_line const goat_help_sliders[] =
 {
 	{ "STEPPING", "Left and right step a slider.", NULL },
 	{ "THE BAR", "Drag the bar, or click along it, to set it.", NULL },
-	{ "CHOICES", "Left, right or a click on an arrow steps a choice.", NULL },
+	{ "CHOICES", "Left, right or a click on an arrow steps a choice and stops at its ends. A steps on; only on/off goes round.",
+		NULL },
 	{ "NUMBER CHOICES", "A choice of numbers is a bar: click or drag to a value.", NULL },
 	{ "LISTS", "A row marked with three lines opens its values in a list. Choose one with A.", NULL },
 	{ "MOVING AROUND", "Tabs, rows and going back.", "moving" },
@@ -120,7 +121,7 @@ static struct goat_help_page const goat_help_pages_all[] =
 	GOAT_HELP_PAGE("keyboard", "KEYBOARD", goat_help_keyboard),
 	GOAT_HELP_PAGE("changes", "CHANGES & SAVING", goat_help_changes),
 	GOAT_HELP_PAGE("pins", "PINS", goat_help_pins),
-	GOAT_HELP_PAGE("sliders", "SLIDERS & TYPING", goat_help_sliders),
+	GOAT_HELP_PAGE("sliders", "SLIDERS & CHOICES", goat_help_sliders),
 	GOAT_HELP_PAGE("pages", "PAGES", goat_help_pages),
 };
 

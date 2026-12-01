@@ -34,7 +34,7 @@ boolean menu_tags_open(struct widget_instance *widget, struct event_record *even
 	boolean *deleted);
 void menu_tags_back(struct widget_instance *widget, struct event_record *event, boolean *deleted);
 
-#define GOAT_TAB_COUNT 8
+#define GOAT_TAB_COUNT 9
 #define GOAT_MAXIMUM_ROWS 224
 /* (a choice drawn as a bar: of this many values at least, numbers) */
 #define GOAT_BAR_LEAST 5
@@ -267,7 +267,10 @@ static void goat_help_cell(short index, char const *column, struct menu_table_ce
 	if (!strcmp(column, "label"))
 		halo_menus_utf16(line->label, cell->text, MENU_TABLE_TEXT_LENGTH);
 	else if (!strcmp(column, "value") && line->link)
+	{
 		halo_menus_utf16(GOAT_OPENS, cell->text, MENU_TABLE_TEXT_LENGTH);
+		cell->opens = MENU_TABLE_OPENS_PAGE;
+	}
 }
 
 /* the chosen HELP row's panel: its words, and what it is about (TRUE where
@@ -1011,6 +1014,7 @@ static void goat_scroll_frame(struct menu_table_view *view)
 		goat.refocus = FALSE;
 		goat_scroll.chosen = goat_first_row();
 		menu_scroll_to(&goat_scroll, 0.0f);
+		menu_scroll_reveal(&goat_scroll, goat_scroll.chosen);
 		goat_scroll.offset = goat_scroll.target;
 		goat_scroll_told = NONE;
 	}
