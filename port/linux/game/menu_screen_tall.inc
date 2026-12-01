@@ -2506,6 +2506,18 @@ static long tall_folders_along(short count, short const *words, boolean const *m
 	return total;
 }
 
+/* whether the pointer, while it has the focus (not the keyboard or a
+controller), is over a place on the screen (left, top in it; right, bottom
+past it) */
+static boolean tall_pointer_in(real left, real top, real right, real bottom)
+{
+	short x, y;
+	boolean held = FALSE;
+
+	return ui_widget_port_pointer_focused() && ui_widget_port_pointer_place(&x, &y, &held) && (real)x >= left &&
+		(real)x < right && (real)y >= top && (real)y < bottom;
+}
+
 /* where folders wider than their room are shown from (0 where they fit):
 first moved along to keep the tab keep (NONE: none) and one beside it each
 side in sight, the last's right at the room's right at most */
