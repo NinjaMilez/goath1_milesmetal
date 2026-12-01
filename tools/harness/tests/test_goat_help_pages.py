@@ -12,6 +12,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
 
 SOURCE = "port/linux/game/goat_help.inc"
+SCREEN = "port/linux/game/menu_screen.c"
+XML = "port/assets/menus/screens/goat_settings.xml"
 CASES = ["links", "open-back", "depth", "reset"]
 
 # a fault in the code, and the case that must catch it
@@ -53,6 +55,32 @@ def test_negative_control(control):
     case = NEGATIVE_CONTROLS[control][2]
     status, output = run(build("goat_help_pages", generated(control)), case)
     assert status == CHECK_FAILED, f"the code with a fault ({control}) passed '{case}': the test cannot see it"
+
+
+def missing_tab_actions(screen_code, screen_xml):
+    """the tabs' do="" that menu_screen.c's actions or its action names lack"""
+    names = re.search(r"screen_action_names\[\] =\s*\{(.*?)\};", screen_code, re.S).group(1)
+    missing = []
+    for action in re.findall(r'<tab id="[a-z]+"[^>]*do="([^"]+)"', screen_xml):
+        if f'{{ "{action}",' not in screen_code or f'"{action}"' not in names:
+            missing.append(action)
+    return missing
+
+
+def test_tab_actions_known():
+    """each tab's do is a screen action: an unknown one does nothing, and LB or RB onto that tab falls through to
+    the stock settings screens' bumpers (P28)"""
+    assert missing_tab_actions(read(SCREEN), read(XML)) == []
+
+
+@pytest.mark.parametrize("where", ["actions", "names"])
+def test_tab_actions_negative_control(where):
+    code = read(SCREEN)
+    if where == "actions":
+        code = mutated(code, '{ "goat tab help",', '{ "goat tab helped",')
+    else:
+        code = mutated(code, '"goat tab system", "goat tab help",', '"goat tab system",')
+    assert missing_tab_actions(code, read(XML)) == ["goat tab help"], "a tab's missing action passed"
 
 
 def test_help_last_tab():
