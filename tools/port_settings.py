@@ -10083,23 +10083,191 @@ GOAT_TABS = [
                                  ("video_settings/frame_rate", "max_fps", "FRAME RATE LIMIT"),
                                  ("video_settings/frame_rate", "menu_max_fps", "MENU FRAME LIMIT"),
                                  ("video_settings/frame_rate", "low_latency")])], []),
-    ("GRAPHICS", [("video_settings", "GRAPHICS"), ("video_settings/advanced", None),
-                  ("video_settings/frame_rate", None), ("DETAIL", [("video_settings/brightness", "soft_particles")])],
+    ("GRAPHICS", [("QUALITY", [("video_settings", "graphics", "GRAPHICS PRESET"),
+                               ("video_settings/advanced", "render_resolution"),
+                               ("video_settings/advanced", "render_resolution_metalfx"),
+                               ("video_settings/advanced", "render_resolution_dlss"),
+                               ("video_settings/frame_rate", "temporal_aa"),
+                               ("video_settings/frame_rate", "temporal_aa_dlss"),
+                               ("video_settings/frame_rate", "temporal_aa_metalfx"),
+                               ("video_settings/frame_rate", "temporal_aa_dlss_get"),
+                               ("video_settings/frame_rate", "temporal_aa_sharpness", "UPSCALER SHARPNESS"),
+                               ("video_settings/frame_rate", "frame_generation"),
+                               ("video_settings/frame_rate", "dynamic_resolution"),
+                               ("video_settings", "battery_saver"), ("video_settings/advanced", "gpu"),
+                               ("video_settings", "experimental")]),
+                  ("DETAIL", [("video_settings/advanced", "anti_aliasing"),
+                              ("video_settings/advanced", "anti_aliasing_android"),
+                              ("video_settings/advanced", "anti_aliasing_msaa"),
+                              ("video_settings/advanced", "anisotropic_filtering"),
+                              ("video_settings/advanced", "model_detail"),
+                              ("video_settings/first_person", "draw_distance"),
+                              ("video_settings/brightness", "soft_particles"),
+                              ("video_settings/advanced", "hd_effects")]),
+                  ("LIGHTING", [("video_settings/advanced", "shadow_resolution"),
+                                ("video_settings/frame_rate", "shadows"),
+                                ("video_settings/advanced", "contact_shadows"),
+                                ("video_settings/advanced", "per_pixel_lighting", "PER-PIXEL LIGHTING"),
+                                ("video_settings/advanced", "dynamic_lights"),
+                                ("video_settings/advanced", "ambient_occlusion")]),
+                  ("MOTION", [("video_settings/advanced", "interpolation"),
+                              ("network_setup/gameplay", "sim_rate", "GAME TICK RATE"),
+                              ("network_setup/gameplay", "enhanced_animations", "ENHANCED ANIMATIONS"),
+                              ("network_setup/gameplay", "ragdolls")]),
+                  ("PERFORMANCE", [("video_settings/frame_rate/performance_tools", "perf_overlay"),
+                                   ("video_settings/frame_rate/performance_tools", "perf_overlay_corner")]),
+                  ("TIMINGS", [("video_settings/frame_rate/performance_tools", "timings"),
+                               ("video_settings/frame_rate/performance_tools", "demo_perf_log")]),
+                  ("BENCHMARK", [("video_settings/frame_rate/performance_tools", "benchmark_pacing"),
+                                 ("video_settings/frame_rate/performance_tools", "benchmark_map"),
+                                 ("video_settings/frame_rate/performance_tools", "benchmark_bots"),
+                                 ("video_settings/frame_rate/performance_tools", "benchmark_player"),
+                                 ("video_settings/frame_rate/performance_tools", "benchmark"),
+                                 ("video_settings/frame_rate/performance_tools", "stress_test")]),
+                  # (then the rest of the pages' rows, under their own headings)
+                  ("video_settings", None), ("video_settings/advanced", None), ("video_settings/frame_rate", None)],
      []),
-    ("AUDIO", [("audio_settings", None), ("audio_settings/advanced_audio", None)], []),
-    ("CONTROLS", [("mouse_settings", None), ("gamepad_setup", None)], []),
-    ("GAMEPLAY", [("VIEW", [("video_settings", "fov")]), ("video_settings/first_person", None),
-                  ("interface_settings", None),
+    ("AUDIO", [("VOLUME", [("audio_settings", "enabled", "ALL SOUND"), ("audio_settings", "volume"),
+                           ("audio_settings", "music_volume"), ("audio_settings", "dialogue_volume"),
+                           ("audio_settings", "effects_volume"),
+                           ("audio_settings/voice_chat", "voice_volume", "VOICE CHAT VOLUME"),
+                           ("audio_settings", "background_volume", "UNFOCUSED VOLUME"),
+                           ("audio_settings/advanced_audio", "menu_sounds"), ("audio_settings", "propagation"),
+                           ("audio_settings", "listening_mode")]),
+               ("OUTPUT", [("audio_settings", "output_device"), ("audio_settings", "spatial"),
+                           ("audio_settings", "reverb")]),
+               ("SOUND ENGINE", [("audio_settings/advanced_audio", "stereo_spread"),
+                                 ("audio_settings/advanced_audio", "resampler")]),
+               ("MULTIPLAYER", [("audio_settings/voice_chat", "voice_chat"),
+                                ("audio_settings/voice_chat", "input_device", "MICROPHONE"),
+                                ("audio_settings/voice_chat", "hit_sounds"),
+                                ("audio_settings/voice_chat", "allow_hit_sounds")]),
+               ("SUBTITLES", [("audio_settings/advanced_audio", "subtitles"),
+                              ("audio_settings/advanced_audio", "subtitles_language"),
+                              ("audio_settings/advanced_audio", "subtitles_plate")]),
+               ("VISION", [("audio_settings/advanced_audio", "color_filter"),
+                           ("audio_settings/advanced_audio", "color_filter_strength")]),
+               ("audio_settings", None), ("audio_settings/advanced_audio", None)], []),
+    ("CONTROLS", [("MOUSE", [("mouse_settings", "mouse_sensitivity", "MOUSE SENSITIVITY"),
+                             ("mouse_settings", "mouse_vertical_sensitivity"),
+                             ("mouse_settings", "zoom_sensitivity", "ZOOM SENSITIVITY"),
+                             ("mouse_settings", "invert_mouse"), ("mouse_settings", "mouse_aim_assist", "AIM ASSIST"),
+                             ("mouse_settings", "direct_camera")]),
+                  ("CONTROLLER", [("gamepad_setup", "look_sensitivity"), ("gamepad_setup", "look_vertical_sensitivity"),
+                                  ("gamepad_setup", "invert_look"), ("gamepad_setup/gyro", "invert_look_horizontal"),
+                                  ("gamepad_setup", "flight_inversion"), ("gamepad_setup", "autocenter"),
+                                  ("gamepad_setup/gyro", "aim_style"), ("gamepad_setup", "vibration"),
+                                  ("gamepad_setup", "rumble_strength", "VIBRATION STRENGTH"),
+                                  ("gamepad_setup/gyro", "trigger_resistance")]),
+                  ("MOVEMENT", [("mouse_settings", "crouch"), ("mouse_settings", "crouch_walk"),
+                                ("controls_setup", "walk"), ("controls_setup", "walk_speed")]),
+                  ("TOUCH", [("mouse_settings", "touch_crouch")]),
+                  ("KEYS", [("mouse_settings", "key_bindings")]),
+                  ("PRESETS", [("gamepad_setup", "button_preset"), ("gamepad_setup", "joystick_preset")]),
+                  ("ACTIONS", [("gamepad_setup", "button_remapping")]),
+                  ("SHARE", [("gamepad_setup/button_remapping/controller_layouts", "controller_layout_bindings"),
+                             ("gamepad_setup/button_remapping/controller_layouts", "layout_export")]),
+                  ("BUTTON PICTURES", [("gamepad_setup/button_remapping", "controller_buttons"),
+                                       ("gamepad_setup/button_remapping", "controller_layouts")]),
+                  ("DEAD ZONES", [("gamepad_setup/dead_zones", "left_stick_dead_zone", "LEFT INNER"),
+                                  ("gamepad_setup/dead_zones", "right_stick_dead_zone", "RIGHT INNER"),
+                                  ("gamepad_setup/dead_zones", "left_stick_outer_dead_zone", "LEFT OUTER"),
+                                  ("gamepad_setup/dead_zones", "right_stick_outer_dead_zone", "RIGHT OUTER"),
+                                  ("gamepad_setup/dead_zones", "look_dead_zone_shape", "LOOK STICK SHAPE")]),
+                  ("LOOK RESPONSE", [("gamepad_setup/dead_zones", "stick_zoom_sensitivity"),
+                                     ("gamepad_setup/dead_zones", "look_acceleration_strength"),
+                                     ("gamepad_setup/dead_zones", "look_acceleration_time"),
+                                     ("gamepad_setup/dead_zones", "modern_aim_acceleration_angle"),
+                                     ("gamepad_setup/dead_zones", "modern_aim_acceleration_threshold"),
+                                     ("gamepad_setup/gyro", "flick_stick"),
+                                     ("gamepad_setup/gyro", "flick_stick_time")]),
+                  ("GYRO", [("gamepad_setup/gyro", "gyro_found"), ("gamepad_setup/gyro", "gyro_aim"),
+                            ("gamepad_setup/gyro", "gyro_button"), ("gamepad_setup/gyro", "gyro_sensitivity"),
+                            ("gamepad_setup/gyro", "touch_gyro_sensitivity"),
+                            ("gamepad_setup/gyro", "gyro_vertical_sensitivity"),
+                            ("gamepad_setup/gyro", "touch_gyro_vertical_sensitivity"),
+                            ("gamepad_setup/gyro", "gyro_space"), ("gamepad_setup/gyro", "gyro_smoothing"),
+                            ("gamepad_setup/gyro", "touch_gyro_smoothing"), ("gamepad_setup/gyro", "gyro_calibrate")]),
+                  ("BUTTON ICONS", [("mouse_settings", "button_prompts"),
+                                    ("gamepad_setup/button_remapping/controller_buttons", "auto_button_detection",
+                                     "AUTO-DETECT ICONS"),
+                                    ("interface_settings", "hud_button_style", "ICON STYLE"),
+                                    ("gamepad_setup/button_remapping/controller_buttons", "hud_button_style_xbox",
+                                     "XBOX ICONS"),
+                                    ("gamepad_setup/button_remapping/controller_buttons", "hud_button_style_ps",
+                                     "PLAYSTATION ICONS"),
+                                    ("gamepad_setup/button_remapping/controller_buttons", "hud_button_style_switch",
+                                     "SWITCH ICONS"),
+                                    ("gamepad_setup/button_remapping/controller_buttons", "hud_bumper_style",
+                                     "BUMPER ICONS")]),
+                  ("mouse_settings", None), ("gamepad_setup", None), ("gamepad_setup/dead_zones", None),
+                  ("gamepad_setup/button_remapping/controller_layouts", "SHARE")], []),
+    ("GAMEPLAY", [("VIEW", [("video_settings", "fov"),
+                            ("video_settings/first_person", "vehicle_fov", "VEHICLE FOV"),
+                            ("video_settings/first_person", "scale_scoped_fov", "SCOPED FOV SCALING"),
+                            ("video_settings/first_person", "panini"),
+                            ("video_settings/first_person", "panini_vertical"),
+                            ("video_settings/first_person", "passenger_third_person"),
+                            ("video_settings/first_person/weapon_body", "first_person_legs", "SHOW LEGS"),
+                            ("video_settings/first_person/weapon_body", "viewmodel_visible", "SHOW WEAPON"),
+                            ("video_settings/first_person/weapon_body", "viewmodel_fov", "WEAPON FOV")]),
+                  ("ALL WEAPONS", [("video_settings/first_person/weapon_position", key) for key in
+                                   ("viewmodel_offset_x", "viewmodel_offset_y", "viewmodel_offset_z", "viewmodel_pitch",
+                                    "viewmodel_yaw", "viewmodel_roll")]),
+                  ("THIS WEAPON", [("video_settings/first_person/weapon_position", key) for key in
+                                   ("viewmodel_weapon_x", "viewmodel_weapon_y", "viewmodel_weapon_z",
+                                    "viewmodel_weapon_pitch", "viewmodel_weapon_yaw", "viewmodel_weapon_roll",
+                                    "viewmodel_weapon_reset")]),
+                  ("SHIELDS", [("video_settings/first_person/weapon_body", "viewmodel_shield"),
+                               ("video_settings/first_person/weapon_body", "shield_color"),
+                               ("video_settings/first_person/weapon_body", "overshield_effect", "OVERSHIELD EFFECT"),
+                               ("video_settings/first_person/weapon_body", "overshield_layer_color"),
+                               ("video_settings/advanced", "shield_glow"),
+                               ("video_settings/advanced", "shield_glow_intensity", "SHIELD GLOW LEVEL")]),
+                  ("HUD", [("interface_settings", "high_res_hud"), ("video_settings", "high_res_text"),
+                           ("video_settings/first_person", "lowered_reticle"),
+                           ("video_settings/first_person", "lowered_reticle_amount", "RETICLE HEIGHT"),
+                           ("video_settings/first_person", "headshot_indicator"),
+                           ("video_settings/first_person", "allow_headshot_indicator"),
+                           ("gamepad_setup", "ingame_help")]),
+                  ("RULES", [("network_setup/gameplay", "auto_pickup"), ("network_setup/gameplay", "vehicle_hijack"),
+                             ("network_setup/gameplay", "spartan_link"),
+                             ("network_setup/gameplay", "spectate_on_death", "DEATH CAMERA")]),
+                  ("NAMES AND SCORES", [("interface_settings", "player_names"),
+                                        ("interface_settings", "player_name_scale"),
+                                        ("interface_settings", "scoreboard_team_layout", "SCOREBOARD LAYOUT"),
+                                        ("interface_settings", "scoreboard_background")]),
+                  ("CHAT AND FEED", [("interface_settings", "text_chat"),
+                                     ("interface_settings", "chat_style", "CHAT STYLE"),
+                                     ("interface_settings/spartan_link", "spartan_link_shown", "LINK FEED"),
+                                     ("interface_settings/spartan_link", "spartan_link", "LINK FEED SIZE"),
+                                     ("interface_settings/spartan_link", "spartan_link_position"),
+                                     ("interface_settings/spartan_link", "spartan_link_stats")]),
+                  ("STREAMER MODE", [("interface_settings/streamer_mode", key) for key in
+                                     ("enabled", "slurs", "swearing", "insults")]),
+                  ("SPEEDRUN", [("interface_settings/streaming", key) for key in
+                                ("match_timer", "practice_keys", "state_file", "input_display")]),
+                  ("video_settings/first_person", None), ("interface_settings", None),
                   ("interface_settings/campaign", None)], []),
-    ("SYSTEM", [("profile_settings", None), ("mods_settings", None), ("interface_settings/streaming", None)],
+    ("SYSTEM", [("LANGUAGE", [("profile_settings", "keyboard_layout")]),
+                ("MENUS", [("mouse_settings", "menu_cursor"), ("video_settings/frame_rate", "movies")]),
+                ("MAPS AND MODS", [("network_setup/mcc_packages", "workshop_maps", "STEAM WORKSHOP MAPS"),
+                                   ("network_setup/mcc_packages", "mcc_campaigns", "MCC CAMPAIGNS"),
+                                   ("network_setup/mcc_packages", "mcc_collections"),
+                                   ("profile_settings", "map_cache_megabytes", "MAP CACHE SIZE"),
+                                   ("profile_settings", "clear_caches")]),
+                ("ABOUT", [("profile_settings", "about"), ("profile_settings", "licenses"),
+                           ("profile_settings", "report"),
+                           ("profile_settings", "safe_graphics_offer", "SAFE GRAPHICS OFFER")]),
+                ("profile_settings", None), ("network_setup/mcc_packages", None), ("mods_settings", None)],
      [("ONLINE", "network_setup")]),
 ]
 # (a tab's bind rows, after a section's rows (by its title): every action of Key Bindings' page, or of Button
 # Remapping's, a row of its own under its group's heading, beside the row that opens that page, which stays. Each
 # is one row of kind "bind" here, its key saying which (goat_settings.inc's goat_bind_list), opening that page)
 GOAT_BINDS = {
-    "CONTROLS": {"MOUSE AND KEYBOARD": ("keys", "KEY BINDINGS", KEY_BINDINGS),
-                 "LAYOUT & FEEDBACK": ("buttons", "BUTTON REMAPPING", BUTTON_REMAPPING)},
+    "CONTROLS": {"KEYS": ("keys", "KEY BINDINGS", KEY_BINDINGS),
+                 "ACTIONS": ("buttons", "BUTTON REMAPPING", BUTTON_REMAPPING)},
 }
 
 
@@ -10164,6 +10332,21 @@ def goat_tab_rows(sections: list) -> list:
     return [(title, rows) for title, rows in out.items() if rows]
 
 
+def goat_bind_rows(tab: str) -> set:
+    """the rows a GOAT tab's bind rows stand for (GOAT_BINDS): on each bind's page, its rows that neither set a
+    setting nor open a page (its actions, its SHOW and PLAYER), each (screen, key)"""
+    out = set()
+    for _key, _label, (folder, screen) in GOAT_BINDS.get(tab, {}).values():
+        out |= {(f"{PE}/{folder}/{screen}", _page_row_key(entry)) for entry in PAGES[folder]["rows"]
+                if entry[0] != SECTION and entry[1] is None and not isinstance(entry[2], str)}
+    return out
+
+
+# a page's headings whose rows no GOAT tab has, by folder: the CONTROLLER LAYOUTS page's THIS CONTROLLER (its
+# CONTROLLER and EDIT BUTTONS ›), not on the pre-split tabs
+GOAT_OFF_TABS = {"gamepad_setup/button_remapping/controller_layouts": ("THIS CONTROLLER",)}
+
+
 def goat_rows_left_out(tabs: list) -> list:
     """the rows of the pages GOAT tabs take rows from that are on no tab, each "TAB: folder's LABEL" (TAB the first
     tab naming its page); only a link to a page whose rows a tab takes may be left out"""
@@ -10174,12 +10357,17 @@ def goat_rows_left_out(tabs: list) -> list:
                 named.setdefault(folder, tab)
     screens = {f"{PE}/{folder}/{PAGES[folder]['screen']}" for folder in named}
     on_tabs = {(screen, key) for _, sections, _ in tabs for _, rows in goat_tab_rows(sections)
-               for screen, key, _ in rows}
+               for screen, key, _ in rows} | {row for tab, _, _ in tabs for row in goat_bind_rows(tab)}
     out = []
     for folder, tab in named.items():
         screen = f"{PE}/{folder}/{PAGES[folder]['screen']}"
+        heading = None
         for entry in PAGES[folder]["rows"]:
-            if entry[0] == SECTION or (entry[1] is None and isinstance(entry[2], str) and entry[2] in screens):
+            if entry[0] == SECTION:
+                heading = entry[1]
+                continue
+            if heading in GOAT_OFF_TABS.get(folder, ()) or (
+                    entry[1] is None and isinstance(entry[2], str) and entry[2] in screens):
                 continue
             if (screen, _page_row_key(entry)) not in on_tabs:
                 out.append(f"{tab}: {folder}'s {entry[0]}")

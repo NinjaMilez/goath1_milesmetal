@@ -621,6 +621,29 @@ def test_goat_tabs_keep_every_row():
     assert port_settings.goat_rows_left_out(port_settings.GOAT_TABS) == []
 
 
+def test_goat_off_tabs():
+    """CONTROLS has the CONTROLLER LAYOUTS page's SHARE rows but not its THIS
+    CONTROLLER section (CONTROLLER, EDIT BUTTONS), and no row is asked for
+    that GOAT_OFF_TABS keeps off (negative controls: the section kept off
+    without GOAT_OFF_TABS, or gathered back onto the tab)"""
+    folder = "gamepad_setup/button_remapping/controller_layouts"
+    controls = [sections for tab, sections, _ in port_settings.GOAT_TABS if tab == "CONTROLS"][0]
+    titles = [title for title, _ in port_settings.goat_tab_rows(controls)]
+    keys = {key for _, rows in port_settings.goat_tab_rows(controls) for _, key, _ in rows}
+    assert "THIS CONTROLLER" not in titles and not keys & {"layout_controller", "edit_buttons"}
+    assert "SHARE" in titles
+    assert port_settings.goat_rows_left_out(port_settings.GOAT_TABS) == []
+    original = port_settings.GOAT_OFF_TABS
+    try:
+        port_settings.GOAT_OFF_TABS = {}
+        left = port_settings.goat_rows_left_out(port_settings.GOAT_TABS)
+        assert [row.split("'s ")[1] for row in left if folder in row] == ["CONTROLLER", "EDIT BUTTONS \u203a"]
+    finally:
+        port_settings.GOAT_OFF_TABS = original
+    gathered = [section if section != (folder, "SHARE") else (folder, None) for section in controls]
+    assert "THIS CONTROLLER" in [title for title, _ in port_settings.goat_tab_rows(gathered)]
+
+
 def test_goat_listed_sections():
     """a GOAT tab's section may list its rows, each (folder, key) or (folder,
     key, the tab's own label): written in that order, the label on the ref
@@ -651,6 +674,31 @@ def test_goat_listed_sections():
         port_settings.GOAT_TABS = original
     rows = [row for row in goat.find("screen").iter("row")]
     assert [(row.get("key"), row.get("label")) for row in rows] == [(keys[1], "MY WORDS"), (keys[0], None)]
+
+
+def test_goat_bind_rows():
+    """a GOAT tab's bind rows stand for their pages' rows that set no setting
+    and open no page (the actions, SHOW, PLAYER), and for none of a tab
+    without binds; a page's setting row (WALK) is not one of them (negative
+    controls)"""
+    pe = port_settings.PE
+    folder, screen = port_settings.KEY_BINDINGS
+    page = f"{pe}/{folder}/{screen}"
+    rows = port_settings.goat_bind_rows("CONTROLS")
+    assert (page, "command_1") in rows and (page, "group") in rows
+    folder, screen = port_settings.BUTTON_REMAPPING
+    assert (f"{pe}/{folder}/{screen}", "pad_1") in rows and (f"{pe}/{folder}/{screen}", "remap_player") in rows
+    assert (page, "walk") not in rows
+    assert not any(key == "controller_buttons" for _, key in rows)
+    assert port_settings.goat_bind_rows("DISPLAY") == set()
+    # (without the binds, those rows are on no tab)
+    original = port_settings.GOAT_BINDS
+    try:
+        port_settings.GOAT_BINDS = {}
+        left_out = port_settings.goat_rows_left_out(port_settings.GOAT_TABS)
+    finally:
+        port_settings.GOAT_BINDS = original
+    assert "CONTROLS: controls_setup's SHOW" in left_out and len(left_out) == 1 + 9 + 2 + 6
 
 
 def test_goat_tabs():
