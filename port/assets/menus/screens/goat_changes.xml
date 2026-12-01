@@ -9,7 +9,7 @@ rows and actions are menu_functions.c's goat_settings.inc. -->
 	<header title="CHANGES" detail="{goat.pending}"/>
 	<table source="goat.changes" style="plate" do="goat changes row" empty="No changes waiting.">
 		<column id="label" label="SETTING" kind="strong" width="236" grow="70"/>
-		<column id="value" label="NEW VALUE" width="150" grow="74" align="right"/>
+		<column id="value" label="NEW VALUE" width="136" grow="74" align="right"/>
 	</table>
 	<panel>
 		<heading text="UNSAVED CHANGES" lines="2"/>

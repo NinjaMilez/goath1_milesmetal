@@ -30,7 +30,7 @@ page of rows; Home and End go to the first and last rows. -->
 	</tabs>
 	<table source="goat.rows" style="plate" pin="goat pin" do="goat row" left="goat left" right="goat right" empty="{goat.empty}">
 		<column id="label" label="SETTING" kind="strong" width="236" grow="70" title-width="96" touch="12 7 220 0 70"/>
-		<column id="value" label="VALUE" kind="control" do="goat pick" width="150" grow="74" align="right" touch="236 7 150 70 74"/>
+		<column id="value" label="VALUE" kind="control" do="goat pick" width="122" grow="74" align="right" touch="236 7 122 70 74"/>
 	</table>
 	<panel>
 		<heading text="{goat.title}" lines="2"/>
