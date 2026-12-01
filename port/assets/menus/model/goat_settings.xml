@@ -110,14 +110,7 @@
 		<row key="input_device" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/voice_chat/voice_chat_screen" label="MICROPHONE"/>
 		<row key="hit_sounds" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/voice_chat/voice_chat_screen"/>
 		<row key="allow_hit_sounds" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/voice_chat/voice_chat_screen"/>
-		<section key="section_4" title="SUBTITLES"/>
-		<row key="subtitles" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
-		<row key="subtitles_language" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
-		<row key="subtitles_plate" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
-		<section key="section_5" title="VISION"/>
-		<row key="color_filter" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
-		<row key="color_filter_strength" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
-		<section key="section_6" title="ADVANCED AUDIO"/>
+		<section key="section_4" title="ADVANCED AUDIO"/>
 		<row key="inhouse_prebake" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
 		<row key="speaker_render" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
 		<row key="crossover_hz" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
@@ -283,6 +276,15 @@
 		<row key="scoring" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/campaign/campaign_screen"/>
 		<row key="score_popups" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/campaign/campaign_screen"/>
 		<row key="score_corner" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/campaign/campaign_screen"/>
+	</screen>
+	<screen name="goat/access" kind="goat" tab="ACCESS">
+		<section key="section_0" title="SUBTITLES"/>
+		<row key="subtitles" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
+		<row key="subtitles_language" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
+		<row key="subtitles_plate" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
+		<section key="section_1" title="VISION"/>
+		<row key="color_filter" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
+		<row key="color_filter_strength" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
 	</screen>
 	<screen name="goat/system" kind="goat" tab="SYSTEM">
 		<section key="section_0" title="LANGUAGE"/>

@@ -34,7 +34,7 @@ boolean menu_tags_open(struct widget_instance *widget, struct event_record *even
 	boolean *deleted);
 void menu_tags_back(struct widget_instance *widget, struct event_record *event, boolean *deleted);
 
-#define GOAT_TAB_COUNT 7
+#define GOAT_TAB_COUNT 8
 #define GOAT_MAXIMUM_ROWS 224
 /* (a choice drawn as a bar: of this many values at least, numbers) */
 #define GOAT_BAR_LEAST 5
@@ -63,7 +63,7 @@ goat/<id> */
 #define GOAT_TAB_PINNED 0
 static char const *const goat_tab_ids[GOAT_TAB_COUNT] =
 {
-	"pinned", "display", "graphics", "audio", "controls", "gameplay", "system"
+	"pinned", "display", "graphics", "audio", "controls", "gameplay", "access", "system"
 };
 
 /* a row of the table: a section's heading (row NULL), or a page's row and

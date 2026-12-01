@@ -740,6 +740,20 @@ def test_goat_help():
     assert f"{last[0].capitalize()} draws" in repr(stock[("video_settings/frame_rate", "max_fps")])
 
 
+def test_goat_access_tab():
+    """GOAT Settings' ACCESS tab, between GAMEPLAY and SYSTEM as the tab bar
+    has it: SUBTITLES and VISION, each row once, none of them left on AUDIO
+    (negative control: AUDIO keeps its own SOUND ENGINE)"""
+    tabs = {tab: dict(port_settings.goat_tab_rows(sections)) for tab, sections, _ in port_settings.GOAT_TABS}
+    order = [tab for tab, _, _ in port_settings.GOAT_TABS]
+    assert order.index("ACCESS") == order.index("GAMEPLAY") + 1 == order.index("SYSTEM") - 1
+    assert list(tabs["ACCESS"]) == ["SUBTITLES", "VISION"]
+    access = {key for rows in tabs["ACCESS"].values() for _, key, _ in rows}
+    assert access == {"subtitles", "subtitles_language", "subtitles_plate", "color_filter", "color_filter_strength"}
+    audio = {key for rows in tabs["AUDIO"].values() for _, key, _ in rows}
+    assert not access & audio and "SOUND ENGINE" in tabs["AUDIO"]
+
+
 def test_goat_tabs():
     """GOAT Settings' tabs (display.goat_menus, GOAT_TABS): each tab's rows a
     row of Settings' model by its page's screen and key, none twice, every tab
