@@ -1042,6 +1042,14 @@ static char const *tall_panel_widget(boolean plate)
 	return plate ? "plate_panel" : "panel";
 }
 
+/* a table's row's widget (blocks.xml's): a lane's, a touchscreen's, a
+plate's (a table of plates', any: no picture, its plate drawn, the focused
+one's its focus; tall_plate_draw) or the plain one */
+static char const *tall_row_widget(boolean laned, boolean touch, boolean plates)
+{
+	return laned ? "lane_row" : touch ? "touch_row" : plates ? "plate_row" : "row";
+}
+
 /* the band: its detail, its button */
 static void tall_build_header(struct screen_tall *tall, struct widget_instance *screen,
 	struct menu_screen const *file, long header_index)
@@ -1341,6 +1349,18 @@ static boolean tall_plate_look(short rest, boolean focused, unsigned long *fill,
 	return TRUE;
 }
 
+/* a plate's box as it is drawn: grown by its ring's edge on every side
+(the focused plate's, TALL_PLATE_EDGE: Custom Edition's focused tab stands
+out of the rows, 28 units tall on rows of 24); a plate of no ring (edge 0)
+its row's own */
+static void tall_plate_grow(real edge, real *x0, real *y0, real *x1, real *y1)
+{
+	*x0 -= edge;
+	*y0 -= edge;
+	*x1 += edge;
+	*y1 += edge;
+}
+
 /* where a table of plates' rows start: from where the titles would be
 (titles_top), or, rest="none" under folders, TALL_FOLDER_ROWS_GAP under the
 folders' line (the strip from tabs_top) */
@@ -1602,7 +1622,9 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 			row_move = 0;
 			row_grow = 0;
 		}
-		row->row = tall_add(tall, tall->body, tall_tag(laned ? "lane_row" : touch ? "touch_row" : "row"), row_x, y,
+		/* (a table of plates' rows no picture: the focused one's plate is its
+		focus, run into the panel with join="panel", tall_join) */
+		row->row = tall_add(tall, tall->body, tall_tag(tall_row_widget(laned, touch, tall->plates)), row_x, y,
 			row_move, row_grow, row_width, laned ? tall->row_height : 0);
 		if (!row->row)
 			break;
@@ -4701,6 +4723,8 @@ void menu_shape_shaded_box(real x0, real y0, real x1, real y1, real radius, real
 	pixel32 color);
 void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bottom);
 void menu_shape_plasma_set(boolean on);
+boolean menu_shape_tab_panel(real tab_x0, real tab_y0, real tab_y1, real x0, real y0, real x1, real y1,
+	real tab_radius, real panel_radius, real edge, pixel32 fill, pixel32 color, boolean draw);
 
 /* its frame, band= or foot= (tall_frame_pieces): on the widget made for it,
 under everything, across the screen's whole width */
@@ -4736,7 +4760,8 @@ table of rest="none" (tall_plate_look); a change waiting's bar at its left,
 its pin mark before its cells; a heading none. A pop-up's box behind them
 all, with its first row. A panel of style="plate", as it is drawn: its
 rounded box, ringed, under its lines. Of fill="plasma", the focused row's
-plate's fill and the panel's with the menus' plasma over it (tall_plate_plasma) */
+plate's fill and the panel's with the menus' plasma over it (tall_plate_plasma).
+A table of join="panel"'s focused plate and the panel, one shape (tall_join) */
 /* a rounded box of a table's row (menu_shape_rounded_box): while a row of a
 table of scroll="pixel" is drawn, cut to its rows window and faded in from
 nothing at an end of the window the box is past (tall_rows_cut) */
@@ -4886,6 +4911,110 @@ static void tall_detail_draw(struct screen_tall *tall, struct widget_instance co
 		(pixel32)(lit ? TALL_DETAIL_LIT : TALL_DETAIL_BLUE));
 }
 
+/* whether a table's focused plate is drawn with the panel as one shape: a
+table of join="panel" (of plates, so no lanes), a panel of plates shown, in
+the tall layout, not on a touchscreen (its rows' own places there) */
+static boolean tall_join_ready(short join, boolean plates, boolean panel, boolean touch, short lanes)
+{
+	return join == MENU_SCREEN_JOIN_PANEL && plates && panel && !touch && lanes < 2;
+}
+
+/* whether one widget is drawn before another (menu_engine.c's
+engine_draw_node: a widget before its children, its children in turn) */
+static boolean tall_drawn_before(struct widget_instance const *first, struct widget_instance const *second)
+{
+	struct widget_instance const *a, *b, *a_under = NULL, *b_under = NULL;
+
+	for (b = second; b; b_under = b, b = b->parent)
+	{
+		for (a = first, a_under = NULL; a && a != b; a_under = a, a = a->parent)
+			;
+		if (a)
+			break;
+	}
+	/* (one inside the other: the outer first; neither of one screen: no) */
+	if (!b || !a_under || !b_under)
+		return b && !a_under && b_under;
+	for (a = a_under->next; a; a = a->next)
+	{
+		if (a == b_under)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* the panel of plates a table of join="panel"'s focused plate runs into:
+the first shown (NULL, none, or the join not ready) */
+static struct screen_panel const *tall_join_panel(struct screen_tall const *tall)
+{
+	short index;
+
+	if (!tall->table || !tall->body)
+		return NULL;
+	for (index = 0; index < tall->panel_count; index++)
+	{
+		struct screen_panel const *panel = &tall->panels[index];
+
+		if (panel->widget && panel->widget->visible && panel->block->style == MENU_SCREEN_STYLE_PLATE)
+		{
+			return tall_join_ready(tall->table->join, tall->plates, TRUE, ui_widget_port_touch_menus(), tall->lanes) ?
+				panel : NULL;
+		}
+	}
+	return NULL;
+}
+
+/* whether the focused plate and the panel are drawn as one shape
+(menu_shape_tab_panel), drawing it if draw: from either's place (widget, the
+panel or the focused row, drawn at x, y), the other's where its own draw puts
+it (the rows scrolled by tall->shift, the panel not), so that both agree;
+while the plate is wholly inside the rows' window, left of the panel and
+within its height */
+static boolean tall_join(struct screen_tall *tall, struct widget_instance const *widget, real x, real y,
+	boolean draw)
+{
+	struct screen_panel const *panel = tall_join_panel(tall);
+	struct widget_instance *focused = tall->body ? tall->body->focused_child : NULL;
+	struct screen_box *box, *row_box, *panel_box;
+	real base_x, base_y, tab_x0, tab_x1, tab_y0, tab_y1, x0, y0, joined_x1;
+	short index;
+
+	if (!panel || !focused || !focused->visible || !(box = tall_box_of(tall, widget)) ||
+		!(row_box = tall_box_of(tall, focused)) || !(panel_box = tall_box_of(tall, panel->widget)))
+	{
+		return FALSE;
+	}
+	for (index = 0; index < tall->row_count && tall->rows[index].row != focused; index++)
+		;
+	if (index >= tall->row_count || tall->rows[index].headed)
+		return FALSE;
+	base_x = x - (real)box->at_x;
+	base_y = y - (real)box->at_y + (widget == panel->widget ? 0.0f : (real)tall->shift);
+	tab_x0 = base_x + (real)row_box->at_x;
+	tab_x1 = tab_x0 + (real)tall_width(tall, focused);
+	tab_y0 = base_y + (real)(row_box->at_y - tall->shift);
+	tab_y1 = tab_y0 + (real)tall->row_height;
+	/* (grown as a focused plate is, but at its right, run into the panel) */
+	joined_x1 = tab_x1;
+	tall_plate_grow(TALL_PLATE_EDGE, &tab_x0, &tab_y0, &joined_x1, &tab_y1);
+	x0 = base_x + (real)panel_box->at_x;
+	y0 = base_y + (real)panel_box->at_y;
+	if (tab_x1 > x0)
+		return FALSE;
+	if (tall->scrolls && (tab_y0 < base_y + (real)(tall->rows_y - TALL_ROWS_CUT_OVER) ||
+		tab_y1 > base_y + (real)(tall_rows_bottom(tall) + TALL_ROWS_CUT_OVER)))
+	{
+		return FALSE;
+	}
+	menu_shape_plasma_set(draw && (tall_plate_plasma(tall->table->fill, TRUE) ||
+		tall_plate_plasma(panel->block->fill, TRUE)));
+	draw = menu_shape_tab_panel(tab_x0, tab_y0, tab_y1, x0, y0, x0 + (real)tall_width(tall, panel->widget),
+		y0 + (real)panel_box->height, TALL_PLATE_RADIUS, TALL_PANEL_PLATE_RADIUS, TALL_PLATE_EDGE,
+		(pixel32)TALL_PLATE_FOCUSED, (pixel32)TALL_PLATE_RING, draw);
+	menu_shape_plasma_set(FALSE);
+	return draw;
+}
+
 static void tall_plate_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
 {
 	short index;
@@ -4901,6 +5030,15 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 			continue;
 		x0 = (real)(offset.x + widget->horizontal_offset);
 		y0 = (real)(offset.y + widget->vertical_offset);
+		/* (with a table of join="panel"'s focused plate, one shape, drawn by
+		whichever of the two is drawn first: under the panel's lines and the
+		row's words alike; tall_join) */
+		if (tall_join(tall, widget, x0, y0, FALSE))
+		{
+			if (tall_drawn_before(widget, tall->body->focused_child))
+				tall_join(tall, widget, x0, y0, TRUE);
+			return;
+		}
 		menu_shape_plasma_set(tall_plate_plasma(panel->block->fill, TRUE));
 		menu_shape_rounded_box(x0, y0, x0 + (real)tall_width(tall, panel->widget),
 			y0 + (real)tall_box_of(tall, panel->widget)->height, TALL_PANEL_PLATE_RADIUS, TALL_PLATE_EDGE,
@@ -4938,10 +5076,19 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 		if (row->headed)
 			return;
 		focused = tall->body->focused_child == row->row;
-		if (tall_plate_look(tall->table->rest, focused, &fill, &edge))
+		if (focused && tall_join(tall, widget, x0, y0, FALSE))
 		{
+			if (tall_drawn_before(widget, tall_join_panel(tall)->widget))
+				tall_join(tall, widget, x0, y0, TRUE);
+		}
+		else if (tall_plate_look(tall->table->rest, focused, &fill, &edge))
+		{
+			real plate_x0 = x0, plate_y0 = y0, plate_x1 = x1, plate_y1 = y1;
+
+			tall_plate_grow(edge, &plate_x0, &plate_y0, &plate_x1, &plate_y1);
 			menu_shape_plasma_set(tall_plate_plasma(tall->table->fill, focused));
-			tall_rounded(x0, y0, x1, y1, TALL_PLATE_RADIUS, edge, (pixel32)fill, TALL_PLATE_RING);
+			tall_rounded(plate_x0, plate_y0, plate_x1, plate_y1, TALL_PLATE_RADIUS, edge, (pixel32)fill,
+				TALL_PLATE_RING);
 			menu_shape_plasma_set(FALSE);
 		}
 		if (row->edited)
