@@ -948,8 +948,9 @@ Its tabs are folders (`style="folder"`), a dot after each tab with a change wait
 and its rows plates (`style="plate"`): a row with a change waiting has the plate's bar at its left, and a row its
 page dims is drawn `disabled`. The value column is `kind="control"`: a slider, and a choice of five values or more
 that are numbers rising (a word before or after them all, as OFF, passed over), are a bar filled to the value,
-notched at its default; another row's value is its words. A click along a bar sets the value there
-(`goat pick`). X (`goat reset`, a key alone: `key-only`) lets go of the chosen row's change (`{goat.edited}`).
+notched at its default; another row's value is its words, between its arrows, the arrow at the end its value is
+at dimmed. A click along a bar sets the value there (`goat pick`). A on a choice row steps it on, stopping at its
+last value; a toggle's (two values) alone wraps, flipping it. X (`goat reset`, a key alone: `key-only`) lets go of the chosen row's change (`{goat.edited}`).
 A row whose setting takes effect when the game starts again (`restart="true"` in `model/settings.xml`, from
 `tools/port_settings.py`'s `SETTINGS_RESTART`: SPEAKER RENDER, CROSSOVER and GPU) has a RESTART badge after its
 value while a change to it waits (a bar has none: its cell draws no badge). The table's `badge` draws it.

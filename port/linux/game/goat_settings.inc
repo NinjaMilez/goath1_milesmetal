@@ -532,6 +532,23 @@ static void goat_choice_take(struct pc_menu_setting const *setting, short next)
 		settings_pending_set(setting->setting, setting->values[next]);
 }
 
+/* whether A wraps a choice row of count values past its last value to its
+first: a toggle's alone (two values: A flips it); every other choice stops
+at its last value, as Left, Right and its arrows stop at its ends */
+static boolean goat_choice_wraps(short count)
+{
+	return count == 2;
+}
+
+/* the end of a choice or a bar of count values index is at, its arrow that
+way dimmed: -1 its first, 1 its last, 0 neither (or no value) */
+static short goat_choice_limit(short index, short count)
+{
+	if (index < 0 || index >= count)
+		return 0;
+	return (short)(index == 0 ? -1 : index == count - 1 ? 1 : 0);
+}
+
 /* a choice row's value a step along (wrap: past the last to the first),
 kept as a change unless it is the setting's own; FALSE if it did not move */
 static boolean goat_choice_step(struct goat_row const *listed, short step, boolean wrap)
@@ -772,9 +789,16 @@ static void goat_control(struct goat_row const *listed, struct menu_table_cell *
 
 		cell->control = MENU_TABLE_CONTROL_BAR;
 		cell->control_value = goat_choice_thousandths(setting, index);
-		cell->control_limit = (short)(index == 0 ? -1 : index == setting->value_count - 1 ? 1 : 0);
+		cell->control_limit = goat_choice_limit(index, setting->value_count);
 		if (fallback != NONE)
 			cell->control_mark = goat_choice_thousandths(setting, fallback);
+		return;
+	}
+	/* (another choice: its words between its arrows, the arrow at the end
+	its value is at dimmed) */
+	if (setting && !goat_slider(listed))
+	{
+		cell->control_limit = goat_choice_limit(index, setting->value_count);
 		return;
 	}
 	if ((slider = goat_slider(listed)) != NULL)
@@ -1557,7 +1581,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		}
 		if (setting)
 		{
-			if (goat_choice_step(listed, 1, TRUE))
+			if (goat_choice_step(listed, 1, goat_choice_wraps(setting->value_count)))
 				ui_play_audio_feedback_sound(SOUND_CURSOR);
 			return TRUE;
 		}
