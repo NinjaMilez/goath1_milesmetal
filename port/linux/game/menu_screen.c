@@ -1912,6 +1912,7 @@ static boolean screen_action_run(struct widget_instance *widget, struct event_re
 	boolean *deleted);
 static void screen_spartan_frame(struct screen_open *open, long focused);
 
+int menu_screen_popup(long tag_index);
 #include "menu_screen_tall.inc"
 
 /* ---------- a <box> (the pause menu's): the Xbox's box of rows as the port
@@ -3236,8 +3237,9 @@ static struct screen_place const *screen_place_named(char const *name)
 }
 
 /* (ui_widget.c) whether a screen opens as a pop-up: a hand-written screen
-of the menu engine's with a <dialog> (the Quit question, Save Changes) or a
-<keyboard> (the on-screen keyboard),
+of the menu engine's with a <dialog> (the Quit question, Save Changes), a
+<keyboard> (the on-screen keyboard) or a table of style="list" (GOAT
+Settings' changes),
 opened over the screen up without deleting it or adding to its history,
 which stays as it was under it, taking nothing, until the pop-up closes */
 int menu_screen_popup(long tag_index)
@@ -3256,6 +3258,8 @@ int menu_screen_popup(long tag_index)
 	for (index = 0; screen && index < screen->block_count; index++)
 	{
 		if (screen->blocks[index].kind == MENU_SCREEN_DIALOG || screen->blocks[index].kind == MENU_SCREEN_KEYBOARD)
+			return TRUE;
+		if (screen->blocks[index].kind == MENU_SCREEN_TABLE && screen->blocks[index].style == MENU_SCREEN_STYLE_LIST)
 			return TRUE;
 	}
 	return FALSE;
