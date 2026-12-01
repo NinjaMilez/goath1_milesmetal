@@ -340,6 +340,46 @@ static boolean goat_section_back(short *open, short *jump)
 	return TRUE;
 }
 
+/* a page section's page's first heading: the way back, the tab's name after
+a back arrow (U+2039), "\xE2\x80\xB9 DISPLAY", as pre-PR's sub-page (not the
+section's own title, which its row gave); a click on it goes back as B */
+static char goat_section_crumb_text[64];
+
+static void goat_section_crumb(char *text, unsigned long size, char const *tab)
+{
+	snprintf(text, size, "\xE2\x80\xB9 %s", tab && tab[0] ? tab : "BACK");
+}
+
+/* on a page section's page, a row's heading: its own page's section's title
+(own) where it is not the one before (last), else none (NULL) */
+static char const *goat_section_heading(char const *last, char const *own)
+{
+	if (!own || !own[0] || (last && !strcmp(last, own)))
+		return NULL;
+	return own;
+}
+
+/* the title of the section a model row is under on its own page (NULL:
+none) */
+static char const *goat_model_section_title(struct halo_menu_model_screen const *page,
+	struct halo_menu_model_row const *shown)
+{
+	struct halo_menu_model const *model = menu_engine_model();
+	char const *title = NULL;
+	long index;
+
+	for (index = 0; model && page && index < page->row_count; index++)
+	{
+		struct halo_menu_model_row const *row = &model->rows[page->first_row + index];
+
+		if (row == shown)
+			return title;
+		if (row->kind && !strcmp(row->kind, "section"))
+			title = row->title;
+	}
+	return NULL;
+}
+
 /* a page section's row's section (NULL: not one) */
 static struct halo_menu_model_row const *goat_section_row(short index)
 {
@@ -673,6 +713,9 @@ static void goat_list(void)
 	a page) */
 	short under = 0;
 	boolean paged = FALSE;
+	/* (on a page section's page, the heading of its own page's section last
+	given) */
+	char const *own_heading = NULL;
 
 	goat.count = 0;
 	goat_pins_list();
@@ -709,6 +752,12 @@ static void goat_list(void)
 			under = at;
 			paged = row->page != 0;
 			heading = kind == GOAT_SECTION_HEADING ? row->title : NULL;
+			/* (its page: the way back first, the tab's name) */
+			if (goat.section && kind == GOAT_SECTION_HEADING)
+			{
+				goat_section_crumb(goat_section_crumb_text, sizeof(goat_section_crumb_text), tab->tab);
+				heading = goat_section_crumb_text;
+			}
 			/* (a page section: one row, opening its page) */
 			if (kind == GOAT_SECTION_LINK && row->title)
 			{
@@ -740,6 +789,19 @@ static void goat_list(void)
 			memset(&goat.rows[goat.count], 0, sizeof(goat.rows[goat.count]));
 			goat.rows[goat.count++].heading = heading;
 			heading = NULL;
+		}
+		/* (on a page section's page, its rows under their own page's
+		sections, as pre-PR's sub-page: HDR) */
+		if (goat.section && goat.count < GOAT_MAXIMUM_ROWS - 2)
+		{
+			char const *own = goat_section_heading(own_heading, goat_model_section_title(page, shown));
+
+			if (own)
+			{
+				memset(&goat.rows[goat.count], 0, sizeof(goat.rows[goat.count]));
+				goat.rows[goat.count++].heading = own;
+				own_heading = own;
+			}
 		}
 		memset(&goat.rows[goat.count], 0, sizeof(goat.rows[goat.count]));
 		goat.rows[goat.count].page = page;
@@ -2202,6 +2264,17 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			platform_log("menus: GOAT settings: help page %s", goat_help_page_of(&goat_help_at)->id);
 			ui_play_audio_feedback_sound(SOUND_FORWARD);
 		}
+		return TRUE;
+	}
+	/* (a click on a page section's page's first heading, the way back: back,
+	as B) */
+	index = goat_action_index(row, goat.first, goat.chosen);
+	if (!strcmp(name, "goat row") && goat.section && index >= 0 && index < goat.count &&
+		goat.rows[index].heading == goat_section_crumb_text && goat_section_back(&goat.section, &goat.section_jump))
+	{
+		goat.refocus = TRUE;
+		platform_log("menus: GOAT settings: section page closed");
+		ui_play_audio_feedback_sound(SOUND_BACK);
 		return TRUE;
 	}
 	/* (A, or a click, on a page section's row: its page) */
