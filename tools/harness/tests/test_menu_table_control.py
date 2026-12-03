@@ -77,7 +77,8 @@ NEGATIVE_CONTROLS = {
     # a burger as narrow as an arrow
     "burger-narrow": ("*left = x1 - TALL_MARK_BURGER_WIDTH;", "*left = x1 - TALL_ARROWS_WIDTH;", "marks"),
     # a mark where there is none
-    "mark-none": ("\treturn FALSE;\n}\n\n/* a row's mark", "\treturn TRUE;\n}\n\n/* a row's mark", "marks"),
+    "mark-none": ("*left = x1 - TALL_ARROWS_HEIGHT;\n\t\t*right = x1;\n\t\treturn TRUE;\n\t}\n\treturn FALSE;",
+                  "*left = x1 - TALL_ARROWS_HEIGHT;\n\t\t*right = x1;\n\t\treturn TRUE;\n\t}\n\treturn TRUE;", "marks"),
     # the arrow under the pointer not lit over the focus
     "hover-unlit": ("*frame = (short)(hover ? hover == side : focused);", "*frame = (short)focused;", "look"),
     # one segment taken as a control
