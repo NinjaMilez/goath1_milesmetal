@@ -8617,7 +8617,9 @@ static void ui_mouse_give_focus(
 {
 	struct widget_instance *ancestor;
 
-	ui_mouse_focused_last = TRUE;
+	/* port: (menu_screen_pointer_keeps_cue) */
+	if (!menu_screen_pointer_keeps_cue(widget))
+		ui_mouse_focused_last = TRUE;
 	if (ui_mouse_widget_has_focus(widget))
 		return;
 	widget_instance_give_focus_directly(widget_instance_get_topmost_parent(widget), widget);
