@@ -2211,8 +2211,7 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 	else if (!strcmp(name, "goat.help"))
 	{
 		if (listed && goat_help(listed->page, listed->row))
-			snprintf(value, size, "%s%s%s", goat_help(listed->page, listed->row), listed->row->note ? "\n\n" : "",
-				listed->row->note ? listed->row->note : "");
+			goat_notice_help_note(goat_help(listed->page, listed->row), listed->row->note, value, size);
 		goat_help_reason_first(listed, value, size);
 		goat_help_more(listed, FALSE, value, size);
 		goat_notice_help_first(value, size);
