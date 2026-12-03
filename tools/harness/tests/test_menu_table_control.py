@@ -13,7 +13,7 @@ from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E
 
 TALL = "port/linux/game/menu_screen_tall.inc"
 HELPERS = ("tall_control_span", "tall_control_segments_fit", "tall_control_thousandths", "tall_control_at",
-           "tall_control_arrow", "tall_control_spins", "tall_mark_words_from", "tall_arrows_look", "tall_mark_box", "tall_plate_dimmed")
+           "tall_control_arrow", "tall_control_spins", "tall_spin_words_room", "tall_arrows_look", "tall_mark_box", "tall_plate_dimmed")
 
 CASES = ["thousandths", "span", "at", "arrow", "spin", "spins", "look", "marks", "fit", "dimmed"]
 
@@ -60,8 +60,8 @@ NEGATIVE_CONTROLS = {
     # a page's mark at the right of a column without arrows
     "page-mark-right": ("(opens == MENU_TABLE_OPENS_LIST || opens == MENU_TABLE_OPENS_REVERT)",
                         "(opens != MENU_TABLE_OPENS_NONE)", "spins"),
-    # the words over the mark
-    "words-on-mark": ("return (short)MAX(whole - TALL_MARK_ROOM - words, 0);", "return (short)MAX(whole - words, 0);",
+    # the words right-aligned at the mark, not centred (P11)
+    "words-on-mark": ("return (short)MAX(whole - 2 * TALL_ARROWS_ROOM, 0);", "return (short)MAX(whole - TALL_ARROWS_ROOM, 0);",
                       "spins"),
     # a cell of no words given arrows
     "spin-empty": ("return control == MENU_TABLE_CONTROL_BAR || words;", "return TRUE;", "spins"),

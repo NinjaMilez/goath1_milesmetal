@@ -20,7 +20,6 @@ opens) and tall_plate_dimmed. tall_wide is the layout's move at
 #define TALL_ARROWS_WIDTH 6.0f
 #define TALL_ARROWS_HEIGHT 11.0f
 #define TALL_MARK_BURGER_WIDTH 12.0f
-#define TALL_MARK_ROOM 16
 #ifndef MAX
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #endif
@@ -207,10 +206,10 @@ static void spins(void)
 		"a bar or a pip in a column without arrows given a mark");
 	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_SEGMENTS, FALSE, TRUE, 150, MENU_TABLE_OPENS_REVERT),
 		"segments given a mark");
-	/* (the words right-aligned the mark's room before the right) */
-	CHECK(tall_mark_words_from(150, 60) == 150 - TALL_MARK_ROOM - 60, "words of 60 from %d, not %d",
-		tall_mark_words_from(150, 60), 150 - TALL_MARK_ROOM - 60);
-	CHECK(tall_mark_words_from(150, 140) == 0, "words wider than their room start before the place");
+	/* (the words centred between the arrows' rooms, a mark's or not) */
+	CHECK(tall_spin_words_room(150) == 150 - 2 * TALL_ARROWS_ROOM, "words' place %d wide, not %d",
+		tall_spin_words_room(150), 150 - 2 * TALL_ARROWS_ROOM);
+	CHECK(tall_spin_words_room(15) == 0, "words given a place in one narrower than the arrows' rooms");
 }
 
 static void look(void)

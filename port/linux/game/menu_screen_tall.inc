@@ -214,9 +214,6 @@ list's burger, three bars as tall as the arrows; the revert loop's line) */
 #define TALL_MARK_BURGER_WIDTH 12.0f
 #define TALL_MARK_BURGER_BAR 2.0f
 #define TALL_MARK_REVERT_LINE 1.5f
-/* (the room a mark keeps at a column without arrows' right, its words
-right-aligned before it: the burger's 12 and a gap of 4) */
-#define TALL_MARK_ROOM 16
 #define TALL_CONTROL_WORDS_BLUE 0x2895FFFFUL
 #define TALL_BARS_WIDTH 24
 #define TALL_BARS_GAP 2
@@ -3433,7 +3430,7 @@ static short tall_control_arrow(struct screen_row_widgets const *row, short colu
 arrows' room at both ends; never segments, which keep their own look. In a
 column without arrows, words with a mark at the right (opens: a list's
 burger, a change's revert loop), the mark in the right arrow's place, the
-words before it (tall_mark_words_from) */
+words centred between the arrows' rooms as a spinner's (tall_spin_words_room) */
 static boolean tall_control_spins(short control, boolean arrows, boolean words, short whole, short opens)
 {
 	if (control == MENU_TABLE_CONTROL_SEGMENTS || whole <= 2 * TALL_ARROWS_ROOM)
@@ -3444,12 +3441,13 @@ static boolean tall_control_spins(short control, boolean arrows, boolean words, 
 	return control == MENU_TABLE_CONTROL_BAR || words;
 }
 
-/* where words words wide start in a place whole wide with a mark at its
-right and no arrows (tall_control_spins): right-aligned TALL_MARK_ROOM
-before its right, from its left at most */
-static short tall_mark_words_from(short whole, short words)
+/* how wide a spinning control's words' place is in a place whole wide
+(tall_control_spins), arrows or a mark at its ends or not: the arrows'
+room kept at both, the words centred between them; none in a place
+narrower than the two */
+static short tall_spin_words_room(short whole)
 {
-	return (short)MAX(whole - TALL_MARK_ROOM - words, 0);
+	return (short)MAX(whole - 2 * TALL_ARROWS_ROOM, 0);
 }
 
 /* a bar between a column's arrows (tall_control_spins): its fill's end's
@@ -3594,31 +3592,16 @@ static boolean tall_control_frame(struct screen_tall *tall, struct screen_row_wi
 	opens one) */
 	if (control == MENU_TABLE_CONTROL_NONE)
 	{
-		short room = (short)(width - 2 * TALL_ARROWS_ROOM);
+		/* (a mark at the right with no arrows: the words centred between
+		the arrows' rooms all the same, as a spinner's) */
+		short room = tall_spin_words_room(width);
 
 		if (cell->opens == MENU_TABLE_OPENS_PAGE)
 			cell->text[0] = 0;
-		/* (no arrows: the words right-aligned before the mark, in a place
-		as wide as they are, moving with the place's right) */
-		boolean marked = tall->columns[column_index].arrows == NONE;
-
-		if (marked)
-			room = (short)(width - TALL_MARK_ROOM);
 		if (cell->fallback[0] && pc_menu_text_width(choices[0], cell->text) > room)
 			csmemcpy(cell->text, cell->fallback, sizeof(cell->text));
-		if (marked)
-		{
-			short whole = row->control_width[column_index];
-			short words = (short)MIN(pc_menu_text_width(choices[0], cell->text), whole - TALL_MARK_ROOM);
-			short from = tall_mark_words_from(whole, words);
-
-			tall_control_place(tall, row, column_index, choices[0], from, words, TRUE);
-		}
-		else
-		{
-			tall_control_place(tall, row, column_index, choices[0], TALL_ARROWS_ROOM,
-				(short)(row->control_width[column_index] - 2 * TALL_ARROWS_ROOM), FALSE);
-		}
+		tall_control_place(tall, row, column_index, choices[0], TALL_ARROWS_ROOM,
+			tall_spin_words_room(row->control_width[column_index]), FALSE);
 		pc_menu_text_fit(choices[0], cell->text, room);
 		tall_color(tall, choices[0], disabled ? tall_plate_dimmed(TALL_CONTROL_WORDS) : TALL_CONTROL_WORDS);
 		return TRUE;
