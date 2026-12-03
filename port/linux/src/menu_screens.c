@@ -210,6 +210,14 @@ static void source_check(struct reader *reader, char const *source)
 }
 
 /* a number of an attribute's, from least to most (0, a problem) */
+/* whether a <table>'s rest suits its style: rest="none" (rows at rest with
+no plate, their words alone) is for tables of plates, style="plate" or a
+pop-up's style="list" */
+static boolean table_rest_fits(short rest, short style)
+{
+	return rest == MENU_SCREEN_REST_FILL || style == MENU_SCREEN_STYLE_PLATE || style == MENU_SCREEN_STYLE_LIST;
+}
+
 static short number_read(struct reader *reader, char const *text, char const *what, long least, long most)
 {
 	char *end = NULL;
@@ -604,10 +612,12 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 	else if (parent_element == _element_screen && !strcmp(name, "table"))
 	{
 		static char const *const names[] = { "id", "source", "sorted", "do", "empty", "lanes", "left", "right", "style", "pin",
-			"scroll", NULL };
+			"scroll", "rest", NULL };
+		char const *rest;
 
 		*element = _element_table;
 		attributes_read(reader, name, attributes, names, values);
+		rest = attribute_value(names, values, "rest");
 		one_check(reader, MENU_SCREEN_TABLE, "table");
 		block = block_add(reader, MENU_SCREEN_TABLE, -1);
 		if (block >= 0 && !reader->failed)
@@ -655,6 +665,12 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 				table->scroll = MENU_SCREEN_SCROLL_PIXEL;
 			if (!reader->failed && table->scroll == MENU_SCREEN_SCROLL_PIXEL && table->style == MENU_SCREEN_STYLE_STOCK)
 				reader_problem(reader, "a <table> of scroll=\"pixel\" is of style=\"plate\" or \"list\"", NULL);
+			if (!reader->failed && rest && strcmp(rest, "fill") && strcmp(rest, "none"))
+				reader_problem(reader, "a <table>'s rest is fill or none", NULL);
+			if (rest && !strcmp(rest, "none"))
+				table->rest = MENU_SCREEN_REST_NONE;
+			if (!reader->failed && !table_rest_fits(table->rest, table->style))
+				reader_problem(reader, "a <table> of rest=\"none\" is of style=\"plate\" or \"list\"", NULL);
 		}
 	}
 	else if (parent_element == _element_table && !strcmp(name, "lane"))
@@ -766,10 +782,12 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 	}
 	else if (parent_element == _element_screen && !strcmp(name, "panel"))
 	{
-		static char const *const names[] = { "id", "if", NULL };
+		static char const *const names[] = { "id", "if", "style", NULL };
+		char const *style;
 
 		*element = _element_panel;
 		attributes_read(reader, name, attributes, names, values);
+		style = attribute_value(names, values, "style");
 		if (!reader->failed && kind_count(screen, MENU_SCREEN_PANEL) >= MENU_SCREEN_MAXIMUM_PANELS)
 			reader_problem(reader, "a screen has at most %s <panel>s", "4");
 		block = block_add(reader, MENU_SCREEN_PANEL, -1);
@@ -778,6 +796,10 @@ static int element_more(struct reader *reader, char const *name, XML_Char const 
 			screen->blocks[block].id = values[0];
 			screen->blocks[block].condition = values[1];
 			shown_check(reader, values[1], NULL);
+			if (!reader->failed && style && strcmp(style, "stock") && strcmp(style, "plate"))
+				reader_problem(reader, "a <panel>'s style is stock or plate", NULL);
+			if (style && !strcmp(style, "plate"))
+				screen->blocks[block].style = MENU_SCREEN_STYLE_PLATE;
 		}
 	}
 	else if ((parent_element == _element_screen || parent_element == _element_panel) && !strcmp(name, "art"))

@@ -79,6 +79,9 @@ each side, wider by the dot's room while marked, at least a gap apart */
 #define TALL_FOLDER_DOT_COLOR 0xFF2996FFUL
 #define TALL_FOLDER_PAD 12
 #define TALL_FOLDER_GAP 2
+/* (a table of plates of rest="none" under folders: its rows under the
+folders' line by a gap of their own, as Custom Edition's lists are) */
+#define TALL_FOLDER_ROWS_GAP 9
 #define TALL_FOLDER_DOT_ROOM ((short)(TALL_FOLDER_DOT_GAP + 2.0f * TALL_FOLDER_DOT))
 /* the table: its left and width, its titles' top, the line under them, the
 rows' top, height and step, the bottom they end over (the panel's) */
@@ -136,6 +139,10 @@ gap from the rows, its width, its least height and its colour (ARGB) */
 #define TALL_PLATE_PIN_ROOM 14
 #define TALL_PLATE_PIN_HOLLOW 0xB0FFFFFFUL
 #define TALL_PLATE_PIN_FILLED 0xFFFFFFFFUL
+/* a panel of style="plate": no picture, a rounded box in its place, its
+corners' radius, ringed and filled as the focused plate is (CE's
+list-detail-panel: corners 9, a 2 ring of #2896FF round #000C21) */
+#define TALL_PANEL_PLATE_RADIUS 9.0f
 /* a cell's words' own color (blocks.xml's screens/cell), 0xRRGGBBAA */
 #define TALL_CELL_COLOR 0xC9DCF7FFUL
 /* a pop-up's table (style="list"): its least width, the most rows it shows
@@ -1010,6 +1017,13 @@ static long tall_tag(char const *name)
 	return tag_loaded(UI_WIDGET_DEFINITION_TAG, tag_name);
 }
 
+/* a panel's widget (blocks.xml's): a style="plate" panel's has no picture,
+its shape drawn (tall_plate_draw), the stock one its picture's */
+static char const *tall_panel_widget(boolean plate)
+{
+	return plate ? "plate_panel" : "panel";
+}
+
 /* the band: its detail, its button */
 static void tall_build_header(struct screen_tall *tall, struct widget_instance *screen,
 	struct menu_screen const *file, long header_index)
@@ -1277,6 +1291,50 @@ static unsigned long tall_plate_dimmed(unsigned long rgba)
 	return dimmed;
 }
 
+/* a plate's look as it is drawn: FALSE, none (a row not focused in a table
+of rest="none", its words alone); else its fill, and its ring's edge (the
+focused one's ringed, the others' none) */
+static boolean tall_plate_look(short rest, boolean focused, unsigned long *fill, real *edge)
+{
+	if (!focused && rest == MENU_SCREEN_REST_NONE)
+		return FALSE;
+	*fill = focused ? TALL_PLATE_FOCUSED : TALL_PLATE_FILL;
+	*edge = focused ? TALL_PLATE_EDGE : 0.0f;
+	return TRUE;
+}
+
+/* where a table of plates' rows start: from where the titles would be
+(titles_top), or, rest="none" under folders, TALL_FOLDER_ROWS_GAP under the
+folders' line (the strip from tabs_top) */
+static short tall_plate_rows_top(short rest, boolean folders, short titles_top, short tabs_top)
+{
+	if (rest == MENU_SCREEN_REST_NONE && folders)
+		return (short)(tabs_top + (TALL_TAB_HEIGHT + TALL_FOLDER_HEIGHT + 1) / 2 + TALL_FOLDER_ROWS_GAP);
+	return titles_top;
+}
+
+/* a table of plates' cell's words' color as Custom Edition's lists have
+them in a table of rest="none": a strong cell's blue on a row at rest
+(frame 0), light grey (TALL_CONTROL_WORDS) on the focused or the chosen;
+else the cell's own color (0 none) or a strong cell's white */
+static unsigned long tall_plate_words(short rest, boolean strong, short frame, unsigned long color)
+{
+	if (color)
+		return color;
+	if (!strong)
+		return 0;
+	if (rest == MENU_SCREEN_REST_NONE)
+		return frame == 0 ? TALL_CONTROL_WORDS_BLUE : TALL_CONTROL_WORDS;
+	return 0xFFFFFFFFUL;
+}
+
+/* a table of plates' heading's color: Custom Edition's blue in a table of
+rest="none", else dimmer than the rows under it */
+static unsigned long tall_plate_heading(short rest)
+{
+	return rest == MENU_SCREEN_REST_NONE ? TALL_CONTROL_WORDS_BLUE : TALL_HEADING_COLOR;
+}
+
 /* a row's pin mark as it is drawn: 0 none, 1 hollow (unpinned, while its
 row is focused), 2 filled (pinned) */
 static short tall_plate_pin_mark(short pin, int focused)
@@ -1445,7 +1503,8 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 	/* (plates from where the titles would be, a step apart) */
 	if (tall->plates)
 	{
-		tall->rows_y = (short)(TALL_TITLES_Y + tall->drop);
+		tall->rows_y = tall_plate_rows_top(tall->table->rest, tall->folders, (short)(TALL_TITLES_Y + tall->drop),
+			(short)(TALL_TABS_Y + tall->drop));
 		tall->row_step = TALL_PLATE_STEP;
 		tall->row_count = (short)MIN(TALL_MAXIMUM_ROWS, (tall_rows_bottom(tall) - tall->rows_y +
 			tall->row_step - tall->row_height) / tall->row_step);
@@ -1729,9 +1788,11 @@ static void tall_build_panel(struct screen_tall *tall, struct screen_open *open,
 			menu_screen_when(file->blocks[index].when);
 	buttons = (short)MIN(buttons, TALL_MAXIMUM_PANEL_BUTTONS);
 	made_panel->block = &file->blocks[panel_index];
-	panel = tall_add(tall, tall->owner, tall_tag("panel"), left, top, TALL_PANEL_MOVE, TALL_PANEL_GROW, width,
-		height);
-	tall_box_picture(tall, panel, "main_menu/parts/panel_%dx%d", width, height);
+	panel = tall_add(tall, tall->owner, tall_tag(tall_panel_widget(made_panel->block->style == MENU_SCREEN_STYLE_PLATE)),
+		left, top, TALL_PANEL_MOVE, TALL_PANEL_GROW, width, height);
+	/* (of style="plate", no picture: its shape drawn, tall_plate_draw) */
+	if (made_panel->block->style != MENU_SCREEN_STYLE_PLATE)
+		tall_box_picture(tall, panel, "main_menu/parts/panel_%dx%d", width, height);
 	made_panel->widget = panel;
 	visible_set_safe(panel, FALSE);
 	if (!tall->panel_widget)
@@ -3583,7 +3644,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		{
 			pc_menu_text_fit(row->heading, words, tall_width(tall, row->heading));
 			/* (dimmer than the rows under it, a section's label, not a row) */
-			tall_color(tall, row->heading, TALL_HEADING_COLOR);
+			tall_color(tall, row->heading, tall->plates ? tall_plate_heading(tall->table->rest) : TALL_HEADING_COLOR);
 		}
 		for (column_index = 0; column_index < tall->column_count; column_index++)
 		{
@@ -3658,6 +3719,12 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 			{
 				unsigned long color = cell.color ? cell.color :
 					column->block->cell == MENU_SCREEN_CELL_STRONG ? 0xFFFFFFFFUL : 0;
+
+				/* (a table of plates of rest="none"'s, Custom Edition's
+				blue at rest) */
+				if (tall->plates)
+					color = tall_plate_words(tall->table->rest, column->block->cell == MENU_SCREEN_CELL_STRONG,
+						row->row->animation.current_frame_index, cell.color);
 
 				/* (a row not enabled's words, toward its plate) */
 				if (tall->plates && disabled)
@@ -4570,9 +4637,11 @@ static void tall_list_box_draw(struct screen_tall const *tall, real x0, real y0,
 }
 
 /* a table of plates' plates, each drawn as its row's widget is, under its
-cells: one rounded box, the focused one's ringed; a change waiting's bar at
-its left, its pin mark before its cells; a heading none. A pop-up's box
-behind them all, with its first row */
+cells: one rounded box, the focused one's ringed, the others' none in a
+table of rest="none" (tall_plate_look); a change waiting's bar at its left,
+its pin mark before its cells; a heading none. A pop-up's box behind them
+all, with its first row. A panel of style="plate", as it is drawn: its
+rounded box, ringed, under its lines */
 /* a rounded box of a table's row (menu_shape_rounded_box): while a row of a
 table of scroll="pixel" is drawn, cut to its rows window and faded in from
 nothing at an end of the window the box is past (tall_rows_cut) */
@@ -4636,7 +4705,23 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 {
 	short index;
 
-	if (!tall->plates || !widget)
+	if (!widget)
+		return;
+	for (index = 0; index < tall->panel_count; index++)
+	{
+		struct screen_panel const *panel = &tall->panels[index];
+		real x0, y0;
+
+		if (panel->widget != widget || !widget->visible || panel->block->style != MENU_SCREEN_STYLE_PLATE)
+			continue;
+		x0 = (real)(offset.x + widget->horizontal_offset);
+		y0 = (real)(offset.y + widget->vertical_offset);
+		menu_shape_rounded_box(x0, y0, x0 + (real)tall_width(tall, panel->widget),
+			y0 + (real)tall_box_of(tall, panel->widget)->height, TALL_PANEL_PLATE_RADIUS, TALL_PLATE_EDGE,
+			(pixel32)TALL_PLATE_FOCUSED, (pixel32)TALL_PLATE_RING);
+		return;
+	}
+	if (!tall->plates)
 		return;
 	/* (a table of scroll="pixel"'s thumb, with its body, under its rows) */
 	if (widget == tall->body && tall->scrolls)
@@ -4651,7 +4736,8 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 	for (index = 0; index < tall->row_count; index++)
 	{
 		struct screen_row_widgets const *row = &tall->rows[index];
-		real x0, y0, x1, y1, middle;
+		real x0, y0, x1, y1, middle, edge;
+		unsigned long fill;
 		boolean focused;
 
 		if (row->row != widget || !widget->visible)
@@ -4665,8 +4751,8 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 		if (row->headed)
 			return;
 		focused = tall->body->focused_child == row->row;
-		tall_rounded(x0, y0, x1, y1, TALL_PLATE_RADIUS, focused ? TALL_PLATE_EDGE : 0.0f,
-			focused ? TALL_PLATE_FOCUSED : TALL_PLATE_FILL, TALL_PLATE_RING);
+		if (tall_plate_look(tall->table->rest, focused, &fill, &edge))
+			tall_rounded(x0, y0, x1, y1, TALL_PLATE_RADIUS, edge, (pixel32)fill, TALL_PLATE_RING);
 		if (row->edited)
 			tall_rounded(x0 + TALL_PLATE_BAR_X, y0 + TALL_PLATE_BAR_INSET,
 				x0 + TALL_PLATE_BAR_X + TALL_PLATE_BAR_WIDTH, y1 - TALL_PLATE_BAR_INSET, 1.0f, 0.0f, TALL_PLATE_RING,

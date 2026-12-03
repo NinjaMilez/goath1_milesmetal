@@ -143,6 +143,14 @@ enum menu_screen_scroll
 	MENU_SCREEN_SCROLL_PIXEL
 };
 
+/* a table of plates' rows not focused (its rest): each on its plate (the
+default), or their words alone, the focused row's plate the only one */
+enum menu_screen_rest
+{
+	MENU_SCREEN_REST_FILL,
+	MENU_SCREEN_REST_NONE
+};
+
 /* a <spartan>'s color: the focused <colors> item's, the profile's, or a
 binding's (its value, the block's value: a color's number, random, or none
 for no Spartan) */
@@ -253,12 +261,14 @@ struct menu_screen_block
 	char const *right_action;
 	char const *dim;
 	/* (a block's style, MENU_SCREEN_STYLE_*: a <table>'s, a <tabs>', a
-	<dialog>'s or <buttons>'; and a table's action of a click on a row's pin mark, NULL for
+	<dialog>'s, <buttons>' or a <panel>'s (stock or plate); and a table's action of a click on a row's pin mark, NULL for
 	none) */
 	short style;
 	char const *pin_action;
 	/* (a table's scroll, MENU_SCREEN_SCROLL_*) */
 	short scroll;
+	/* (a table of plates' rows not focused, MENU_SCREEN_REST_*) */
+	short rest;
 	/* (a <tabs>' marked: the binding naming its marked tabs, their ids split
 	by spaces; NULL, none) */
 	char const *marked;
