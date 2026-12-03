@@ -56,6 +56,7 @@ static boolean goat_not_saved_stay(void);
 static boolean goat_notice_value(char const *name, char *value, unsigned long size);
 static void goat_notice_help_first(char *value, unsigned long size);
 static void goat_help_more(struct goat_row const *listed, boolean on_default, char *value, unsigned long size);
+static void goat_help_lit(char *value, unsigned long size);
 /* (port_config.h's: whether config.toml sets a setting, why its last write
 failed, and the settings this start carried over from an older version's) */
 int config_is_set(char const *name);
@@ -1679,10 +1680,14 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 				listed->row->note ? listed->row->note : "");
 		goat_help_more(listed, FALSE, value, size);
 		goat_notice_help_first(value, size);
+		goat_help_lit(value, size);
 	}
 	/* (the chosen row's default, on the panel's line under its title) */
 	else if (!strcmp(name, "goat.default"))
+	{
 		goat_help_more(listed, TRUE, value, size);
+		goat_help_lit(value, size);
+	}
 	else if (!strcmp(name, "goat.changed"))
 	{
 		if (settings_pending.count > 0)
@@ -2154,6 +2159,38 @@ static void goat_notice_migrated(void)
 	platform_log("menus: GOAT settings opened: %s (%s)", notice, goat_notice_help);
 }
 
+/* the help's *words* lit white (pre-PR Settings', user 2026-11-24 item 9:
+its default and the player's value): each pair of stars about them, the
+first before a letter and the second after one, made the mark that lights
+words (U+E000, draw_string.c's DRAW_STRING_PORT_LIT); a star alone, or one
+with a space after it, stays a star */
+static void goat_help_lit(char *value, unsigned long size)
+{
+	char lit[1024];
+	unsigned long at = 0, index, close;
+
+	for (index = 0; value[index] && at + 4 < sizeof(lit); index++)
+	{
+		char const *next = value[index] == '*' ? strchr(value + index + 1, '*') : NULL;
+
+		if (next && value[index + 1] != ' ' && value[index + 1] != '*' && next[-1] != ' ')
+		{
+			unsigned long letter;
+
+			close = (unsigned long)(next - value);
+			lit[at++] = '\xEE'; lit[at++] = '\x80'; lit[at++] = '\x80';
+			for (letter = index + 1; letter < close && at + 4 < sizeof(lit); letter++)
+				lit[at++] = value[letter];
+			lit[at++] = '\xEE'; lit[at++] = '\x80'; lit[at++] = '\x80';
+			index = close;
+			continue;
+		}
+		lit[at++] = value[index];
+	}
+	lit[at] = 0;
+	snprintf(value, size, "%s", lit);
+}
+
 /* a line added to the help (after a space) */
 static void goat_help_add(char *value, unsigned long size, char const *line)
 {
@@ -2238,6 +2275,19 @@ static void goat_help_more(struct goat_row const *listed, boolean on_default, ch
 		set_by_you = config_is_set(key) != 0;
 	else
 		set_by_you = setting_text(key, stored, sizeof(stored), FALSE) && !settings_values_same(stored, fallback);
+	/* (the default's and the player's value's words lit: goat_help_lit) */
+	if (word[0])
+	{
+		char marked[100];
+
+		snprintf(marked, sizeof(marked), "*%s*", word);
+		snprintf(word, sizeof(word), "%s", marked);
+		if (shown[0])
+		{
+			snprintf(marked, sizeof(marked), "*%s*", shown);
+			snprintf(shown, sizeof(shown), "%s", marked);
+		}
+	}
 	/* (the default on its own line, goat.default; the help says whether the
 	player set it, but not over a value the row cannot show: its line says
 	what was set) */
