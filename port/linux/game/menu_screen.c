@@ -2755,6 +2755,16 @@ static struct screen_tall *menu_screen_scrolling(struct widget_instance const *w
 	return tall && tall->scrolls ? tall : NULL;
 }
 
+/* whether the pointer at a place is over the rows of a table scrolling by
+the pixel (ui_widget.c's hover): they sound the row it enters themselves
+(menu_scroll's entered) */
+boolean menu_screen_rows_sound_hover(struct widget_instance *screen, short x, short y)
+{
+	struct screen_tall *tall = menu_screen_scrolling(screen);
+
+	return tall && tall_rows_over(tall, x, y);
+}
+
 boolean menu_screen_widget_cut(struct widget_instance const *widget, point2d offset, rectangle2d *cut)
 {
 	struct screen_open *open = widget ?
