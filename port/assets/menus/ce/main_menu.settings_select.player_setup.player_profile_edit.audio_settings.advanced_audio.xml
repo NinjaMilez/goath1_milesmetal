@@ -250,8 +250,8 @@
 		<string text="Shows the campaign's dialogue at the bottom of the screen as it plays, with its speaker.|Read from your own Halo: The Master Chief Collection (its install or mcc_maps): without it, this is off."/>
 		<string text="The subtitles' language. Game's follows the game's language. A line the game's font cannot draw is shown in English."/>
 		<string text=""/>
-		<string text="Shifts the colors the game, the HUD and the menus show, so that reds and greens (Protan, Deutan) or blues and yellows (Tritan) that look alike stand apart. Whites and greys stay as they are."/>
-		<string text="How far the color filter shifts the colors: 100% fully, lower a little. Off shows the game as it is drawn.|Click the number (or press A) to type any from 0 to 100."/>
+		<string text="Shifts the colours the game, the HUD and the menus show, so that reds and greens (Protan, Deutan) or blues and yellows (Tritan) that look alike stand apart. Whites and greys stay as they are."/>
+		<string text="How far the color filter shifts the colours: 100% fully, lower a little. Off shows the game as it is drawn.|Click the number (or press A) to type any from 0 to 100."/>
 		<string text="The dark plate behind a subtitle. Standard is see-through; Solid is opaque for the clearest reading; None draws only the text and its outline."/>
 		<string text=""/>
 		<string text="How wide stereo sounds from mods and custom maps are heard: left and right from either side, narrowing with distance. 0 makes each one point. The game's own sounds play as on the Xbox."/>

@@ -205,14 +205,14 @@
 		</row>
 		<section key="section_3" title="COLOR FILTER"/>
 		<row key="color_filter" kind="choice" setting="display.color_filter" label="COLOR FILTER" crumb="AUDIO › SUBTITLES &amp; MORE" search_choices="protan deutan tritan" when="!vr_build+goat_menus">
-			<help>Shifts the colors the game, the HUD and the menus show, so that reds and greens (Protan, Deutan) or blues and yellows (Tritan) that look alike stand apart. Whites and greys stay as they are.</help>
+			<help>Shifts the colours the game, the HUD and the menus show, so that reds and greens (Protan, Deutan) or blues and yellows (Tritan) that look alike stand apart. Whites and greys stay as they are.</help>
 			<choice shown="OFF" value="off"/>
 			<choice shown="PROTAN" value="protan"/>
 			<choice shown="DEUTAN" value="deutan"/>
 			<choice shown="TRITAN" value="tritan"/>
 		</row>
 		<row key="color_filter_strength" kind="slider" setting="display.color_filter_strength" label="FILTER STRENGTH" crumb="AUDIO › SUBTITLES &amp; MORE" when="!vr_build+goat_menus" enabled="!color_filter=off" least="0" most="100" step="5" typed_least="0" typed_most="100" whole="true">
-			<help>How far the color filter shifts the colors: 100% fully, lower a little. Off shows the game as it is drawn.</help>
+			<help>How far the color filter shifts the colours: 100% fully, lower a little. Off shows the game as it is drawn.</help>
 			<note>Click the number (or press A) to type any from 0 to 100.</note>
 		</row>
 		<row key="subtitles_plate" kind="choice" setting="display.subtitles_plate" label="SUBTITLE PLATE" crumb="AUDIO › SUBTITLES &amp; MORE" search_choices="standard solid" when="goat_menus" enabled="!goat_menus mcc_subtitles+subtitles=true">
@@ -881,7 +881,7 @@
 	</screen>
 	<screen name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen" kind="settings" layout="page" geometry="tall" title="FRAME RATE &amp; SYNC">
 		<row key="monitor" kind="choice" setting="display.monitor" label="DISPLAY" crumb="VIDEO › FRAME RATE &amp; SYNC" search="monitor" search_choices="main display" when="computer+goat_menus" enabled="displays">
-			<help>Which display the game opens on, centered. Main display is the system's own main one. A display unplugged stays chosen; until it is back, the game opens on the main one.</help>
+			<help>Which display the game opens on, centred. Main display is the system's own main one. A display unplugged stays chosen; until it is back, the game opens on the main one.</help>
 			<choice shown="MAIN DISPLAY" value="main"/>
 		</row>
 		<row key="vsync" kind="choice" setting="display.vsync" label="VSYNC" crumb="VIDEO › FRAME RATE &amp; SYNC">
@@ -1025,7 +1025,7 @@
 	</screen>
 	<screen name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen" kind="settings" layout="page" geometry="tall" title="PERFORMANCE TOOLS">
 		<row key="perf_overlay" kind="choice" setting="display.perf_overlay" label="PERFORMANCE OVERLAY" crumb="VIDEO › FRAME RATE &amp; SYNC › PERFORMANCE TOOLS" search="fps framerate frametime gpu stats" search_choices="simple detailed">
-			<help>Shows how the game runs, at the bottom right. Simple is the frame rate: green is 30 or more, red under 30. Detailed adds the frame time, the 1% low, and the milliseconds spent on the GPU, the render thread, the game and waiting for the display.</help>
+			<help>Shows how the game runs, at the bottom right. Simple is the frame rate, green at 30 or more. Detailed adds the frame time, the 1% low (the rate of the slowest 1% of 10 seconds' frames) and the milliseconds spent on the GPU, render thread and game.</help>
 			<choice shown="OFF" value="off"/>
 			<choice shown="SIMPLE" value="simple"/>
 			<choice shown="DETAILED" value="detailed"/>
@@ -1174,7 +1174,7 @@
 	<screen name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/first_person/weapon_position/weapon_position_screen" kind="settings" layout="page" geometry="tall" title="WEAPON POSITION">
 		<section key="section_0" title="ALL WEAPONS"/>
 		<row key="viewmodel_offset_x" kind="slider" setting="display.viewmodel_offset_x" label="HORIZONTAL" crumb="VIDEO › … › WEAPON POSITION" least="-20" most="20" step="0.5" typed_least="-20" typed_most="20">
-			<help>Moves your weapon and hands right, or left below 0, in centimeters, for every weapon, as far on the screen at any weapon field of view. 0 keeps them where the game puts them. In a game, Settings from the pause menu also sets the weapon you hold on its own.</help>
+			<help>Moves your weapon and hands right, or left below 0, in centimeters, for every weapon, the same at any weapon field of view. 0 keeps them where the game puts them. In a game, Settings from the pause menu sets the held weapon's alone.</help>
 			<note>Click the number (or press A) to type any from -20 to 20.</note>
 		</row>
 		<row key="viewmodel_offset_y" kind="slider" setting="display.viewmodel_offset_y" label="VERTICAL" crumb="VIDEO › … › WEAPON POSITION" least="-20" most="20" step="0.5" typed_least="-20" typed_most="20">
@@ -1782,7 +1782,7 @@
 	<screen name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/screen_layout/screen_layout_screen" kind="settings" layout="page" geometry="tall" title="SCREEN LAYOUT">
 		<section key="section_0" title="PICTURE" when="android"/>
 		<row key="picture_position" kind="choice" setting="display.picture_position" label="PICTURE POSITION" crumb="VIDEO › SCREEN LAYOUT" search_choices="center top bottom" when="android">
-			<help>Where the picture sits on a screen taller than it, such as a folding phone's inner screen or a tablet. Top puts all the black space below it, where the touch controls are; Bottom puts it all above. Portrait always has it near the top, under the strip of buttons.</help>
+			<help>Where the picture sits on a screen taller than it, such as a folding phone's inner screen or a tablet. Top puts the black space below it, where the touch controls are; Bottom puts it above. Portrait always has it near the top, under the strip of buttons.</help>
 			<choice shown="CENTER" value="center"/>
 			<choice shown="TOP" value="top"/>
 			<choice shown="BOTTOM" value="bottom"/>
@@ -2192,7 +2192,7 @@ zoomed, it is drawn gently toward it.</help>
 		</row>
 		<row key="melee_gesture" kind="choice" setting="vr.melee_gesture" label="SWING TO MELEE:">
 			<help>A hard swing of the right controller melees, as
-B does; with its grip held, a softer one will do.</help>
+B does; with its grip held, a softer one does.</help>
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>

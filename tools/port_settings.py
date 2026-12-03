@@ -130,7 +130,7 @@ VR_SCREENS = {
             ("AIM ASSIST:", "vr.aim_assist", [("OFF", "0"), ("WEAK", "0.5"), ("ON", "1"), ("STRONG", "1.5")],
              "Near an enemy your aim is slow to leave it, and\nzoomed, it is drawn gently toward it.", None),
             ("SWING TO MELEE:", "vr.melee_gesture", ON_OFF,
-             "A hard swing of the right controller melees, as\nB does; with its grip held, a softer one will do.", None),
+             "A hard swing of the right controller melees, as\nB does; with its grip held, a softer one does.", None),
             ("HOLSTERS:", "vr.holsters", ON_OFF,
              "Reach over your right shoulder for a long gun, or\nto your right hip for a pistol, and grip to draw it.",
              None),
@@ -1114,12 +1114,12 @@ PAGES = {
             # frame in its last pass, xgpu_hdr.c's xgpu_hdr_color_filter_rows; not the VR
             # build's: SETTINGS_ROW_WHEN)
             ("COLOR FILTER", "display.color_filter", COLOR_FILTERS,
-             "Shifts the colors the game, the HUD and the menus show, so that reds and greens (Protan, Deutan) "
+             "Shifts the colours the game, the HUD and the menus show, so that reds and greens (Protan, Deutan) "
              "or blues and yellows (Tritan) that look alike stand apart. Whites and greys stay as they are.",
              None),
             # (dimmed while the filter is off: SETTINGS_ROW_ENABLED)
             ("FILTER STRENGTH", "display.color_filter_strength", COLOR_FILTER_STRENGTHS,
-             "How far the color filter shifts the colors: 100% fully, lower a little. Off shows the game as it is "
+             "How far the color filter shifts the colours: 100% fully, lower a little. Off shows the game as it is "
              "drawn.|Click the number (or press A) to type any from 0 to 100.", None),
             # (port/linux/game/subtitles.c's plate)
             ("SUBTITLE PLATE", "display.subtitles_plate", [("STANDARD", "standard"), ("SOLID", "solid"), ("NONE", "none")],
@@ -1609,7 +1609,7 @@ PAGES = {
             # (port/linux/game/menu_tags.c adds the connected displays by
             # name, and display.monitor's while it names one not connected)
             ("DISPLAY", "display.monitor", [("MAIN DISPLAY", "main")],
-             "Which display the game opens on, centered. Main display is the system's own main one. A display "
+             "Which display the game opens on, centred. Main display is the system's own main one. A display "
              "unplugged stays chosen; until it is back, the game opens on the main one.", "computer"),
             ("VSYNC", "display.vsync", ON_OFF,
              "Shows each frame at a refresh of the display: even motion that never tears. With Low Latency it adds "
@@ -1730,9 +1730,9 @@ PAGES = {
             # display_framerate draws it, and port/linux/game/perf_overlay.c)
             ("PERFORMANCE OVERLAY", "display.perf_overlay",
              [("OFF", "off"), ("SIMPLE", "simple"), ("DETAILED", "detailed")],
-             "Shows how the game runs, at the bottom right. Simple is the frame rate: green is 30 or more, red "
-             "under 30. Detailed adds the frame time, the 1% low, and the milliseconds spent on the GPU, the render "
-             "thread, the game and waiting for the display.",
+             "Shows how the game runs, at the bottom right. Simple is the frame rate, green at 30 or more. Detailed adds "
+             "the frame time, the 1% low (the rate of the slowest 1% of 10 seconds' frames) and the milliseconds "
+             "spent on the GPU, render thread and game.",
              None),
             # (display.perf_overlay_corner: perf_overlay.c's
             # perf_overlay_place_corner)
@@ -1845,8 +1845,8 @@ PAGES = {
         "rows": [
             (SECTION, "ALL WEAPONS"),
             ("HORIZONTAL", "display.viewmodel_offset_x", VIEWMODEL_OFFSETS,
-             "Moves your weapon and hands right, or left below 0, in centimeters, for every weapon, as far on "
-             "the screen at any weapon field of view. 0 keeps them where the game puts them. In a game, Settings from the pause menu also sets the weapon you hold on its own.|Click "
+             "Moves your weapon and hands right, or left below 0, in centimeters, for every weapon, the same at "
+             "any weapon field of view. 0 keeps them where the game puts them. In a game, Settings from the pause menu sets the held weapon's alone.|Click "
              "the number (or press A) to type any from -20 to 20.", None),
             ("VERTICAL", "display.viewmodel_offset_y", VIEWMODEL_OFFSETS,
              "Moves your weapon and hands up, or down below 0, in centimeters. Lower it to see more of the "
@@ -2164,7 +2164,7 @@ PAGES = {
             ("PICTURE POSITION", "display.picture_position",
              [("CENTER", "center"), ("TOP", "top"), ("BOTTOM", "bottom")],
              "Where the picture sits on a screen taller than it, such as a folding phone's inner screen or a "
-             "tablet. Top puts all the black space below it, where the touch controls are; Bottom puts it all "
+             "tablet. Top puts the black space below it, where the touch controls are; Bottom puts it "
              "above. Portrait always has it "
              "near the top, under the strip of buttons.", "android"),
             ("PICTURE SHAPE", "display.picture_shape", [("4:3", "4:3"), ("16:9", "16:9")],
