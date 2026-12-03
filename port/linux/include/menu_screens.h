@@ -291,6 +291,9 @@ struct menu_screen_block
 	short lines, touch_lines;
 	/* (a pill's frame, a number, or a binding's name giving one; a lane's) */
 	char const *tone;
+	/* (a table's wheel: the rows a notch of the desktop wheel steps over its
+	rows, 1 to 5, a number or a binding's name giving one; NULL: 1) */
+	char const *wheel;
 	/* (a table's lanes, 1 for none; the actions of left and right on its
 	rows, and on a choice (right also A); a choice's binding whose value
 	dims it, its steps then refused) */
