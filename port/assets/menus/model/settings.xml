@@ -907,8 +907,8 @@
 			<choice shown="9" value="9"/>
 			<choice shown="10" value="10"/>
 		</row>
-		<row key="max_fps" kind="slider" setting="display.max_fps" label="MAX FPS" crumb="VIDEO › FRAME RATE &amp; SYNC" search="fps framerate" when="desktop+vsync=false" least="30" most="540" step="1" typed_least="10" typed_most="1000" whole="true">
-			<help>The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels smoother and uses more power; None draws as fast as it can.</help>
+		<row key="max_fps" kind="slider" setting="display.max_fps" label="MAX FPS" crumb="VIDEO › FRAME RATE &amp; SYNC" search="fps framerate" search_choices="unlimited" when="desktop+vsync=false" least="30" most="540" step="1" typed_least="10" typed_most="1000" whole="true">
+			<help>The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels smoother and uses more power; Unlimited draws as fast as it can.</help>
 			<note>Click the number (or press A) to type 10 to 1000.</note>
 			<stop shown="AUTO" value="0"/>
 			<stop shown="30" value="30"/>
@@ -925,7 +925,7 @@
 			<stop shown="360" value="360"/>
 			<stop shown="480" value="480"/>
 			<stop shown="540" value="540"/>
-			<stop shown="NONE" value="-1"/>
+			<stop shown="UNLIMITED" value="-1"/>
 		</row>
 		<row key="menu_max_fps" kind="choice" setting="display.menu_max_fps" label="MENU MAX FPS" crumb="VIDEO › FRAME RATE &amp; SYNC" search="fps framerate" search_choices="refresh" when="desktop">
 			<help>The most frames drawn a second in the main menu and the lobby, so the graphics card rests there instead of drawing hundreds. Refresh is the display's refresh rate; Off keeps Max FPS. Games are not changed.</help>

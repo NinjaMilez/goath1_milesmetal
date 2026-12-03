@@ -734,7 +734,7 @@ VEHICLE_FIELDS_OF_VIEW = FIELDS_OF_VIEW._replace(
 # displays' common rates, or no limit (-1); any of 10 to 1000 typed
 FRAME_RATE_LIMITS = Slider(30, 540, 1, 10, 1000, whole=True,
                            stops=(("AUTO", "0"),) + tuple((str(n), str(n)) for n in (
-                               30, 60, 75, 90, 100, 120, 144, 165, 200, 240, 280, 360, 480, 540)) + (("NONE", "-1"),))
+                               30, 60, 75, 90, 100, 120, 144, 165, 200, 240, 280, 360, 480, 540)) + (("UNLIMITED", "-1"),))
 # display.menu_max_fps's: the display's refresh rate (0), common rates, or
 # display.max_fps's alone (-1)
 MENU_FRAME_RATE_LIMITS = [("REFRESH", "0")] + [(str(n), str(n)) for n in (30, 60, 120, 144, 240)] + [("OFF", "-1")]
@@ -1629,7 +1629,7 @@ PAGES = {
             # (shown while VSync shows OFF: SETTINGS_ROW_WHEN)
             ("MAX FPS", "display.max_fps", FRAME_RATE_LIMITS,
              "The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels "
-             "smoother and uses more power; None draws as fast as it can.|Click the number (or press A) to type 10 "
+             "smoother and uses more power; Unlimited draws as fast as it can.|Click the number (or press A) to type 10 "
              "to 1000.", "desktop"),
             # (display.menu_max_fps: sdl_platform.c's frame_interval_ns, while
             # the main menu's map is up; with VSync on too)
@@ -10285,6 +10285,33 @@ GOAT_TABS = [
 # (a tab's bind rows, after a section's rows (by its title): every action of Key Bindings' page, or of Button
 # Remapping's, a row of its own under its group's heading, beside the row that opens that page, which stays. Each
 # is one row of kind "bind" here, its key saying which (goat_settings.inc's goat_bind_list), opening that page)
+# A GOAT tab's own help for a row (folder, key), where the stock page's would mislead on the tab (it names a page the
+# tab does not have) or leaves out what the tab's layout no longer shows beside it; the ref row's help=, which GOAT
+# Settings shows in place of the page row's
+GOAT_HELP = {
+    ("video_settings", "mode"):
+        "How the game takes the screen. Fullscreen sets the display to the game's resolution. Borderless is a window as "
+        "big as the screen that other windows can open over. Windowed is a window you move and resize. F11 switches "
+        "between the window and the fullscreen kind set here.",
+    ("video_settings/frame_rate", "vsync"):
+        "Waits for the display's next refresh before showing each frame. The picture never tears, and the frame rate "
+        "stays at or under the refresh rate. With Low Latency it adds almost no input lag. It is on in the Steam Deck's "
+        "Game Mode.",
+    ("video_settings/frame_rate", "max_fps"):
+        "The most frames the game draws each second while VSync is off. Auto is twice the display's refresh rate. More "
+        "frames feel smoother and use more power; Unlimited draws as fast as it can.",
+    ("video_settings/advanced", "anti_aliasing"):
+        "Smooths jagged edges. FXAA and SMAA cost little; MSAA is sharper and costs more of the graphics card.",
+    ("video_settings/advanced", "anti_aliasing_android"):
+        "Smooths jagged edges. FXAA and SMAA cost little; MSAA is sharper and costs more of the graphics card.",
+}
+
+
+def goat_help(folder: str, key: str):
+    """a row's help as a GOAT tab gives it (GOAT_HELP), else None: the page row's is shown"""
+    return GOAT_HELP.get((folder, key))
+
+
 GOAT_BINDS = {
     "CONTROLS": {"KEYS": ("keys", "KEY BINDINGS", KEY_BINDINGS),
                  "ACTIONS": ("buttons", "BUTTON REMAPPING", BUTTON_REMAPPING)},
@@ -10399,13 +10426,15 @@ def _model_goat() -> list:
              "<!-- The GOAT Settings screen's tabs (display.goat_menus; docs/menu_screens.md, \"GOAT Settings\"; "
              "tools/port_settings.py's GOAT_TABS): Settings' own rows by their pages' screens and keys -->",
              "<model>"]
+    folders = {f"{PE}/{folder}/{page['screen']}": folder for folder, page in PAGES.items()}
     for tab, sections, links in GOAT_TABS:
         inner = []
         binds = GOAT_BINDS.get(tab, {})
         for index, (title, rows) in enumerate(goat_tab_rows(sections)):
             inner += _model_element("section", [("key", f"section_{index}"), ("title", title)])
             inner += [f"\t\t<row{attributes([('key', key), ('kind', 'ref'), ('open', screen),
-                                                ('label', label)])}/>"
+                                                ('label', label),
+                                                ('help', goat_help(folders[screen], key))])}/>"
                       for screen, key, label in rows]
             if title in binds:
                 key, label, (folder, screen) = binds[title]

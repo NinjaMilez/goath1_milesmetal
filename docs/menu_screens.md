@@ -937,7 +937,8 @@ screens (`model/goat_settings.xml`, written by `tools/port_settings.py`'s `GOAT_
 row of `model/settings.xml`, so its label, help, choices, slider and conditions are that page's own, and a row
 its page hides (`when`) is not shown. A tab gathers a page's rows in the page's order, or a section lists its rows
 in an order of its own; a `ref` may carry a `label` of its own, GOAT Settings' words for that row (the table, the
-panel's title and CHANGES), the page keeping its own. A dimmed row (`enabled`) is shown grey and takes no change. The network
+panel's title and CHANGES), the page keeping its own, and a `help` of its own (`GOAT_HELP`) where the page's would
+name a page the tabs do not have or the tab says more of what the row does. A dimmed row (`enabled`) is shown grey and takes no change. The network
 pages' own rows are not among them (only the rows of their GAMEPLAY and MCC pages, which play offline: GRAPHICS' MOTION,
 GAMEPLAY's RULES, SYSTEM's MAPS AND MODS); SYSTEM's ONLINE opens Settings' own network tab. CONTROLS' KEYS and ACTIONS
 list Key Bindings' and Button Remapping's actions as rows of their own (`bind`), which stand for those pages' rows that

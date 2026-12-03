@@ -154,10 +154,10 @@ static struct halo_menu_model_row const *goat_model_row(struct halo_menu_model_s
 	return NULL;
 }
 
-/* a page's row's label as GOAT Settings shows it: a tab's own words for it
-(its ref row's label=, the first tab's that has one), else the page row's */
-static char const *goat_label(struct halo_menu_model_screen const *page,
-	struct halo_menu_model_row const *shown)
+/* a tab's ref row for a page's row that gives it its own label= (help
+FALSE) or help= (TRUE), the first tab's that has one, else NULL */
+static struct halo_menu_model_row const *goat_ref_giving(struct halo_menu_model_screen const *page,
+	struct halo_menu_model_row const *shown, boolean help)
 {
 	struct halo_menu_model const *model = menu_engine_model();
 	char name[32];
@@ -165,7 +165,7 @@ static char const *goat_label(struct halo_menu_model_screen const *page,
 	long index;
 
 	if (!model || !page || !shown || !shown->key)
-		return shown ? shown->label : NULL;
+		return NULL;
 	for (tab = 0; tab < GOAT_TAB_COUNT; tab++)
 	{
 		struct halo_menu_model_screen const *screen;
@@ -176,12 +176,32 @@ static char const *goat_label(struct halo_menu_model_screen const *page,
 		{
 			struct halo_menu_model_row const *row = &model->rows[screen->first_row + index];
 
-			if (row->kind && !strcmp(row->kind, "ref") && row->label && row->open && row->key &&
-				!strcmp(row->open, page->name) && !strcmp(row->key, shown->key))
-				return row->label;
+			if (row->kind && !strcmp(row->kind, "ref") && (help ? row->help : row->label) && row->open &&
+				row->key && !strcmp(row->open, page->name) && !strcmp(row->key, shown->key))
+				return row;
 		}
 	}
-	return shown->label;
+	return NULL;
+}
+
+/* a page's row's label as GOAT Settings shows it: a tab's own words for it
+(its ref row's label=), else the page row's */
+static char const *goat_label(struct halo_menu_model_screen const *page,
+	struct halo_menu_model_row const *shown)
+{
+	struct halo_menu_model_row const *ref = goat_ref_giving(page, shown, FALSE);
+
+	return ref ? ref->label : shown ? shown->label : NULL;
+}
+
+/* a page's row's help as GOAT Settings shows it: a tab's own (its ref row's
+help=), else the page row's */
+static char const *goat_help(struct halo_menu_model_screen const *page,
+	struct halo_menu_model_row const *shown)
+{
+	struct halo_menu_model_row const *ref = goat_ref_giving(page, shown, TRUE);
+
+	return ref ? ref->help : shown ? shown->help : NULL;
 }
 
 static boolean goat_row_heading(short index)
@@ -1141,8 +1161,8 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 		snprintf(value, size, "%s", listed ? goat_label(listed->page, listed->row) : "");
 	else if (!strcmp(name, "goat.help"))
 	{
-		if (listed && listed->row->help)
-			snprintf(value, size, "%s%s%s", listed->row->help, listed->row->note ? "\n\n" : "",
+		if (listed && goat_help(listed->page, listed->row))
+			snprintf(value, size, "%s%s%s", goat_help(listed->page, listed->row), listed->row->note ? "\n\n" : "",
 				listed->row->note ? listed->row->note : "");
 		goat_help_more(listed, FALSE, value, size);
 		goat_notice_help_first(value, size);
