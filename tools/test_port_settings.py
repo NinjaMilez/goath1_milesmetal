@@ -837,13 +837,13 @@ def test_goat_hdr_calibration():
                                           sections + [("FRAME RATE", "true")]) == ["another section is a page"]
 
 
-def _goat_group_problems(screen):
+def _goat_group_problems(screen, tab="GRAPHICS"):
     """what keeps a GOAT tab's model screen (its sections: title, page, inside) from pre-PR Settings' sub-pages
     (GOAT_SECTION_GROUPS): each page a section of page="true" right before its sections, they inside="true" and
     together; no other section inside"""
     problems = []
     titles = [title for title, _, _ in screen]
-    for page, inside in port_settings.GOAT_SECTION_GROUPS.get("GRAPHICS", {}).items():
+    for page, inside in port_settings.GOAT_SECTION_GROUPS.get(tab, {}).items():
         if page not in titles:
             problems.append(f"no {page}")
             continue
@@ -872,7 +872,14 @@ def test_goat_section_groups():
     assert _goat_group_problems(graphics) == []
     assert [title for title, _, _ in graphics] == ["QUALITY", "ADVANCED GRAPHICS", "DETAIL", "LIGHTING", "MOTION",
                                                    "PERFORMANCE", "PERFORMANCE TOOLS", "TIMINGS", "BENCHMARK"]
-    assert all(inside is None for tab, sections in screens.items() if tab != "GRAPHICS"
+    controls = screens["CONTROLS"]
+    assert _goat_group_problems(controls, "CONTROLS") == []
+    # (CONTROLS's, P44: pre-PR's KEY BINDINGS, BUTTON MAPPING, STICK TUNING, GYRO AIM and CONTROLLERS sub-pages)
+    assert [title for title, page, _ in controls if page == "true"] == ["KEY BINDINGS", "BUTTON MAPPING",
+                                                                       "STICK TUNING", "GYRO AIM", "CONTROLLERS"]
+    flat_controls = [(title, None if title == "GYRO AIM" else page, inside) for title, page, inside in controls]
+    assert _goat_group_problems(flat_controls, "CONTROLS") == ["GYRO AIM not a page"]
+    assert all(inside is None for tab, sections in screens.items() if tab not in ("GRAPHICS", "CONTROLS")
                for _, _, inside in sections)
     flat = [(title, None if title == "ADVANCED GRAPHICS" else page, inside) for title, page, inside in graphics]
     assert _goat_group_problems(flat) == ["ADVANCED GRAPHICS not a page"]
