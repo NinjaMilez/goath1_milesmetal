@@ -972,7 +972,9 @@ a page of its rows under its title as a heading, B goes back to that row, and an
 closes it (`goat_section_kind`, `goat_section_lists`, `goat_section_back`). A section with `inside="true"` after a
 page section belongs to that page: there it is a heading over its rows, on the tab it lists nothing
 (`goat_section_place`). GRAPHICS keeps pre-PR Settings' sub-pages so: ADVANCED GRAPHICS (DETAIL, LIGHTING, MOTION) and
-PERFORMANCE TOOLS (TIMINGS, BENCHMARK), `GOAT_SECTION_GROUPS`.
+PERFORMANCE TOOLS (TIMINGS, BENCHMARK); CONTROLS its KEY BINDINGS (KEYS), BUTTON MAPPING (PRESETS, ACTIONS, SHARE,
+BUTTON PICTURES), STICK TUNING (DEAD ZONES, LOOK RESPONSE), GYRO AIM (GYRO) and CONTROLLERS (BUTTON ICONS),
+`GOAT_SECTION_GROUPS`.
 
 A row may be pinned: R3 (`goat pin`, a key alone) or a click on its plate's pin mark (the table's `pin`) pins it
 or unpins it, written at once to `display.menu_pins` (the rows' ids, `<page>:<key>`, in the order pinned). PINNED,

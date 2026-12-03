@@ -10376,7 +10376,12 @@ GOAT_SECTION_PAGES = {"HDR CALIBRATION"}
 # submenu): by tab, the page's title and its sections, which must follow each other; the page a section of its own
 # (page="true") before them, each of them inside="true", which menu_model.c's model_row must know)
 GOAT_SECTION_GROUPS = {"GRAPHICS": {"ADVANCED GRAPHICS": ("DETAIL", "LIGHTING", "MOTION"),
-                                    "PERFORMANCE TOOLS": ("TIMINGS", "BENCHMARK")}}
+                                    "PERFORMANCE TOOLS": ("TIMINGS", "BENCHMARK")},
+                       "CONTROLS": {"KEY BINDINGS": ("KEYS",),
+                                    "BUTTON MAPPING": ("PRESETS", "ACTIONS", "SHARE", "BUTTON PICTURES"),
+                                    "STICK TUNING": ("DEAD ZONES", "LOOK RESPONSE"),
+                                    "GYRO AIM": ("GYRO",),
+                                    "CONTROLLERS": ("BUTTON ICONS",)}}
 
 
 def goat_help(folder: str, key: str):

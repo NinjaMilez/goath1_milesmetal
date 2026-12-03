@@ -144,24 +144,27 @@
 		<row key="walk_speed" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/controls_setup/controls_settings_screen"/>
 		<section key="section_3" title="TOUCH"/>
 		<row key="touch_crouch" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
-		<section key="section_4" title="KEYS"/>
+		<section key="page_4" title="KEY BINDINGS" page="true"/>
+		<section key="section_4" title="KEYS" inside="true"/>
 		<row key="key_bindings" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
 		<row key="keys" kind="bind" label="KEY BINDINGS" open="main_menu/settings_select/player_setup/player_profile_edit/controls_setup/controls_settings_screen"/>
-		<section key="section_5" title="PRESETS"/>
+		<section key="page_5" title="BUTTON MAPPING" page="true"/>
+		<section key="section_5" title="PRESETS" inside="true"/>
 		<row key="button_preset" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gamepad_setup_screen"/>
 		<row key="joystick_preset" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gamepad_setup_screen"/>
-		<section key="section_6" title="ACTIONS"/>
+		<section key="section_6" title="ACTIONS" inside="true"/>
 		<row key="button_remapping" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gamepad_setup_screen"/>
 		<row key="buttons" kind="bind" label="BUTTON REMAPPING" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/button_remapping/button_remapping_screen"/>
-		<section key="section_7" title="SHARE"/>
+		<section key="section_7" title="SHARE" inside="true"/>
 		<row key="controller_layout_bindings" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/button_remapping/controller_layouts/controller_layouts_screen"/>
 		<row key="layout_export" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/button_remapping/controller_layouts/controller_layouts_screen"/>
 		<row key="layout_files" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/button_remapping/controller_layouts/controller_layouts_screen"/>
 		<row key="layout_bindings" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/button_remapping/controller_layouts/controller_layouts_screen"/>
-		<section key="section_8" title="BUTTON PICTURES"/>
+		<section key="section_8" title="BUTTON PICTURES" inside="true"/>
 		<row key="controller_buttons" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/button_remapping/button_remapping_screen"/>
 		<row key="controller_layouts" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/button_remapping/button_remapping_screen"/>
-		<section key="section_9" title="DEAD ZONES"/>
+		<section key="page_9" title="STICK TUNING" page="true"/>
+		<section key="section_9" title="DEAD ZONES" inside="true"/>
 		<row key="left_stick_dead_zone" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/dead_zones/dead_zones_screen" label="LEFT INNER"/>
 		<row key="right_stick_dead_zone" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/dead_zones/dead_zones_screen" label="RIGHT INNER"/>
 		<row key="left_stick_outer_dead_zone" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/dead_zones/dead_zones_screen" label="LEFT OUTER"/>
@@ -171,7 +174,7 @@
 		<row key="right_stick_dead_zone_tested" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/dead_zones/dead_zones_screen"/>
 		<row key="stick_test" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/dead_zones/dead_zones_screen"/>
 		<row key="stick_test_tested" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/dead_zones/dead_zones_screen"/>
-		<section key="section_10" title="LOOK RESPONSE"/>
+		<section key="section_10" title="LOOK RESPONSE" inside="true"/>
 		<row key="stick_zoom_sensitivity" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/dead_zones/dead_zones_screen"/>
 		<row key="look_acceleration_strength" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/dead_zones/dead_zones_screen"/>
 		<row key="look_acceleration_time" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/dead_zones/dead_zones_screen"/>
@@ -179,7 +182,8 @@
 		<row key="modern_aim_acceleration_threshold" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/dead_zones/dead_zones_screen"/>
 		<row key="flick_stick" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gyro/gyro_screen"/>
 		<row key="flick_stick_time" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gyro/gyro_screen"/>
-		<section key="section_11" title="GYRO"/>
+		<section key="page_11" title="GYRO AIM" page="true"/>
+		<section key="section_11" title="GYRO" inside="true"/>
 		<row key="gyro_found" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gyro/gyro_screen"/>
 		<row key="gyro_aim" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gyro/gyro_screen"/>
 		<row key="gyro_button" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gyro/gyro_screen"/>
@@ -191,7 +195,8 @@
 		<row key="gyro_smoothing" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gyro/gyro_screen"/>
 		<row key="touch_gyro_smoothing" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gyro/gyro_screen"/>
 		<row key="gyro_calibrate" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gyro/gyro_screen"/>
-		<section key="section_12" title="BUTTON ICONS"/>
+		<section key="page_12" title="CONTROLLERS" page="true"/>
+		<section key="section_12" title="BUTTON ICONS" inside="true"/>
 		<row key="button_prompts" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
 		<row key="auto_button_detection" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/button_remapping/controller_buttons/controller_buttons_screen" label="AUTO-DETECT ICONS"/>
 		<row key="hud_button_style" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/interface_settings_screen" label="ICON STYLE"/>
