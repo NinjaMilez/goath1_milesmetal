@@ -15,7 +15,8 @@ from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 TALL = "port/linux/game/menu_screen_tall.inc"
 SCREENS_C = "port/linux/src/menu_screens.c"
 SCREENS = "port/linux/include/menu_screens.h"
-CASES = ["dimmed", "pin-mark", "plate-look", "rows-top", "words", "heading", "list-place"]
+BLOCKS = "port/assets/menus/screens/blocks.xml"
+CASES = ["dimmed", "pin-mark", "plate-look", "rows-top", "words", "heading", "list-place", "panel-widget"]
 
 # a fault in the code and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -56,6 +57,10 @@ NEGATIVE_CONTROLS = {
     "list-rest-refused": (" || style == MENU_SCREEN_STYLE_LIST;", ";", "rest-fits"),
     # rest="none" taken on any table
     "rest-any-style": ("return rest == MENU_SCREEN_REST_FILL ||", "return 1 ||", "rest-fits"),
+    # a plate panel the stock panel's widget, its picture over its plasma (P30)
+    "plate-panel-pictured": ('plate ? "plate_panel" : "panel"', '"panel"', "panel-widget"),
+    # every panel a plate's, a stock one too
+    "stock-panel-plate": ('plate ? "plate_panel" : "panel"', '"plate_panel"', "panel-widget"),
 }
 
 def generated(control=None):
@@ -63,7 +68,7 @@ def generated(control=None):
     code = (enum_with(read(SCREENS), "MENU_SCREEN_REST_NONE") + "\n\n" +
             "\n\n".join(function(source, name) for name in
                         ("tall_plate_dimmed", "tall_plate_pin_mark", "tall_plate_look", "tall_plate_rows_top",
-                         "tall_plate_words", "tall_plate_heading", "tall_list_place")) + "\n\n" +
+                         "tall_plate_words", "tall_plate_heading", "tall_list_place", "tall_panel_widget")) + "\n\n" +
             enum_with(read(SCREENS), "MENU_SCREEN_STYLE_LIST") + "\n\n" + function(read(SCREENS_C), "table_rest_fits"))
     if control:
         code = mutated(code, *NEGATIVE_CONTROLS[control][:2])
@@ -81,3 +86,36 @@ def test_negative_control(control):
     case = NEGATIVE_CONTROLS[control][2]
     status, output = run(build("menu_table_plate", generated(control)), case)
     assert status == CHECK_FAILED, f"the code with a fault ({control}) passed '{case}': the test cannot see it"
+
+
+def panel_by_widget(tall):
+    """a panel is made from tall_panel_widget, by its own style (P30)"""
+    return ("tall_tag(tall_panel_widget(made_panel->block->style == MENU_SCREEN_STYLE_PLATE))"
+            in function(tall, "tall_build_panel"))
+
+
+def test_panel_by_widget():
+    assert panel_by_widget(read(TALL)), "tall_build_panel does not make its panel from tall_panel_widget (P30)"
+
+
+def test_panel_by_widget_negative_control():
+    tall = read(TALL)
+    assert not panel_by_widget(mutated(tall, "tall_tag(tall_panel_widget(made_panel->block->style == MENU_SCREEN_STYLE_PLATE))",
+                                       'tall_tag("panel")'))
+
+
+def plate_panel_unpictured(blocks):
+    """blocks.xml's plate panel has no picture: the stock panel's covered the plasma and squared the foot (P30)"""
+    found = [w for w in ElementTree.fromstring(blocks).iter("widget") if w.get("name") == "screens/plate_panel"]
+    return len(found) == 1 and found[0].get("bitmap") is None
+
+
+def test_plate_panel_unpictured():
+    assert plate_panel_unpictured(read(BLOCKS)), "screens/plate_panel missing or pictured"
+
+
+def test_plate_panel_unpictured_negative_control():
+    blocks = read(BLOCKS)
+    assert not plate_panel_unpictured(mutated(blocks, '<widget name="screens/plate_panel" width="172" height="362"/>',
+                                              '<widget name="screens/plate_panel" width="172" height="362" '
+                                              'bitmap="main_menu/parts/panel_172x362"/>'))

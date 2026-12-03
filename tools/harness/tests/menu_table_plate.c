@@ -4,8 +4,8 @@ MENU_TABLE_PLATE.C (test)
 The plate and list helpers taken from menu_screen_tall.inc. The generated
 under_test.inc supplies tall_plate_dimmed, tall_plate_pin_mark,
 tall_plate_look (with menu_screens.h's enum menu_screen_rest),
-tall_plate_rows_top, tall_plate_words, tall_plate_heading and
-tall_list_place.
+tall_plate_rows_top, tall_plate_words, tall_plate_heading,
+tall_list_place and tall_panel_widget.
 */
 
 #include "harness.h"
@@ -119,6 +119,12 @@ static void rest_fits(void)
 	CHECK(table_rest_fits(MENU_SCREEN_REST_FILL, MENU_SCREEN_STYLE_STOCK), "rest=fill refused on a stock table");
 }
 
+static void panel_widget(void)
+{
+	CHECK(!strcmp(tall_panel_widget(TRUE), "plate_panel"), "a plate panel has the stock panel's picture");
+	CHECK(!strcmp(tall_panel_widget(FALSE), "panel"), "a stock panel lost its picture");
+}
+
 int main(int argc, char **argv)
 {
 	char const *name = argc > 1 ? argv[1] : "";
@@ -139,6 +145,8 @@ int main(int argc, char **argv)
 		list_place();
 	else if (!strcmp(name, "rest-fits"))
 		rest_fits();
+	else if (!strcmp(name, "panel-widget"))
+		panel_widget();
 	else
 		return 2;
 	return 0;

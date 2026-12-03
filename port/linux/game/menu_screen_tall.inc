@@ -1017,6 +1017,13 @@ static long tall_tag(char const *name)
 	return tag_loaded(UI_WIDGET_DEFINITION_TAG, tag_name);
 }
 
+/* a panel's widget (blocks.xml's): a style="plate" panel's has no picture,
+its shape drawn (tall_plate_draw), the stock one its picture's */
+static char const *tall_panel_widget(boolean plate)
+{
+	return plate ? "plate_panel" : "panel";
+}
+
 /* the band: its detail, its button */
 static void tall_build_header(struct screen_tall *tall, struct widget_instance *screen,
 	struct menu_screen const *file, long header_index)
@@ -1781,8 +1788,8 @@ static void tall_build_panel(struct screen_tall *tall, struct screen_open *open,
 			menu_screen_when(file->blocks[index].when);
 	buttons = (short)MIN(buttons, TALL_MAXIMUM_PANEL_BUTTONS);
 	made_panel->block = &file->blocks[panel_index];
-	panel = tall_add(tall, tall->owner, tall_tag("panel"), left, top, TALL_PANEL_MOVE, TALL_PANEL_GROW, width,
-		height);
+	panel = tall_add(tall, tall->owner, tall_tag(tall_panel_widget(made_panel->block->style == MENU_SCREEN_STYLE_PLATE)),
+		left, top, TALL_PANEL_MOVE, TALL_PANEL_GROW, width, height);
 	/* (of style="plate", no picture: its shape drawn, tall_plate_draw) */
 	if (made_panel->block->style != MENU_SCREEN_STYLE_PLATE)
 		tall_box_picture(tall, panel, "main_menu/parts/panel_%dx%d", width, height);
