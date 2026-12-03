@@ -2583,6 +2583,16 @@ static void tall_build_chat(struct screen_tall *tall)
 	tall_target(tall, tall->chat_input, _target_chat, NONE, tall->chat->action);
 }
 
+/* whether the tall layout adds its own background to a screen: where the
+screen has none of its own; a pop-up's (a list's table: menu_screen_popup)
+too, the screen under it veiled in the frame's blue with the band's line,
+as Custom Edition's, in place of a dialog's grey dim */
+static boolean tall_background_own(boolean popup, long background)
+{
+	(void)popup;
+	return background == NONE;
+}
+
 /* the screen made: the tall layout's blocks in their places */
 static boolean tall_build(struct screen_open *open, struct menu_screen const *screen)
 {
@@ -2647,7 +2657,8 @@ static boolean tall_build(struct screen_open *open, struct menu_screen const *sc
 		/* (a pop-up's (a list's table: menu_screen_popup) too: the tall
 		layout's background over the screen under it, a veil of the frame's
 		blue with the band's line, as Custom Edition's) */
-		if (menu_tags_background(widget->definition_tag_index) == NONE)
+		if (tall_background_own(menu_screen_popup(widget->definition_tag_index),
+				menu_tags_background(widget->definition_tag_index)))
 			tall_add(tall, widget, tall_tag("background"), 0, 0, 0, 0, 0, 0);
 	}
 	/* (its <art>, over its background, behind the rest) */
