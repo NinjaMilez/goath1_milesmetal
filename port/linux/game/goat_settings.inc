@@ -24,9 +24,9 @@ page's OK does, the profile edited still; B lets go of them and leaves
 Settings, as Settings' Cancel does, but with changes waiting it asks first
 (screens/goat_leave.xml: SAVE, DISCARD or CANCEL). An APPLY that changes the
 display asks KEEP or REVERT over it (goat_keep_revert.inc). CHANGES (View)
-opens the changes waiting as rows (the row source goat.changes,
-screens/goat_changes.xml): A lets go of one, REVERT ALL and SAVE ALL ask
-first (screens/goat_revert_all.xml, screens/goat_save_all.xml). */
+opens the changes waiting as rows in a pop-up over it (the row source
+goat.changes, screens/goat_changes.xml): A lets go of one, REVERT and SAVE
+ask first (screens/goat_revert_all.xml, screens/goat_save_all.xml). */
 
 /* (menu_tags.c's: a screen opened from a widget, and the history's last
 gone back to) */
@@ -1223,14 +1223,9 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	{
 		if (!settings_pending.count)
 			return FALSE;
-		goat.kept_count = 0;
-		goat.profile_index = player_ui_get_edit_profile_index();
-		goat.away = TRUE;
+		/* (a pop-up over Settings, which stays as it is under it) */
 		if (!menu_screen_open_named(widget, event, "goat_changes", deleted))
-		{
-			goat.away = FALSE;
 			platform_log("menus: GOAT settings: there is no screen screens/goat_changes");
-		}
 		return TRUE;
 	}
 	/* (A on a change: let go of, back to Settings with the last) */
@@ -1262,17 +1257,16 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			platform_log("menus: GOAT settings: there is no screen screens/%s", asks);
 		return TRUE;
 	}
-	/* (its OK: every change let go of, or saved as APPLY saves them, then
-	back to Settings, KEEP or REVERT asked over it for a display change) */
+	/* (its OK: the question (in the changes' place, a screen opened from a
+	pop-up closing it) closed, every change let go of, or saved as APPLY
+	saves them, KEEP or REVERT asked over Settings for a display change) */
 	if (!strcmp(name, "goat changes revert ok") || !strcmp(name, "goat changes save ok"))
 	{
 		boolean save = !strcmp(name, "goat changes save ok");
-		struct widget_instance *changes = goat_question_close(widget, event, deleted);
-		struct widget_instance *settings;
-		short local_player_index;
+		struct widget_instance *settings = goat_question_close(widget, event, deleted);
 		int settings_deleted = FALSE;
 
-		if (!changes)
+		if (!settings)
 			return TRUE;
 		platform_log(save ? "menus: GOAT settings: %d changes saved" : "menus: GOAT settings: %d changes reverted",
 			(int)settings_pending.count);
@@ -1281,10 +1275,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			settings_pending_clear();
 			ui_play_audio_feedback_sound(SOUND_CURSOR);
 		}
-		local_player_index = changes->local_player_index;
-		menu_tags_back(changes, event, &widget_deleted);
-		settings = ui_widget_port_active_screen(local_player_index);
-		if (save && settings)
+		if (save)
 			goat_save(settings, event, &settings_deleted);
 		return TRUE;
 	}

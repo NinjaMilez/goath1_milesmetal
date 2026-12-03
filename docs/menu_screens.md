@@ -234,6 +234,9 @@ draws every style as `stock`):
   screen (corners 8.75, shaded navy, ringed blue), as wide as its columns or
   200 at least, as many rows as the source lists up to 10 (more scroll by
   rows); the screen's `<bar>` buttons side by side in the middle under them.
+  A screen with one opens as a pop-up, as one with a `<dialog>` does: over the
+  screen up, which is kept as it was under it, veiled by the tall layout's
+  background (the frame's blue, with the band's line).
 
 A table of `style="plate"` with `scroll="pixel"` scrolls its rows by the
 unit, where its row source steps them (`step`, `wheel` and `scroll_to` in
@@ -956,11 +959,12 @@ and lets go of them. With changes waiting, B asks first, `screens/goat_leave.xml
 SAVE (`goat leave save`) writes them as APPLY does and goes back (if the display changed, KEEP or REVERT is asked
 over Settings first, which stays), DISCARD (`goat leave discard`) lets go of them and goes back, CANCEL (focused)
 and B close the question. With none waiting, B goes back at once. View (CHANGES, `goat changes`, while
-`{goat.changed}`) opens `screens/goat_changes.xml`: each change a row (the row source `goat.changes`, in the order
-made), its setting's label and its new value (a key binding's or a button's as CONTROLS' bind rows show it); A on one (`goat changes row`) lets go of it (back to Settings with
-the last), X (REVERT ALL) and Y (SAVE ALL) ask first, `screens/goat_revert_all.xml` and
-`screens/goat_save_all.xml` (`goat changes revert ok`, `goat changes save ok`), then go back to Settings on the
-tab it was on; B goes back with the changes kept. The panel shows the chosen row's label and help (`{goat.title}`, `{goat.help}`). The code
+`{goat.changed}`) opens `screens/goat_changes.xml`, a pop-up over Settings (a table of `style="list"`): each
+change a row (the row source `goat.changes`, in the order made), its setting's label and its new value (a key
+binding's or a button's as CONTROLS' bind rows show it); A on one (`goat changes row`) lets go of it (the pop-up
+closed with the last), X (REVERT) and Y (SAVE) ask first, `screens/goat_revert_all.xml` and
+`screens/goat_save_all.xml` (`goat changes revert ok`, `goat changes save ok`), each question in the pop-up's
+place over Settings; B (CANCEL) closes it with the changes kept. The panel shows the chosen row's label and help (`{goat.title}`, `{goat.help}`). The code
 is `menu_functions.c`'s `goat_settings.inc`. The screen is `keys="extended"`: the keyboard's tab, heading,
 page and Home/End keys (above) move among its tabs and rows, and a row they ask for past the table's rows
 (`want`) is scrolled to and focused.
