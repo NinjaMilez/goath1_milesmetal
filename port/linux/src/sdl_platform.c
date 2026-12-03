@@ -5042,6 +5042,7 @@ BOOL platform_ui_pointer_read(struct platform_ui_pointer *pointer)
 		platform_test_menu_click;
 		and its own mouse's wheel, the others' events left out:
 		test_menu_mouse_ignored) */
+		static float placed_x = -1.0f, placed_y = -1.0f;
 		float x, y;
 		int width, height;
 		int wheel_steps = pointer->wheel_steps;
@@ -5051,9 +5052,20 @@ BOOL platform_ui_pointer_read(struct platform_ui_pointer *pointer)
 			return FALSE;
 		memset(pointer, 0, sizeof(*pointer));
 		pointer->wheel_steps = wheel_steps;
-		if (!clicked)
-			return TRUE;
 		SDL_GetWindowSize(platform_window, &width, &height);
+		/* (its wheel where its last click or move left the pointer, as a
+		mouse's: not at the window's corner) */
+		if (!clicked)
+		{
+			if (placed_x >= 0.0f)
+			{
+				pointer->x = placed_x * width;
+				pointer->y = placed_y * height;
+			}
+			return TRUE;
+		}
+		placed_x = x;
+		placed_y = y;
 		pointer->x = pointer->click_x = x * width;
 		pointer->y = pointer->click_y = y * height;
 		pointer->moved = TRUE;
