@@ -945,7 +945,7 @@
 			<choice shown="240" value="240"/>
 			<choice shown="OFF" value="-1"/>
 		</row>
-		<row key="low_latency" kind="choice" setting="display.low_latency" label="LOW LATENCY" crumb="VIDEO › FRAME RATE &amp; SYNC" search="lag" when="!vrr_system">
+		<row key="low_latency" kind="choice" setting="display.low_latency" label="LOW LATENCY" crumb="VIDEO › FRAME RATE &amp; SYNC" search="lag" when="!vrr_system" enabled="vsync=true !goat_menus">
 			<help>With VSync on, starts each frame just in time for the refresh it is shown at, so a press reaches the screen sooner. Off starts each frame as soon as the one before is waiting. Auto is on.</help>
 			<choice shown="AUTO" value="auto"/>
 			<choice shown="ON" value="on"/>
