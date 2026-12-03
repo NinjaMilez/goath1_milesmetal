@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
 
 SOURCE = "port/linux/game/goat_settings.inc"
-CASES = ["needs", "without", "none"]
+CASES = ["needs", "without", "none", "value"]
 
 # a fault in the code, and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -22,11 +22,17 @@ NEGATIVE_CONTROLS = {
     # the wrong sentence: "without" for a term with no "!"
     "swapped": ("return not ? terms[index].without : terms[index].with;",
                 "return not ? terms[index].with : terms[index].without;", "needs"),
+    # a value term's "!" ignored (P42)
+    "value-not-ignored": ('not ? "Not with" : "Only with"', '"Only with"', "value"),
+    # true left as the setting's word, not ON
+    "value-true-raw": ('!strcmp(word, "true") ? "ON" : ', "", "value"),
+    # a word that starts as true taken as true
+    "value-true-prefix": ('!strcmp(word, "true")', '!strncmp(word, "true", 4)', "value"),
 }
 
 
 def generated(fault=None):
-    code = function(read(SOURCE), "goat_state_reason")
+    code = "\n\n".join(function(read(SOURCE), name) for name in ("goat_state_reason", "goat_value_reason"))
     if fault:
         code = mutated(code, *NEGATIVE_CONTROLS[fault][:2])
     return (("under_test.inc", code + "\n"),)
@@ -57,6 +63,26 @@ def dimmed_notes(text):
 
 def test_no_dimmed_note_in_the_source():
     assert dimmed_notes(read(SETTINGS_SOURCE)) == [], "a help note restates a dimmed row's reason"
+
+
+# LOW LATENCY paces frames to VSync's refresh: GOAT Settings dims it while VSync is off, its reason "Only with
+# VSYNC ON." from the term (P42); the stock screen keeps it lit
+LOW_LATENCY = '"low_latency": "vsync=true !goat_menus",'
+
+
+def row_enabled(text):
+    start = text.index("SETTINGS_ROW_ENABLED = {")
+    return text[start:text.index("\n}", start)]
+
+
+def test_low_latency_needs_vsync():
+    assert LOW_LATENCY in row_enabled(read(SETTINGS_SOURCE)), "LOW LATENCY is lit with VSync off"
+
+
+def test_negative_control_low_latency():
+    faulty = read(SETTINGS_SOURCE).replace("    " + LOW_LATENCY + "\n", "").replace("    " + LOW_LATENCY + "\r\n", "")
+    assert faulty != read(SETTINGS_SOURCE), "the condition moved: the control no longer removes it"
+    assert LOW_LATENCY not in row_enabled(faulty), "the row without its condition passed: the test cannot see it"
 
 
 def test_negative_control_dimmed_note():

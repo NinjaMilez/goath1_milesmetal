@@ -3189,6 +3189,10 @@ SETTINGS_ROW_ENABLED = {
     "flick_stick_time": "flick_stick=true",
     # (the color filter's strength while a filter is chosen)
     "color_filter_strength": "!color_filter=off",
+    # (Low Latency paces frames to the refresh VSync waits for: GOAT Settings
+    # dims it while VSync is off, "Only with VSYNC ON."; the stock screen
+    # keeps it lit)
+    "low_latency": "vsync=true !goat_menus",
     # (macOS's Metal and ProMotion set it: SET BY MACOS; its frame cap only
     # while it is on)
     "vrr": "!vrr_system",

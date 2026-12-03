@@ -509,8 +509,53 @@ static char const *goat_state_reason(char const *term, unsigned long length, boo
 	return NULL;
 }
 
-/* a dimmed row's reason: the first of its enabled= terms of the game's state
-that fails (goat_state_reason), "" if none does */
+/* a term of another row's value's reason, a dimmed row's (label: that row's;
+word: the value the term names, as that row shows it; not: the term had a
+"!"): "Only with VSYNC ON.", "Not with COLOR FILTER OFF." (true and false,
+where the row shows no word for them: ON and OFF) */
+static void goat_value_reason(char const *label, char const *word, boolean not, char *text, unsigned long size)
+{
+	char const *shown = !strcmp(word, "true") ? "ON" : !strcmp(word, "false") ? "OFF" : word;
+
+	snprintf(text, size, "%s %s %s.", not ? "Not with" : "Only with", label, shown);
+}
+
+/* a failing term of another row's value's reason (term: "key=value", its
+"!" left off; key_length: its key's): that row's label and the value's
+word, as the row shows it (goat_value_reason); FALSE where the page shows
+no such row */
+static boolean goat_value_term_reason(struct halo_menu_model_screen const *page, char const *term,
+	unsigned long key_length, boolean not, char *text, unsigned long size)
+{
+	struct halo_menu_model const *model = menu_engine_model();
+	struct halo_menu_model_row const *row;
+	char key[64], word[64];
+	long choice;
+
+	if (!model || key_length >= sizeof(key))
+		return FALSE;
+	snprintf(key, sizeof(key), "%.*s", (int)key_length, term);
+	row = goat_model_row(page, key);
+	if (!row || !row->label)
+		return FALSE;
+	snprintf(word, sizeof(word), "%s", term + key_length + 1);
+	for (choice = 0; choice < row->choice_count; choice++)
+	{
+		struct halo_menu_model_choice const *shown = &model->choices[row->first_choice + choice];
+
+		if (shown->value && shown->shown && settings_values_same(shown->value, word))
+		{
+			snprintf(word, sizeof(word), "%s", shown->shown);
+			break;
+		}
+	}
+	goat_value_reason(row->label, word, not, text, size);
+	return TRUE;
+}
+
+/* a dimmed row's reason: the first of its enabled= terms that fails, of the
+game's state (goat_state_reason) or of another row's value on its page
+(goat_value_term_reason), "" if none does */
 static void goat_dimmed_reason(struct goat_row const *listed, char *text, unsigned long size)
 {
 	char const *condition = listed->row->enabled;
@@ -520,17 +565,24 @@ static void goat_dimmed_reason(struct goat_row const *listed, char *text, unsign
 	{
 		unsigned long term = (unsigned long)strcspn(condition, "+ ");
 		boolean not = *condition == '!';
-		char const *reason = goat_state_reason(condition + not, term - not, not);
+		char const *equals = memchr(condition, '=', term);
+		char const *reason = equals ? NULL : goat_state_reason(condition + not, term - not, not);
 		char one[96];
 
-		if (reason && term < sizeof(one))
+		if ((reason || equals) && term < sizeof(one))
 		{
 			memcpy(one, condition, term);
 			one[term] = 0;
 			if (!goat_model_condition(listed->page, one))
 			{
-				snprintf(text, size, "%s", reason);
-				return;
+				if (reason)
+				{
+					snprintf(text, size, "%s", reason);
+					return;
+				}
+				if (goat_value_term_reason(listed->page, one + not, (unsigned long)(equals - condition) - not, not,
+					text, size))
+					return;
 			}
 		}
 		condition += term;
