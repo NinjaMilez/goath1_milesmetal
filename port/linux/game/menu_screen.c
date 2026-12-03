@@ -2787,11 +2787,13 @@ boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x,
 	char text[16];
 	long rows = 1;
 
-	if (!tall || !notches || !tall->source->wheel ||
-		!tall_wheel_scrolls(tall_rows_over(tall, x, y), tall->table ? tall->table->wheel : NULL))
-	{
+	if (!tall || !notches || !tall->source->wheel)
 		return FALSE;
-	}
+	/* (over the tabs: the strip's, taken, no rows scrolled) */
+	if (tall_tabs_over(tall, x, y))
+		return TRUE;
+	if (!tall_wheel_scrolls(tall_rows_over(tall, x, y), FALSE, tall->table ? tall->table->wheel : NULL))
+		return FALSE;
 	/* (a table's wheel="": that many rows a notch) */
 	if (tall->table && tall->table->wheel)
 		rows = atol(tall->table->wheel[0] >= '0' && tall->table->wheel[0] <= '9' ? tall->table->wheel :

@@ -38,11 +38,12 @@ static void up(void)
 
 static void anywhere(void)
 {
-	CHECK(tall_wheel_scrolls(TRUE, NULL), "a table's view does not scroll at the wheel over its rows");
-	CHECK(!tall_wheel_scrolls(FALSE, NULL), "a table with no wheel scrolls at the wheel off its rows");
-	CHECK(tall_wheel_scrolls(FALSE, "3"), "a table with a wheel does not scroll at the wheel off its rows (P22)");
-	CHECK(tall_wheel_scrolls(FALSE, "goat.menu.wheel"), "a table whose wheel is a binding does not scroll off its rows");
-	CHECK(tall_wheel_scrolls(TRUE, "3"), "a table with a wheel does not scroll at the wheel over its rows");
+	CHECK(tall_wheel_scrolls(TRUE, FALSE, NULL), "a table's view does not scroll at the wheel over its rows");
+	CHECK(!tall_wheel_scrolls(FALSE, FALSE, NULL), "a table with no wheel scrolls at the wheel off its rows");
+	CHECK(tall_wheel_scrolls(FALSE, FALSE, "3"), "a table with a wheel does not scroll at the wheel off its rows (P22)");
+	CHECK(tall_wheel_scrolls(FALSE, FALSE, "goat.menu.wheel"), "a table whose wheel is a binding does not scroll off its rows");
+	CHECK(tall_wheel_scrolls(TRUE, FALSE, "3"), "a table with a wheel does not scroll at the wheel over its rows");
+	CHECK(!tall_wheel_scrolls(FALSE, TRUE, "3"), "a table with a wheel scrolls at the wheel over its tabs (P39)");
 }
 
 static void frames(void)

@@ -3831,12 +3831,44 @@ static float tall_wheel_rows(float notches, long rows)
 	return notches * (float)MIN(MAX(rows, 1), TALL_WHEEL_MOST_ROWS);
 }
 
-/* whether the desktop wheel at a place scrolls a table of scroll="pixel"'s
-view: over its rows; a table with a wheel="", anywhere on its screen, as the
-pre-split GOAT Settings' list did */
-static boolean tall_wheel_scrolls(boolean over_rows, char const *wheel)
+/* whether a place on the screen is over a table's tab strip's tabs (cut
+to the room between its keys where they are: tall_tabs_window): the wheel
+there is the strip's, scrolling no rows */
+static boolean tall_tabs_over(struct screen_tall *tall, short x, short y)
 {
-	return over_rows || wheel != NULL;
+	short left = 0, right = 0, top = 0, from, to;
+	boolean any = FALSE;
+	long index;
+
+	if (!tall->strip || !tall->strip->visible)
+		return FALSE;
+	for (index = 0; index < tall->tab_count; index++)
+	{
+		struct screen_box *box = tall_box_of(tall, tall->tab_widgets[index]);
+
+		if (!box || !tall->tab_widgets[index]->visible)
+			continue;
+		if (!any || box->at_x < left)
+			left = box->at_x;
+		if (!any || box->at_x + tall_width(tall, tall->tab_widgets[index]) > right)
+			right = (short)(box->at_x + tall_width(tall, tall->tab_widgets[index]));
+		top = box->at_y;
+		any = TRUE;
+	}
+	if (any && tall_tabs_window(tall, &from, &to))
+	{
+		left = MAX(left, from);
+		right = MIN(right, to);
+	}
+	return any && x >= left && x < right && y >= top && y < top + TALL_TAB_HEIGHT;
+}
+
+/* whether the desktop wheel at a place scrolls a table of scroll="pixel"'s
+view: over its rows; a table with a wheel="", anywhere on its screen but its
+tabs (tall_tabs_over), as Custom Edition parity's GOAT Settings' list did */
+static boolean tall_wheel_scrolls(boolean over_rows, boolean over_tabs, char const *wheel)
+{
+	return over_rows || (wheel != NULL && !over_tabs);
 }
 
 /* a table row's frame: none a heading's; 2 the chosen row's while marked;
@@ -5519,8 +5551,11 @@ static boolean tall_join(struct screen_tall *tall, struct widget_instance const 
 	}
 	for (index = 0; index < tall->row_count && tall->rows[index].row != focused; index++)
 		;
-	if (index >= tall->row_count || tall->rows[index].headed)
+	if (index >= tall->row_count || tall->rows[index].headed ||
+		!tall_plate_focus(TRUE, index, tall->view.first, tall->view.chosen, tall->scrolls && tall->lanes < 2))
+	{
 		return FALSE;
+	}
 	base_x = x - (real)box->at_x;
 	base_y = y - (real)box->at_y + (widget == panel->widget ? 0.0f : (real)tall->shift);
 	tab_x0 = base_x + (real)row_box->at_x;

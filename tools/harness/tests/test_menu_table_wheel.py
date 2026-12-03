@@ -28,11 +28,13 @@ NEGATIVE_CONTROLS = {
     # notches rounded to whole ones (a fine wheel's half notch lost)
     "whole-notches": ("return notches *", "return (float)(long)notches *", "rows"),
     # the wheel off the rows stepping the focus, as before (P22)
-    "rows-only": ("return over_rows || wheel != NULL;", "return over_rows;", "anywhere"),
+    "rows-only": ("return over_rows || (wheel != NULL && !over_tabs);", "return over_rows;", "anywhere"),
+    # the wheel over the tabs scrolling the rows, as preview17 had it (P39)
+    "tabs-scroll": ("(wheel != NULL && !over_tabs)", "(wheel != NULL)", "anywhere"),
     # every table scrolling off its rows
-    "always": ("return over_rows || wheel != NULL;", "return TRUE;", "anywhere"),
+    "always": ("return over_rows || (wheel != NULL && !over_tabs);", "return TRUE;", "anywhere"),
     # a table with a wheel scrolling only off its rows
-    "off-only": ("return over_rows || wheel != NULL;", "return over_rows != (wheel != NULL);", "anywhere"),
+    "off-only": ("return over_rows || (wheel != NULL && !over_tabs);", "return over_rows != (wheel != NULL);", "anywhere"),
     # the focus slot plated on a scrolling table, as the split had it (P22)
     "slot-plated": ("focused && !scrolls ? 1", "focused ? 1", "frames"),
     # no table plating its focus
