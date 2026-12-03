@@ -4802,6 +4802,16 @@ static boolean tall_detail_place(struct screen_tall *tall, real *words, real *ch
 		*words, chevron, place);
 }
 
+/* whether the pointer giving a widget the focus leaves who moved the focus
+last as it was (menu_screen_pointer_keeps_cue): <header detail-do>'s link
+or its bar, as the pre-split band's detail, which took no focus; so after
+the d-pad the View key's cap stays the link's cue (tall_detail_key_frame),
+also under what a click on it opens */
+static boolean tall_pointer_keeps_cue(void const *widget, void const *detail, void const *bar)
+{
+	return widget != NULL && (widget == detail || widget == bar);
+}
+
 /* <header detail-do>'s View key's cap, while the pointer does not have
 the menus (with it, the chevron: tall_detail_draw): the key the footer's
 prompts name, the keyboard's F1 or the pad's View (hud_key_prompts.c's cap

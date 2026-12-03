@@ -160,6 +160,10 @@ boolean menu_screen_widget_steps(struct widget_instance *widget, short vertical)
 the rows of a table of scroll="pixel", its view scrolled, its focus as it
 was (TRUE: taken) */
 boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x, short y);
+/* whether the pointer giving the widget the focus leaves who moved the focus
+last as it was (ui_widget.c's ui_mouse_give_focus): a tall screen's
+<header detail-do> link, which the d-pad's cue keeps */
+boolean menu_screen_pointer_keeps_cue(struct widget_instance *widget);
 /* B or Back on the screen: its back action run (TRUE), else FALSE for the
 engine to take the event */
 boolean menu_screen_back(struct widget_instance *screen, struct event_record *event, boolean *deleted);

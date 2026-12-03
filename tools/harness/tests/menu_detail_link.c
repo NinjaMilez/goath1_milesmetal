@@ -49,6 +49,15 @@ int main(int argc, char **argv)
 		CHECK(left == 612 - 80 - 27, "the cap from %d, not 505", left);
 		CHECK(left + 27 <= 612 - 80, "the cap (to %d) runs into the words (from 532)", left + 27);
 	}
+	CASE("cue")
+	{
+		int detail = 0, bar = 0, row = 0;
+
+		CHECK(tall_pointer_keeps_cue(&detail, &detail, &bar), "the pointer on the link takes the d-pad's cue (P37)");
+		CHECK(tall_pointer_keeps_cue(&bar, &detail, &bar), "the pointer on the link's bar takes the d-pad's cue");
+		CHECK(!tall_pointer_keeps_cue(&row, &detail, &bar), "the pointer on a row keeps the d-pad's cue");
+		CHECK(!tall_pointer_keeps_cue(0, 0, 0), "no widget, on a screen with no link, keeps the cue");
+	}
 	CASE("colour")
 	{
 		CHECK(tall_detail_words_color(FALSE) == 0x6F9CD0FFUL, "the words at rest are %08lX, not the chevron's blue "

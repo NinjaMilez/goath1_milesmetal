@@ -11,9 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
 
 TALL = "port/linux/game/menu_screen_tall.inc"
-HELPERS = ("tall_detail_words_color", "tall_detail_link_box", "tall_detail_key_left")
+HELPERS = ("tall_detail_words_color", "tall_detail_link_box", "tall_detail_key_left", "tall_pointer_keeps_cue")
 
-CASES = ["link", "no-words", "chevron-clear", "key-cap", "colour"]
+CASES = ["link", "no-words", "chevron-clear", "key-cap", "colour", "cue"]
 
 # a fault in the code and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -34,6 +34,12 @@ NEGATIVE_CONTROLS = {
     "argb-as-is": ("return ((argb & 0xFFFFFFUL) << 8) | ((argb >> 24) & 0xFFUL);", "return argb;", "colour"),
     # the words staying blue while lit
     "lit-blue": ("lit ? TALL_DETAIL_LIT : TALL_DETAIL_BLUE;", "TALL_DETAIL_BLUE;", "colour"),
+    # the link's own focus taking the cue to the chevron (P37: the cap gone under CHANGES)
+    "link-takes-cue": ("return widget != NULL && (widget == detail || widget == bar);", "return FALSE;", "cue"),
+    # the link's bar taking it (the pointer's click reaches the bar's child, its passing either)
+    "bar-takes-cue": ("(widget == detail || widget == bar)", "(widget == detail)", "cue"),
+    # every widget the pointer focuses keeping the cue: rows too
+    "all-keep": ("return widget != NULL && (widget == detail || widget == bar);", "return TRUE;", "cue"),
 }
 
 
