@@ -10,7 +10,9 @@ round (a menu bitmap's radius: the campaign's mission pictures,
 source/interface/ui_widget.c), a text field's caret (a bar about the
 capitals, source/interface/ui_widget.c), a band shaded from one colour
 at its top to another at its bottom (the name keyboard's backdrop, as the
-menus' bitmaps\gradient has it), and a triangle; a shape whose outline is
+menus' bitmaps\gradient has it), a triangle, a control cell's revert
+mark (an open-loop arrow: menu_table_cell's opens) and a table's pin mark
+(a map pin); a shape whose outline is
 one closed path (menu_shape_path.h) is drawn from that path alone, its fill,
 edge and blended rim sharing its corners. Each is drawn as quadrilaterals of the
 maps' white texture (the game globals' default textures), or of the
@@ -54,6 +56,8 @@ void menu_shape_band(real x0, real y0, real x1, real y1, pixel32 top, pixel32 bo
 void menu_shape_caret(real x, real y0, real y1, real width, pixel32 color);
 void menu_shape_triangle(real x0, real y0, real x1, real y1, real x2, real y2, pixel32 color);
 void menu_shape_bar_fill(real x0, real y0, real x1, real y1, real radius, real end_radius, pixel32 fill);
+void menu_shape_revert(real cx, real cy, real radius, real line, pixel32 color);
+void menu_shape_pin(real cx, real cy, real radius, real line, pixel32 fill, pixel32 color);
 void menu_shape_folder(real x0, real y0, real x1, real y1, real left, real right, real radius, real edge, pixel32 fill,
 	pixel32 color);
 real menu_shape_pixels(void);
@@ -556,6 +560,37 @@ static void menu_shape_path_draw(struct bitmap_data *white, struct menu_shape_te
 	menu_shape_strip(white, NULL, pixels, ax, ay, bx, by, count, color, color & 0x00FFFFFFUL);
 }
 
+/* the revert arrow's path about x, y (the display's pixels): an open ring
+line w wide on radius r, from its top round by the right, under and up to
+its left, then its head at the top pointing left (an anticlockwise arrow):
+the outer arc, the inner arc back, the head's inner wing, point and outer
+wing */
+static void menu_shape_revert_path(struct menu_shape_path *path, real x, real y, real r, real w)
+{
+	real quarter = MENU_SHAPE_PATH_QUARTER_TURN, wing = 1.4f * w;
+
+	path->count = 0;
+	menu_shape_path_arc(path, x, y, r + 0.5f * w, -quarter, 2.0f * quarter);
+	menu_shape_path_arc(path, x, y, r - 0.5f * w, 2.0f * quarter, -quarter);
+	menu_shape_path_point(path, x, y - (r - wing));
+	menu_shape_path_point(path, x - 1.5f * wing, y - r);
+	menu_shape_path_point(path, x, y - (r + wing));
+}
+
+/* the pin mark's path about x, y (the display's pixels): a map pin, its
+round head radius r about x, y, its point twice as far straight below, the
+point's sides tangent to the head (a sixth of a turn either side of straight
+down, as the point is 2r from the head's middle): from the head's lower
+left round by the top to its lower right, then the point */
+static void menu_shape_pin_path(struct menu_shape_path *path, real x, real y, real r)
+{
+	real quarter = MENU_SHAPE_PATH_QUARTER_TURN, side = 2.0f * quarter / 3.0f;
+
+	path->count = 0;
+	menu_shape_path_arc(path, x, y, r, quarter + side, 5.0f * quarter - side);
+	menu_shape_path_point(path, x, y + 2.0f * r);
+}
+
 /* a position in the screen's units as the display's pixel edge nearest it */
 static real menu_shape_pixel_edge(real units, real pixels)
 {
@@ -946,4 +981,51 @@ void menu_shape_triangle(
 	menu_shape_path_point(&path, (x1 - MENU_SHAPE_PIXEL_ORIGIN) * pixels, (y1 - MENU_SHAPE_PIXEL_ORIGIN) * pixels);
 	menu_shape_path_point(&path, (x2 - MENU_SHAPE_PIXEL_ORIGIN) * pixels, (y2 - MENU_SHAPE_PIXEL_ORIGIN) * pixels);
 	menu_shape_path_draw(white, NULL, pixels, &path, 0.0f, color, 0);
+}
+
+/* the revert arrow (a control cell's revert mark): an open ring about cx,
+cy (the screen's units) line wide on radius, its head at the top pointing
+left (menu_shape_revert_path); one closed path, drawn as every mark is
+(menu_shape_path_draw), its rim blended */
+void menu_shape_revert(
+	real cx,
+	real cy,
+	real radius,
+	real line,
+	pixel32 color)
+{
+	static struct menu_shape_path path;
+	struct bitmap_data *white = menu_shape_white();
+	real pixels = menu_shape_pixels();
+	real w = line * pixels;
+
+	if (!white || !(color >> 24) || radius * pixels - 0.5f * w <= 0.0f)
+		return;
+	menu_shape_revert_path(&path, (cx - MENU_SHAPE_PIXEL_ORIGIN) * pixels, (cy - MENU_SHAPE_PIXEL_ORIGIN) * pixels,
+		radius * pixels, w);
+	menu_shape_path_draw(white, NULL, pixels, &path, 0.0f, color, 0);
+}
+
+/* a table's pin mark: a map pin, its round head radius units about cx, cy
+(the screen's units), its point below (menu_shape_pin_path); one closed
+path filled with fill, edged line units wide in color (none for 0, or a
+colour of no alpha): filled pinned, edged alone not */
+void menu_shape_pin(
+	real cx,
+	real cy,
+	real radius,
+	real line,
+	pixel32 fill,
+	pixel32 color)
+{
+	static struct menu_shape_path path;
+	struct bitmap_data *white = menu_shape_white();
+	real pixels = menu_shape_pixels();
+	real r = radius * pixels;
+
+	if (!white || r <= 0.0f || (!(fill >> 24) && (!(color >> 24) || line <= 0.0f)))
+		return;
+	menu_shape_pin_path(&path, (cx - MENU_SHAPE_PIXEL_ORIGIN) * pixels, (cy - MENU_SHAPE_PIXEL_ORIGIN) * pixels, r);
+	menu_shape_path_draw(white, NULL, pixels, &path, line > 0.0f ? MAX(floorf(line * pixels + 0.5f), 1.0f) : 0.0f,
+		fill, color);
 }

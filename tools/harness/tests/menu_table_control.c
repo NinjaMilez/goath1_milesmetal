@@ -5,7 +5,8 @@ The control cell's helpers taken from menu_screen_tall.inc (kind="control").
 The generated under_test.inc supplies tall_control_span,
 tall_control_segments_fit, tall_control_thousandths, tall_control_at,
 tall_control_arrow, tall_control_spins, tall_arrows_look (a control
-column's arrows="...") and tall_plate_dimmed. tall_wide is the layout's move at
+column's arrows="..."), tall_mark_box (a mark in their place, a cell's
+opens) and tall_plate_dimmed. tall_wide is the layout's move at
 16:9; here it is the move as given, times wide (0 at 4:3).
 */
 
@@ -16,6 +17,12 @@ column's arrows="...") and tall_plate_dimmed. tall_wide is the layout's move at
 #define MENU_TABLE_CHOICES 4
 #define TALL_CONTROL_ARROW 12
 #define TALL_ARROWS_ROOM 10
+#define TALL_ARROWS_WIDTH 6.0f
+#define TALL_ARROWS_HEIGHT 11.0f
+#define TALL_MARK_BURGER_WIDTH 12.0f
+#ifndef MAX
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#endif
 #define TALL_CONTROL_TAP 48
 #define TALL_PLATE_SEEN 0x020A29UL
 
@@ -27,12 +34,20 @@ enum
 	MENU_TABLE_CONTROL_PIP
 };
 
+enum
+{
+	MENU_TABLE_OPENS_NONE,
+	MENU_TABLE_OPENS_PAGE,
+	MENU_TABLE_OPENS_LIST,
+	MENU_TABLE_OPENS_REVERT
+};
+
 struct screen_row_widgets
 {
 	short control_x[TALL_MAXIMUM_COLUMNS], control_move[TALL_MAXIMUM_COLUMNS],
 		control_width[TALL_MAXIMUM_COLUMNS], control_grow[TALL_MAXIMUM_COLUMNS];
 	short control[TALL_MAXIMUM_COLUMNS];
-	short control_spin[TALL_MAXIMUM_COLUMNS];
+	short control_spin[TALL_MAXIMUM_COLUMNS], control_opens[TALL_MAXIMUM_COLUMNS];
 };
 
 static short wide;
@@ -167,14 +182,34 @@ static void spin(void)
 
 static void spins(void)
 {
-	CHECK(tall_control_spins(MENU_TABLE_CONTROL_NONE, TRUE, TRUE, 200), "words in a column with arrows have none");
-	CHECK(tall_control_spins(MENU_TABLE_CONTROL_BAR, TRUE, FALSE, 200), "a bar in a column with arrows has none");
-	CHECK(tall_control_spins(MENU_TABLE_CONTROL_PIP, TRUE, TRUE, 200), "a pip's words in a column with arrows have none");
-	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_NONE, FALSE, TRUE, 200), "a column without arrows has them");
-	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_SEGMENTS, TRUE, TRUE, 200), "segments have arrows");
-	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_NONE, TRUE, FALSE, 200), "a cell of no words has arrows");
-	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_BAR, TRUE, TRUE, 20), "a place as narrow as the arrows has them");
-	CHECK(tall_control_spins(MENU_TABLE_CONTROL_BAR, TRUE, TRUE, 21), "a place just past the arrows has none");
+	short none = MENU_TABLE_OPENS_NONE;
+
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_NONE, TRUE, TRUE, 200, none), "words in a column with arrows have none");
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_BAR, TRUE, FALSE, 200, none), "a bar in a column with arrows has none");
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_PIP, TRUE, TRUE, 200, none),
+		"a pip's words in a column with arrows have none");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_NONE, FALSE, TRUE, 200, none), "a column without arrows has them");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_SEGMENTS, TRUE, TRUE, 200, none), "segments have arrows");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_NONE, TRUE, FALSE, 200, none), "a cell of no words has arrows");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_BAR, TRUE, TRUE, 20, none), "a place as narrow as the arrows has them");
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_BAR, TRUE, TRUE, 21, none), "a place just past the arrows has none");
+	/* (a column without arrows: a list's or a change's mark at the right,
+	the words before it; a page's mark, a bar or a pip none) */
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_NONE, FALSE, TRUE, 150, MENU_TABLE_OPENS_REVERT),
+		"a change's revert loop in a column without arrows not shown");
+	CHECK(tall_control_spins(MENU_TABLE_CONTROL_NONE, FALSE, TRUE, 150, MENU_TABLE_OPENS_LIST),
+		"a list's burger in a column without arrows not shown");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_NONE, FALSE, TRUE, 150, MENU_TABLE_OPENS_PAGE),
+		"a page's mark at the right of a column without arrows");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_BAR, FALSE, TRUE, 150, MENU_TABLE_OPENS_REVERT) &&
+		!tall_control_spins(MENU_TABLE_CONTROL_PIP, FALSE, TRUE, 150, MENU_TABLE_OPENS_LIST),
+		"a bar or a pip in a column without arrows given a mark");
+	CHECK(!tall_control_spins(MENU_TABLE_CONTROL_SEGMENTS, FALSE, TRUE, 150, MENU_TABLE_OPENS_REVERT),
+		"segments given a mark");
+	/* (the words centred between the arrows' rooms, a mark's or not) */
+	CHECK(tall_spin_words_room(150) == 150 - 2 * TALL_ARROWS_ROOM, "words' place %d wide, not %d",
+		tall_spin_words_room(150), 150 - 2 * TALL_ARROWS_ROOM);
+	CHECK(tall_spin_words_room(15) == 0, "words given a place in one narrower than the arrows' rooms");
 }
 
 static void look(void)
@@ -195,6 +230,36 @@ static void look(void)
 	/* (not enabled: a third, and a third again) */
 	CHECK(tall_arrows_look(-1, 0, 0, FALSE, TRUE, &frame) == 0x55, "a control not enabled's arrow is not a third");
 	CHECK(tall_arrows_look(-1, -1, 0, FALSE, TRUE, &frame) == 0x1C, "a control not enabled's arrow at its limit is not a ninth");
+}
+
+/* a mark in the place of the arrows (a cell's opens): no arrows to click,
+a page's at the left, a list's and a change's at the right, as tall as the
+arrows */
+static void marks(void)
+{
+	struct screen_row_widgets row = row_of(MENU_TABLE_CONTROL_NONE);
+	real left, top, right, bottom;
+	short opens;
+
+	wide = 0;
+	row.control_spin[1] = TRUE;
+	for (opens = MENU_TABLE_OPENS_PAGE; opens <= MENU_TABLE_OPENS_REVERT; opens++)
+	{
+		row.control_opens[1] = opens;
+		CHECK(tall_control_arrow(&row, 1, 300) == 0 && tall_control_arrow(&row, 1, 499) == 0,
+			"a value with a mark in place of its arrows steps as if it had them");
+	}
+	row.control_opens[1] = MENU_TABLE_OPENS_NONE;
+	CHECK(tall_control_arrow(&row, 1, 300) == -1, "a value with no mark lost its arrows");
+	CHECK(!tall_mark_box(MENU_TABLE_OPENS_NONE, 100.0f, 300.0f, 50.0f, &left, &top, &right, &bottom),
+		"no mark has a place");
+	CHECK(tall_mark_box(MENU_TABLE_OPENS_PAGE, 100.0f, 300.0f, 50.0f, &left, &top, &right, &bottom) &&
+		left == 100.0f && right == 106.0f, "a page's mark is not where the left arrow is");
+	CHECK(top == 44.5f && bottom == 55.5f, "a mark is not as tall as the arrows, about the middle");
+	CHECK(tall_mark_box(MENU_TABLE_OPENS_LIST, 100.0f, 300.0f, 50.0f, &left, &top, &right, &bottom) &&
+		left == 288.0f && right == 300.0f, "a list's burger is not at the right, 12 wide");
+	CHECK(tall_mark_box(MENU_TABLE_OPENS_REVERT, 100.0f, 300.0f, 50.0f, &left, &top, &right, &bottom) &&
+		right == 300.0f && left == 289.0f, "a change's loop is not at the right, as wide as it is tall");
 }
 
 static void fit(void)
@@ -235,6 +300,8 @@ int main(int argc, char **argv)
 		spins();
 	else if (!strcmp(name, "look"))
 		look();
+	else if (!strcmp(name, "marks"))
+		marks();
 	else if (!strcmp(name, "fit"))
 		fit();
 	else if (!strcmp(name, "dimmed"))

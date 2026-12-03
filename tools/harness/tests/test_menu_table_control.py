@@ -1,7 +1,7 @@
 """A <column kind="control"> in the tall layout (port/linux/game/menu_screen_tall.inc): where along a control's
 segments or bar a click is, which of a bar's arrows it is on, whether segments fit, a control's place at 4:3 and
 16:9 and its dimmed words; a column's arrows (arrows="..."): which values have them, where a click on them is, and
-each arrow's frame and strength."""
+each arrow's frame and strength; a mark in their place (a cell's opens): where it is, and no arrows to click."""
 
 import sys
 from pathlib import Path
@@ -13,9 +13,9 @@ from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E
 
 TALL = "port/linux/game/menu_screen_tall.inc"
 HELPERS = ("tall_control_span", "tall_control_segments_fit", "tall_control_thousandths", "tall_control_at",
-           "tall_control_arrow", "tall_control_spins", "tall_arrows_look", "tall_plate_dimmed")
+           "tall_control_arrow", "tall_control_spins", "tall_spin_words_room", "tall_arrows_look", "tall_mark_box", "tall_plate_dimmed")
 
-CASES = ["thousandths", "span", "at", "arrow", "spin", "spins", "look", "fit", "dimmed"]
+CASES = ["thousandths", "span", "at", "arrow", "spin", "spins", "look", "marks", "fit", "dimmed"]
 
 # a fault in the code and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -50,16 +50,35 @@ NEGATIVE_CONTROLS = {
     "spin-no-halves": ("return (short)(x < left || x >= left + width ? 0 : x < left + width / 2 ? -1 : 1);",
                        "return 0;", "spin"),
     # segments drawn between arrows
-    "spin-segments": ("if (!arrows || control == MENU_TABLE_CONTROL_SEGMENTS || whole <= 2 * TALL_ARROWS_ROOM)",
-                      "if (!arrows || whole <= 2 * TALL_ARROWS_ROOM)", "spins"),
+    "spin-segments": ("if (control == MENU_TABLE_CONTROL_SEGMENTS || whole <= 2 * TALL_ARROWS_ROOM)",
+                      "if (whole <= 2 * TALL_ARROWS_ROOM)", "spins"),
     # a column without arrows given them
-    "spin-unasked": ("if (!arrows || control == MENU_TABLE_CONTROL_SEGMENTS", "if (control == MENU_TABLE_CONTROL_SEGMENTS",
-                     "spins"),
+    "spin-unasked": ("\tif (!arrows)\n\t\treturn control == MENU_TABLE_CONTROL_NONE && words &&\n",
+                     "\tif (!arrows && 0)\n\t\treturn control == MENU_TABLE_CONTROL_NONE && words &&\n", "spins"),
+    # a mark in a column without arrows dropped (P11: the changes pop-up's revert loop gone)
+    "mark-dropped": ("\t\treturn control == MENU_TABLE_CONTROL_NONE && words &&", "\t\treturn FALSE &&", "spins"),
+    # a page's mark at the right of a column without arrows
+    "page-mark-right": ("(opens == MENU_TABLE_OPENS_LIST || opens == MENU_TABLE_OPENS_REVERT)",
+                        "(opens != MENU_TABLE_OPENS_NONE)", "spins"),
+    # the words right-aligned at the mark, not centred (P11)
+    "words-on-mark": ("return (short)MAX(whole - 2 * TALL_ARROWS_ROOM, 0);", "return (short)MAX(whole - TALL_ARROWS_ROOM, 0);",
+                      "spins"),
     # a cell of no words given arrows
     "spin-empty": ("return control == MENU_TABLE_CONTROL_BAR || words;", "return TRUE;", "spins"),
     # the arrow at its limit not dimmed
     "limit-bright": ("return limit == side || hover == -side ? shown / 3 : shown;", "return hover == -side ? shown / 3 : shown;",
                      "look"),
+    # a mark's value still stepped by its halves
+    "mark-steps": ("if (row->control_spin[column_index] && row->control_opens[column_index] != MENU_TABLE_OPENS_NONE)\n"
+                   "\t\treturn 0;", "", "marks"),
+    # a page's mark at the right
+    "page-right": ("\t\t*left = x0;\n\t\t*right = x0 + TALL_ARROWS_WIDTH;",
+                   "\t\t*left = x1 - TALL_ARROWS_WIDTH;\n\t\t*right = x1;", "marks"),
+    # a burger as narrow as an arrow
+    "burger-narrow": ("*left = x1 - TALL_MARK_BURGER_WIDTH;", "*left = x1 - TALL_ARROWS_WIDTH;", "marks"),
+    # a mark where there is none
+    "mark-none": ("*left = x1 - TALL_ARROWS_HEIGHT;\n\t\t*right = x1;\n\t\treturn TRUE;\n\t}\n\treturn FALSE;",
+                  "*left = x1 - TALL_ARROWS_HEIGHT;\n\t\t*right = x1;\n\t\treturn TRUE;\n\t}\n\treturn TRUE;", "marks"),
     # the arrow under the pointer not lit over the focus
     "hover-unlit": ("*frame = (short)(hover ? hover == side : focused);", "*frame = (short)focused;", "look"),
     # one segment taken as a control
