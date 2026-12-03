@@ -3709,6 +3709,43 @@ static void settings_wide_copy(wchar_t *to, wchar_t const *from, short size)
 	to[length] = 0;
 }
 
+/* a UTF-8 text (a slider's readout with its unit, R648: "90°", "-5.0 cm")
+as the menus' wide text, as the model's texts are (settings_model_text) */
+static void settings_wide_utf8(wchar_t *to, char const *from, short size)
+{
+	if (size <= 0)
+		return;
+	halo_menus_utf16(from ? from : "", (unsigned short *)to, size);
+	to[size - 1] = 0;
+}
+
+/* a UTF-8 text made Latin-1's in place (a text field's, text_field_show's):
+its letters past Latin-1's as '?' */
+static void settings_latin1(char *text)
+{
+	unsigned char const *from = (unsigned char const *)text;
+	char *to = text;
+
+	while (*from)
+	{
+		if (*from < 0x80)
+			*to++ = (char)*from++;
+		else if ((*from == 0xC2 || *from == 0xC3) && (from[1] & 0xC0) == 0x80)
+		{
+			*to++ = (char)(((from[0] & 0x03) << 6) | (from[1] & 0x3F));
+			from += 2;
+		}
+		else
+		{
+			*to++ = '?';
+			for (from++; (*from & 0xC0) == 0x80; from++)
+			{
+			}
+		}
+	}
+	*to = 0;
+}
+
 /* a text of the model's in UTF-16, in one of two buffers (NULL: none) */
 static wchar_t const *settings_model_text(char const *text, short buffer)
 {
@@ -4790,12 +4827,8 @@ static void settings_facts_of(struct widget_instance *row, struct widget_instanc
 	else if (slider && setting_text(settings_slider_setting(slider), text, sizeof(text), TRUE) &&
 		settings_slider_text_value(slider, text, &number))
 	{
-		short length;
-
 		settings_slider_text(slider, number, text, sizeof(text));
-		for (length = 0; text[length] && length < ROW_TEXT_LENGTH - 1; length++)
-			shown[length] = (wchar_t)text[length];
-		shown[length] = 0;
+		settings_wide_utf8(shown, text, ROW_TEXT_LENGTH);
 	}
 	if (shown[0])
 		settings_fact_add(facts, L"DEFAULT", shown);
@@ -5052,9 +5085,7 @@ static void settings_panel_show(struct widget_instance *list, short tab)
 
 			settings_slider_text(settings_slider_of(row), settings_slider_value(settings_slider_of(row)), number,
 				sizeof(number));
-			for (length = 0; number[length] && length < ROW_TEXT_LENGTH - 1; length++)
-				value[length] = (wchar_t)number[length];
-			value[length] = 0;
+			settings_wide_utf8(value, number, ROW_TEXT_LENGTH);
 		}
 		else if (profile && settings_row_is(row, "name"))
 		{
@@ -7369,6 +7400,8 @@ struct settings_slider
 	double typed_least, typed_most;
 	boolean whole;
 	boolean volume;
+	/* (its number's unit, R648: the model's, "°", "cm"; NULL: none) */
+	char const *unit;
 	struct settings_slider_stop stops[SETTINGS_SLIDER_MAXIMUM_STOPS];
 	short stop_count;
 };
@@ -7485,6 +7518,7 @@ static struct settings_slider const *settings_slider_made(struct halo_menu_model
 	slider->typed_most = row->typed_most;
 	slider->whole = row->whole != 0;
 	slider->volume = row->curve && !strcmp(row->curve, "volume");
+	slider->unit = row->unit && row->unit[0] ? row->unit : NULL;
 	for (index = 0; index < row->choice_count; index++)
 	{
 		double value;
@@ -7620,19 +7654,34 @@ static int settings_slider_decimals(double step, double value)
 	return decimals;
 }
 
+/* a slider's number's unit put after it (UTF-8, R648): "%" and "°" next to
+it, another a space apart ("-5.0 cm"), as menu_readout_format puts it */
+static void settings_slider_unit_add(char *text, unsigned int size, char const *unit)
+{
+	unsigned long length = (unsigned long)strlen(text);
+	boolean next_to = unit[0] == '%' || ((unsigned char)unit[0] == 0xC2 && (unsigned char)unit[1] == 0xB0);
+
+	snprintf(text + length, size > length ? size - length : 0, "%s%s", next_to ? "" : " ", unit);
+}
+
 /* a value as the slider shows it: its stop's word, else its number (to its
 step's decimals, settings_slider_decimals; a volume's and a whole one's as
-written) */
+written), with its unit (R648) */
 static void settings_slider_text(struct settings_slider const *slider, double value, char *text, unsigned int size)
 {
 	short word = settings_slider_word(slider, value);
 
 	if (word != NONE)
 		snprintf(text, size, "%s", slider->stops[word].word);
-	else if (!slider->volume && !slider->whole)
-		snprintf(text, size, "%.*f", settings_slider_decimals(slider->step, value), value);
 	else
-		settings_slider_number(slider, slider->volume ? settings_volume_shown(value) : value, text, size);
+	{
+		if (!slider->volume && !slider->whole)
+			snprintf(text, size, "%.*f", settings_slider_decimals(slider->step, value), value);
+		else
+			settings_slider_number(slider, slider->volume ? settings_volume_shown(value) : value, text, size);
+		if (slider->unit && !slider->volume)
+			settings_slider_unit_add(text, size, slider->unit);
+	}
 	/* (a volume's, a percentage) */
 	if (slider->volume && strlen(text) + 1 < size)
 		strcat(text, "%");
@@ -7930,6 +7979,9 @@ static void settings_sliders_show(struct widget_instance *list)
 		{
 		}
 		settings_slider_text(slider, value, text, sizeof(text));
+		/* (its unit's letters, R648's ° and the space before cm, are
+		Latin-1's, as the field's text is) */
+		settings_latin1(text);
 		text_field_show(value_text, text, text_field_editing(row));
 		/* (typed into: its field lit, and the caret held on, not blinking,
 		so that it is plain that the number takes what is typed) */
