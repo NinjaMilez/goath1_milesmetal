@@ -576,6 +576,7 @@ static char const *goat_state_reason(char const *term, unsigned long length, boo
 		{ "gyro", "Needs a controller with a gyro (motion sensor), connected.", "Not with a gyro controller." },
 		{ "touch", "Only on a touchscreen.", "Not on a touchscreen." },
 		{ "vr", "Only while playing in VR.", "Not while playing in VR." },
+		{ "mcc_subtitles", "Only with MCC's subtitles found.", "Not with MCC's subtitles found." },
 	};
 	unsigned long index;
 
