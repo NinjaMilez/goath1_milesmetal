@@ -28,6 +28,9 @@ NEGATIVE_CONTROLS = {
     "value-true-raw": ('!strcmp(word, "true") ? "ON" : ', "", "value"),
     # a word that starts as true taken as true
     "value-true-prefix": ('!strcmp(word, "true")', '!strncmp(word, "true", 4)', "value"),
+    # SUBTITLES dimmed with no reason (P42 (d))
+    "no-subtitles-reason": ('{ "mcc_subtitles", "Only with MCC\'s subtitles found.", "Not with MCC\'s subtitles found." },',
+                            "", "needs"),
 }
 
 

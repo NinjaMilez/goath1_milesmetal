@@ -28,6 +28,8 @@ static void needs(void)
 	CHECK(!strcmp(reason("displays", 0), "Only one display is connected."), "displays gives %s",
 		reason("displays", 0));
 	CHECK(!strcmp(reason("in_game", 0), "Only during a game."), "in_game gives %s", reason("in_game", 0));
+	CHECK(!strcmp(reason("mcc_subtitles", 0), "Only with MCC's subtitles found."), "mcc_subtitles gives %s",
+		reason("mcc_subtitles", 0));
 }
 
 /* a state term after "!": what it cannot be with */
