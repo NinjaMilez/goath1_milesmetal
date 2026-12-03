@@ -174,23 +174,98 @@ static boolean goat_model_condition(struct halo_menu_model_screen const *screen,
 	return holds;
 }
 
+static char const *goat_state_reason(char const *term, unsigned long length, boolean not);
+
+/* whether a model's row's condition (when=) holds but for its terms of
+another row's value ("<key>=<value>", "!" or not, as holding) and of the
+game's state (goat_state_reason's, as holding): a row only those hide is
+shown, dimmed (FRAME RATE LIMIT with VSync on, TOUCH CROUCH off a
+touchscreen), a platform's hiding it still */
+static boolean goat_model_shown(char const *condition)
+{
+	if (!condition || !*condition)
+		return TRUE;
+	while (*condition)
+	{
+		unsigned long length = (unsigned long)strcspn(condition, " ");
+		char const *end = condition + length;
+		boolean all = length > 0;
+
+		while (condition < end)
+		{
+			unsigned long term = (unsigned long)strcspn(condition, "+ ");
+			boolean not = *condition == '!';
+
+			if (!memchr(condition, '=', term) && !goat_state_reason(condition + not, term - not, FALSE) &&
+				settings_condition_term(NULL, condition + not, term - not) == not)
+			{
+				all = FALSE;
+			}
+			condition += term;
+			if (*condition == '+')
+				condition++;
+		}
+		if (all)
+			return TRUE;
+		while (*condition == ' ')
+			condition++;
+	}
+	return FALSE;
+}
+
+/* whether a model's row's same-place chain (its rows of same_place=, a
+platform's or the game's state's variants of one row: RENDER RESOLUTION's
+MetalFX and DLSS ones) has another row that its page shows, or, before it,
+one only another row's value or the game's state hides: a chain lists one
+row (goat_model_row's second pass) */
+static boolean goat_place_taken(struct halo_menu_model_screen const *screen, long index)
+{
+	struct halo_menu_model_row const *rows = &menu_engine_model()->rows[screen->first_row];
+	long first = index, last = index, other;
+
+	while (first > 0 && rows[first].same_place)
+		first--;
+	while (last + 1 < screen->row_count && rows[last + 1].same_place)
+		last++;
+	for (other = first; other <= last; other++)
+	{
+		if (other != index && (goat_model_condition(screen, rows[other].when) ||
+			(other < index && goat_model_shown(rows[other].when))))
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 /* a page's row of the key that its page shows (the first, a platform's or
-an add-on's each a row of its own), NULL if none is (or the page is a
-profile's and none is edited) */
+an add-on's each a row of its own), else the first only another row's
+value or the game's state hides (goat_model_shown: listed dimmed,
+goat_row_dimmed) where its same-place chain lists no other
+(goat_place_taken), NULL if none is (or the page is a profile's and none
+is edited) */
 static struct halo_menu_model_row const *goat_model_row(struct halo_menu_model_screen const *screen,
 	char const *key)
 {
 	struct halo_menu_model const *model = menu_engine_model();
 	long index;
+	short pass;
 
 	if (!model || !screen || !key || (screen->profile && !player_ui_get_edit_player_profile()))
 		return NULL;
-	for (index = 0; index < screen->row_count; index++)
+	for (pass = 0; pass < 2; pass++)
 	{
-		struct halo_menu_model_row const *row = &model->rows[screen->first_row + index];
+		for (index = 0; index < screen->row_count; index++)
+		{
+			struct halo_menu_model_row const *row = &model->rows[screen->first_row + index];
 
-		if (row->key && !strcmp(row->key, key) && goat_model_condition(screen, row->when))
-			return row;
+			if (row->key && !strcmp(row->key, key) &&
+				(pass ? goat_model_shown(row->when) && !goat_place_taken(screen, index) :
+				goat_model_condition(screen, row->when)))
+			{
+				return row;
+			}
+		}
 	}
 	return NULL;
 }
@@ -478,10 +553,13 @@ static boolean goat_section_value(char const *name, char *value, unsigned long s
 	return TRUE;
 }
 
-/* whether a row is dimmed: its page does not enable it */
+/* whether a row is dimmed: its page does not enable it (enabled=), or
+another row's value or the game's state hides it (when=, goat_model_row's
+second pass) */
 static boolean goat_row_dimmed(struct goat_row const *listed)
 {
-	return listed->row->enabled && !goat_model_condition(listed->page, listed->row->enabled);
+	return (listed->row->enabled && !goat_model_condition(listed->page, listed->row->enabled)) ||
+		(listed->row->when && !goat_model_condition(listed->page, listed->row->when));
 }
 
 /* whether a dimmed row takes the action name with an error sound, so that
@@ -577,12 +655,14 @@ static boolean goat_value_term_reason(struct halo_menu_model_screen const *page,
 	return TRUE;
 }
 
-/* a dimmed row's reason: the first of its enabled= terms that fails, of the
-game's state (goat_state_reason) or of another row's value on its page
-(goat_value_term_reason), "" if none does */
+/* a dimmed row's reason: the first of its enabled= terms that fails (else,
+where they hold, its when='s), of the game's state (goat_state_reason) or
+of another row's value on its page (goat_value_term_reason), "" if none
+does */
 static void goat_dimmed_reason(struct goat_row const *listed, char *text, unsigned long size)
 {
-	char const *condition = listed->row->enabled;
+	char const *condition = listed->row->enabled && !goat_model_condition(listed->page, listed->row->enabled) ?
+		listed->row->enabled : listed->row->when;
 
 	text[0] = 0;
 	while (condition && *condition)
