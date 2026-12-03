@@ -30,7 +30,7 @@
 		<row key="vsync" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen" help="Waits for the display's next refresh before showing each frame. The picture never tears, and the frame rate stays at or under the refresh rate. With Low Latency it adds almost no input lag. It is on in the Steam Deck's Game Mode."/>
 		<row key="vrr" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen"/>
 		<row key="vrr_cap_margin" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen"/>
-		<row key="max_fps" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen" label="FRAME RATE LIMIT" help="The most frames the game draws each second while VSync is off. Auto is twice the display's refresh rate. More frames feel smoother and use more power; None draws as fast as it can."/>
+		<row key="max_fps" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen" label="FRAME RATE LIMIT" help="The most frames the game draws each second while VSync is off. Auto is twice the display's refresh rate. More frames feel smoother and use more power; Unlimited draws as fast as it can."/>
 		<row key="menu_max_fps" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen" label="MENU FRAME LIMIT"/>
 		<row key="low_latency" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen"/>
 	</screen>

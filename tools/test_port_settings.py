@@ -732,8 +732,12 @@ def test_goat_help():
         assert (folder, key) in shown and (folder, key) in stock, key
         assert text not in repr(stock[(folder, key)]) and "(Frame Rate" not in text, key
     assert port_settings.goat_help("video_settings/frame_rate", "interpolation") is None
-    assert "None draws" in port_settings.goat_help("video_settings/frame_rate", "max_fps")
-    assert ("NONE", "-1") in port_settings.FRAME_RATE_LIMITS.stops
+    # (the limit's last stop named as the reference menus did, and both helps
+    # naming it as the row shows it)
+    last = port_settings.FRAME_RATE_LIMITS.stops[-1]
+    assert last == ("UNLIMITED", "-1")
+    assert f"{last[0].capitalize()} draws" in port_settings.goat_help("video_settings/frame_rate", "max_fps")
+    assert f"{last[0].capitalize()} draws" in repr(stock[("video_settings/frame_rate", "max_fps")])
 
 
 def test_goat_tabs():

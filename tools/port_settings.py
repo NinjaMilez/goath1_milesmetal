@@ -734,7 +734,7 @@ VEHICLE_FIELDS_OF_VIEW = FIELDS_OF_VIEW._replace(
 # displays' common rates, or no limit (-1); any of 10 to 1000 typed
 FRAME_RATE_LIMITS = Slider(30, 540, 1, 10, 1000, whole=True,
                            stops=(("AUTO", "0"),) + tuple((str(n), str(n)) for n in (
-                               30, 60, 75, 90, 100, 120, 144, 165, 200, 240, 280, 360, 480, 540)) + (("NONE", "-1"),))
+                               30, 60, 75, 90, 100, 120, 144, 165, 200, 240, 280, 360, 480, 540)) + (("UNLIMITED", "-1"),))
 # display.menu_max_fps's: the display's refresh rate (0), common rates, or
 # display.max_fps's alone (-1)
 MENU_FRAME_RATE_LIMITS = [("REFRESH", "0")] + [(str(n), str(n)) for n in (30, 60, 120, 144, 240)] + [("OFF", "-1")]
@@ -1629,7 +1629,7 @@ PAGES = {
             # (shown while VSync shows OFF: SETTINGS_ROW_WHEN)
             ("MAX FPS", "display.max_fps", FRAME_RATE_LIMITS,
              "The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels "
-             "smoother and uses more power; None draws as fast as it can.|Click the number (or press A) to type 10 "
+             "smoother and uses more power; Unlimited draws as fast as it can.|Click the number (or press A) to type 10 "
              "to 1000.", "desktop"),
             # (display.menu_max_fps: sdl_platform.c's frame_interval_ns, while
             # the main menu's map is up; with VSync on too)
@@ -10293,7 +10293,7 @@ GOAT_HELP = {
         "Game Mode.",
     ("video_settings/frame_rate", "max_fps"):
         "The most frames the game draws each second while VSync is off. Auto is twice the display's refresh rate. More "
-        "frames feel smoother and use more power; None draws as fast as it can.",
+        "frames feel smoother and use more power; Unlimited draws as fast as it can.",
     ("video_settings/advanced", "anti_aliasing"):
         "Smooths jagged edges. FXAA and SMAA cost little; MSAA is sharper and costs more of the graphics card.",
     ("video_settings/advanced", "anti_aliasing_android"):
