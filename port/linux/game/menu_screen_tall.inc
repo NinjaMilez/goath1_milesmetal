@@ -2644,11 +2644,10 @@ static boolean tall_build(struct screen_open *open, struct menu_screen const *sc
 	{
 		if (screen->tall_background)
 			menu_tags_background_set(widget->definition_tag_index, tall_tag("background"));
-		/* (none for a pop-up's (a list's table: menu_screen_popup), the
-		screen under it dimmed as a <dialog> dims it) */
-		if (menu_screen_popup(widget->definition_tag_index))
-			screen_widget_add(widget, screens.dialog_dim_tag, 0, 0);
-		else if (menu_tags_background(widget->definition_tag_index) == NONE)
+		/* (a pop-up's (a list's table: menu_screen_popup) too: the tall
+		layout's background over the screen under it, a veil of the frame's
+		blue with the band's line, as Custom Edition's) */
+		if (menu_tags_background(widget->definition_tag_index) == NONE)
 			tall_add(tall, widget, tall_tag("background"), 0, 0, 0, 0, 0, 0);
 	}
 	/* (its <art>, over its background, behind the rest) */

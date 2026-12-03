@@ -235,8 +235,8 @@ draws every style as `stock`):
   200 at least, as many rows as the source lists up to 10 (more scroll by
   rows); the screen's `<bar>` buttons side by side in the middle under them.
   A screen with one opens as a pop-up, as one with a `<dialog>` does: over the
-  screen up, which is dimmed and kept as it was under it, with no background
-  of its own.
+  screen up, which is kept as it was under it, veiled by the tall layout's
+  background (the frame's blue, with the band's line).
 
 A table of `style="plate"` with `scroll="pixel"` scrolls its rows by the
 unit, where its row source steps them (`step`, `wheel` and `scroll_to` in
