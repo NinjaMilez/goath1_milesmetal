@@ -343,9 +343,8 @@ bool lt2_probes_floor(vec3 probe, out vec3 floor_light, out vec3 floor_n)
     return !any(isnan(floor_light)) && !any(isinf(floor_light));
 }
 
-// the floor's calibration of a probe's harmonics (lt2_probes_floor): each channel's gain to the floor's light at its
-// normal, within LT2_PROBES_FLOOR_GAIN either way; a probe with no light there takes the floor's as light from every
-// side
+// the floor under the probe (lt2_probes_floor), by which each channel's gain to the floor's light at its normal is
+// made, within LT2_PROBES_FLOOR_GAIN either way (none, 1, where the probe has no light there)
 shared vec4 floor_light_shared, floor_n_shared;
 
 void main()
@@ -476,29 +475,28 @@ void main()
     if (i < 7u)
     {
         vec4 texel;
-        // (the floor's calibration: each band times the gain, or light from every side alone)
+        // (the floor's gain, each channel's, kept beside the harmonics, not in them: the objects' light reads it
+        // (lt2_probes.glsl's lt2_probes_cascade_as), the air's does not, whose level is the sky's (lane V's L / L_open:
+        // held so, c10's fog went bright blue); 1 where there is no floor to hold to)
         vec3 gain = vec3(1.0);
-        bool around = false;
         if (i < 4u && floor_light_shared.w > 0.0)
         {
             vec3 l0 = vec3(totals[0], totals[1], totals[2]), lx = vec3(totals[3], totals[4], totals[5]);
             vec3 ly = vec3(totals[6], totals[7], totals[8]), lz = vec3(totals[9], totals[10], totals[11]);
             vec3 seen = lt2_probes_light(l0, lx, ly, lz, floor_n_shared.xyz), wanted = floor_light_shared.rgb;
-            around = !(dot(seen, vec3(0.2126, 0.7152, 0.0722)) > 1.0e-6);
             for (int c = 0; c < 3; c++)
                 gain[c] = seen[c] > 1.0e-7 ? clamp(wanted[c] / seen[c], 1.0 / LT2_PROBES_FLOOR_GAIN,
-                    LT2_PROBES_FLOOR_GAIN) : LT2_PROBES_FLOOR_GAIN;
+                    LT2_PROBES_FLOOR_GAIN) : 1.0;
         }
         if (i == 0u)
         {
             float backs = totals[SUM_BACK] / float(RAYS);
-            vec3 l0 = around ? floor_light_shared.rgb / LT2_PROBES_Y0 : vec3(totals[0], totals[1], totals[2]) * gain;
-            texel = vec4(l0, clamp((0.3 - backs) / 0.15, 0.0, 1.0));
+            texel = vec4(totals[0], totals[1], totals[2], clamp((0.3 - backs) / 0.15, 0.0, 1.0));
         }
         else if (i < 4u)
         {
             uint at = i * 3u;
-            texel = vec4(around ? vec3(0.0) : vec3(totals[at], totals[at + 1u], totals[at + 2u]) * gain, 0.0);
+            texel = vec4(totals[at], totals[at + 1u], totals[at + 2u], gain[i - 1u]);
         }
         else
         {
