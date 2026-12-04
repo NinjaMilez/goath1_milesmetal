@@ -676,12 +676,13 @@ def chosen_scenes(args):
     return list(SCENES)
 
 
-def build_replay(host, ref):
-    """the game and its replay built on the rig (goat-rig build <ref> linux_replay)"""
-    result = subprocess.run([sys.executable, str(RIG), f"@{host}", "build", ref, "linux_replay"], capture_output=True,
-                            text=True)
-    if result.returncode:
-        raise SystemExit(f"lt2_classic_drift: building {ref} failed:\n{(result.stdout + result.stderr)[-2000:]}")
+def build_replay(host, ref, game=False):
+    """the replay built on the rig (goat-rig build <ref> linux_replay), and the game first with game"""
+    for extra in ([[]] if game else []) + [["linux_replay"]]:
+        result = subprocess.run([sys.executable, str(RIG), f"@{host}", "build", ref, *extra], capture_output=True,
+                                text=True)
+        if result.returncode:
+            raise SystemExit(f"lt2_classic_drift: building {ref} failed:\n{(result.stdout + result.stderr)[-2000:]}")
 
 
 def tree_of(ref):
@@ -704,8 +705,11 @@ def service(host, ref, recording, env=(), slot=0):
     pipelines"""
     import rt2_scorecard
     cache = f"{REPLAY_REMOTE}/pipelines/{rt2_scorecard.build_folder(ref)}-{slot}.bin"
+    # (omarchy: the Radeon, the GPU its games draw with; an offscreen replay would otherwise take the RTX 3090,
+    # discrete first, which the machine's other work holds: tools/rig/f8-moment's replay_gpu)
+    gpu = ["VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.json"] if host == "omarchy" else []
     return rt2_scorecard.Service(host, rt2_scorecard.replay_path(ref), recording,
-                                 [f"HALO_VULKAN_PIPELINE_CACHE={cache}", *env], "shared")
+                                 [*gpu, f"HALO_VULKAN_PIPELINE_CACHE={cache}", *env], "shared")
 
 
 def service_log(svc):
@@ -719,7 +723,7 @@ def record(args):
     home = rig_home(args.host)
     names = chosen_scenes(args)
     levels = sorted({SCENES[n]["level"] for n in names})
-    build_replay(args.host, args.build)
+    build_replay(args.host, args.build, game=True)
     key = bake_key(args.host, args.build)
     bake = f"{home}/{REPLAY_REMOTE}/bake/{key}"
     sha = ssh(args.host, f"git -C ~/{tree_of(args.build)} rev-parse --short=10 HEAD").strip()
