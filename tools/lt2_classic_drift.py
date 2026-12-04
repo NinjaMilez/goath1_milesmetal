@@ -1,0 +1,744 @@
+#!/usr/bin/env python3
+"""How far the ray-traced lighting (lt2, docs/lt2.md) drifts from the classic look, per scene and per region, and
+how much of it each cause makes: the auto exposure, the tone map and the bake's light (docs/lt2-findings.md, "Drift
+from classic"). It measures; it changes nothing of lt2's.
+
+    GOAT_RIG_ALLOW_LONG="<reason>" python3 tools/lt2_classic_drift.py all --build master \
+        --out ~/dev/lt2-baselines/<date> --parallel 2 --warm 75
+        every level's runs on omarchy, the shots fetched, measured, the side-by-sides and the table (the one command;
+        --warm's runs, for bakes not yet in the rig's cache, play past goat-rig's 120 s)
+    python3 tools/lt2_classic_drift.py shoot --build master --out DIR [--levels b30,a50]
+    python3 tools/lt2_classic_drift.py measure --out DIR        the numbers again from shots already fetched
+    python3 tools/lt2_classic_drift.py doors b30                a level's thresholds: the BSP's cluster portals between
+                                                                a cluster with a sky and one without (camera sites)
+    python3 tools/lt2_classic_drift.py survey b30 --build master --out DIR [--extra "bsp x y z yaw pitch;..."]
+                                                                classic pictures from both sides of each threshold
+
+The scenes (SCENES) are cameras at indoor/outdoor thresholds (found by `doors`: the structure's cluster portals
+between a sky cluster and a skyless one), held by the script's camera (debug_camera_set) in a campaign start with
+the AI erased, at a fixed frame time (debug.frame_time 1/60) and the rig's fixed seed, so each run of a level plays
+the same frames and every variant is shot at the same game moment. Each level is played three times on the rig
+(goat-rig run --shared, 1280x720, the MCC import linked, the HUD hidden):
+
+- classic: the menu setting off and every enhanced drawing option at its classic value (rt2_clips.py's true classic:
+  display.dynamic_lights "classic" among them), the reference (GOAT Classic matches the real Xbox);
+- lt2: the menu setting on, everything else at its default (what players see: the auto exposure and the tone map);
+  HALO_RT_EXPOSURE_DEBUG logs the exposure;
+- raw: lt2 with debug.screenshot_halves, which skips the tone map (and with it the exposure): the frame's half
+  floats, the light at exposure 1 with no tone map; HALO_LT2_VIEW=cycle:16 with eight shots 16 frames apart at each
+  camera gives every lane's view (none, vis, still, direct, movers, reflect, lights, volume) from the same run.
+
+From the raw run's half floats come the two variants not drawn: lt2 at exposure 1 with the tone map (Khronos PBR
+Neutral, xgpu_hdr.c's hdr_neutral, applied here), and lt2 with neither (the half floats as they are). lt2's bake is
+shared between the runs (HALO_LT2_BAKE_CACHE on the rig); a level whose bakes take longer than its timeline (a50,
+c10) needs --warm (an lt2 run first that holds each BSP until its bake is written). measure says, from the lt2 and
+raw runs' logs, whether every BSP's bake was whole before the shots. The raw shots' views are named by the cycle's
+phase (view_phase).
+
+Measured per region (a 4x3 grid, the whole frame, the pixels lt2 leaves unlit (every view, the vis view's hashed
+hues too, draws them alike: the sky, and any surface lt2 does not light) and the rest, the structure and objects),
+each variant against classic, in linear light (the sRGB stills decoded; Rec. 709 luminance):
+- stops: the mean of log2 of the luminance ratio (additive: lt2 = exposure + tone map + bake, exactly, over a
+  region), and its per-pixel rms;
+- contrast: the standard deviation of log2 luminance, the variant's less classic's (stops);
+- chroma and hue: Oklab's mean chroma, the ratio, and the hue of the mean colour, the shift in degrees;
+- black level (the 0.5th percentile), the 5th and 95th percentiles of luminance, as 8-bit sRGB values.
+Each of the still, direct and reflect views' share of their sum, per region, says whose light the remaining drift
+is (an indication: the views do not add up to the picture exactly). results.json, table.md, the side-by-sides
+(<scene>.png: classic | lt2 | lt2 at exposure 1 | the difference in stops) and the lanes' views
+(<scene>_terms.jpg: still, direct, movers, reflect) go to --out.
+"""
+
+import argparse
+import concurrent.futures
+import json
+import math
+import shlex
+import struct
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+try:
+    import rt2_clips  # noqa: E402  (the true classic settings, the rig's ssh target)
+except ImportError:  # (on the rig, where only --rig-doors runs)
+    rt2_clips = None
+
+RIG = ROOT / "tools" / "rig" / "goat-rig"
+HOST = "omarchy"
+REMOTE = "goat-rig/scratch/lt2-drift"
+SIZE = "1280x720"
+FRAME = 1.0 / 60.0
+# (seconds of the scenario's clock) after a BSP switch, before its first camera: the lt2 run bakes it in this
+BAKE_WAIT = 14.0
+# a camera's hold; the classic and lt2 shots at SHOT into it (the auto exposure adapted: 0.4 s darker, 1.5 s
+# brighter), the raw run's eight view shots from VIEWS_AT, CYCLE frames apart
+HOLD, SHOT, VIEWS_AT, CYCLE = 6.0, 5.5, 2.6, 16
+VIEWS = ("none", "vis", "still", "direct", "movers", "reflect", "lights", "volume")
+TERMS = ("still", "direct", "movers", "reflect")
+LOCK = threading.Lock()
+
+# the levels: the scenario's second the first camera's cues start at (past a skipped opening), the BSP it starts in
+# (b30's Pelican cutscene holds the camera to about 36 s; a50's game stops drawing the script's camera from about
+# 62 s, so its cameras come before)
+LEVELS = {
+    "b30": {"opening": 40.0, "start_bsp": 0},
+    "a50": {"opening": 40.0, "start_bsp": 0, "bake_wait": 10.0},
+    "a10": {"opening": 14.0, "start_bsp": 0},
+    "c10": {"opening": 40.0, "start_bsp": 0},
+    "d40": {"opening": 7.0, "start_bsp": 0},
+}
+
+# name: (level, BSP, camera x y z yaw pitch, place, what). "inside"/"outside" are the two sides of one threshold;
+# the place says which numbers a scene gives (indoor, outdoor or both: a threshold seen from one side shows both)
+SCENES = {
+    # b30's doorway into the underground complex (bsp 0's portal 174, sky cluster 32 | skyless 24, x = -0.1): from
+    # inside looking out, from outside looking in; the beach in the sun (rt2_clips' b30_sun)
+    "b30_door_in": {"level": "b30", "bsp": 0, "camera": (6.0, 20.2, 11.2, 180, -4), "place": "indoor",
+                    "what": "inside the complex's entrance hall, facing the doorway (its shut panel in front)"},
+    "b30_door_out": {"level": "b30", "bsp": 0, "camera": (-4.1, 20.2, 11.2, 0, -4), "place": "threshold",
+                     "what": "in the doorway's outer frame, looking into the hall (its lift at the far end)"},
+    "b30_beach": {"level": "b30", "bsp": 0, "camera": (-73.0, 16.0, 3.4, 50, -9), "place": "outdoor",
+                  "what": "the beach in daylight, a Pelican, the cliff"},
+    # a50's Covenant base (bsp 2's portal 35, skyless 72 | sky 64, y = -12.38)
+    "a50_base_in": {"level": "a50", "bsp": 2, "camera": (21.73, -16.38, -21.08, 90, -4), "place": "indoor",
+                    "what": "inside the base's red-lit antechamber, facing its door"},
+    "a50_base_out": {"level": "a50", "bsp": 2, "camera": (21.73, -8.38, -21.08, 270, -4), "place": "outdoor",
+                     "what": "outside at night, facing the base's open door (the purple-lit corridor beyond)"},
+    # a10: the cryo bay (bsp 0, a hangar-sized room: rt2_emitter_spots' a10_bsp0) and a corridor (bsp 1's portal 34)
+    "a10_cryo": {"level": "a10", "bsp": 0, "camera": (-62.25, 1.2, 0.91, 15, -9), "place": "indoor",
+                 "what": "the cryo bay, a hangar-sized lit room"},
+    "a10_corridor": {"level": "a10", "bsp": 1, "camera": (-7.02, -2.9, 0.53, 180, -4), "place": "indoor",
+                     "what": "a ship corridor, ceiling lamps, a door at its end"},
+    # c10: the swamp at the player's start (no threshold portal in bsp 0: the facility's entrance shares sky
+    # clusters) and the facility's first room (bsp 1, rt2_emitter_spots' c10_bsp1)
+    "c10_swamp": {"level": "c10", "bsp": 0, "camera": (-138.0, -41.5, 39.8, 305, -6), "place": "outdoor",
+                  "what": "the swamp at night in fog and rain, from the player's start"},
+    "c10_facility": {"level": "c10", "bsp": 1, "camera": (-53.16, -6.05, 2.86, 0, -9), "place": "indoor",
+                     "what": "the facility's first room below the swamp"},
+    # d40: a dark lamp-lit interior (bsp 4, rt2_clips' d40_bsp4)
+    "d40_dark": {"level": "d40", "bsp": 4, "camera": (-92.43, -5.21, 8.11, 300, -9), "place": "indoor",
+                 "what": "a dark maintenance room lit by yellow ceiling lamps"},
+}
+
+
+def say(*words):
+    with LOCK:
+        print(*words, file=sys.stderr, flush=True)
+
+
+def target(host):
+    return rt2_clips.rig_target(host)
+
+
+def ssh(host, script, check=True):
+    result = subprocess.run(["ssh", "-o", "BatchMode=yes", target(host), "bash", "-s"], input=script, text=True,
+                            capture_output=True)
+    if check and result.returncode:
+        raise SystemExit(f"lt2_classic_drift: {host}: {result.stderr.strip()[-600:]}")
+    return result.stdout
+
+
+def rig_home(host):
+    return ssh(host, "echo $HOME").strip()
+
+
+# ---------- the thresholds (run on the rig, beside its maps)
+
+def rig_doors(map_path):
+    """every cluster portal of every BSP of a map as JSON lines: its clusters, their skies, centroid, radius, normal"""
+    from lightmap_fingerprint import TagCache
+    base = 0x803A6000
+    cache = TagCache(map_path)
+
+    def floats(address, count):
+        return struct.unpack_from(f"<{count}f", cache.memory, address - base)
+    out = []
+    for index, structure, _ in cache.bsps():
+        # (structure_bsp_definitions.h: clusters at 0x134, 0x68 each, the sky index first; cluster portals at
+        # 0x154, 0x40 each (door_portals.c's): clusters, plane, centroid, radius, flags, vertices at 0x34)
+        clusters, clusters_at = cache.i32(structure + 0x134), cache.u32(structure + 0x138)
+        sky = [cache.i16(clusters_at + k * 0x68) for k in range(clusters)]
+        portals, portals_at = cache.i32(structure + 0x154), cache.u32(structure + 0x158)
+        for p in range(portals):
+            at = portals_at + p * 0x40
+            c0, c1 = struct.unpack_from("<hh", cache.memory, at - base)
+            centroid, radius = floats(at + 8, 3), floats(at + 0x14, 1)[0]
+            count, vertices_at = cache.i32(at + 0x34), cache.u32(at + 0x38)
+            vertices = [floats(vertices_at + 12 * k, 3) for k in range(count)]
+            n = [0.0, 0.0, 0.0]
+            for k in range(count):  # (Newell's normal)
+                (x0, y0, z0), (x1, y1, z1) = vertices[k], vertices[(k + 1) % count]
+                n[0] += (y0 - y1) * (z0 + z1)
+                n[1] += (z0 - z1) * (x0 + x1)
+                n[2] += (x0 - x1) * (y0 + y1)
+            length = math.sqrt(sum(v * v for v in n)) or 1.0
+            zs = [v[2] for v in vertices] or [centroid[2]]
+            out.append({"bsp": index, "portal": p, "clusters": [c0, c1],
+                        "sky": [sky[c] if 0 <= c < clusters else None for c in (c0, c1)],
+                        "centroid": [round(v, 2) for v in centroid], "radius": round(radius, 2),
+                        "normal": [round(v / length, 3) for v in n], "z": [round(min(zs), 2), round(max(zs), 2)]})
+    print(json.dumps(out))
+
+
+def doors(level, host=HOST, most_radius=6.0):
+    """a level's thresholds: portals between a cluster with a sky and one without, door-sized and upright"""
+    folder = f"{REMOTE}/tools"
+    ssh(host, f"mkdir -p ~/{folder}")
+    subprocess.run(["scp", "-q", "-o", "BatchMode=yes", str(Path(__file__)), str(ROOT / "tools/lightmap_fingerprint.py"),
+                    f"{target(host)}:{folder}/"], check=True)
+    out = ssh(host, f"cd ~/{folder} && python3 lt2_classic_drift.py --rig-doors ~/goat-rig/maps/{level}.map")
+    portals = json.loads(out.strip().splitlines()[-1])
+    found = []
+    for p in portals:
+        skies = p["sky"]
+        if None in skies or (skies[0] >= 0) == (skies[1] >= 0):
+            continue
+        if not 0.5 <= p["radius"] <= most_radius or abs(p["normal"][2]) > 0.3:
+            continue
+        found.append(p)
+    return found
+
+
+def door_cameras(p, distance=4.0):
+    """the two sides of a threshold portal: cameras distance from it on its normal, each looking at it"""
+    cx, cy, _ = p["centroid"]
+    nx, ny = p["normal"][0], p["normal"][1]
+    length = math.hypot(nx, ny) or 1.0
+    nx, ny = nx / length, ny / length
+    low, high = p["z"]
+    z = low + min(1.2, (high - low) / 2)
+    cams = []
+    for side in (1, -1):
+        x, y = cx + side * distance * nx, cy + side * distance * ny
+        yaw = math.degrees(math.atan2(-side * ny, -side * nx)) % 360
+        cams.append((p["bsp"], round(x, 2), round(y, 2), round(z, 2), round(yaw, 1), -4.0))
+    return cams
+
+
+# ---------- a level's runs
+
+def camera_line(cam):
+    _, x, y, z, yaw, pitch = cam
+    return f'debug_camera_set "{x} {y} {z} {yaw} {pitch} 0 70"'
+
+
+def moment(second):
+    """a shot's second just before its tick's (1/30 s): the first frame of that tick, so that shots CYCLE frames
+    apart stay so whatever the rounding"""
+    return round(round(second * 30) / 30 - 0.002, 4)
+
+
+def plan(level, cams, bake_wait=BAKE_WAIT, hold=HOLD, shot=SHOT):
+    """the cues and shots of a level's runs: cams [(bsp, x, y, z, yaw, pitch)] in order; returns the cues, the main
+    shots' seconds (one a camera) and the raw run's view shots' seconds (eight a camera)"""
+    info = LEVELS.get(level, {"opening": 60.0, "start_bsp": 0})
+    if bake_wait == BAKE_WAIT:
+        bake_wait = info.get("bake_wait", BAKE_WAIT)
+    t = info["opening"]
+    bsp = None
+    cues = [(1, "object_cannot_take_damage (players)"), (1, "show_hud 0"), (1, "cinematic_show_letterbox 0"),
+            (2, "ai_erase_all"),
+            (t - 3, "object_cannot_take_damage (players)"), (t - 2, "ai_erase_all")]
+    main, views = [], []
+    for cam in cams:
+        if cam[0] != bsp:
+            cues.append((t, "ai_erase_all"))
+            if cam[0] != info["start_bsp"] or bsp is not None:
+                cues.append((t + 0.5, f"switch_bsp {cam[0]}"))
+            # (the camera there from the start: a BSP the player is not in is drawn from it)
+            cues.append((t + 1.0, camera_line(cam)))
+            t += bake_wait
+            bsp = cam[0]
+        # (show_hud and the letterbox only at the start: their console echo, "false", shows for seconds)
+        cues += [(t, camera_line(cam)), (t + 0.2, "ai_erase_all")]
+        main.append(moment(t + shot))
+        views += [moment(t + VIEWS_AT + k * CYCLE * FRAME) for k in range(len(VIEWS))]
+        t += hold
+    return cues, main, views
+
+
+def env_common(level, cues, shots):
+    return ["HALO_SKIP_CINEMATICS=1", "HALO_NETWORK_TEST_START=2", "HALO_HIDE_HUD=1", "HALO_SPARTAN_LINK_HINT=true",
+            rt2_clips.MCC_IMPORT, f"HALO_NETWORK_TEST=campaign:levels\\{level}\\{level}",
+            f"HALO_FRAME_TIME={FRAME:.10f}",
+            "HALO_NETWORK_TEST_CUES=" + "|".join(f"{t:g} {line}" for t, line in cues),
+            "HALO_SCREENSHOT_AT=" + ",".join(f"{t:g}" for t in shots) + ",quit"]
+
+
+def variant_env(variant, home):
+    bake = [f"HALO_LT2_BAKE_CACHE={home}/{REMOTE}/bake", "HALO_LT2_BAKE_MS=60"]
+    if variant == "classic":
+        return ["HALO_RAY_TRACED_LIGHTING=0"] + rt2_clips.true_classic_env()
+    if variant == "lt2":
+        return ["HALO_RAY_TRACED_LIGHTING=1", "HALO_RT_EXPOSURE_DEBUG=1"] + bake
+    if variant == "raw":
+        return ["HALO_RAY_TRACED_LIGHTING=1", "HALO_SCREENSHOT_HALVES=1", f"HALO_LT2_VIEW=cycle:{CYCLE}"] + bake
+    if variant == "survey":
+        return ["HALO_RAY_TRACED_LIGHTING=0"] + rt2_clips.true_classic_env()
+    raise ValueError(variant)
+
+
+def play(host, label, build, env, seconds, size=SIZE):
+    who = rt2_clips.owner_playing(host)
+    if who:
+        raise SystemExit(f"lt2_classic_drift: {host}'s owner is playing ({who}); not starting")
+    say(f"lt2_classic_drift: playing {label}")
+    command = [sys.executable, str(RIG), f"@{host}", "run", label, "--build", build, "--shared", "--size", size,
+               "--seconds", f"{seconds:g}", "--", *env]
+    result = subprocess.run(command, text=True, capture_output=True)
+    if result.returncode:
+        say(f"lt2_classic_drift: {label}: exit {result.returncode}\n" + (result.stdout + result.stderr)[-1500:])
+    return result.returncode
+
+
+def level_cams(level):
+    return [(name, scene) for name, scene in SCENES.items() if scene["level"] == level]
+
+
+def shoot(args):
+    home = rig_home(args.host)
+    out = Path(args.out).expanduser()
+    levels = args.levels.split(",") if args.levels else sorted({s["level"] for s in SCENES.values()})
+    ssh(args.host, f"mkdir -p ~/{REMOTE}/bake")
+
+    def one_level(level):
+        scenes = level_cams(level)
+        cams = [tuple([s["bsp"], *s["camera"]]) for _, s in scenes]
+        cues, main, views = plan(level, cams)
+        labels = {v: f"drift-{level}-{v}" for v in ("classic", "lt2", "raw")}
+        if args.warm:
+            # (a level whose bakes take longer than its timeline gives them (a50's bsp 2, 1137 lamps; c10's bsp 0,
+            # 448: the bake takes at most 8 ms of GPU a frame, xgpu_vulkan_lt2_bake.c's LT2_BAKE_BUDGET_MOST_MS,
+            # whatever HALO_LT2_BAKE_MS asks): an lt2 run first that holds each BSP --warm seconds, its bakes
+            # written to the cache, which the measured runs read whole)
+            warm = f"drift-{level}-warm"
+            firsts = [cam for k, cam in enumerate(cams) if k == 0 or cams[k - 1][0] != cam[0]]
+            warm_cues, warm_main, _ = plan(level, firsts, bake_wait=args.warm, hold=1.0, shot=0.5)
+            # (the BSP and the camera asked for again every 10 s: a50's scripts take the view elsewhere from 62 s)
+            again = []
+            for second, line in warm_cues:
+                if line.startswith("switch_bsp") or line.startswith("debug_camera_set"):
+                    again += [(second + k * 10.0, line) for k in range(1, int(args.warm // 10))]
+            warm_cues = sorted(warm_cues + [c for c in again if c[0] < warm_main[-1] - 1.5], key=lambda c: c[0])
+            play(args.host, warm, args.build, env_common(level, warm_cues, warm_main[-1:]) +
+                 variant_env("lt2", home), args.warm_seconds)
+            ssh(args.host, f"grep -a 'lt2 bake: whole\\|texels written' ~/goat-rig/runs/{warm}/game/halo.log; "
+                           f"rm -rf ~/goat-rig/runs/{warm}", check=False)
+        # (classic and lt2 at once; the raw run after lt2, whose bake it reads)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            jobs = [pool.submit(play, args.host, labels[v], args.build,
+                                env_common(level, cues, main) + variant_env(v, home), args.seconds)
+                    for v in ("classic", "lt2")]
+            [job.result() for job in jobs]
+        play(args.host, labels["raw"], args.build, env_common(level, cues, views) + variant_env("raw", home),
+             args.seconds)
+        local = out / "raw" / level
+        subprocess.run(["rm", "-rf", str(local)], check=True)
+        local.mkdir(parents=True, exist_ok=True)
+        for variant, label in labels.items():
+            (local / variant).mkdir(exist_ok=True)
+            subprocess.run(f"ssh -o BatchMode=yes {target(args.host)} 'cd ~/goat-rig/runs/{label}/game && "
+                           f"tar cf - shots halo.log' | tar xf - -C {shlex.quote(str(local / variant))}",
+                           shell=True, check=True)
+        (local / "plan.json").write_text(json.dumps({"scenes": [n for n, _ in scenes], "cams": cams, "cues": cues,
+                                                     "main": main, "views": views, "build": args.build}, indent=1))
+        ssh(args.host, "rm -rf " + " ".join(f"~/goat-rig/runs/{label}" for label in labels.values()))
+        return level
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.parallel) as pool:
+        for level in pool.map(one_level, levels):
+            say(f"lt2_classic_drift: {level} shot")
+
+
+def survey(args):
+    """classic pictures of both sides of each of a level's thresholds (and --extra cameras), to pick the scenes"""
+    cams = []
+    if not args.no_doors:
+        for p in doors(args.level, args.host, args.most_radius):
+            if args.bsps and p["bsp"] not in [int(b) for b in args.bsps.split(",")]:
+                continue
+            cams += door_cameras(p)
+    for item in filter(None, (args.extra or "").split(";")):
+        b, x, y, z, yaw, pitch = item.split()
+        cams.append((int(b), float(x), float(y), float(z), float(yaw), float(pitch)))
+    cams.sort(key=lambda c: c[0])
+    cues, main, _ = plan(args.level, cams, bake_wait=1.5, hold=1.5, shot=1.2)
+    label = f"drift-survey-{args.level}"
+    play(args.host, label, args.build, env_common(args.level, cues, main) + variant_env("survey", None),
+         args.seconds, size="640x360")
+    out = Path(args.out).expanduser() / f"survey-{args.level}"
+    out.mkdir(parents=True, exist_ok=True)
+    subprocess.run(f"ssh -o BatchMode=yes {target(args.host)} 'cd ~/goat-rig/runs/{label}/game && tar cf - shots' | "
+                   f"tar xf - -C {shlex.quote(str(out))}", shell=True, check=True)
+    (out / "cams.json").write_text(json.dumps([{"shot": f"at{k}.png", "cam": c} for k, c in enumerate(cams)],
+                                              indent=1))
+    ssh(args.host, f"rm -rf ~/goat-rig/runs/{label}")
+    sheet(out, cams)
+    print(out)
+
+
+def sheet(out, cams):
+    from PIL import Image, ImageDraw
+    tiles = []
+    for k, cam in enumerate(cams):
+        path = out / "shots" / f"at{k}.png"
+        if not path.exists():
+            continue
+        tile = Image.open(path).convert("RGB")
+        ImageDraw.Draw(tile).text((6, 6), f"{k}: bsp{cam[0]} {cam[1:]}", fill=(255, 255, 0))
+        tiles.append(tile)
+    if not tiles:
+        return
+    w, h = tiles[0].size
+    columns = 4
+    page = Image.new("RGB", (w * columns, h * math.ceil(len(tiles) / columns)))
+    for k, tile in enumerate(tiles):
+        page.paste(tile, ((k % columns) * w, (k // columns) * h))
+    page.save(out / "sheet.jpg", quality=85)
+
+
+# ---------- measuring (on this computer: numpy and PIL)
+
+def srgb_linear(v):
+    import numpy as np
+    v = np.maximum(v, 0.0)
+    return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+
+def srgb_encoded(light):
+    import numpy as np
+    light = np.maximum(light, 0.0)
+    return np.where(light <= 0.0031308, light * 12.92, 1.055 * np.power(light, 1 / 2.4) - 0.055)
+
+
+def png_light(path):
+    import numpy as np
+    from PIL import Image
+    return srgb_linear(np.asarray(Image.open(path).convert("RGB"), np.float64) / 255.0)
+
+
+def halves_light(path):
+    """a debug.screenshot_halves file: the frame's values (sRGB-encoded, unbounded) as linear light"""
+    import numpy as np
+    data = Path(path).read_bytes()
+    if data[:8] != b"H1HALF16":
+        raise ValueError(f"{path}: no H1HALF16 header")
+    width, height = struct.unpack_from("<II", data, 8)
+    values = np.frombuffer(data, np.float16, width * height * 4, 16).reshape(height, width, 4)[..., :3]
+    return srgb_linear(values.astype(np.float64))
+
+
+def neutral(light):
+    """Khronos PBR Neutral as xgpu_hdr.c's hdr_neutral has it (no Fresnel floor: no toe, compression from 0.8)"""
+    import numpy as np
+    start, desaturation = 0.8, 0.15
+    d = 1.0 - start
+    peak = light.max(axis=-1, keepdims=True)
+    new_peak = 1.0 - d * d / (peak + d - start)
+    scaled = light * np.where(peak > 0, new_peak / np.maximum(peak, 1e-12), 0.0)
+    g = 1.0 - 1.0 / (desaturation * (peak - new_peak) + 1.0)
+    mapped = scaled * (1 - g) + new_peak * g
+    return np.where(peak < start, light, mapped)
+
+
+def luminance(light):
+    return light[..., 0] * 0.2126 + light[..., 1] * 0.7152 + light[..., 2] * 0.0722
+
+
+def oklab(light):
+    import numpy as np
+    m1 = np.array([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566],
+                   [0.0883024619, 0.2817188376, 0.6299787005]])
+    m2 = np.array([[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099],
+                   [0.0259040371, 0.7827717662, -0.8086757660]])
+    lms = np.cbrt(np.maximum(light, 0.0) @ m1.T)
+    return lms @ m2.T
+
+
+EPS = 1e-4  # (linear luminance added before a log: about 1/4 of the first 8-bit sRGB step)
+
+
+def region_numbers(c, v, mask):
+    """one region's numbers, the variant v against classic c (both linear RGB), over the pixels in mask"""
+    import numpy as np
+    if mask.sum() < 50:
+        return None
+    yc, yv = luminance(c)[mask], luminance(v)[mask]
+    lc, lv = np.log2(yc + EPS), np.log2(yv + EPS)
+    labc, labv = oklab(c[mask]), oklab(v[mask])
+    chroma_c = np.hypot(labc[:, 1], labc[:, 2]).mean()
+    chroma_v = np.hypot(labv[:, 1], labv[:, 2]).mean()
+    hue_c = math.degrees(math.atan2(labc[:, 2].mean(), labc[:, 1].mean()))
+    hue_v = math.degrees(math.atan2(labv[:, 2].mean(), labv[:, 1].mean()))
+    hue = (hue_v - hue_c + 180) % 360 - 180
+
+    def code(y):
+        return float(255 * srgb_encoded(np.array(y)))
+    return {"stops": round(float((lv - lc).mean()), 3), "rms": round(float(np.sqrt(((lv - lc) ** 2).mean())), 3),
+            "contrast": round(float(lv.std() - lc.std()), 3),
+            "chroma": round(float(chroma_v / chroma_c) if chroma_c > 1e-4 else 1.0, 3),
+            "hue": round(float(hue), 1) if min(chroma_c, chroma_v) > 0.01 else None,
+            "black": [round(code(np.percentile(yc, 0.5)), 1), round(code(np.percentile(yv, 0.5)), 1)],
+            "p5": [round(code(np.percentile(yc, 5)), 1), round(code(np.percentile(yv, 5)), 1)],
+            "p95": [round(code(np.percentile(yc, 95)), 1), round(code(np.percentile(yv, 95)), 1)],
+            "pixels": int(mask.sum())}
+
+
+def match_spread(shown, light):
+    """how far a shot's light is from a picture of the lt2 run, up to one exposure: the median absolute deviation
+    of the log2 ratio of their luminances over the pixels both show in the mid-tones (below the tone map's
+    shoulder); about 0.01 for the none view (the same light, a frame a few seconds on), 0.05 to 1 for the lanes'"""
+    import numpy as np
+    ys, yl = luminance(shown), luminance(light)
+    mask = (ys > 0.005) & (ys < 0.6) & (yl > 0.002)
+    if mask.sum() < 1000:
+        return 9.0
+    r = np.log2(ys[mask] / yl[mask])
+    return float(np.median(np.abs(r - np.median(r))))
+
+
+def view_phase(folder, planned):
+    """each raw shot's view: HALO_LT2_VIEW=cycle:CYCLE steps one view every CYCLE frames from lt2's first frame and
+    the shots are at known seconds of the scenario's clock, a frame each 1/60 s (debug.frame_time), so one unknown,
+    the cycle's phase at the run's first shot (CYCLE x 8 frames), names every shot. It is the phase whose none views
+    match the lt2 run's pictures best (match_spread), summed over the run's cameras. Returns {camera index: {view:
+    shot path}} and the evidence"""
+    count, first = len(planned["scenes"]), planned["views"][0]
+    spreads = []
+    for j in range(count):
+        shown = png_light(folder / "lt2" / "shots" / f"at{j}.png")
+        spreads.append([match_spread(shown, halves_light(folder / "raw" / "shots" / f"at{j * len(VIEWS) + k}.rgba16f"))
+                        for k in range(len(VIEWS))])
+
+    def views_at(phase, j):
+        frames = [round(60 * (planned["views"][j * len(VIEWS) + k] - first)) for k in range(len(VIEWS))]
+        return [((f + phase) // CYCLE) % len(VIEWS) for f in frames]
+    totals = []
+    for phase in range(CYCLE * len(VIEWS)):
+        named = [views_at(phase, j) for j in range(count)]
+        totals.append(sum(spreads[j][named[j].index(0)] if 0 in named[j] else 9.0 for j in range(count)))
+    phase = min(range(len(totals)), key=lambda p: totals[p])
+    # (the next phase that names another shot the none view of some camera)
+    chosen = [views_at(phase, j).index(0) for j in range(count)]
+    rivals = [totals[p] for p in range(len(totals))
+              if [views_at(p, j).index(0) if 0 in views_at(p, j) else -1 for j in range(count)] != chosen]
+    rival = min(rivals) if rivals else None
+    out = {j: {VIEWS[v]: folder / "raw" / "shots" / f"at{j * len(VIEWS) + k}.rgba16f"
+               for k, v in enumerate(views_at(phase, j))} for j in range(count)}
+    say(f"lt2_classic_drift: {folder.name}: the views' phase {phase} (the none views off the lt2 pictures by "
+        f"{totals[phase]:.3f} summed, the best other naming's {rival})")
+    # (decided by 0.03 at least: the none view matches to about 0.01 a camera, the nearest lane view by 0.04 or more
+    # in one camera of the run at least)
+    if rival is not None and not totals[phase] + 0.03 <= rival:
+        raise SystemExit(f"lt2_classic_drift: {folder}: the views' order is not clear ({spreads})")
+    return out, {"phase": phase, "spread": round(totals[phase], 4), "rival": rival,
+                 "cameras": [[round(x, 3) for x in row] for row in spreads]}
+
+
+def bakes_whole(log, bsps):
+    """the ticks (1/30 s) at which an lt2 run's log says a bake became whole or was read whole from the cache, one
+    a BSP the run visits: [] when fewer than its BSPs (the shots of the BSPs after it would show a bake under way)"""
+    import re
+    tick, found = 0, []
+    for line in Path(log).read_text(errors="replace").splitlines():
+        m = re.search(r"network test: tick (\d+)", line)
+        if m:
+            tick = int(m.group(1))
+        elif "lt2 bake: whole" in line or ("lt2 bake:" in line and "texels read from" in line):
+            found.append(tick)
+    return found if len(found) >= bsps else []
+
+
+def measure_level(folder):
+    import numpy as np
+    from PIL import Image
+    planned = json.loads((folder / "plan.json").read_text())
+    bsps = []
+    for cam in planned["cams"]:
+        if not bsps or bsps[-1] != cam[0]:
+            bsps.append(cam[0])
+    for run in ("lt2", "raw"):
+        ticks = bakes_whole(folder / run / "halo.log", len(bsps))
+        say(f"lt2_classic_drift: {folder.name} {run}: bakes whole at ticks {ticks or 'NOT ALL'}"
+            f" (first shots at {planned['main'][0] * 30:.0f})")
+    results = {}
+    phases, evidence = view_phase(folder, planned)
+    for index, name in enumerate(planned["scenes"]):
+        scene = SCENES.get(name, {})
+        classic_png = folder / "classic" / "shots" / f"at{index}.png"
+        lt2_png = folder / "lt2" / "shots" / f"at{index}.png"
+        raw = [folder / "raw" / "shots" / f"at{index * len(VIEWS) + k}.rgba16f" for k in range(len(VIEWS))]
+        if not classic_png.exists() or not lt2_png.exists() or not all(p.exists() for p in raw):
+            results[name] = {"missing": True}
+            continue
+        c, l2 = png_light(classic_png), png_light(lt2_png)
+        views = {view: halves_light(path) for view, path in phases[index].items()}
+        light = views["none"]
+        e1 = neutral(light)
+        h, w = luminance(c).shape
+        # the overlay (the PRACTICE mark): pixels classic and lt2 draw alike, not black
+        overlay = (np.abs(c - l2).max(axis=-1) < 1e-6) & (luminance(c) > 0.002)
+        # the sky: pixels every lane's view draws alike, the vis view's hashed hues too (lt2 lights none of them and
+        # finds no triangle there; a surface no lane lights still shows its triangle's hue in the vis view), not black
+        terms = [views[t] for t in ("vis",) + TERMS]
+        spread = np.max([np.abs(t - terms[0]).max(axis=-1) for t in terms[1:]], axis=0)
+        sky = (spread < 1e-3 * np.maximum(luminance(terms[0]), 1e-3) + 1e-5) & (luminance(light) > 0.002) & ~overlay
+        valid = ~overlay
+        regions = {"frame": valid, "sky": sky & valid, "rest": ~sky & valid}
+        for row in range(3):
+            for col in range(4):
+                cell = np.zeros((h, w), bool)
+                cell[row * h // 3:(row + 1) * h // 3, col * w // 4:(col + 1) * w // 4] = True
+                regions[f"r{row}c{col}"] = cell & valid
+        variants = {"lt2": l2, "lt2_e1": e1, "lt2_raw": light}
+        numbers = {}
+        for region, mask in regions.items():
+            numbers[region] = {v: region_numbers(c, img, mask) for v, img in variants.items()}
+            if numbers[region]["lt2"] is None:
+                continue
+            # (each lane's share of the lanes' light: the still, direct and reflect views' luminance over their sum;
+            # the movers view is a share itself at the structure's pixels, not light, so it is left out)
+            parts = {t: float(luminance(views[t])[mask].mean()) for t in ("still", "direct", "reflect")}
+            total = sum(parts.values())
+            numbers[region]["terms"] = {t: round(v / total, 3) if total > 1e-6 else None for t, v in parts.items()}
+        # the exposure the lt2 run showed: lt2 over lt2 at exposure 1 where both are mid-tones (no shoulder)
+        y2, ye = luminance(l2), luminance(e1)
+        mid = valid & ~sky & (ye > 0.01) & (ye < 0.5) & (y2 > 0.01) & (y2 < 0.5)
+        exposure = float(np.median(np.log2(y2[mid] / ye[mid]))) if mid.sum() > 100 else None
+        shoulder = float((light.max(axis=-1)[valid] >= 0.8).mean())
+        results[name] = {"scene": scene, "regions": numbers, "exposure_stops": exposure,
+                         "views_check": {"phase": evidence["phase"], "spreads": evidence["cameras"][index],
+                                         "none": str(phases[index]["none"].name)},
+                         "past_shoulder": round(shoulder, 4), "classic_clipped":
+                         round(float((c.max(axis=-1)[valid] >= 0.99).mean()), 4)}
+        # the side-by-side: classic | lt2 | lt2 at exposure 1 | the difference in stops (lt2 against classic)
+        stops = np.log2(luminance(l2) + EPS) - np.log2(luminance(c) + EPS)
+        t = np.clip(stops / 3.0, -1, 1)
+        diff = np.stack([np.where(t > 0, t, 0), np.zeros_like(t), np.where(t < 0, -t, 0)], -1)
+        diff = diff * 0.85 + 0.15 * np.minimum(luminance(c), 1)[..., None]
+        diff[overlay] = 0.0
+        tiles = [Image.open(classic_png).convert("RGB"), Image.open(lt2_png).convert("RGB"),
+                 Image.fromarray((255 * np.clip(srgb_encoded(e1), 0, 1)).astype(np.uint8)),
+                 Image.fromarray((255 * np.clip(diff, 0, 1)).astype(np.uint8))]
+        captions = ["classic", "lt2 (default)", "lt2, exposure 1", "lt2 / classic: red brighter, blue darker (3 stops full)"]
+        side = Image.new("RGB", (w * 4, h + 28))
+        from PIL import ImageDraw
+        draw = ImageDraw.Draw(side)
+        for k, tile in enumerate(tiles):
+            side.paste(tile, (k * w, 28))
+            draw.text((k * w + 8, 8), captions[k], fill=(255, 255, 255))
+        frame = numbers["frame"]["lt2"]
+        draw.text((8, h + 4 - 20), f"{name}: lt2 {frame['stops']:+.2f} stops", fill=(255, 255, 0))
+        side.save(folder.parent.parent / f"{name}.png")
+        terms_side = Image.new("RGB", (w * 4, h))
+        for k, term in enumerate(TERMS):
+            terms_side.paste(Image.fromarray((255 * np.clip(srgb_encoded(views[term]), 0, 1)).astype(np.uint8)),
+                             (k * w, 0))
+        terms_side.save(folder.parent.parent / f"{name}_terms.jpg", quality=88)
+    return results
+
+
+def measure(args):
+    out = Path(args.out).expanduser()
+    results = {}
+    for folder in sorted((out / "raw").iterdir()):
+        if (folder / "plan.json").exists():
+            results.update(measure_level(folder))
+    (out / "results.json").write_text(json.dumps(results, indent=1))
+    table = table_md(results)
+    (out / "table.md").write_text(table)
+    print(table)
+
+
+def table_md(results):
+    """the table of each scene's surfaces (the frame less the sky and the overlay): lt2 against classic in stops
+    and what makes it (exposure: lt2 over lt2 at exposure 1; tone map: at exposure 1 over the raw light; bake: the
+    raw light over classic, which with the three adds up to lt2's), its contrast, chroma, hue and levels, the lanes'
+    shares of the raw light; then the sky's, and each scene's 4x3 grid of lt2's and the raw light's stops"""
+    lines = ["| Scene | Place | lt2 (stops) | exposure | tone map | bake | bake rms | contrast | chroma | hue | "
+             "black c/l2 | p5 c/l2 | p95 c/l2 | still/direct/reflect |", "|" + "---|" * 14]
+    grids = []
+    for name, r in results.items():
+        if r.get("missing"):
+            lines.append(f"| {name} | (missing) |" + " |" * 12)
+            continue
+        f = r["regions"]["rest"] if r["regions"]["rest"]["lt2"] else r["regions"]["frame"]
+        l2, e1, raw = f["lt2"], f["lt2_e1"], f["lt2_raw"]
+        hue = "" if l2["hue"] is None else f"{l2['hue']:+.0f}"
+        terms = f.get("terms") or {}
+        share = "/".join(f"{100 * (terms.get(t) or 0):.0f}" for t in ("still", "direct", "reflect"))
+        lines.append(f"| {name} | {r['scene'].get('place', '')} | {l2['stops']:+.2f} | "
+                     f"{l2['stops'] - e1['stops']:+.2f} | {e1['stops'] - raw['stops']:+.2f} | {raw['stops']:+.2f} | "
+                     f"{raw['rms']:.2f} | "
+                     f"{l2['contrast']:+.2f} | x{l2['chroma']:.2f} | {hue} | "
+                     f"{l2['black'][0]:.0f}/{l2['black'][1]:.0f} | {l2['p5'][0]:.0f}/{l2['p5'][1]:.0f} | "
+                     f"{l2['p95'][0]:.0f}/{l2['p95'][1]:.0f} | {share} |")
+        sky = r["regions"]["sky"]["lt2"]
+        grid = [f"{name} (lt2 | raw, stops; unlit by lt2 {sky['stops']:+.2f} over {sky['pixels']} px)" if sky else
+                f"{name} (lt2 | raw, stops; nothing unlit by lt2)"]
+        for row in range(3):
+            cells = [r["regions"][f"r{row}c{col}"] for col in range(4)]
+            grid.append("  " + " ".join(f"{c['lt2']['stops']:+5.2f}" if c["lt2"] else "   - " for c in cells) +
+                        "  |  " + " ".join(f"{c['lt2_raw']['stops']:+5.2f}" if c["lt2_raw"] else "   - "
+                                           for c in cells))
+        grids.append("\n".join(grid))
+    return "\n".join(lines) + "\n\n```\n" + "\n\n".join(grids) + "\n```\n"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--rig-doors", help=argparse.SUPPRESS)
+    sub = parser.add_subparsers(dest="command")
+    p = sub.add_parser("doors")
+    p.add_argument("level")
+    p.add_argument("--host", default=HOST)
+    p.add_argument("--most-radius", type=float, default=6.0)
+    for name in ("shoot", "all"):
+        p = sub.add_parser(name)
+        p.add_argument("--build", required=True)
+        p.add_argument("--out", required=True)
+        p.add_argument("--levels")
+        p.add_argument("--host", default=HOST)
+        p.add_argument("--seconds", type=float, default=115)
+        p.add_argument("--parallel", type=int, default=1, help="levels at once (each plays two runs at once)")
+        p.add_argument("--warm", type=float, default=0, help="first an lt2 run that holds each BSP this many "
+                       "seconds, for bakes the timeline does not finish (a50, c10: 75)")
+        p.add_argument("--warm-seconds", type=float, default=300, help="the warm run's limit in real seconds")
+    p = sub.add_parser("measure")
+    p.add_argument("--out", required=True)
+    p = sub.add_parser("survey")
+    p.add_argument("level")
+    p.add_argument("--build", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--host", default=HOST)
+    p.add_argument("--bsps", help="only these BSPs' thresholds")
+    p.add_argument("--extra", help="more cameras: \"bsp x y z yaw pitch;...\"")
+    p.add_argument("--no-doors", action="store_true")
+    p.add_argument("--most-radius", type=float, default=6.0)
+    p.add_argument("--seconds", type=float, default=115)
+    args = parser.parse_args()
+    if args.rig_doors:
+        return rig_doors(args.rig_doors)
+    if args.command == "doors":
+        for p in doors(args.level, args.host, args.most_radius):
+            print(json.dumps(p), "->", door_cameras(p))
+    elif args.command == "survey":
+        survey(args)
+    elif args.command == "shoot":
+        shoot(args)
+    elif args.command == "measure":
+        measure(args)
+    elif args.command == "all":
+        shoot(args)
+        measure(args)
+    else:
+        parser.print_help()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
