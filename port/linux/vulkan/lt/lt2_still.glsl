@@ -27,10 +27,11 @@
 // met a back face more than half the time is inside the sealed structure: never read.
 //
 // The lane's row of the uniforms (pass.lane[LT2_LANE_STILL]): x 1 once the bake is whole (xgpu_vulkan_lt2_bake_ready),
-// y its texels, z the structure's mesh it is of (the vis's and a hit's mesh record), w 1 while a whole bake is under way
-// (every texel sampled by the still image's dispatch: its first pass made in its first frame, or its start seeded from
-// the means shown) or a file is unpacked this frame: its means so far, which the still image shows till it is whole
-// (lt2_still_shown; the other readers wait for x).
+// y its texels, z the structure's mesh it is of (the vis's and a hit's mesh record), w bit 0 while a whole bake is under
+// way (every texel sampled by the still image's dispatch: its first pass made in its first frame, or its start seeded
+// from the means shown) or a file is unpacked this frame: its means so far, which the still image shows till it is
+// whole (lt2_still_shown; the other readers wait for x); w bit 1 the still light anchored to the BSP's lightmaps
+// (HALO_LT2_ANCHOR, on unless 0: lt2_still_anchor_on, below).
 
 #ifndef LT2_STILL_GLSL
 #define LT2_STILL_GLSL
@@ -258,7 +259,7 @@ bool lt2_still_ready(uint mesh)
 // bounces as its rounds add them): never a level dark a frame while its bake runs
 bool lt2_still_shown(uint mesh)
 {
-    return (pass.lane[LT2_LANE_STILL].x != 0u || pass.lane[LT2_LANE_STILL].w != 0u) &&
+    return (pass.lane[LT2_LANE_STILL].x != 0u || (pass.lane[LT2_LANE_STILL].w & 1u) != 0u) &&
         mesh == pass.lane[LT2_LANE_STILL].z && mesh != 0u;
 }
 
@@ -308,6 +309,181 @@ bool lt2_still_sun_at(uint mesh, uint triangle, vec3 bary, int sun, out float vi
         return false;
     visibility = clamp(still.seen[sun], 0.0, 1.0);
     return true;
+}
+
+// ---------- the anchor: the still light held to the BSP's own lightmaps (docs/lt2.md, lane C)
+//
+// The art's light is the lightmaps': Halo's makers lit each surface with them, and classic draws them (the lightmap
+// pass, rasterizer_xbox_environment.c's _lightmap_draw: the page's texel, bilinear, times the material colour and the
+// bump's incident shading, in Halo's gamma). The bake is the same still light computed again, and it drifts from them
+// (docs/lt2-findings.md, "Drift from classic"). So the still light at a structure pixel is classic's light there, the
+// lightmap's times its incident shading, times the detail the bake has and the lightmap cannot hold:
+//     still = lightmap x incident shading x bake(pixel) / bake low-passed over the lightmap's texel there
+// the ratio in luminance (the colour the lightmap's alone) at the triangle's interpolated normal, averaging to 1 over a
+// lightmap texel: the bake's sharp shadows, nothing of its level or tint. The bump's response is classic's own, the
+// incident shading (lt2_still_incident: the lightmap pass's lerp(1, dot(bump, incident), v0.a)), not the bake's at the
+// shaded normal on top of it (the two together answered the bump twice). The suns are in the lightmaps (the tool's
+// direct light), so the low-pass holds the bake's suns by their baked visibility and lane F's suns traced at the pixel
+// (at the interpolated normal) are taken in the same ratio (LT2_IMAGE_STILL_ANCHOR's rgb, the lightmap times its
+// incident shading over the low-pass, which lane F multiplies its suns' luminance by), never added on top; nor the
+// changing lights the lightmap holds (lane D's LT2_LIGHT_FLAG_LIGHTMAP: the fixtures lit live). Units: the compose
+// takes the light as E / pi and the albedo as
+// (material colour x texture)^2.2, and classic's pixel is lightmap x incident shading x material colour x texture in
+// Halo's gamma, so the lightmap's light in the compose's linear space is (its texel x its incident shading) ^2.2: at
+// exposure 1 an anchored pixel is classic's.
+
+// (the material record's lightmap slot: xgpu_stream.h's struct xgpu_world_rt_material, word 14)
+#define LT2_STILL_MATERIAL_LIGHTMAP 14u
+// the low-pass's least (E / pi) and the most the lightmap may be brighter than it (8 stops) for the ratio to be
+// trusted; past either, the lightmap alone. The ratio's most: a pixel at most 3 stops over its texel's mean
+#define LT2_ANCHOR_FLOOR 1.0e-6
+#define LT2_ANCHOR_RANGE 256.0
+#define LT2_ANCHOR_MOST 8.0
+// lane C's own slot 1: the anchor's image (xgpu_vulkan_lt2_bake.c's): rgb the lightmap's light (its incident shading
+// in) over the low-pass at a structure pixel, a 1 where the pixel is anchored, 0 not
+#define LT2_IMAGE_STILL_ANCHOR (LT2_IMAGE_OWN_STILL + 1)
+
+bool lt2_still_anchor_on()
+{
+    return (pass.lane[LT2_LANE_STILL].w & 2u) != 0u;
+}
+
+// a triangle's lightmap page: its texture slot, its size in texels and its corners' lightmap coordinates (the
+// vertices' fifth word, two signed 16-bit values over 32767: world_rt.c's lightmap_uv); false where it has none: no
+// page, or the slot's texels not in the hit set (its texture the stand-in, not the page's size)
+bool lt2_still_lightmap_page(uint mesh, uint triangle, out uint slot, out vec2 size, out vec2 uv[3])
+{
+    slot = 0u;
+    size = vec2(0.0);
+    uv[0] = uv[1] = uv[2] = vec2(0.0);
+    uint record = mesh << 2;
+    uint corners = table.words[record], attributes = table.words[record + 1u], materials = table.words[record + 2u];
+    if (mesh == 0u || attributes == 0u)
+        return false;
+    uint material = (table.words[materials + (triangle >> 1)] >> ((triangle & 1u) << 4)) & 0xFFFFu;
+    slot = table.words[HIT_MATERIALS + (material << 4) + LT2_STILL_MATERIAL_LIGHTMAP];
+    if (slot == 0u || slot >= HIT_TEXTURES)
+        return false;
+    uint page = table.words[pass.scene_at.x + slot * 2u];
+    ivec2 texels = textureSize(hit_textures[nonuniformEXT(slot)], 0);
+    if (page == 0u || texels.x != int(page & 0xFFFFu) || texels.y != int(page >> 16) || texels.x < 2 || texels.y < 2)
+        return false;
+    size = vec2(texels);
+    for (int c = 0; c < 3; c++)
+    {
+        uint packed = table.words[attributes + 6u * table.words[corners + triangle * 3u + uint(c)] + 4u];
+        uv[c] = vec2(float(int(packed << 16) >> 16), float(int(packed) >> 16)) / 32767.0;
+    }
+    return true;
+}
+
+// the page's light at lightmap coordinates st, E / pi in the compose's linear space: its texel as the lightmap pass
+// samples it (bilinear, clamped to the page), ^2.2
+vec3 lt2_still_lightmap_sample(uint slot, vec2 size, vec2 st)
+{
+    st = clamp(st, 0.5 / size, vec2(1.0) - 0.5 / size);
+    vec3 t = textureLod(hit_textures[nonuniformEXT(slot)], st, 0.0).rgb;
+    return pow(clamp(t, vec3(0.0), vec3(1.0)), vec3(2.2));
+}
+
+// the lightmap's light at barycentrics bary (1 - u - v, u, v) of a triangle; false none
+bool lt2_still_lightmap_at(uint mesh, uint triangle, vec3 bary, out vec3 e)
+{
+    e = vec3(0.0);
+    uint slot;
+    vec2 size, uv[3];
+    if (!lt2_still_lightmap_page(mesh, triangle, slot, size, uv))
+        return false;
+    e = lt2_still_lightmap_sample(slot, size, bary.x * uv[0] + bary.y * uv[1] + bary.z * uv[2]);
+    return !any(isnan(e)) && !any(isinf(e));
+}
+
+// the lightmap pass's incident shading at barycentrics bary (1 - u - v, u, v) of a triangle, for a receiver of shaded
+// (bump-mapped) normal shaded: what classic multiplies the lightmap's texel by in Halo's gamma, ^2.2 for the compose's
+// linear space (rasterizer_xbox_environment.c's _lightmap_draw with lightmap_incident_radiosity_enabled, the default:
+// combiner 0 the bump's dot with the incident direction's cube, combiner 1's alpha (1 - v0.a) + v0.a max(dot, 0)), from
+// its vertex shader's inputs (program 16: oT3 the lightmap vertex's incident radiosity vector normalized, oD0.w its
+// length squared) as the vertices' flags carry them (xgpu_stream.h's XGPU_WORLD_RT_VERTEX_INCIDENT_*), interpolated as
+// the raster interpolates them. The texel holds the light at the triangle's normal, its cosine in (lt_sun_k.c's fit),
+// and classic darkens it again by how far the bump turns from the light's dominant direction: flat ground under a sun
+// that is not overhead shows less than its texel. 1 where the vertices have none (a model's, no lightmap vertex)
+float lt2_still_incident(uint mesh, uint triangle, vec3 bary, vec3 shaded)
+{
+    uint record = mesh << 2;
+    uint corners = table.words[record], attributes = table.words[record + 1u];
+    if (mesh == 0u || attributes == 0u)
+        return 1.0;
+    float a = 0.0;
+    vec3 d = vec3(0.0);
+    for (int c = 0; c < 3; c++)
+    {
+        uint f = table.words[attributes + 6u * table.words[corners + triangle * 3u + uint(c)] + 5u];
+        float squared = float((f >> 1) & 255u) / 255.0;
+        if (squared > 0.0)
+            d += bary[c] * lt2_unfold(vec2(float((f >> 9) & 2047u), float((f >> 20) & 2047u)) * (2.0 / 2047.0) - 1.0);
+        a += bary[c] * squared;
+    }
+    if (!(a > 0.0) || !(dot(d, d) > 0.0))
+        return 1.0;
+    float shading = mix(1.0, clamp(dot(shaded, normalize(d)), 0.0, 1.0), clamp(a, 0.0, 1.0));
+    return isnan(shading) ? 1.0 : pow(shading, 2.2);
+}
+
+// the bake's whole still light at a point of a triangle for a receiver of normal n (its lamps, every bounce, the suns'
+// direct light by their baked visibility), its luminance, E / pi: the anchor's low-pass's measure; false none
+bool lt2_still_flat_at(uint triangle, vec2 bary, vec3 n, out float light)
+{
+    light = 0.0;
+    Lt2Still s;
+    vec3 e, lamps;
+    if (!lt2_bake_read(triangle, bary, false, s) || !lt2_still_shaded(s, n, n, e, lamps))
+        return false;
+    light = dot(e + lt2_still_sun_light(s.seen, n, n), vec3(0.2126, 0.7152, 0.0722));
+    return !isnan(light) && !isinf(light);
+}
+
+// the bake's light low-passed over the lightmap's texel at barycentrics bary of a triangle of the bake's structure
+// (centre: the bake's flat light there, as lt2_still_flat_at has it): a tent a texel wide each way along the page's
+// texel axes (taps half a texel apart, weights 1 2 1, those off the triangle left out), where the bake's lattice is
+// finer than the page; else the bake itself, which is then no finer than the lightmap. The texel's axes in
+// barycentrics: the inverse of the triangle's lightmap coordinates' Jacobian
+float lt2_still_low_pass(uint triangle, vec3 bary, vec3 n, float centre, vec2 size, vec2 uv[3])
+{
+    vec2 e1 = (uv[1] - uv[0]) * size, e2 = (uv[2] - uv[0]) * size;
+    float det = e1.x * e2.y - e2.x * e1.y;
+    uint word = table.words[table.words[LT2_BAKE_HEADER] + triangle];
+    float r = float(word & LT2_BAKE_MOST_R);
+    if (!(abs(det) > 1.0e-8) || !(r > 0.0))
+        return centre;
+    vec2 du = vec2(e2.y, -e1.y) / det, dv = vec2(-e2.x, e1.x) / det;
+    // (the page's texel across the lattice's cells: a cell is 1 / r of the barycentrics)
+    if (max(length(du), length(dv)) * r <= 1.5)
+        return centre;
+    float sum = 4.0 * centre, weights = 4.0;
+    for (int j = -1; j <= 1; j++)
+        for (int i = -1; i <= 1; i++)
+        {
+            if (i == 0 && j == 0)
+                continue;
+            vec2 b = bary.yz + 0.5 * (float(i) * du + float(j) * dv);
+            float light;
+            if (b.x < 0.0 || b.y < 0.0 || b.x + b.y > 1.0 || !lt2_still_flat_at(triangle, b, n, light))
+                continue;
+            float w = float((2 - abs(i)) * (2 - abs(j)));
+            sum += w * light;
+            weights += w;
+        }
+    return sum / weights;
+}
+
+// the anchored still light at a hit of the structure (a probe's ray's): the lightmap's light there, E / pi, which
+// holds every still light (the lamps, the bounces, the suns' direct); else (the anchor off, no page) the bake's whole
+// still light (lt2_still_whole_at). False where neither holds it
+bool lt2_still_anchored_at(uint mesh, uint triangle, vec3 bary, vec3 n, vec3 s, out vec3 e)
+{
+    if (lt2_still_anchor_on() && mesh == pass.lane[LT2_LANE_STILL].z && lt2_still_lightmap_at(mesh, triangle, bary, e))
+        return true;
+    return lt2_still_whole_at(mesh, triangle, bary, n, s, e);
 }
 
 #endif

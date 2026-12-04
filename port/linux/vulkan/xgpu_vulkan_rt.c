@@ -76,6 +76,8 @@ this file: xgpu_vulkan_rt_create).
 Render thread alone, as the core.
 */
 
+#include "xgpu.h"
+#include "xgpu_spirv.h"
 #include "xgpu_stream.h"
 #include "xgpu_vulkan.h"
 #include "xgpu_vulkan_lt.h"
@@ -2195,10 +2197,33 @@ uint32_t xgpu_vulkan_rt_store_lattice(uint32_t most, uint64_t *made);
 int xgpu_vulkan_rt_store_info(uint32_t *mesh, uint32_t *triangles, uint64_t hash[2]);
 int xgpu_vulkan_rt_store_emitters(float (*out)[16], int most);
 uint32_t xgpu_vulkan_rt_store_texels_in(const float (*boxes)[2][3], int count, uint32_t *list, uint32_t most);
+void xgpu_vulkan_rt_store_lightmaps(uint32_t *pages, uint32_t *loaded);
 
 uint32_t xgpu_vulkan_rt_store_lattice(uint32_t most, uint64_t *made)
 {
 	return rt_store_make(most, made);
+}
+
+/* the lightmap pages the engine named (their sizes sent: a slot a page)
+into pages, and of them those whose texels the hit set holds (its slot's
+view a texture's, not the stand-in) into loaded: the pages lt2's anchor
+reads (lt/lt2_still.glsl's lt2_still_lightmap_page) */
+void xgpu_vulkan_rt_store_lightmaps(uint32_t *pages, uint32_t *loaded)
+{
+	VkImageView stand_in = rt.stand_in ? xgpu_vulkan_image_view(rt.stand_in) : VK_NULL_HANDLE;
+	uint32_t slot;
+
+	*pages = *loaded = 0;
+	if (!rt.ready)
+		return;
+	for (slot = 1; slot < SCENE_TEXTURE_SLOTS; slot++)
+	{
+		if (!rt.lightmap_sizes[slot])
+			continue;
+		(*pages)++;
+		if (rt.texture_views[slot] && rt.texture_views[slot] != stand_in)
+			(*loaded)++;
+	}
 }
 
 /* (FNV-1a, 64 bits, over words: two of them from two bases, the key's) */
@@ -2250,7 +2275,17 @@ int xgpu_vulkan_rt_store_info(uint32_t *mesh, uint32_t *triangles, uint64_t hash
 	rt_store_hash_words(hash, rt.hit_words + corners, count * 3u);
 	rt_store_hash_words(hash, rt.hit_words + materials, (count + 1u) / 2u);
 	rt_store_hash_words(hash, rt.hit_words + positions, vertices * 3u);
-	rt_store_hash_words(hash, rt.hit_words + attributes, vertices * 6u);
+	/* (each vertex's attributes, its flags' bitangent bit alone: the
+	incident radiosity in the rest is the lightmap's shading, not the bake's
+	light, xgpu_stream.h's XGPU_WORLD_RT_VERTEX_INCIDENT_*) */
+	for (t = 0; t < vertices; t++)
+	{
+		uint32_t words[6];
+
+		memcpy(words, rt.hit_words + attributes + t * 6u, sizeof(words));
+		words[5] &= XGPU_WORLD_RT_VERTEX_BITANGENT_NEGATIVE;
+		rt_store_hash_words(hash, words, 6u);
+	}
 	rt_store_hash_words(hash, rt.hit_words + rt.hit_words[RT_STORE_HEADER], count);
 	rt_store_hash_words(hash, rt.hit_words + RT_STORE_HEADER + 2u, 2u);
 	for (t = 0; t < count; t++)
@@ -6024,6 +6059,168 @@ static void rt_changes_publish(void)
 const struct scene_changes *xgpu_vulkan_rt_changes(void)
 {
 	return rt.ready ? &rt.changes : NULL;
+}
+
+/* ---------- what "ray_traced" ambient occlusion's history starts again
+about (#1429): the objects its rays can meet that moved, posed otherwise,
+came or went since the frame before, each as a sphere about where it was
+and one about where it is (its mesh's bounding sphere, a skinned one's at
+rest given room for its pose), found by the instances' object, mesh and
+kind from one frame's list to the next; xgpu_spirv.c's
+world_ao_history_changed reads them */
+#define RT_AO_KEYS 8192u
+struct rt_ao_key
+{
+	uint32_t owner, mesh, kind, pad;
+	float sphere[4];
+	uint64_t frame;
+};
+static struct
+{
+	struct rt_ao_key keys[2][RT_AO_KEYS];
+	int current, made;
+	uint64_t serial;
+	float spheres[XGPU_WORLD_AO_CHANGES][4];
+	int count;
+} rt_ao;
+
+static uint32_t rt_ao_hash(uint32_t owner, uint32_t mesh, uint32_t kind)
+{
+	uint32_t h = owner * 0x9E3779B1u ^ (mesh + 0x7F4A7C15u) * 0x85EBCA77u ^ kind * 0xC2B2AE3Du;
+
+	return (h ^ (h >> 15)) & (RT_AO_KEYS - 1u);
+}
+
+static void rt_ao_sphere(const float sphere[4], int *count)
+{
+	if (*count < 0)
+		return;
+	if (*count >= XGPU_WORLD_AO_CHANGES)
+	{
+		*count = -1;
+		return;
+	}
+	memcpy(rt_ao.spheres[*count], sphere, sizeof(rt_ao.spheres[0]));
+	rt_ao.spheres[*count][3] += XGPU_WORLD_AO_RAY_REACH + XGPU_WORLD_AO_RAY_BIAS;
+	(*count)++;
+}
+
+int xgpu_vulkan_rt_ao_changes(const float (**spheres)[4])
+{
+	struct rt_ao_key *was, *now;
+	uint32_t index, slot;
+	int count = 0;
+
+	*spheres = (const float (*)[4])rt_ao.spheres;
+	if (!rt.ready)
+		return 0;
+	if (rt_ao.made && rt_ao.serial == xgpu_vulkan_serial())
+		return rt_ao.count;
+	was = rt_ao.keys[rt_ao.current];
+	now = rt_ao.keys[rt_ao.current ^ 1];
+	memset(now, 0, sizeof(rt_ao.keys[0]));
+	for (index = 0; index < rt.given_count; index++)
+	{
+		const struct xgpu_world_ao_instance *given = &rt.given[index];
+		const struct rt_mesh *mesh = given->mesh < XGPU_STREAM_WORLD_AO_MESHES ? rt.meshes[given->mesh] : NULL;
+		const float (*t)[4] = given->transform;
+		float sphere[4], scale = 0.0f;
+		struct rt_ao_key *key;
+		uint32_t axis, probe;
+
+		/* (the objects the occlusion's rays meet, not the structure) */
+		if (!mesh || !(given->kind & XGPU_SPIRV_RT_MASK_AO) || (given->kind & XGPU_WORLD_AO_INSTANCE_STRUCTURE))
+			continue;
+		for (axis = 0; axis < 3; axis++)
+		{
+			sphere[axis] = t[axis][0] * mesh->centre[0] + t[axis][1] * mesh->centre[1] + t[axis][2] * mesh->centre[2] +
+				t[axis][3];
+			scale = fmaxf(scale, t[0][axis] * t[0][axis] + t[1][axis] * t[1][axis] + t[2][axis] * t[2][axis]);
+		}
+		sphere[3] = mesh->radius * sqrtf(scale);
+		if (mesh->skinned)
+			sphere[3] = sphere[3] * 1.5f + 0.5f;
+		/* (its key this frame; one already there, its object's other
+		instance of the same mesh, a sphere about both) */
+		slot = rt_ao_hash(given->owner, given->mesh, given->kind);
+		for (probe = 0; probe < RT_AO_KEYS; probe++)
+		{
+			key = &now[(slot + probe) & (RT_AO_KEYS - 1u)];
+			if (!key->frame || (key->owner == given->owner && key->mesh == given->mesh && key->kind == given->kind))
+				break;
+		}
+		if (probe == RT_AO_KEYS)
+		{
+			count = -1;
+			break;
+		}
+		if (key->frame)
+		{
+			float far = 0.0f;
+
+			for (axis = 0; axis < 3; axis++)
+				far += (key->sphere[axis] - sphere[axis]) * (key->sphere[axis] - sphere[axis]);
+			key->sphere[3] = fmaxf(key->sphere[3], sqrtf(far) + sphere[3]);
+			key->pad ^= given->pad;
+			continue;
+		}
+		key->owner = given->owner;
+		key->mesh = given->mesh;
+		key->kind = given->kind;
+		key->pad = given->pad;
+		memcpy(key->sphere, sphere, sizeof(sphere));
+		key->frame = 1;
+	}
+	/* (each key against the frame before's: moved more than the cascades'
+	stamp (0.005 wu), posed otherwise, new; and those gone) */
+	for (index = 0; rt_ao.made && count >= 0 && index < RT_AO_KEYS; index++)
+	{
+		const struct rt_ao_key *key = &now[index];
+		const struct rt_ao_key *old = NULL;
+		uint32_t probe, axis;
+		float far = 0.0f;
+
+		if (!key->frame)
+			continue;
+		slot = rt_ao_hash(key->owner, key->mesh, key->kind);
+		for (probe = 0; probe < RT_AO_KEYS; probe++)
+		{
+			const struct rt_ao_key *each = &was[(slot + probe) & (RT_AO_KEYS - 1u)];
+
+			if (!each->frame)
+				break;
+			if (each->owner == key->owner && each->mesh == key->mesh && each->kind == key->kind)
+			{
+				old = each;
+				break;
+			}
+		}
+		if (old)
+		{
+			for (axis = 0; axis < 3; axis++)
+				far += (old->sphere[axis] - key->sphere[axis]) * (old->sphere[axis] - key->sphere[axis]);
+			((struct rt_ao_key *)old)->frame = 2;
+			if (far <= 0.005f * 0.005f && fabsf(old->sphere[3] - key->sphere[3]) <= 0.005f && old->pad == key->pad)
+				continue;
+			rt_ao_sphere(old->sphere, &count);
+		}
+		rt_ao_sphere(key->sphere, &count);
+	}
+	for (index = 0; rt_ao.made && count >= 0 && index < RT_AO_KEYS; index++)
+	{
+		if (was[index].frame == 1)
+			rt_ao_sphere(was[index].sphere, &count);
+	}
+	for (index = 0; index < RT_AO_KEYS; index++)
+	{
+		if (now[index].frame)
+			now[index].frame = 1;
+	}
+	rt_ao.current ^= 1;
+	rt_ao.made = 1;
+	rt_ao.serial = xgpu_vulkan_serial();
+	rt_ao.count = count;
+	return count;
 }
 
 uint32_t xgpu_vulkan_rt_instance_flags(uint32_t given, uint32_t *object)

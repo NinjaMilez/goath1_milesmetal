@@ -151,7 +151,8 @@ void main()
                 n = dot(n, view) < 0.0 ? -n : n;
                 shaded = dot(shaded, view) < 0.0 ? -shaded : shaded;
             }
-            has_light = (pass.lane[LT2_LANE_MOVERS].w & 2u) == 0u && lt2_probe_harmonics(at, shaded, harmonics);
+            // (held to the lightmap under each probe: the game lights an object by the lightmap below it)
+            has_light = (pass.lane[LT2_LANE_MOVERS].w & 2u) == 0u && lt2_probe_harmonics_as(at, shaded, true, harmonics);
         }
     }
     // (the block's counts are floats: d3d8_device.c's halo_world_ao_window)

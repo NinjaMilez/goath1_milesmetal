@@ -11,21 +11,22 @@
 
 // the still light about the point p for a receiver of normal n as the probes' harmonics (blended), into h; false
 // where the grid has none there. The finer cascade where p is well inside it, blended into the coarser over its last
-// cells
-bool lt2_probe_harmonics(vec3 p, vec3 n, out Lt2Harmonics h)
+// cells. held: each probe held to the lightmap under it (lt2_probes_cascade_as: an object's own light, lane G's movers);
+// else as filled (the air's, the reflections', the effects': light the lightmap's level is not the measure of)
+bool lt2_probe_harmonics_as(vec3 p, vec3 n, bool held, out Lt2Harmonics h)
 {
     h = Lt2Harmonics(vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0));
     if (!lt2_probes_live())
         return false;
     Lt2Harmonics fine, coarse;
     float fine_weight, coarse_weight;
-    bool has_fine = lt2_probes_cascade(0, p, n, fine, fine_weight);
+    bool has_fine = lt2_probes_cascade_as(0, p, n, held, fine, fine_weight);
     if (has_fine && fine_weight >= 1.0)
     {
         h = fine;
         return true;
     }
-    bool has_coarse = lt2_probes_cascade(1, p, n, coarse, coarse_weight);
+    bool has_coarse = lt2_probes_cascade_as(1, p, n, held, coarse, coarse_weight);
     if (has_fine && has_coarse)
         h = lt2_harmonics_mix(coarse, fine, fine_weight);
     else if (has_fine)
@@ -33,6 +34,11 @@ bool lt2_probe_harmonics(vec3 p, vec3 n, out Lt2Harmonics h)
     else if (has_coarse)
         h = coarse;
     return has_fine || has_coarse;
+}
+
+bool lt2_probe_harmonics(vec3 p, vec3 n, out Lt2Harmonics h)
+{
+    return lt2_probe_harmonics_as(p, n, false, h);
 }
 
 // the still light at the point p for a receiver of normal n, E / pi, from the probe grid into e; false where the grid

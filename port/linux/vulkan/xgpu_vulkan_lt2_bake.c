@@ -113,6 +113,11 @@ uint32_t xgpu_vulkan_rt_store_texels_in(const float (*boxes)[2][3], int count, u
 int xgpu_vulkan_rt_store_still(uint64_t hash[2], float (*boxes)[2][3], int most, int reset);
 int xgpu_vulkan_rt_store_still_entries(uint64_t *signatures, float (*boxes)[2][3], int most);
 float xgpu_vulkan_rt_timestamp_period(void);
+void xgpu_vulkan_rt_store_lightmaps(uint32_t *pages, uint32_t *loaded);
+/* the anchor's image (lane C's own slot 1, lt/lt2_still.glsl's LT2_IMAGE_STILL_ANCHOR): rgb the lightmap over the
+bake's light low-passed to the lightmap's texel at a structure pixel, by which lane F's suns are anchored; a 1 where
+anchored, 0 not */
+#define LT2_IMAGE_STILL_ANCHOR (LT2_IMAGE_OWN_STILL + 1)
 
 /* the bake's version (a change of what a texel holds or how it is made:
 the disk cache's files of another are not read). 6: the ray scene's objects
@@ -234,7 +239,11 @@ static struct
 	double frame_gpu_ms;
 	/* the buffers (the texels and the list the lattice's size, the lamps at their most) */
 	struct xgpu_vulkan_buffer *texels, *lamps, *list;
-	struct xgpu_vulkan_image *still, *direction;
+	struct xgpu_vulkan_image *still, *direction, *anchor;
+	/* the still light anchored to the BSP's lightmap (HALO_LT2_ANCHOR, 1
+	unless "0"); the lightmap pages named and loaded as last logged */
+	int anchor_on;
+	uint32_t anchor_pages, anchor_loaded;
 	/* the lattice: its making's number, texels, mesh, triangles, the hash
 	of what it is of */
 	uint64_t made;
@@ -352,6 +361,10 @@ static void lt2_bake_settings(void)
 	bake.slice_most = LT2_BAKE_SLICE_MOST;
 	bake.slice = (float)lt2_bake_setting("HALO_LT2_BAKE_SLICE", LT2_BAKE_SLICE, LT2_BAKE_SLICE_LEAST,
 		LT2_BAKE_SLICE_MOST);
+	given = getenv("HALO_LT2_ANCHOR");
+	bake.anchor_on = !(given && *given && atoi(given) == 0);
+	host_logf(HOST_LOG_INFO, "vulkan: lt2 still: anchored to the lightmaps %s (HALO_LT2_ANCHOR)",
+		bake.anchor_on ? "on" : "off");
 	given = getenv("HALO_LT2_BAKE_MS");
 	bake.budget_ms = given && atof(given) > 0.0 ? (float)atof(given) : LT2_BAKE_BUDGET_MS;
 	given = getenv("HALO_LT2_BAKE_FRAME_MS");
@@ -1407,6 +1420,21 @@ void xgpu_vulkan_lt2_bake_begin(struct xgpu_vulkan_lt2_frame *frame)
 	bake.present = 0;
 	bake.ready_shown = 0;
 	lt2_bake_settings();
+	/* (w's bit 1: the still light anchored to the lightmaps, lt/lt2_still.glsl's lt2_still_anchor_on) */
+	row[3] = bake.anchor_on ? 2u : 0u;
+	if (bake.anchor_on)
+	{
+		uint32_t pages, loaded;
+
+		xgpu_vulkan_rt_store_lightmaps(&pages, &loaded);
+		if (pages != bake.anchor_pages || loaded != bake.anchor_loaded)
+		{
+			host_logf(HOST_LOG_INFO, "vulkan: lt2 still: %u of %u lightmap pages loaded for the anchor", loaded,
+				pages);
+			bake.anchor_pages = pages;
+			bake.anchor_loaded = loaded;
+		}
+	}
 	if (sky)
 		xgpu_vulkan_lt2_set_image(frame, LT2_IMAGE_SKY, sky);
 	/* (no lattice this frame (no structure in its scene: a load's frames):
@@ -1595,13 +1623,13 @@ a buffer a submission has read is renamed by a write, a whole copy) */
 	still image shows its means so far, lt/lt2_still.glsl's lt2_still_shown,
 	every texel of them sampled) */
 	row[3] = (uint32_t)(bake.present && (bake.loading == 2 || ((bake.state == LT2_BAKE_STARTING ||
-		bake.state == LT2_BAKE_BAKING) && !bake.list_mode)));
+		bake.state == LT2_BAKE_BAKING) && !bake.list_mode))) | (bake.anchor_on ? 2u : 0u);
 }
 
 void xgpu_vulkan_lt2_still_draw(struct xgpu_vulkan_lt2_frame *frame)
 {
 	uint32_t groups[3];
-	int written[2] = { LT2_IMAGE_STILL, LT2_IMAGE_STILL_DIRECTION };
+	int written[3] = { LT2_IMAGE_STILL, LT2_IMAGE_STILL_DIRECTION, LT2_IMAGE_STILL_ANCHOR };
 
 	if (bake.present && bake.texels && bake.lamps && bake.list)
 	{
@@ -1680,14 +1708,16 @@ void xgpu_vulkan_lt2_still_draw(struct xgpu_vulkan_lt2_frame *frame)
 
 	bake.still = xgpu_vulkan_lt2_image(bake.still, XGPU_VULKAN_FORMAT_RGBA16F, frame->width, frame->height);
 	bake.direction = xgpu_vulkan_lt2_image(bake.direction, XGPU_VULKAN_FORMAT_RGBA16F, frame->width, frame->height);
-	if (!bake.still || !bake.direction)
+	bake.anchor = xgpu_vulkan_lt2_image(bake.anchor, XGPU_VULKAN_FORMAT_RGBA16F, frame->width, frame->height);
+	if (!bake.still || !bake.direction || !bake.anchor)
 		return;
 	xgpu_vulkan_lt2_set_image(frame, LT2_IMAGE_STILL, bake.still);
 	xgpu_vulkan_lt2_set_image(frame, LT2_IMAGE_STILL_DIRECTION, bake.direction);
+	xgpu_vulkan_lt2_set_image(frame, LT2_IMAGE_STILL_ANCHOR, bake.anchor);
 	groups[0] = (uint32_t)(frame->rectangle[2] - frame->rectangle[0] + 7) / 8;
 	groups[1] = (uint32_t)(frame->rectangle[3] - frame->rectangle[1] + 7) / 8;
 	groups[2] = 1;
-	if (xgpu_vulkan_lt2_dispatch(frame, "lt2_still.comp", groups, NULL, 0, written, 2))
+	if (xgpu_vulkan_lt2_dispatch(frame, "lt2_still.comp", groups, NULL, 0, written, 3))
 		frame->still = bake.still;
 }
 
