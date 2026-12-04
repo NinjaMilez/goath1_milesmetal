@@ -7514,7 +7514,8 @@ static void world_ao_pass_declare(struct module *m, struct world_ao_pass_state *
 	members[3] = members[0];
 	members[4] = m->t_iv4;
 	members[5] = m->t_v4;
-	members[6] = block_array(m, 1 + XGPU_WORLD_AO_CHANGES);
+	if (rays)
+		members[6] = block_array(m, 1 + XGPU_WORLD_AO_CHANGES);
 	block = type_struct(m, rays ? 7 : 6, members);
 	decorate(m, block, DECORATION_BLOCK, 0, NULL);
 	member_decorate(m, block, 0, DECORATION_OFFSET, 0);
