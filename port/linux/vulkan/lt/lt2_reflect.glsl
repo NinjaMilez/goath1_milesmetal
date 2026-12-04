@@ -25,8 +25,9 @@
 // - its hit's material: lt/material.glsl's evaluation (an environment or a model shader, at the ray cone's
 //   footprint), else the hit table's approximate reading (lt/indirect.glsl's hit_material_approximate, copied);
 // - its light: the still light on the structure (the BSP's lightmap there times its incident shading, as lane C's
-//   anchored still light: every still light, the suns' direct with it; the bake's where it has none, with no ray), the probes' on an object (lt2_probe_at; the structure's too where the bake holds none of
-//   it) with the suns' direct light by one shadow ray each, its emission and glow, and the changing lights lane D
+//   anchored still light: every still light, the suns' direct with it; the bake's where it has none, with no ray),
+//   the probes' on an object (lt2_probe_at; the structure's too where the bake holds none of it) with the suns'
+//   direct light by one shadow ray each, its emission and glow, and the changing lights lane D
 //   lists there (at most 6, a shadow ray each: lt2_changing_at);
 // - a ray that meets nothing: the sky map's radiance along it (lt/sky.glsl's, read from LT2_IMAGE_SKY).
 // The transparent surfaces the ray passes tint what it brings back (lt/e1.frag's candidate_through), and the frame's
