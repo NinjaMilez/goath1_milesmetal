@@ -1122,6 +1122,11 @@ struct scene_changes;
 uint32_t xgpu_vulkan_rt_instance_flags(uint32_t given, uint32_t *object);
 uint32_t xgpu_vulkan_rt_lightmap_size(uint32_t slot, uint32_t *width, uint32_t *height);
 const struct scene_changes *xgpu_vulkan_rt_changes(void);
+/* "ray_traced" ambient occlusion's history (#1429): this frame's spheres
+(centre, radius: the rays' reach about the objects they meet that moved,
+were posed otherwise, came or went since the frame before), their count
+(at most XGPU_WORLD_AO_CHANGES; -1 more: every texel's) */
+int xgpu_vulkan_rt_ao_changes(const float (**spheres)[4]);
 /* the scene's own kernels' pipelines made (a map's preparation) */
 void xgpu_vulkan_rt_prepare(void);
 /* the loading screen's state (xgpu_vulkan_loading): with the game's first

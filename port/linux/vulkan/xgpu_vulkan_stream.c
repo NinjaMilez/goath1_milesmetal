@@ -520,10 +520,12 @@ static struct
 	struct xgpu_vulkan_pipeline_description filter;
 	struct xgpu_vulkan_image *filtered;
 	int filter_said;
-	/* (the history's texels the rays' pass's, which hold their length and
-	the objects' distance: xgpu_spirv.c's world_ao_history_pack; the other
-	pass reads only its own) */
+	/* (the history's texels the rays' pass's, which hold their length:
+	xgpu_spirv.c's world_ao_history_pack; the other pass reads only its
+	own) and the objects changed this frame (xgpu_vulkan_rt_ao_changes) */
 	int history_rays;
+	const float (*changes)[4];
+	int change_count;
 	/* the window's depth target the pre-pass began from (its depth copied
 	into the pre-pass's at the BEGIN of a walk played twice), whose depth
 	the pre-pass's is copied back into at the END: prepass_prime_begin (0:
@@ -7484,6 +7486,12 @@ static void prepass_draw(const struct draw_input *input)
 /* the pass's triangle over a rectangle of the occlusion's image, reading
 the inputs, the history (the last pass's occlusion; the filter's, this
 one's) and the occlusion's set */
+/* (the rays' pass's changes after the struct: xgpu_spirv.c's
+WORLD_AO_PASS_CHANGES_OFFSET, within the uniforms' range) */
+_Static_assert(sizeof(struct xgpu_world_ao_pass) == 176 + 16 * XGPU_WORLD_CASCADES, "the AO pass's changes' offset");
+_Static_assert(sizeof(struct xgpu_world_ao_pass) + 16 * (1 + XGPU_WORLD_AO_CHANGES) <= 192 * 16,
+	"the AO pass's changes within its uniforms");
+
 static void prepass_pass_draw(struct xgpu_vulkan_image *into, const int32_t rectangle[4],
 	const struct xgpu_world_ao_pass *uniforms, const struct xgpu_vulkan_pipeline_description *pass,
 	struct xgpu_vulkan_image *history)
@@ -7514,6 +7522,16 @@ static void prepass_pass_draw(struct xgpu_vulkan_image *into, const int32_t rect
 		return;
 	memset(bytes, 0, 192 * 16);
 	memcpy(bytes, uniforms, sizeof(*uniforms));
+	/* (the rays' pass's: after them, the objects changed, their count and
+	spheres: xgpu_spirv.c's WORLD_AO_PASS_CHANGES) */
+	if (pass == &prepass.rays)
+	{
+		float *changes = (float *)((unsigned char *)bytes + sizeof(*uniforms));
+
+		changes[0] = (float)prepass.change_count;
+		if (prepass.change_count > 0)
+			memcpy(changes + 4, prepass.changes, (size_t)prepass.change_count * 4u * sizeof(float));
+	}
 	draw.constants = draw.uniforms;
 	memset(&dynamic, 0, sizeof(dynamic));
 	dynamic.viewport[0] = dynamic.scissor[0] = rectangle[0];
@@ -7969,7 +7987,10 @@ static void stream_world_ao_prepass(void *context, const struct xgpu_stream_worl
 				/* (with its filter, which reads its texels for the surfaces) */
 				if (prepass.rays_shader && xgpu_vulkan_pipeline_ready(&prepass.rays) && prepass.filter_shader &&
 					xgpu_vulkan_pipeline_ready(&prepass.filter) && xgpu_vulkan_rt_build())
+				{
 					pass = &prepass.rays;
+					prepass.change_count = xgpu_vulkan_rt_ao_changes(&prepass.changes);
+				}
 				else
 					uniforms.history[3] = 1.0f;
 				/* (said as it begins and stops) */
