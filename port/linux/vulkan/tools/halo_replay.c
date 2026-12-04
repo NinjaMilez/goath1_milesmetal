@@ -180,6 +180,7 @@ static const struct host_render_replay_platform vulkan_platform =
 	.frame_statistics = vulkan_frame_statistics,
 	.read_target = xgpu_vulkan_stream_read,
 	.read_halves = xgpu_vulkan_stream_read_halves,
+	.lt2_baked = xgpu_vulkan_lt2_bake_ready,
 	.ids_begin = xgpu_vulkan_stream_ids_begin,
 	.ids_draw = vulkan_ids_draw,
 	.ids_read = xgpu_vulkan_stream_ids_read,

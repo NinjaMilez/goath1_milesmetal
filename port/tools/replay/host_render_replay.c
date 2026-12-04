@@ -4079,6 +4079,8 @@ static void serve_rt_frames(struct text *text, const struct request *request)
 {
 	const char *directory = request_string(request, "dir"), *error = NULL;
 	int qoi = request_qoi(request), first = 1, halves = request_true(request, "halves");
+	/* (a hold ended once the bake is whole: tools/lt2_classic_drift.py's bake, made before the measured frames) */
+	int until_baked = request_true(request, "until_baked") && platform->lt2_baked, baked = 0;
 	int inline_reply = request_true(request, "inline") || !directory, compress = request_true(request, "compress");
 	double number, count = 30, held = 0, warm = SEEK_WHOLE_FRAMES, last = 20, every = 0, started = seconds_now();
 	struct rt_measure measure;
@@ -4161,6 +4163,11 @@ static void serve_rt_frames(struct text *text, const struct request *request)
 			pixels = hold_play(n, k, wanted || measured, &width, &height);
 		if (ring->error)
 			error = "the stream stopped";
+		if (until_baked && k < plays && platform->lt2_baked())
+		{
+			baked = 1;
+			plays = k;
+		}
 		if (!pixels)
 		{
 			if (!error && (wanted || measured))
@@ -4231,6 +4238,8 @@ static void serve_rt_frames(struct text *text, const struct request *request)
 		return;
 	}
 	TEXT(text, "]");
+	if (until_baked)
+		text_printf(text, ",\"baked\":%s,\"baked_at\":%u", baked || platform->lt2_baked() ? "true" : "false", plays);
 	rt_measure_json(text, &measure, request);
 	text_printf(text, ",\"width\":%u,\"height\":%u,\"ms\":%.1f}", measure.width, measure.height,
 		(seconds_now() - started) * 1000.0);

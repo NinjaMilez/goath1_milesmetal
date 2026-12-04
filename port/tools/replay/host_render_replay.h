@@ -185,6 +185,10 @@ struct host_render_replay_platform
 	half floats (rt_frames' "halves": display.hdr's back buffer before the
 	display's encoding, the light past 1.0 kept) */
 	uint16_t *(*read_halves)(uint32_t target, uint32_t *width, uint32_t *height);
+	/* Debug (NULL: none): nonzero once the ray-traced lighting's bake is
+	whole for the scene played (made, or read from its cache): rt_frames'
+	"until_baked" ends a hold there */
+	int (*lt2_baked)(void);
 	/* The ID buffer (NULL: none). ids_begin: the frame about to be played
 	(the render thread, before its first record) keeps one for the target it
 	presents, of depth draws a pixel; ids_draw: what the backend is
