@@ -508,11 +508,15 @@ occlusion (1: a vec4 a texel, each 2x2 block's nearest pixel's at a quarter
 of the pixels: the occlusion, the distance, the normal octahedral). Their bindings:
 XGPU_SPIRV_WORLD_AO_PASS_*. options: subgroups and ray_queries alone (the
 occlusion's rays through the ray-traced scene: the pass's history[3] 2).
-FALSE if out of memory. */
+FALSE if out of memory. The filter (2): "ray_traced"'s occlusion (at
+XGPU_SPIRV_WORLD_AO_PASS_HISTORY) averaged over the 3x3 texels about each
+of the same surface, what the surfaces read; the pass's own stay the
+history. */
 enum
 {
 	XGPU_SPIRV_WORLD_AO_VERTEX,
 	XGPU_SPIRV_WORLD_AO_OCCLUSION,
+	XGPU_SPIRV_WORLD_AO_FILTER,
 };
 BOOL xgpu_spirv_world_ao_pass(int pass, const struct xgpu_spirv_options *options, struct xgpu_spirv_module *module);
 
