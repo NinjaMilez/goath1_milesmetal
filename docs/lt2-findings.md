@@ -211,3 +211,183 @@ The compose reads lt2's light at the lighting's resolution and upsamples it at i
 - Radeon 8060S, 1440p, one 60 s run: p50 17.22 -> 16.91, mean 17.32 -> 17.09 (p90 18.57 -> 19.03, one run).
   Kernels: scale_up's 1.51 ms gone, the compose's 1.36 -> 1.72 ms (it does the upsample's walk now). The frame
   gains about a quarter of the kernel sum: scale_up overlapped other work.
+
+## Drift from classic (step 0, 2026-12-04)
+
+Step 0 of making lt2 look like Halo: how far lt2 is from the classic look today, per scene and per region, and
+what makes it. Measured only; nothing of lt2 changed. The aim (the maintainer's): lt2 is the original's light
+terms, times what each light reaches, plus bounce; with shadows and bounce off it is the original. GOAT Classic
+(`display.dynamic_lights` not `"enhanced"`), measured against the Xbox at 1.1/255 mean on a30, is the reference.
+
+### What lt2 is today (read from the code)
+
+- **Still light** is baked again physically from the light sources, the sky and bounces. No lt2 kernel reads a
+  lightmap's colour (only its texel density). The compose replaces the lightmap passes with lt2's light times the
+  albedo plus emission. Nothing calibrates it to the lightmaps.
+- **Objects** are lit from probes the bake fills, not by the game's object lighting.
+- **Exposure:** `display.rt_auto_exposure` is on by default (-1 to +2 stops, partial adaptation, its key fitted to
+  b30's outdoor classic frames, `xgpu_hdr.h`), because lt2's interiors, lit by bounces alone, come out darker than
+  their lightmaps. The view is also tone mapped (Khronos PBR Neutral on SDR) whenever the ray-traced lighting is
+  on; the original has no tone map.
+- **Reflections** are traced and replace the cube map's term, scaled per level to the cube maps' mean brightness.
+  The maintainer has decided to keep them.
+- **Fog** is Halo's own parameters, modulated by the light.
+
+### How it was measured
+
+`tools/lt2_classic_drift.py` (its docstring has the details). Each level is played three times on omarchy at
+1280x720 (its Radeon 8060S, RADV: the 3090 there has no queue that presents), the campaign started, the AI erased,
+the script's camera held at each scene, a fixed frame time (1/60 s) and the rig's seed, so every run shoots the
+same game moment: **classic** (the menu setting off, rt2_clips.py's true classic settings), **lt2** (the menu
+setting on, everything else default: what players see, `HALO_RT_EXPOSURE_DEBUG` logging the exposure) and
+**raw** (lt2 with `debug.screenshot_halves`, which skips the tone map and with it the exposure: the light at
+exposure 1, as half floats, and `HALO_LT2_VIEW=cycle:16` with eight shots 16 frames apart at each camera: every
+lane's view from the same run). lt2 at exposure 1 with the tone map is the raw light through `hdr_neutral`,
+computed. The raw shots' views are named by the cycle's one unknown, its phase, chosen so that the none views
+match the lt2 run's pictures (to about 0.01 stops, every other naming 0.04 or more). lt2's bakes are shared
+through `HALO_LT2_BAKE_CACHE`; a50's bsp 2 (1137 lamps) and c10's bsp 0 (448) take longer than the timeline gives
+them (the bake takes at most 8 ms of GPU a frame, `LT2_BAKE_BUDGET_MOST_MS`, whatever `HALO_LT2_BAKE_MS` asks), so
+a warm lt2 run (`--warm 75`) baked them first; each lt2 and raw run's log was checked for every BSP's bake whole
+(or read whole) before its shots.
+
+Each lt2 variant is compared with classic in linear light (Rec. 709 luminance): the mean log2 ratio in stops
+(additive: lt2 = exposure + tone map + bake, exactly, over a region), its per-pixel rms, the contrast (the std of
+log2 luminance, lt2's less classic's), Oklab's chroma ratio and the hue shift of the mean colour, and the 0.5th
+(black), 5th and 95th percentiles as 8-bit sRGB values; over a 4x3 grid, the whole frame, the pixels lt2 leaves
+unlit (every view draws them alike: the sky, and on a50 the ground, below) and the rest. The text overlays (the
+PRACTICE mark, tutorial hints) are left out where classic and lt2 draw them alike.
+
+### Scenes
+
+| Scene | Level, BSP | Camera (x y z yaw pitch) | What |
+|---|---|---|---|
+| b30_door_in | b30, 0 | 6.0 20.2 11.2 180 -4 | inside the underground complex's entrance hall, facing the doorway (bsp 0's portal 174: sky cluster 32, skyless 24); its shut panel in front |
+| b30_door_out | b30, 0 | -4.1 20.2 11.2 0 -4 | in the doorway's outer frame looking into the hall, its lift at the far end |
+| b30_beach | b30, 0 | -73.0 16.0 3.4 50 -9 | the beach in daylight, a Pelican, the cliff (the outdoor daylight scene) |
+| a50_base_in | a50, 2 | 21.73 -16.38 -21.08 90 -4 | inside the Covenant base's red-lit antechamber (portal 35: skyless 72, sky 64), facing its door |
+| a50_base_out | a50, 2 | 21.73 -8.38 -21.08 270 -4 | outside it at night, facing the open door |
+| a10_cryo | a10, 0 | -62.25 1.2 0.91 15 -9 | the cryo bay, a hangar-sized lit room |
+| a10_corridor | a10, 1 | -7.02 -2.9 0.53 180 -4 | a ship corridor, ceiling lamps, a door at its end |
+| c10_swamp | c10, 0 | -138.0 -41.5 39.8 305 -6 | the swamp at night in fog and rain, from the player's start |
+| c10_facility | c10, 1 | -53.16 -6.05 2.86 0 -9 | the facility's first room below the swamp |
+| d40_dark | d40, 4 | -92.43 -5.21 8.11 300 -9 | a dark maintenance room under yellow ceiling lamps |
+
+The thresholds come from `lt2_classic_drift.py doors <level>` (the cluster portals between a sky cluster and a
+skyless one) and a classic survey of both sides (`survey`). c10's bsp 0 has none: its facility entrance shares
+the swamp's sky clusters, so c10 is the swamp and the facility's first room. a10's window rooms (bsps 4 and 6)
+could not be reached by `switch_bsp` after bsp 1, so a10 is the cryo bay and a corridor. a50's game stops drawing
+the script's camera from about 62 s, so its cameras come before.
+
+### Numbers
+
+The surfaces (the frame less the unlit pixels and the overlays). lt2 = exposure + tone map + bake, in stops: the
+exposure is lt2 over lt2 at exposure 1, the tone map lt2 at exposure 1 over the raw light, the bake the raw light
+over classic (lt2's own light, the bake and the direct and reflected light, against the lightmaps). "black",
+"p5" and "p95" are classic/lt2. The lanes' column is each view's share of the still, direct and reflect views'
+sum (the views do not add up to the picture: the reflect view is brighter alone than its part in it, so these
+are indications).
+
+| Scene | Place | lt2 (stops) | exposure | tone map | bake | bake rms | contrast | chroma | hue | black c/l2 | p5 c/l2 | p95 c/l2 | still/direct/reflect |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| a10_cryo | indoor | +0.12 | -0.00 | -0.00 | +0.12 | 1.49 | -0.75 | x0.85 |  | 0/4 | 2/7 | 109/80 | 45/2/53 |
+| a10_corridor | indoor | -0.02 | -0.04 | -0.00 | +0.02 | 1.50 | -0.49 | x0.88 | -4 | 1/6 | 10/17 | 104/79 | 41/4/54 |
+| a50_base_in | indoor | +0.20 | +0.90 | +0.00 | -0.70 | 1.90 | +0.14 | x1.38 | -49 | 1/4 | 4/8 | 53/112 | 1/0/98 |
+| a50_base_out | outdoor | +0.37 | +0.57 | +0.00 | -0.20 | 1.52 | -0.08 | x1.11 | -35 | 0/0 | 0/0 | 52/61 | 2/1/97 |
+| b30_door_in | indoor | +1.42 | +0.38 | +0.00 | +1.04 | 2.02 | -0.48 | x0.81 | +61 | 1/1 | 3/5 | 58/71 | 51/6/43 |
+| b30_door_out | threshold | +1.22 | +0.60 | +0.00 | +0.61 | 1.07 | +0.62 | x1.30 |  | 2/0 | 5/2 | 36/72 | 63/10/27 |
+| b30_beach | outdoor | -0.59 | -0.99 | -0.00 | +0.41 | 0.89 | -0.10 | x1.18 | -18 | 23/21 | 30/29 | 175/145 | 25/56/19 |
+| c10_swamp | outdoor | +1.26 | +0.88 | +0.00 | +0.38 | 0.62 | -0.04 | x1.40 | +16 | 6/15 | 8/19 | 52/74 | 35/32/34 |
+| c10_facility | indoor | +0.97 | +0.08 | -0.00 | +0.89 | 1.01 | -0.09 | x1.77 | -0 | 6/13 | 14/25 | 44/56 | 40/21/38 |
+| d40_dark | indoor | +0.23 | +0.77 | -0.00 | -0.53 | 1.10 | -0.31 | x0.89 |  | 8/8 | 11/19 | 60/52 | 52/20/28 |
+
+The exposure each lt2 run's log gave agrees (b30's beach -1.00 stops, the darker bound; the b30 hall +0.39 to
++0.46). The unlit pixels: b30's beach sky -1.00 stops (the exposure alone), a50_base_out's 27% of the frame +0.68.
+Each scene's 4x3 grid (lt2 | raw, stops; rows top to bottom), from `table.md`:
+
+```
+a10_cryo           +1.15 +1.34 +0.77 +0.87 | +1.13 +1.34 +0.78 +0.88
+                   +0.24 -0.61 -0.14 -0.37 | +0.25 -0.60 -0.13 -0.37
+                   -0.54 -1.18 -0.84 +0.72 | -0.53 -1.17 -0.83 +0.72
+a10_corridor       -0.55 +0.78 +1.02 -0.35 | -0.49 +0.80 +1.04 -0.31
+                   -0.63 -0.12 +0.33 -0.43 | -0.60 -0.08 +0.38 -0.38
+                   +0.62 -0.93 -0.66 +0.66 | +0.67 -0.88 -0.61 +0.71
+a50_base_in        +1.35 +1.15 +0.24 -1.09 | +0.47 +0.27 -0.65 -2.00
+                   +0.84 +0.61 +0.36 -0.10 | -0.07 -0.29 -0.55 -1.00
+                   +0.79 +0.21 -0.71 -1.21 | -0.12 -0.70 -1.62 -2.13
+a50_base_out       -0.28 +0.24 +0.73 +0.81 | -0.95 -0.41 +0.07 +0.15
+                   +0.09 -0.14 +0.83 +0.55 | -0.29 -0.75 +0.21 +0.21
+                   +0.65 +0.66 +0.64 +0.65 | -0.01 -0.01 -0.00 -0.00
+b30_door_in        -0.28 +2.37 +2.42 -0.20 | -0.66 +1.99 +2.04 -0.58
+                   +0.75 +2.57 +2.77 +0.24 | +0.38 +2.19 +2.38 -0.12
+                   +0.72 +2.73 +2.86 +0.12 | +0.33 +2.35 +2.47 -0.26
+b30_door_out       +1.41 +1.63 +1.42 +1.04 | +0.79 +1.02 +0.81 +0.42
+                   +1.50 +0.60 +0.82 +1.08 | +0.88 +0.03 +0.22 +0.46
+                   +1.80 +0.45 +1.49 +1.35 | +1.18 -0.08 +0.89 +0.73
+b30_beach          -1.00 -0.96 +0.19 -0.03 | +0.01 +0.04 +1.19 +0.96
+                   -0.73 -0.49 -1.40 -1.35 | +0.29 +0.50 -0.41 -0.36
+                   -0.46 -0.40 -0.43 -0.44 | +0.49 +0.60 +0.57 +0.56
+c10_swamp          +1.12 +1.35 +1.85 +1.27 | +0.18 +0.44 +0.85 +0.13
+                   +1.35 +1.55 +1.39 +1.10 | +0.61 +0.79 +0.52 +0.17
+                   +0.90 +0.96 +1.18 +1.07 | +0.06 +0.17 +0.43 +0.21
+c10_facility       +0.97 +0.51 +1.00 +1.35 | +0.90 +0.43 +0.93 +1.27
+                   +0.81 +0.69 +1.00 +1.05 | +0.73 +0.61 +0.94 +0.98
+                   +1.04 +1.08 +1.02 +1.08 | +0.97 +1.01 +0.95 +1.00
+d40_dark           +0.54 -0.36 -0.28 +0.27 | -0.23 -1.12 -1.00 -0.50
+                   +0.85 -0.33 -0.76 +0.46 | +0.08 -1.09 -1.51 -0.31
+                   +1.00 +0.03 +0.53 +0.86 | +0.23 -0.73 -0.25 +0.09
+```
+
+The pictures stay out of git, in `~/dev/lt2-baselines/2026-12-04/` on the maintainer's Mac: `<scene>.png` (classic |
+lt2 | lt2 at exposure 1 | lt2 over classic, red brighter and blue darker, 3 stops full), `<scene>_terms.jpg` (the
+still, direct, movers and reflect views at exposure 1), `results.json` (every region's numbers) and `table.md`.
+
+### Conclusions
+
+- **Indoors lt2 is 0 to +1.4 stops off classic (the mean over a scene's surfaces), outdoors -0.6 to +1.3.**
+  Indoors: a10 +0.1 and 0.0, a50 +0.2, d40 +0.2, c10's facility +1.0, b30's hall +1.4. Outdoors: b30's beach
+  -0.6, a50 +0.4, c10's swamp +1.3. The means hide most of it: the raw light's per-pixel rms against classic is
+  0.6 to 2.0 stops (1.3 on average), with cells of a 4x3 grid 1 to 2.5 stops apart within one frame (a10's cryo
+  bay +1.3 at the ceiling, -1.2 on the floor; a50's antechamber +0.5 to -2.1).
+- **What makes it**, averaged over the ten scenes: the exposure moves the surfaces by 0.52 stops (|mean|), the
+  tone map by 0.00 (PBR Neutral is the identity below 0.8 and under 2% of any scene's pixels reach it), the bake
+  (lt2's own light against the lightmaps) by 0.49, and by 1.3 rms pixel to pixel. As shares of the mean shifts,
+  about half exposure, half bake, nothing tone map; of the whole per-pixel difference the bake is most of it.
+- **The exposure and the bake often pull against each other, and where they do not they add.** In a50, d40 and
+  on the beach the exposure (+0.9, +0.8, -1.0) cancels most of the bake's mean (-0.7, -0.5, +0.4): the exposure
+  hides a bake that is too dark (a50, d40) or too bright (the beach) on average, not its shape. In b30's hall and
+  doorway and c10's swamp the bake is already brighter than the lightmaps (+1.0, +0.6, +0.4) and the exposure
+  lifts it further (+0.4, +0.6, +0.9): those come out 1.2 to 1.4 stops brighter than classic. The exposure's
+  stated reason (interiors lit by bounces alone come out darker) holds only for a50 and d40 here; b30's and c10's
+  interiors bake brighter than their lightmaps, a10's as bright.
+- **The bake flattens and desaturates Halo's interiors.** Contrast is lower indoors (a10 -0.75 and -0.49, b30
+  -0.48, d40 -0.31 stops of log std), the black level and the 5th percentile rise (a10 0 to 4 and 2 to 7, c10 6
+  to 13) and the 95th falls (a10 109 to 80): the lightmaps' pools of light and dark become an even fill. Colour:
+  the lightmaps' tints are lost (a10 x0.85, b30's hall x0.81 and its green turns teal, +61 degrees; d40's yellow
+  lamps' pools x0.89 and the lamp faces pink-white), or a cold cast is added (c10 x1.4 and x1.8, blue; a50 red
+  toward purple, -35 to -49 degrees). This is the bake (the raw light shows it; the exposure is a gain).
+- **Reflections are a large part of lt2's interiors.** The reflect view is about half of the lanes' light in a10,
+  27 to 43% in b30 and nearly all of it on a50's Covenant metal, where the still light is 1 to 2% (the views do not add up
+  exactly, see above; the stock surfaces' mirror roughness, lane F's finding above, makes them sharp).
+- **Objects drop out.** The Covenant crates in b30's hall and the Covenant gear in c10's facility go near-black
+  under lt2 where classic lights them (blue in the difference pictures): the probe-lit movers.
+- **a50's canyon floor is not lit by lt2.** Every lane's view draws it alike and its raw light equals classic's
+  (the bottom row of a50_base_out: 0.00 stops raw, so +0.65 shown: the exposure alone over classic's lightmap).
+- **The classic side of c10's swamp lacks the glowing mushrooms and grass tufts lt2's draws** (a drawing
+  difference of the true-classic settings, not light): part of c10_swamp's +1.3 is them.
+- **Next:** with shadows and bounce off lt2 should reproduce classic, so the bake's departure (its mean and its
+  per-pixel shape) is the thing to fix, then whether an exposure is needed at all. The rerun below is the
+  regression check.
+
+### Rerunning it
+
+```sh
+python3 tools/lt2_classic_drift.py doors b30                    # a level's thresholds (camera sites)
+python3 tools/lt2_classic_drift.py survey b30 --build <ref> --out DIR   # classic pictures of both sides of each
+GOAT_RIG_ALLOW_LONG="a50's and c10's bakes need a warm run" \
+  python3 tools/lt2_classic_drift.py all --build <ref> --out ~/dev/lt2-baselines/<date> --parallel 2 --warm 75
+python3 tools/lt2_classic_drift.py measure --out ~/dev/lt2-baselines/<date>   # the numbers again from the shots
+```
+
+The numbers above are build 45994c1a6 (`all --parallel 2`, then `shoot --levels a50,c10 --warm 75` as their bakes
+were not whole at their shots, then `measure`): about 25 minutes on omarchy. `--warm` only matters where a bake is not in the rig's
+cache yet (`~/goat-rig/scratch/lt2-drift/bake`).
