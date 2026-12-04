@@ -823,6 +823,7 @@ def replay_level(args, level, names, home, key, work):
                     break
                 time.sleep(1)
         finally:
+            (Path(args.out).expanduser() / f"bake-{level}.log").write_text(service_log(svc))
             svc.close()
         ssh(args.host, f"touch {marker}")
         status["baked"] = round(time.monotonic() - started)
@@ -836,6 +837,8 @@ def replay_level(args, level, names, home, key, work):
         items.append((name, "lt2", n, whole))
         items += [(name, view, n, args.raw_warm) for view in RAW_VIEWS]
     logs = []
+    # (the replay makes only the last folder of a dir)
+    ssh(args.host, "mkdir -p " + " ".join(f"{home}/{work}/{level}/{name}/{view}" for name, view, _, _ in items))
 
     def worker(slot, share):
         svc = service(args.host, args.build, recording, env, slot)
@@ -860,6 +863,7 @@ def replay_level(args, level, names, home, key, work):
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.services) as pool:
         list(pool.map(worker, range(len(shares)), shares))
     log = "\n".join(logs)
+    (Path(args.out).expanduser() / f"replay-{level}.log").write_text(log)
     status.update({"read": log.count("texels read from"), "baked_live": log.count("lt2 bake: whole")})
     return planned, status
 
