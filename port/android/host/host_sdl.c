@@ -513,15 +513,17 @@ int host_sdl_poll_event(void *event)
 
 /* ---------- the keys and buttons held */
 
-/* the keys and mouse buttons held now, as each layer says (host_input.h: a
-bit each), for the guest's reading of its input (sdl_platform.c:
-input_held_take): SDL's state (SDL_GetKeyboardState, SDL_GetMouseState),
-made from its events, and the system's own (host_keys_read: macOS's,
-Windows's, the X server's), which a lost event does not leave held.
-keys[scancode] for count scancodes, buttons[button] by SDL's numbers for
-button_count; returns the layers read for the keys (bits 0-7), for the
-buttons (8-15), and the buttons the system's layers can say anything of
-(16-23, the left's bit 0). Read on the window's thread, as SDL is. */
+/* the keys and mouse buttons held now (host_input.h: a bit each), for the
+guest's reading of its input (sdl_platform.c: input_held_take): the
+system's own state (host_keys_read: macOS's, Windows's, the X server's; one,
+chosen as the game starts), which a lost event does not leave held and
+which the guest holds where there is one, and SDL's (SDL_GetKeyboardState,
+SDL_GetMouseState), made from its events, which it holds where there is
+none and otherwise compares. keys[scancode] for count scancodes,
+buttons[button] by SDL's numbers for button_count; returns the states read
+for the keys (bits 0-7), for the buttons (8-15), and the buttons the
+system's state can say anything of (16-23, the left's bit 0). Read on the
+window's thread, as SDL is. */
 uint32_t host_sdl_input_state(uint8_t *keys, int count, uint8_t *buttons, int button_count)
 {
 	int numkeys = 0, scancode, button;
