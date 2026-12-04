@@ -1127,8 +1127,17 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 	return value[0] != 0;
 }
 
+/* the index in goat.rows of the table's row an action is for: row, its
+place on the table (screen_action_row, from the first shown), or NONE for
+the chosen one */
+static short goat_action_index(short row, short first, short chosen)
+{
+	return row == NONE ? chosen : (short)(first + row);
+}
+
 /* an action of GOAT Settings' ("goat <what>"; row: the table's row it is
-for, NONE for the chosen one): FALSE if it did nothing */
+for, its place on the table, NONE for the chosen one): FALSE if it did
+nothing */
 int pc_menu_goat_action(struct widget_instance *widget, struct event_record *event, char const *name, short row,
 	int *deleted)
 {
@@ -1275,7 +1284,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			goat_save(settings, event, &settings_deleted);
 		return TRUE;
 	}
-	listed = goat_row_at(row != NONE ? row : goat.chosen);
+	listed = goat_row_at(goat_action_index(row, goat.first, goat.chosen));
 	if (!listed)
 		return FALSE;
 	if (listed->bind_kind != GOAT_BIND_NONE)
