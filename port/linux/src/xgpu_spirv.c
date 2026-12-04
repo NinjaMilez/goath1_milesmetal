@@ -73,7 +73,7 @@ enum
 /* GLSL.std.450's instructions */
 enum
 {
-	GLSL_F_ABS = 4, GLSL_F_SIGN = 6, GLSL_ACOS = 17, GLSL_ATAN = 18, GLSL_ATAN2 = 25, GLSL_FLOOR = 8, GLSL_FRACT = 10, GLSL_SIN = 13, GLSL_COS = 14, GLSL_POW = 26, GLSL_EXP = 27, GLSL_EXP2 = 29,
+	GLSL_F_ABS = 4, GLSL_F_SIGN = 6, GLSL_ACOS = 17, GLSL_ATAN = 18, GLSL_ATAN2 = 25, GLSL_FLOOR = 8, GLSL_CEIL = 9, GLSL_FRACT = 10, GLSL_SIN = 13, GLSL_COS = 14, GLSL_POW = 26, GLSL_EXP = 27, GLSL_EXP2 = 29,
 	GLSL_LOG2 = 30, GLSL_SQRT = 31, GLSL_INVERSE_SQRT = 32, GLSL_F_MIN = 37, GLSL_F_MAX = 40, GLSL_F_CLAMP = 43,
 	GLSL_U_MIN = 38, GLSL_S_MIN = 39, GLSL_S_MAX = 42, GLSL_S_CLAMP = 45, GLSL_F_MIX = 46, GLSL_SMOOTH_STEP = 49, GLSL_LENGTH = 66, GLSL_CROSS = 68, GLSL_NORMALIZE = 69, GLSL_REFRACT = 72, GLSL_FIND_I_LSB = 73,
 	GLSL_PACK_SNORM_2X16 = 56, GLSL_PACK_HALF_2X16 = 58, GLSL_UNPACK_SNORM_2X16 = 60, GLSL_UNPACK_HALF_2X16 = 62,
@@ -8298,6 +8298,74 @@ static void world_ao_occlusion_main(struct module *m, struct world_ao_pass_state
 	selection_end(m, merge);
 }
 
+/* "ray_traced"'s filter (XGPU_SPIRV_WORLD_AO_FILTER): the occlusion's
+texels after the pass, each the weighted mean of the 3x3 about it of the
+same surface (by the history's distance and normal tests), what the
+surfaces read; the pass's own texels stay the history. Its rays are 4 a
+texel, turned each frame, so its history alone left each texel's own
+noise (#1429), which no temporal technique averages under SMAA, FXAA or
+none, as GLSL:
+
+ivec2 t = ivec2(gl_FragCoord.xy); vec4 c = texelFetch(occlusion, t, 0); out = c;
+if (c.y > 0.0) {
+  vec3 n = unfold(c.zw); float sum = 4.0 * c.x, total = 4.0;
+  (the pass's texels: low = floor(max(corners.xy, 0) / scale), high = min(ceil(corners.zw / scale), size) - 1)
+  for each d of the 8 about it: vec4 o = texelFetch(occlusion, clamp(t + d, low, high), 0);
+    if (o.y > 0.0 && abs(o.y - c.y) <= HISTORY_DISTANCE * c.y && dot(unfold(o.zw), n) >= HISTORY_NORMAL)
+      { float w = d.x == 0 || d.y == 0 ? 2.0 : 1.0; sum += w * o.x; total += w; }
+  out = vec4(sum / total, c.yzw);
+} */
+static void world_ao_filter_main(struct module *m, struct world_ao_pass_state *pass, unsigned int out)
+{
+	unsigned int at = op1(m, OP_CONVERT_F_TO_S, m->t_iv2, xy(m, load(m, m->t_v4, pass->frag_coord)));
+	unsigned int sampled = load(m, type_sampled_image(m, DIM_2D, FALSE, FALSE, TRUE), pass->history);
+	unsigned int image = op(m, OP_IMAGE, type_sampled_image(m, DIM_2D, FALSE, FALSE, FALSE), 1, &sampled);
+	unsigned int centre = world_ao_pixels_fetch(m, image, at), merge;
+
+	store(m, out, centre);
+	selection_begin(m, compare(m, OP_F_ORD_GREATER_THAN, extract(m, centre, 1), constant_float(m, 0.0f)), &merge);
+	{
+		unsigned int corners = op1(m, OP_CONVERT_S_TO_F, m->t_v4, world_ao_pass_vector(m, pass, WORLD_AO_PASS_CORNERS, 0));
+		unsigned int scale = splat(m, 2, ext2(m, GLSL_F_MAX, m->t_float, extract(m, world_ao_pass_vector(m, pass,
+			WORLD_AO_PASS_CAMERA, 3), 3), constant_float(m, 1.0f)));
+		unsigned int low = op1(m, OP_CONVERT_F_TO_S, m->t_iv2, ext1(m, GLSL_FLOOR, m->t_v2, fdiv(m, 2,
+			ext2(m, GLSL_F_MAX, m->t_v2, xy(m, corners), constant_splat(m, 2, 0.0f)), scale)));
+		unsigned int high = op2(m, OP_I_SUB, m->t_iv2, ext2(m, GLSL_S_MIN, m->t_iv2, op1(m, OP_CONVERT_F_TO_S, m->t_iv2,
+			ext1(m, GLSL_CEIL, m->t_v2, fdiv(m, 2, op(m, OP_VECTOR_SHUFFLE, m->t_v2, 4,
+			(unsigned int[]){ corners, corners, 2, 3 }), scale))), image_size(m, image, m->t_iv2)),
+			op(m, OP_COMPOSITE_CONSTRUCT, m->t_iv2, 2, (unsigned int[]){ constant_int(m, 1), constant_int(m, 1) }));
+		unsigned int distance = extract(m, centre, 1);
+		unsigned int n = world_ao_unfold(m, op(m, OP_VECTOR_SHUFFLE, m->t_v2, 4, (unsigned int[]){ centre, centre, 2, 3 }));
+		unsigned int sum = fmul(m, 1, extract(m, centre, 0), constant_float(m, 4.0f)), total = constant_float(m, 4.0f);
+		int dx, dy;
+
+		for (dy = -1; dy <= 1; dy++)
+		{
+			for (dx = -1; dx <= 1; dx++)
+			{
+				unsigned int near, same, weight;
+
+				if (!dx && !dy)
+					continue;
+				near = world_ao_pixels_fetch(m, image, ext3(m, GLSL_S_CLAMP, m->t_iv2, op2(m, OP_I_ADD, m->t_iv2, at,
+					op(m, OP_COMPOSITE_CONSTRUCT, m->t_iv2, 2, (unsigned int[]){ constant_int(m, dx), constant_int(m, dy) })),
+					low, high));
+				same = op2(m, OP_LOGICAL_AND, m->t_bool, op2(m, OP_LOGICAL_AND, m->t_bool,
+					compare(m, OP_F_ORD_GREATER_THAN, extract(m, near, 1), constant_float(m, 0.0f)),
+					compare(m, OP_F_ORD_LESS_THAN_EQUAL, ext1(m, GLSL_F_ABS, m->t_float, fsub(m, 1, extract(m, near, 1),
+					distance)), fmul(m, 1, constant_float(m, XGPU_WORLD_AO_HISTORY_DISTANCE), distance))),
+					compare(m, OP_F_ORD_GREATER_THAN_EQUAL, fdot(m, world_ao_unfold(m, op(m, OP_VECTOR_SHUFFLE, m->t_v2, 4,
+					(unsigned int[]){ near, near, 2, 3 })), n), constant_float(m, XGPU_WORLD_AO_HISTORY_NORMAL)));
+				weight = fselect(m, same, constant_float(m, dx && dy ? 1.0f : 2.0f), constant_float(m, 0.0f));
+				sum = fadd(m, 1, sum, fmul(m, 1, extract(m, near, 0), weight));
+				total = fadd(m, 1, total, weight);
+			}
+		}
+		store(m, out, construct4(m, fdiv(m, 1, sum, total), distance, extract(m, centre, 2), extract(m, centre, 3)));
+	}
+	selection_end(m, merge);
+}
+
 BOOL xgpu_spirv_world_ao_pass(int which, const struct xgpu_spirv_options *options, struct xgpu_spirv_module *module)
 {
 	struct module m;
@@ -8335,10 +8403,13 @@ BOOL xgpu_spirv_world_ao_pass(int which, const struct xgpu_spirv_options *option
 	}
 	module_begin(&m, EXECUTION_MODEL_FRAGMENT);
 	world_ao_declare(&m);
-	world_ao_pass_declare(&m, &pass, options->ray_queries);
+	world_ao_pass_declare(&m, &pass, which != XGPU_SPIRV_WORLD_AO_FILTER && options->ray_queries);
 	out = interface_variable(&m, m.t_v4, STORAGE_OUTPUT, 0, "world_ao_occlusion");
 	main_id = function_begin(&m);
-	world_ao_occlusion_main(&m, &pass, &state, out);
+	if (which == XGPU_SPIRV_WORLD_AO_FILTER)
+		world_ao_filter_main(&m, &pass, out);
+	else
+		world_ao_occlusion_main(&m, &pass, &state, out);
 	if (!module_end(&m, EXECUTION_MODEL_FRAGMENT, main_id, &state.locals, module))
 	{
 		free(state.locals.words);

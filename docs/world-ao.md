@@ -551,6 +551,16 @@ says why once in the log. Off by default.
   the cascades' reach. The dynamic objects' occlusion fields (the vehicles') are not walked: their meshes are traced.
   The facing was checked on the GPU: a box wound counterclockwise seen from outside, placed about the camera, shades
   nothing inside it unflipped and the floor inside it flipped (`HALO_VULKAN_RT_FLIP=1`).
+- **The filter** (#1429; `XGPU_SPIRV_WORLD_AO_FILTER`): 4 rays a texel, turned each frame, left each texel a noise
+  of its own that the history's fifth a frame only lessens, and under SMAA, FXAA or no anti-aliasing nothing after
+  it averages it away: a grain near bodies that boiled frame to frame. A second quarter-resolution pass after the
+  rays' writes each texel's occlusion as the mean of the 3x3 about it of the same surface (the history's distance
+  and normal tests; weights 4 at the centre, 2 at the sides, 1 at the corners), and the surfaces read that; the
+  rays' own texels stay the next frame's history, so the filter neither compounds nor lags. b40's BSP 8 with a
+  body a world unit from the camera (Radeon 8060S, 1920x1080, the held frame's last 21 plays): the pixels'
+  temporal standard deviation 0.190 to 0.129 levels of 255 on average, those above 1 level 1.22% to 0.18%, the
+  frame-to-frame difference 0.112 to 0.054; the mean picture within 0.1 level of before. Without its pipeline the
+  surfaces read the rays' texels as before.
 - **Measured** (RTX 4090, release, a10's start held still: fixed-step frames, offscreen, unpaced, windowed; the
   medians of 600-frame windows of `HALO_GPU_STATS`' GPU time a frame, and of `HALO_VULKAN_DRAW_TIMES=10`'s pass,
   `aofe`, in runs of their own):

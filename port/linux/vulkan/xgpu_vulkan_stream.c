@@ -513,6 +513,13 @@ static struct
 	VkShaderModule rays_shader;
 	struct xgpu_vulkan_pipeline_description rays;
 	int rays_drawn;
+	/* (and its filter, what the surfaces read in its place: the rays'
+	occlusion averaged over the 3x3 texels of the same surface, #1429;
+	xgpu_spirv.h's XGPU_SPIRV_WORLD_AO_FILTER) */
+	VkShaderModule filter_shader;
+	struct xgpu_vulkan_pipeline_description filter;
+	struct xgpu_vulkan_image *filtered;
+	int filter_said;
 	/* the window's depth target the pre-pass began from (its depth copied
 	into the pre-pass's at the BEGIN of a walk played twice), whose depth
 	the pre-pass's is copied back into at the END: prepass_prime_begin (0:
@@ -6938,6 +6945,20 @@ static int prepass_shaders(void)
 	}
 	prepass.rays = prepass.pass;
 	prepass.rays.pixel_shader = prepass.rays_shader;
+	/* (the rays' filter; without it the surfaces read the rays' texels as
+	they are) */
+	if (prepass.rays_shader && !prepass.filter_shader)
+	{
+		options.ray_queries = FALSE;
+		if (xgpu_spirv_world_ao_pass(XGPU_SPIRV_WORLD_AO_FILTER, &options, &module))
+		{
+			shader_dump("world_ao_filter", &module);
+			prepass.filter_shader = xgpu_vulkan_shader(module.words, module.count);
+			free(module.words);
+		}
+	}
+	prepass.filter = prepass.pass;
+	prepass.filter.pixel_shader = prepass.filter_shader;
 	return 1;
 }
 
@@ -6948,6 +6969,8 @@ static void prepass_prepare(void)
 	(void)xgpu_vulkan_pipeline_prepare(&prepass.pass);
 	if (prepass.rays_shader)
 		(void)xgpu_vulkan_pipeline_prepare(&prepass.rays);
+	if (prepass.filter_shader)
+		(void)xgpu_vulkan_pipeline_prepare(&prepass.filter);
 }
 
 static struct xgpu_vulkan_image *prepass_image(struct xgpu_vulkan_image *image, uint8_t format, uint32_t width,
@@ -7455,9 +7478,11 @@ static void prepass_draw(const struct draw_input *input)
 }
 
 /* the pass's triangle over a rectangle of the occlusion's image, reading
-the inputs and the occlusion's set */
+the inputs, the history (the last pass's occlusion; the filter's, this
+one's) and the occlusion's set */
 static void prepass_pass_draw(struct xgpu_vulkan_image *into, const int32_t rectangle[4],
-	const struct xgpu_world_ao_pass *uniforms, const struct xgpu_vulkan_pipeline_description *pass)
+	const struct xgpu_world_ao_pass *uniforms, const struct xgpu_vulkan_pipeline_description *pass,
+	struct xgpu_vulkan_image *history)
 {
 	struct xgpu_vulkan_dynamic_state dynamic;
 	struct xgpu_vulkan_draw draw;
@@ -7474,10 +7499,8 @@ static void prepass_pass_draw(struct xgpu_vulkan_image *into, const int32_t rect
 		draw.textures[stage].kind = XGPU_VULKAN_IMAGE_2D;
 		draw.textures[stage].sampler = prepass.sampler;
 	}
-	/* (the history, read where it is this window's; the distance-field
-	scene's cascades, linear) */
-	if (uniforms->history[0] != 0.0f)
-		draw.textures[XGPU_SPIRV_WORLD_AO_PASS_HISTORY].image = prepass.history;
+	/* (the history; the distance-field scene's cascades, linear) */
+	draw.textures[XGPU_SPIRV_WORLD_AO_PASS_HISTORY].image = history;
 	draw.textures[XGPU_SPIRV_WORLD_AO_PASS_CASCADES].image = xgpu_vulkan_world_ao_cascades_image();
 	draw.textures[XGPU_SPIRV_WORLD_AO_PASS_CASCADES].kind = XGPU_VULKAN_IMAGE_3D;
 	draw.textures[XGPU_SPIRV_WORLD_AO_PASS_CASCADES].sampler = prepass.linear;
@@ -7959,8 +7982,25 @@ static void stream_world_ao_prepass(void *context, const struct xgpu_stream_worl
 			else if (prepass.pixels && rectangle[2] > rectangle[0] && rectangle[3] > rectangle[1] &&
 				xgpu_vulkan_pipeline_ready(pass))
 			{
-				prepass_pass_draw(prepass.pixels, rectangle, &uniforms, pass);
-				xgpu_vulkan_world_ao_set_pixels(prepass.pixels);
+				/* (the history, read where it is this window's) */
+				prepass_pass_draw(prepass.pixels, rectangle, &uniforms, pass, uniforms.history[0] != 0.0f ?
+					prepass.history : NULL);
+				/* ("ray_traced": the surfaces read its filter's, where it is
+				made; the pass's texels stay the next one's history) */
+				if (pass == &prepass.rays && prepass.filter_shader && xgpu_vulkan_pipeline_ready(&prepass.filter) &&
+					(prepass.filtered = prepass_image(prepass.filtered, XGPU_VULKAN_FORMAT_RGBA32F, width, height)))
+				{
+					prepass_pass_draw(prepass.filtered, rectangle, &uniforms, &prepass.filter, prepass.pixels);
+					xgpu_vulkan_world_ao_set_pixels(prepass.filtered);
+					if (!prepass.filter_said)
+					{
+						prepass.filter_said = 1;
+						host_logf(HOST_LOG_INFO, "vulkan: display.ambient_occlusion \"ray_traced\": its occlusion "
+							"filtered (the 3x3 texels of the same surface)");
+					}
+				}
+				else
+					xgpu_vulkan_world_ao_set_pixels(prepass.pixels);
 			}
 		}
 		/* (display.shadows "ray_traced": the dynamic lights' shadows, from
