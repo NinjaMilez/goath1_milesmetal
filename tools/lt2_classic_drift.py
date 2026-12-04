@@ -93,8 +93,8 @@ LOCK = threading.Lock()
 
 # the replay mode (record, measure --build): its recordings, bakes and pictures on the rig
 REPLAY_REMOTE = "goat-rig/scratch/lt2-drift-replay"
-# --quick's scenes: an indoor red-lit base (its bake the longest), a doorway hall, a lamp-lit room
-QUICK = ("a50_base_in", "b30_door_in", "c10_facility")
+# --quick's scenes: a sunlit doorway, an indoor red-lit base (its bake the longest), a lamp-lit room, the night
+QUICK = ("b30_gate_out", "a50_base_in", "c10_facility", "a50_lamps_night")
 # the raw views drawn by the replay (the light at exposure 1, no tone map): none's light, vis's and the terms' for the
 # sky's mask and the lanes' shares
 RAW_VIEWS = ("none", "vis") + TERMS
@@ -108,8 +108,8 @@ BAKE_SOURCES = ("port/linux/vulkan/xgpu_vulkan_lt2_bake.c", "port/linux/vulkan/x
                 "port/linux/vulkan/xgpu_vulkan_lt_sky.c", "port/linux/vulkan/xgpu_vulkan_rt.c")
 
 # the levels: the scenario's second the first camera's cues start at (past a skipped opening), the BSP it starts in
-# (b30's Pelican cutscene holds the camera to about 36 s; a50's game stops drawing the script's camera from about
-# 62 s, so its cameras come before)
+# (b30's Pelican cutscene holds the camera to about 36 s; a50's game stops drawing the script's camera in bsp 0 from
+# about 62 s, so its bsp 0 cameras come first: their shots at 55.5 and 61.5 s)
 LEVELS = {
     "b30": {"opening": 40.0, "start_bsp": 0},
     "a50": {"opening": 40.0, "start_bsp": 0, "bake_wait": 10.0},
@@ -117,28 +117,40 @@ LEVELS = {
     "c10": {"opening": 40.0, "start_bsp": 0},
     "d40": {"opening": 7.0, "start_bsp": 0},
 }
+# a run's cues at most (network_test.c's cues[32]: the rest are left out, "network test: cues past 32 left out", which
+# kept a10's window BSPs from loading before)
+CUES_MOST = 32
 
-# name: (level, BSP, camera x y z yaw pitch, place, what). "inside"/"outside" are the two sides of one threshold;
-# the place says which numbers a scene gives (indoor, outdoor or both: a threshold seen from one side shows both)
+# name: (level, BSP, camera x y z yaw pitch, place, what), each level's in the order they are filmed. The place says
+# which numbers a scene gives (indoor, outdoor or both: a threshold seen from one side shows both)
 SCENES = {
-    # b30's doorway into the underground complex (bsp 0's portal 174, sky cluster 32 | skyless 24, x = -0.1): from
-    # inside looking out, from outside looking in; the beach in the sun (rt2_clips' b30_sun)
-    "b30_door_in": {"level": "b30", "bsp": 0, "camera": (6.0, 20.2, 11.2, 180, -4), "place": "indoor",
-                    "what": "inside the complex's entrance hall, facing the doorway (its shut panel in front)"},
-    "b30_door_out": {"level": "b30", "bsp": 0, "camera": (-4.1, 20.2, 11.2, 0, -4), "place": "threshold",
-                     "what": "in the doorway's outer frame, looking into the hall (its lift at the far end)"},
+    # b30: the south entrance's open doorway from the sunlit platform and from the corridor inside; the beach in the
+    # sun (rt2_clips' b30_sun)
+    "b30_gate_out": {"level": "b30", "bsp": 0, "camera": (31.0, -22.0, 9.62, 180, -2), "place": "threshold",
+                     "what": "the sunlit platform facing the south entrance's open doorway"},
+    "b30_gate_in": {"level": "b30", "bsp": 0, "camera": (21.0, -22.0, 9.92, 0, -2), "place": "threshold",
+                    "what": "inside the entrance corridor looking out to the bright doorway"},
     "b30_beach": {"level": "b30", "bsp": 0, "camera": (-73.0, 16.0, 3.4, 50, -9), "place": "outdoor",
                   "what": "the beach in daylight, a Pelican, the cliff"},
-    # a50's Covenant base (bsp 2's portal 35, skyless 72 | sky 64, y = -12.38)
+    # a50: outside at night in bsp 0 (before 62 s), then the Covenant base and ship in bsp 2 (portal 35, skyless 72 |
+    # sky 64, y = -12.38)
+    "a50_lift_night": {"level": "a50", "bsp": 0, "camera": (29.44, 10.52, 102.62, 120, 4), "place": "outdoor",
+                       "what": "the gravity lift's pad at night, its purple beam, lamp-lit cliffs"},
+    "a50_lamps_night": {"level": "a50", "bsp": 0, "camera": (26.76, 26.19, 102.5, 225, 0), "place": "outdoor",
+                        "what": "Covenant ground lamps on rocks and sand, rain"},
     "a50_base_in": {"level": "a50", "bsp": 2, "camera": (21.73, -16.38, -21.08, 90, -4), "place": "indoor",
                     "what": "inside the base's red-lit antechamber, facing its door"},
-    "a50_base_out": {"level": "a50", "bsp": 2, "camera": (21.73, -8.38, -21.08, 270, -4), "place": "outdoor",
-                     "what": "outside at night, facing the base's open door (the purple-lit corridor beyond)"},
-    # a10: the cryo bay (bsp 0, a hangar-sized room: rt2_emitter_spots' a10_bsp0) and a corridor (bsp 1's portal 34)
+    "a50_hangar": {"level": "a50", "bsp": 2, "camera": (40.16, -25.93, -26.18, 240, 6), "place": "indoor",
+                   "what": "the ship's hangar, blue-lit pillars, purple lamps"},
+    # a10: the cryo bay (bsp 0, a hangar-sized room: rt2_emitter_spots' a10_bsp0), a corridor (bsp 1's portal 34) and
+    # the lifeboat launch bay open to space (bsp 6, the x30 cutscene's framing: more hull, less sky, which lt2 leaves
+    # unlit)
     "a10_cryo": {"level": "a10", "bsp": 0, "camera": (-62.25, 1.2, 0.91, 15, -9), "place": "indoor",
                  "what": "the cryo bay, a hangar-sized lit room"},
     "a10_corridor": {"level": "a10", "bsp": 1, "camera": (-7.02, -2.9, 0.53, 180, -4), "place": "indoor",
                      "what": "a ship corridor, ceiling lamps, a door at its end"},
+    "a10_launch_bay": {"level": "a10", "bsp": 6, "camera": (-39.42, -57.67, 1.99, 171.3, -7.2), "place": "threshold",
+                       "what": "the lifeboat launch bay open to space"},
     # c10: the swamp at the player's start (no threshold portal in bsp 0: the facility's entrance shares sky
     # clusters) and the facility's first room (bsp 1, rt2_emitter_spots' c10_bsp1)
     "c10_swamp": {"level": "c10", "bsp": 0, "camera": (-138.0, -41.5, 39.8, 305, -6), "place": "outdoor",
@@ -284,6 +296,9 @@ def plan(level, cams, bake_wait=BAKE_WAIT, hold=HOLD, shot=SHOT):
         main.append(moment(t + shot))
         views += [moment(t + VIEWS_AT + k * CYCLE * FRAME) for k in range(len(VIEWS))]
         t += hold
+    if len(cues) > CUES_MOST:
+        raise SystemExit(f"lt2_classic_drift: {level}: {len(cues)} cues, the game takes {CUES_MOST} (the rest would be "
+                         "left out silently)")
     return cues, main, views
 
 
@@ -742,19 +757,25 @@ def service_log(svc):
     return svc.errors.read().decode(errors="replace")
 
 
-def recording_key(host, ref):
-    """the key a build's recordings are kept under (rec/<level>@<key>): its game side's hash, as tools/rt2_bench.py
-    keys its recordings (rt2_bench_hosts.game_key: every file but the replay side's and the known non-render areas',
-    so a change of what the game sends the renderer, #1743's vertex flags say, re-keys them and a stale recording is
-    never replayed), and this tool's staging (the scenes, the levels' timelines, the variants' settings)"""
+def recording_keys(host, ref, levels):
+    """the keys a build's recordings of levels are kept under (rec/<level>@<key>): its game side's hash, as
+    tools/rt2_bench.py keys its recordings (rt2_bench_hosts.game_key: every file but the replay side's and the known
+    non-render areas', so a change of what the game sends the renderer, #1743's vertex flags say, re-keys them and a
+    stale recording is never replayed), and the level's staging here (its cameras, cues and shots, the variants'
+    settings): {level: key}"""
     import hashlib
     import rt2_bench_hosts
     line = ssh(host, rt2_bench_hosts.key_command(host, ref)).strip()
     if not line:
         raise SystemExit(f"lt2_classic_drift: {ref} is not built on {host}")
-    staging = json.dumps([SCENES, LEVELS, BAKE_WAIT, HOLD, SHOT, FRAME, SIZE, rt2_clips.true_classic_env(),
-                          variant_env("lt2", "~", "bake"), env_common("x", [], [])], sort_keys=True, default=str)
-    return line.split()[1] + hashlib.sha256(staging.encode()).hexdigest()[:6]
+    keys = {}
+    for level in levels:
+        cams = [tuple([s["bsp"], *s["camera"]]) for _, s in level_cams(level)]
+        cues, main, _ = plan(level, cams)
+        staging = json.dumps([cams, cues, main, SIZE, rt2_clips.true_classic_env(), variant_env("lt2", "~", "bake"),
+                              env_common(level, [], [])], sort_keys=True, default=str)
+        keys[level] = line.split()[1] + hashlib.sha256(staging.encode()).hexdigest()[:6]
+    return keys
 
 
 def record(args):
@@ -767,15 +788,16 @@ def record(args):
     key = bake_key(args.host, args.build)
     bake = f"{home}/{REPLAY_REMOTE}/bake/{key}"
     sha = ssh(args.host, f"git -C ~/{tree_of(args.build)} rev-parse --short=10 HEAD").strip()
-    rkey = recording_key(args.host, args.build)
+    rkeys = recording_keys(args.host, args.build, levels)
     ssh(args.host, f"mkdir -p {bake} ~/{REPLAY_REMOTE}/pipelines")
-    say(f"lt2_classic_drift: recording {args.build} ({sha}), its recordings' key {rkey}")
+    say(f"lt2_classic_drift: recording {args.build} ({sha}), its recordings' keys {rkeys}")
 
     def one_level(level):
         # (every scene of the level recorded, whichever were asked for: the recording serves the full measure too)
         scenes = level_cams(level)
         cams = [tuple([s["bsp"], *s["camera"]]) for _, s in scenes]
         cues, main, _ = plan(level, cams)
+        rkey = rkeys[level]
         folder = f"{REPLAY_REMOTE}/rec/{level}@{rkey}"
         ssh(args.host, f"rm -rf ~/{folder} && mkdir -p ~/{folder}")
         labels = {v: f"drift-rec-{level}-{v}" for v in ("classic", "lt2")}
@@ -947,16 +969,19 @@ def measure_replay(args):
     for name in names:
         by_level.setdefault(SCENES[name]["level"], []).append(name)
     # (the recordings of the build's own game side: rec/<level>@<key>; another's only when asked, --recorded)
-    rkey = args.recorded or recording_key(args.host, args.build)
     if args.recorded:
-        say(f"lt2_classic_drift: the recordings of key {rkey} (--recorded), whatever {args.build}'s game side is")
-    folders = {level: f"{REPLAY_REMOTE}/rec/{level}@{rkey}" for level in by_level}
+        rkeys = {level: args.recorded for level in by_level}
+        say(f"lt2_classic_drift: the recordings of key {args.recorded} (--recorded), whatever {args.build}'s game "
+            "side is")
+    else:
+        rkeys = recording_keys(args.host, args.build, by_level)
+    folders = {level: f"{REPLAY_REMOTE}/rec/{level}@{rkeys[level]}" for level in by_level}
     missing = [level for level, folder in folders.items()
                if ssh(args.host, f"test -e ~/{folder}/plan.json && echo yes || true").strip() != "yes"]
     if missing:
         there = ssh(args.host, f"ls ~/{REPLAY_REMOTE}/rec 2>/dev/null || true").split()
         raise SystemExit(f"lt2_classic_drift: no recording of {', '.join(missing)} for {args.build}'s game side "
-                         f"(key {rkey}; there are {there}): record --build {args.build} first (the game sends the "
+                         f"(keys {rkeys}; there are {there}): record --build {args.build} first (the game sends the "
                          "renderer something else than the recordings' build did)")
     plans, states = {}, {}
     for level in sorted(by_level):
@@ -967,8 +992,9 @@ def measure_replay(args):
     subprocess.run(["rm", "-rf", str(local)], check=True)
     local.mkdir(parents=True)
     subprocess.run(f"ssh -o BatchMode=yes {target(args.host)} 'cd ~/{REPLAY_REMOTE}/rec && tar cf - "
-                   + " ".join(f"--transform s,^{level}@{rkey},{level}, {level}@{rkey}/classic/shots "
-                              f"{level}@{rkey}/lt2/shots {level}@{rkey}/plan.json" for level in by_level)
+                   + " ".join(f"--transform s,^{level}@{rkeys[level]},{level}, {level}@{rkeys[level]}/classic/shots "
+                              f"{level}@{rkeys[level]}/lt2/shots {level}@{rkeys[level]}/plan.json"
+                              for level in by_level)
                    + f"' | tar xf - -C {shlex.quote(str(local))}", shell=True, check=True)
 
     def measured(name, play):
@@ -985,7 +1011,7 @@ def measure_replay(args):
         if not lt2_png.exists() or not classic_png.exists() or not all(p.exists() for p in found.values()):
             return {"missing": True}
         check = {"replay": args.build, "recorded": planned["build"], "recorded_sha": planned.get("sha"),
-                 "recording_key": rkey, "frame": planned["frames"]["lt2"][j], "play": play, "bake": states[level]}
+                 "recording_key": rkeys[level], "frame": planned["frames"]["lt2"][j], "play": play, "bake": states[level]}
         # (the replay's lt2 against the game's own picture of the same frame: equal when the replay is the recording's
         # build and the bake the game showed was the cache's)
         game_png = local / level / "lt2" / "shots" / f"at{j}.png"
