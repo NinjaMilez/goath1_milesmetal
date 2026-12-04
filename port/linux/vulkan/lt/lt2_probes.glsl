@@ -12,7 +12,8 @@
 // distance (clamped to 3 cells) toward each of the six axes' sides, by which a reader tells whether a point is in its
 // view (Chebyshev's bound, as Majercik et al.'s irradiance fields, "Dynamic Diffuse Global Illumination with
 // Ray-Traced Irradiance Fields", JCGT 2019, with six directions in place of their octahedral map). Its texels in the
-// atlas (LT2_IMAGE_PROBES, RGBA16F): 0 (L0 rgb, validity), 1 to 3 (L1 x, y, z rgb, 0), 4 to 6 (x, y, z: the mean
+// atlas (LT2_IMAGE_PROBES, RGBA16F): 0 (L0 rgb, validity), 1 to 3 (L1 x, y, z rgb, and in their alphas the floor's
+// gain's r, g, b: lt2_probes_fill.comp's lt2_probes_floor, 1 none), 4 to 6 (x, y, z: the mean
 // and mean square toward + then -), 7 its rays' record (the bake's mean light at its hits, their mean albedo, the
 // sky's mean radiance, the share the bake lit plus 64 times the share not a number). A slot's stamp (the state
 // buffer) names the cell and generation it holds; a slot read for another cell is none.
@@ -139,8 +140,9 @@ vec4 lt2_harmonics_direction(Lt2Harmonics h)
 // the still light at p (a receiver of normal n) from one cascade's 8 probes about it, weighted by where they are,
 // whether they are filled and in the open, which side of the receiver they are on and whether p is in their view.
 // weight: the cascades' blend (1 well inside the box, falling to 0 over its last cells); false where p is outside
-// the box or no probe about it counts
-bool lt2_probes_cascade(int cascade, vec3 p, vec3 n, out Lt2Harmonics h, out float weight)
+// the box or no probe about it counts. held: each probe's harmonics times its floor's gain (an object's light, held to
+// the lightmap under it as the game's object lighting is), else as filled (the air's, the reflections')
+bool lt2_probes_cascade_as(int cascade, vec3 p, vec3 n, bool held, out Lt2Harmonics h, out float weight)
 {
     h = Lt2Harmonics(vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0));
     weight = 0.0;
@@ -201,10 +203,12 @@ bool lt2_probes_cascade(int cascade, vec3 p, vec3 n, out Lt2Harmonics h, out flo
         if (w < 0.2)
             w = w * w * w * 25.0;
         w *= trilinear.x * trilinear.y * trilinear.z;
-        vec3 lx = lt2_fetch(LT2_IMAGE_PROBES, lt2_probes_texel(cascade, slot, 1)).rgb;
-        vec3 ly = lt2_fetch(LT2_IMAGE_PROBES, lt2_probes_texel(cascade, slot, 2)).rgb;
-        vec3 lz = lt2_fetch(LT2_IMAGE_PROBES, lt2_probes_texel(cascade, slot, 3)).rgb;
-        sum.l0 += w * t0.rgb;
+        vec4 tx = lt2_fetch(LT2_IMAGE_PROBES, lt2_probes_texel(cascade, slot, 1));
+        vec4 ty = lt2_fetch(LT2_IMAGE_PROBES, lt2_probes_texel(cascade, slot, 2));
+        vec4 tz = lt2_fetch(LT2_IMAGE_PROBES, lt2_probes_texel(cascade, slot, 3));
+        vec3 gain = held && tx.a > 0.0 && ty.a > 0.0 && tz.a > 0.0 ? vec3(tx.a, ty.a, tz.a) : vec3(1.0);
+        vec3 lx = tx.rgb * gain, ly = ty.rgb * gain, lz = tz.rgb * gain;
+        sum.l0 += w * t0.rgb * gain;
         sum.lx += w * lx;
         sum.ly += w * ly;
         sum.lz += w * lz;
@@ -217,6 +221,11 @@ bool lt2_probes_cascade(int cascade, vec3 p, vec3 n, out Lt2Harmonics h, out flo
     }
     h = Lt2Harmonics(sum.l0 / total, sum.lx / total, sum.ly / total, sum.lz / total);
     return true;
+}
+
+bool lt2_probes_cascade(int cascade, vec3 p, vec3 n, out Lt2Harmonics h, out float weight)
+{
+    return lt2_probes_cascade_as(cascade, p, n, false, h, weight);
 }
 
 // (HALO_LT2_MOVERS_DEBUG's view of the finer cascade about p: magenta the grid not read; else r 1 inside the box, g

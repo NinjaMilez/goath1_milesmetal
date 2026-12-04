@@ -79,6 +79,12 @@ layout(local_size_x = 64) in;
 #define SUM_ALBEDO 35
 #define SUM_SKY 36
 #define SUMS 37
+// (xgpu_stream.h's XGPU_WORLD_RT_MATERIAL_ALPHA_TESTED | _TWO_SIDED: a material seen from both sides)
+#define LT2_PROBES_MATERIAL_SIDES 3u
+// (lt/lt2_bake.glsl's LT2_BAKE_MASK_STILL's structure bit: the BSP and its static placements)
+#define LT2_PROBES_MASK_STRUCTURE 0x01u
+// the floor's calibration's most and least gain a channel (lt2_probes_floor)
+#define LT2_PROBES_FLOOR_GAIN 32.0
 
 shared float sums[SUMS][RAYS];
 shared float totals[SUMS];
@@ -183,7 +189,11 @@ bool lt2_probes_surface(rayQueryEXT q, vec3 d, float wide, out Lt2ProbesSurface 
     uint mesh = c.sbt & (HIT_MESHES - 1u);
     if (dot(n, d) > 0.0)
     {
-        if (c.custom == 0)
+        // (a still object's back face is a back face too, unless its material is drawn from both sides (two-sided,
+        // or alpha-tested: the foliage's cards). Taken as its front, a probe inside a crate saw its inner faces as lit
+        // surfaces of no light (no bake there, no sun indoors), was counted in the open and read as black by the
+        // object's own pixels about it: b30's and c10's Covenant crates near black (docs/lt2-findings.md))
+        if (c.custom == 0 || (table.words[HIT_MATERIALS + (material << 4) + 2u] & LT2_PROBES_MATERIAL_SIDES) == 0u)
         {
             s.back = true;
             return true;
@@ -208,9 +218,10 @@ bool lt2_probes_surface(rayQueryEXT q, vec3 d, float wide, out Lt2ProbesSurface 
     s.glow = m.known ? max(m.emission, vec3(0.0)) : vec3(0.0);
     uint triangle = c.primitive + (c.geometry == 1 ? table.words[(mesh << 2) + 3u] : 0u);
     vec3 w = vec3(1.0 - c.barycentrics.x - c.barycentrics.y, c.barycentrics.x, c.barycentrics.y);
-    // (the bake's whole still light there: its lamps, every bounce, and the suns' direct light by their baked
-    // visibility from the still world)
-    s.baked = lt2_still_whole_at(mesh, triangle, w, n, s.shaded, s.e);
+    // (the whole still light there: anchored, the lightmap's (lane C's lt2_still_anchored_at: the art's light, the
+    // still light the structure's own pixels are held to); else the bake's, its lamps, every bounce, and the suns'
+    // direct light by their baked visibility from the still world)
+    s.baked = lt2_still_anchored_at(mesh, triangle, w, n, s.shaded, s.e);
     if (!s.baked)
         s.e = vec3(0.0);
     s.p = w.x * position[0] + w.y * position[1] + w.z * position[2];
@@ -279,6 +290,62 @@ vec3 lt2_probes_hit(rayQueryEXT q, vec3 d, float t, uint seed, out bool back, ou
     }
     return s.albedo * (lt2_probes_suns(s.p, s.flat_n, s.shaded) + gathered / float(LT2_PROBES_GATHER)) + s.glow;
 }
+
+// the floor under a probe, anchored (lane C's lt2_still_anchor_on): the game lights an object by the lightmap's texel
+// under it (object_lights.c's ray down to the structure), so a probe's light for a receiver facing as that floor does
+// is held to the floor's lightmap (the probe keeps its own direction and colour's change about it). The suns' direct
+// light the lightmap holds is taken out (by its share of the bake's light there: the objects take the suns from lane
+// F's rays, never from the probes). floor_light: that light, E / pi; floor_n: the floor's normal. False where the
+// anchor is off, or no structure with a lightmap page is under the probe, or its back is (the probe inside the world)
+bool lt2_probes_floor(vec3 probe, out vec3 floor_light, out vec3 floor_n)
+{
+    floor_light = vec3(0.0);
+    floor_n = vec3(0.0, 0.0, 1.0);
+    if (!lt2_still_anchor_on())
+        return false;
+    vec3 d = vec3(0.0, 0.0, -1.0);
+    rayQueryEXT q;
+    LT2_RAY_WALK(q, rayQueryInitializeEXT(q, scene, gl_RayFlagsNoneEXT, LT2_PROBES_MASK_STRUCTURE, probe, 0.0, d, FAR))
+    {
+        if (rayQueryGetIntersectionTypeEXT(q, false) == gl_RayQueryCandidateIntersectionTriangleEXT &&
+            lt2_vis_alpha_passes(q, d, lt2_probes_cone()))
+            rayQueryConfirmIntersectionEXT(q);
+    }
+    if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT)
+        return false;
+    Committed c = hit_committed(q);
+    uint material;
+    vec2 st, uv[3];
+    vec3 position[3];
+    mat3 tbn;
+    if (!hit_surface(c, material, st, uv, position, tbn))
+        return false;
+    vec3 n = tbn[2];
+    uint mesh = c.sbt & (HIT_MESHES - 1u);
+    if (dot(n, d) >= 0.0 || mesh != pass.lane[LT2_LANE_STILL].z)
+        return false;
+    uint triangle = c.primitive + (c.geometry == 1 ? table.words[(mesh << 2) + 3u] : 0u);
+    vec3 w = vec3(1.0 - c.barycentrics.x - c.barycentrics.y, c.barycentrics.x, c.barycentrics.y);
+    vec3 lightmap;
+    if (!lt2_still_lightmap_at(mesh, triangle, w, lightmap))
+        return false;
+    float share = 0.0;
+    Lt2Still s;
+    vec3 e, lamps;
+    if (lt2_still_ready(mesh) && lt2_bake_read(triangle, w.yz, false, s) && lt2_still_shaded(s, n, n, e, lamps))
+    {
+        float sun = dot(lt2_still_sun_light(s.seen, n, n), vec3(0.2126, 0.7152, 0.0722));
+        float whole = dot(e, vec3(0.2126, 0.7152, 0.0722)) + sun;
+        share = whole > 0.0 ? clamp(sun / whole, 0.0, 1.0) : 0.0;
+    }
+    floor_light = lightmap * (1.0 - share);
+    floor_n = n;
+    return !any(isnan(floor_light)) && !any(isinf(floor_light));
+}
+
+// the floor under the probe (lt2_probes_floor), by which each channel's gain to the floor's light at its normal is
+// made, within LT2_PROBES_FLOOR_GAIN either way (none, 1, where the probe has no light there)
+shared vec4 floor_light_shared, floor_n_shared;
 
 void main()
 {
@@ -385,6 +452,14 @@ void main()
         }
     }
 
+    // (the floor under the probe, by the last thread)
+    if (i == uint(RAYS - 1))
+    {
+        vec3 floor_light, floor_n;
+        bool found = lt2_probes_floor(probe, floor_light, floor_n);
+        floor_light_shared = vec4(floor_light, found ? 1.0 : 0.0);
+        floor_n_shared = vec4(floor_n, 0.0);
+    }
     for (int k = 0; k < SUMS; k++)
         sums[k][i] = local[k];
     barrier();
@@ -400,6 +475,19 @@ void main()
     if (i < 7u)
     {
         vec4 texel;
+        // (the floor's gain, each channel's, kept beside the harmonics, not in them: the objects' light reads it
+        // (lt2_probes.glsl's lt2_probes_cascade_as), the air's does not, whose level is the sky's (lane V's L / L_open:
+        // held so, c10's fog went bright blue); 1 where there is no floor to hold to)
+        vec3 gain = vec3(1.0);
+        if (i < 4u && floor_light_shared.w > 0.0)
+        {
+            vec3 l0 = vec3(totals[0], totals[1], totals[2]), lx = vec3(totals[3], totals[4], totals[5]);
+            vec3 ly = vec3(totals[6], totals[7], totals[8]), lz = vec3(totals[9], totals[10], totals[11]);
+            vec3 seen = lt2_probes_light(l0, lx, ly, lz, floor_n_shared.xyz), wanted = floor_light_shared.rgb;
+            for (int c = 0; c < 3; c++)
+                gain[c] = seen[c] > 1.0e-7 ? clamp(wanted[c] / seen[c], 1.0 / LT2_PROBES_FLOOR_GAIN,
+                    LT2_PROBES_FLOOR_GAIN) : 1.0;
+        }
         if (i == 0u)
         {
             float backs = totals[SUM_BACK] / float(RAYS);
@@ -408,7 +496,7 @@ void main()
         else if (i < 4u)
         {
             uint at = i * 3u;
-            texel = vec4(totals[at], totals[at + 1u], totals[at + 2u], 0.0);
+            texel = vec4(totals[at], totals[at + 1u], totals[at + 2u], gain[i - 1u]);
         }
         else
         {

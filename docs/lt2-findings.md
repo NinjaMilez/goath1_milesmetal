@@ -391,3 +391,37 @@ python3 tools/lt2_classic_drift.py measure --out ~/dev/lt2-baselines/<date>   # 
 The numbers above are build 45994c1a6 (`all --parallel 2`, then `shoot --levels a50,c10 --warm 75` as their bakes
 were not whole at their shots, then `measure`): about 25 minutes on omarchy. `--warm` only matters where a bake is not in the rig's
 cache yet (`~/goat-rig/scratch/lt2-drift/bake`).
+
+## The still light anchored to the lightmaps (lanes C and G, 2026-12-04)
+
+`HALO_LT2_ANCHOR` (on unless `0`). Lane C's still light at a structure pixel is the BSP's own lightmap (its page
+sampled as classic's lightmap pass samples it, ^2.2: the compose's units) times the bake's ratio to itself low-passed
+over the lightmap's texel, in luminance (`lt/lt2_still.glsl`, "the anchor"); lane F's suns at those pixels come in
+the same ratio (the anchor image, lane C's own slot 1), not on top. Lane G's probes take the lightmap at their rays'
+structure hits, keep a gain to the lightmap under each probe that an object's own light alone reads, and count a
+still object's back face as a back face (probes inside the Covenant crates had read as black).
+
+The 3-scene check (`lt2_classic_drift.py all --scenes a50_base_in,b30_door_in,c10_facility --classic-from <the
+first full run>`, about 6 minutes), against the step-0 baseline (bake: the raw light over classic, the surfaces):
+
+| Scene | bake mean before | after | bake rms before | after | chroma before | after | hue before | after |
+|---|---|---|---|---|---|---|---|---|
+| a50_base_in | -0.70 | +0.37 | 1.90 | 1.29 | x1.38 | x1.15 | -49 | -20 |
+| b30_door_in | +1.04 | +1.30 | 2.02 | 1.64 | x0.81 | x0.87 | +61 | -22 |
+| c10_facility | +0.89 | +0.51 | 1.01 | 0.67 | x1.77 | x1.44 | -0 | -1 |
+
+Where the still light is what a pixel shows, it now matches classic: on the structure's pixels the still view alone
+is -0.13 and -0.07 stops (median) off classic in a10, +0.27 in c10's facility, +0.41 in b30's hall. What is left:
+
+- **Reflections (lane H).** Their hits are lit from the bake (`lt2_still_whole_at`), not anchored, and they add on
+  top: a50's antechamber is 4.6 times its still light in reflections; b30's shut door panel is +2 to +3 stops from
+  them. Anchoring their hits (`lt2_still_anchored_at`) is lane H's change.
+- **The sun on lit ground.** On b30's beach the still view is -0.3 stops and the still and direct views together
+  +0.76: the traced sun weighs about as much as the rest of the bake's light while the bake's own sun (its baked
+  visibility, in the low-pass) is a fifth of that. Part may be classic's own incident shading, which the anchor does
+  not reproduce: the lightmap pass darkens each texel by lerp(1, dot(bump, incident), v0.a) (the lightmap vertices'
+  incident vector, not in the hit table), so a flat surface under a directional lightmap shows less than its texel.
+- **The fog.** Lane V's lit air reads the probes against the sky's light (L / L_open): holding the probes to the
+  lightmaps made c10's fog bright blue, so the air reads them as filled.
+- **The Covenant crates** are lit now (they were near black) but darker and browner than classic's purple, whose
+  colour is mostly their cube map's reflection (lane H's).

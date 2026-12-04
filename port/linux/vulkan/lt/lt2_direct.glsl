@@ -944,7 +944,16 @@ vec4 lt2_direct_base(ivec2 pixel, Lt2Receiver r, float alpha, out vec3 shine, ou
     lt2_shine_frame(r, normal, v);
     shine = still_shine = vec3(0.0);
     if (!lt2_suns_full())
+    {
         direct = lt2_suns_shine(r, pixel, alpha, normal, v, shine);
+        // (lane C's anchor, at a structure pixel anchored to its lightmap: the suns are in the lightmap, so their
+        // traced light comes in the anchor's ratio, the lightmap over the bake's light low-passed (which holds the
+        // suns by their baked visibility), never on top of it: their shadows' detail kept, their level and colour the
+        // lightmap's; 0 where the pixel is the lightmap alone. lt/lt2_still.glsl's "the anchor")
+        vec4 anchor = lt2_fetch(LT2_IMAGE_OWN_STILL + 1, pixel);
+        if (anchor.a > 0.0)
+            direct.rgb = max(anchor.rgb, vec3(0.0)) * lt2_luminance(direct.rgb);
+    }
     if (lt2_still_lamps_at(pixel, lamps, d))
         still_shine = lt2_still_shine(lamps, d, r.n, normal, v, alpha);
     shine = any(isnan(shine)) || any(isinf(shine)) ? vec3(0.0) : max(shine, vec3(0.0));
