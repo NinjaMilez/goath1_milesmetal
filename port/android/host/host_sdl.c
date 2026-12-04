@@ -13,6 +13,7 @@ so the audio callback is handed to a thread that has one.
 
 #include "host.h"
 #include "host_input.h"
+#include "host_render_stream.h"
 
 #include <SDL3/SDL.h>
 #include <pthread.h>
@@ -507,6 +508,11 @@ int host_sdl_poll_event(void *event)
 		}
 	}
 #endif
+	/* (the press's or release's wait in the queues, for the log's input to
+	screen line: host_render_stream.h) */
+	if ((host_event.type == SDL_EVENT_KEY_DOWN && !host_event.key.repeat) || host_event.type == SDL_EVENT_KEY_UP ||
+		host_event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || host_event.type == SDL_EVENT_MOUSE_BUTTON_UP)
+		host_render_stream_input_waited(host_event.common.timestamp, SDL_GetTicksNS());
 	guest_event_from_host(event, &host_event);
 	return 1;
 }

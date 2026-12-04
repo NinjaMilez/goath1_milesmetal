@@ -2555,6 +2555,19 @@ uint32_t host_render_stream_latency(float *median, float *high)
 	return frame_pacing_latency_take(&latency, median, high);
 }
 
+/* (the input events' wait in the queue: SDL's clock, any thread) */
+static struct frame_pacing_latency input_wait;
+
+void host_render_stream_input_waited(uint64_t sent, uint64_t read)
+{
+	frame_pacing_latency_add(&input_wait, sent, read);
+}
+
+uint32_t host_render_stream_input_wait(float *median, float *high)
+{
+	return frame_pacing_latency_take(&input_wait, median, high);
+}
+
 /* sleeps until a time of CLOCK_MONOTONIC. On Apple's systems a thread's
 timed waits can end tens of milliseconds late (the system coalesces timers:
 5 ms slept 39 on an M1 Max with the person away), but not a time constraint
