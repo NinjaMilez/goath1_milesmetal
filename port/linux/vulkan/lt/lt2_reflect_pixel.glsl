@@ -45,7 +45,11 @@ float lt2_reflect_cube_typical = 0.0;
 #define LT2_REFLECT_SCALE_OBJECT_UNKNOWN 2u
 #define LT2_REFLECT_SCALE_STRUCTURE_UNKNOWN 3u
 #define LT2_REFLECT_SCALE_TABLE 4u
+#define LT2_REFLECT_SCALE_ANCHORED 5u
 uint lt2_reflect_scale_kind = 0u;
+// (the debug views': the anchor's classic term and content ratio at the pixel, lt2_reflect_anchored)
+vec3 lt2_reflect_anchor_classic = vec3(0.0);
+float lt2_reflect_anchor_content = 0.0;
 
 void lt2_reflect_typical_begin()
 {
@@ -113,6 +117,76 @@ float lt2_reflect_alpha2(Lt2ReflectPixel r, vec3 normal)
     return alpha2 + min(0.5 * (dot(dx, dx) + dot(dy, dy)), 0.5);
 }
 
+// ---------- the anchor: each pixel's reflection as strong and as tinted as classic's there
+//
+// The traced reflection shows the real surroundings; Halo's art says how much of them each surface sends back, and in
+// what colour: classic's reflection pass is the cube map's texel along the pixel's reflected direction through the
+// material's own combiners (lt2_reflect_scale.glsl's lt2_scale_classic_at, per unit of the compose's specular albedo).
+// A per-level scale (the materials' scales, below) keeps the level's mean and loses each surface's: a50's Covenant metal
+// sent back 4.6 times its still light, b30's shut door panel shone 2 to 3 stops over classic, and the Covenant crates,
+// whose purple is their cube map's, reflected the brown hall.
+// So where the pixel's material has a cube map, its reflection is classic's term there times what the trace sees that
+// the cube does not:
+//     reflection = classic(d) x traced(d) / probes(d)
+// probes(d) the probes' light along the same direction at the point (their harmonics' radiance: the surroundings' low
+// frequencies, from the same still light as the trace's hits, lane C's anchored lightmaps), so the ratio is the traced
+// reflection's own detail, a window's sky, a lamp, a wall's edge, a shadow, its mean over the directions about 1: on
+// average the reflection is classic's, in classic's colour, and the traced content is the variation about it. The ratio
+// in luminance (at most LT2_ANCHOR_CONTENT_MOST either way) and in colour (each channel's share against the probes',
+// at most LT2_ANCHOR_HUE_MOST either way, its luminance kept): a red lamp seen in a grey room stays red. Where the
+// probes hold nothing there, classic's term alone. Not anchored: a material with no cube map (a dynamic mirror: its
+// traced reflection is classic's own second view), one the vis does not know (the first-person weapon), one the
+// material table gives a scale (the maintainer's, as it is).
+#define LT2_ANCHOR_CONTENT_MOST 8.0
+#define LT2_ANCHOR_HUE_MOST 2.0
+
+// the anchored reflection along l at the point p (normal n toward the eye, shaded normal normal) of a material, traced
+// the traced radiance per unit of the albedo; false where the material has no cube map in the atlas
+bool lt2_reflect_anchored(uint material, vec3 p, vec3 n, vec3 normal, vec3 l, float wide, vec3 traced, out vec3 radiance)
+{
+    radiance = traced;
+    vec3 view = normalize(camera_axis(pass.camera[1].xyz, pass.camera[2].xyz, pass.camera[3].xyz));
+    vec3 classic;
+    if (!lt2_scale_classic_at(material, l, normal, view, classic))
+        return false;
+    lt2_reflect_anchor_classic = classic;
+    Lt2Harmonics h;
+    float seen = lt2_luminance(traced);
+    if (!lt2_probe_harmonics(p + n * lt2_ray_lift(wide), n, h))
+    {
+        lt2_reflect_anchor_content = 1.0;
+        radiance = classic;
+        return true;
+    }
+    // (the probes' radiance along l, no less than a quarter of their mean over the sphere: their first band can fall
+    // to 0 away from a strong light, where the ratio would mean nothing)
+    vec3 mean = max(LT2_PROBES_Y0 * h.l0, vec3(0.0));
+    vec3 along = max(mean + LT2_PROBES_Y1 * (h.lx * l.x + h.ly * l.y + h.lz * l.z), vec3(0.0));
+    float around = max(lt2_luminance(along), 0.25 * lt2_luminance(mean));
+    if (!(around > 1.0e-6))
+    {
+        lt2_reflect_anchor_content = 1.0;
+        radiance = classic;
+        return true;
+    }
+    float content = clamp(seen / around, 1.0 / LT2_ANCHOR_CONTENT_MOST, LT2_ANCHOR_CONTENT_MOST);
+    // (the traced colour's share against the probes', each channel at most LT2_ANCHOR_HUE_MOST either way, its
+    // luminance 1)
+    vec3 hue = vec3(1.0);
+    float along_seen = lt2_luminance(along);
+    if (seen > 1.0e-6 && along_seen > 1.0e-6)
+    {
+        hue = clamp((traced / seen) / max(along / along_seen, vec3(1.0e-3)), vec3(1.0 / LT2_ANCHOR_HUE_MOST),
+            vec3(LT2_ANCHOR_HUE_MOST));
+        hue /= max(lt2_luminance(hue), 1.0e-3);
+    }
+    lt2_reflect_anchor_content = content;
+    radiance = classic * content * hue;
+    if (any(isnan(radiance)) || any(isinf(radiance)))
+        radiance = classic;
+    return true;
+}
+
 // the pixel's reflected radiance (what the compose multiplies by the specular albedo); scale its material's
 // reflection scale (lt2_reflect_scale.glsl); shine the narrow suns' highlight, per unit of the specular pass's albedo
 vec3 lt2_reflect_pixel(Lt2ReflectPixel r, out float scale, out float shine)
@@ -168,8 +242,13 @@ vec3 lt2_reflect_pixel(Lt2ReflectPixel r, out float scale, out float shine)
         lt2_reflect_scale_kind = LT2_REFLECT_SCALE_TABLE;
     // (the derived scale lifts no higher than classic's brightest (lt2_reflect_scale_ceiling); the material table's,
     // where it sets one, is the maintainer's and taken as it is. scale out: the lift taken, for the views)
-    vec3 radiance = scale == derived ? lt2_reflect_scaled(traced, scale, lt2_reflect_scale_ceiling(material)) :
-        traced * scale;
+    vec3 radiance;
+    if (scale == derived && (flags & LT2_REFLECT_ANCHOR) != 0u && seen.kind != LT2_VIS_KIND_NONE &&
+        lt2_reflect_anchored(material, r.p, n, normal, l, wide, traced, radiance))
+        lt2_reflect_scale_kind = LT2_REFLECT_SCALE_ANCHORED;
+    else
+        radiance = scale == derived ? lt2_reflect_scaled(traced, scale, lt2_reflect_scale_ceiling(material)) :
+            traced * scale;
     if (lt2_luminance(traced) > 0.0)
         scale = lt2_luminance(radiance) / lt2_luminance(traced);
 

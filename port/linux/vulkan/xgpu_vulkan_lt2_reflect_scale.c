@@ -16,7 +16,10 @@ map's load), over a few frames, never per frame:
            (a level of at most LT2_SCALE_FACE_MOST texels a side) and
            lt/lt2_reflect_cube_records.comp (classic's term at the samples
            that reflect it) and lt/lt2_reflect_cube_mean.comp (its mean
-           over the sphere, a model's), LT2_SCALE_CUBES_A_FRAME a frame;
+           over the sphere, a model's), and lt/lt2_reflect_cube_atlas.comp
+           (its octahedral tile of the cube atlas, which every pixel's
+           reflection reads classic's cube term from: the anchor,
+           lt/lt2_reflect_pixel.glsl), LT2_SCALE_CUBES_A_FRAME a frame;
   scales   lt/lt2_reflect_scales.comp: a scale a material, into the
            buffer the trace reads (one word a traced pixel), and a log
            image read back once to log the largest and smallest.
@@ -40,6 +43,12 @@ them at once, on one frame.
 #define LT2_SCALE_BUFFER (LT2_BUFFER_OWN_REFLECT + 1)
 #define LT2_SCALE_FACES (LT2_IMAGE_OWN_REFLECT + 1)
 #define LT2_SCALE_LOG (LT2_IMAGE_OWN_REFLECT + 7)
+#define LT2_SCALE_CUBE_SLOTS 2048u
+#define LT2_SCALE_CUBE_TILES (LT2_SCALE_RECORDS + LT2_SCALE_SAMPLES * LT2_SCALE_RECORD_WORDS)
+#define LT2_SCALE_ATLAS LT2_IMAGE_OWN_REFLECT
+#define LT2_SCALE_ATLAS_TILE 64u
+#define LT2_SCALE_ATLAS_ACROSS 16u
+#define LT2_SCALE_ATLAS_TILES 256u
 #define LT2_SCALE_EVAL_CUBE 6u
 #define LT2_SCALE_CLASS_ENVIRONMENT 1u
 #define LT2_SCALE_CLASS_MODEL 2u
@@ -54,8 +63,12 @@ enum { SCALE_IDLE, SCALE_CUBES, SCALE_LOG };
 static struct
 {
 	struct xgpu_vulkan_buffer *buffer;
-	struct xgpu_vulkan_image *faces[6], *log;
+	struct xgpu_vulkan_image *faces[6], *log, *atlas;
 	int state, said;
+	/* (the bake the cube atlas's tiles were named for: at another, their
+	names cleared until the atlas is made again) */
+	uint32_t tiles_serial;
+	int tiles_known;
 	uint32_t serial, done;
 	/* (the kernels' generation the scales under way, and the last made, were made with) */
 	unsigned kernels, kernels_done;
@@ -75,7 +88,7 @@ scales' work this frame */
 static unsigned scale_stamp(void)
 {
 	static const char *const kernels[] = { "lt2_reflect_measure.comp", "lt2_reflect_scales.comp",
-		"lt2_reflect_cube_mean.comp", "lt2_reflect_cube_records.comp" };
+		"lt2_reflect_cube_mean.comp", "lt2_reflect_cube_records.comp", "lt2_reflect_cube_atlas.comp" };
 
 	return xgpu_vulkan_lt2_kernels_stamp(kernels, (int)(sizeof(kernels) / sizeof(kernels[0])));
 }
@@ -86,14 +99,28 @@ static int scale_buffer(struct xgpu_vulkan_lt2_frame *frame)
 {
 	if (!scale.buffer)
 	{
-		scale.buffer = xgpu_vulkan_lt2_buffer((LT2_SCALE_RECORDS + LT2_SCALE_SAMPLES * LT2_SCALE_RECORD_WORDS) * 4u);
+		scale.buffer = xgpu_vulkan_lt2_buffer((LT2_SCALE_CUBE_TILES + LT2_SCALE_CUBE_SLOTS) * 4u);
 		if (!scale.buffer)
 			return 0;
 		xgpu_vulkan_lt2_set_buffer(frame, LT2_SCALE_BUFFER, scale.buffer);
 		/* (every scale 1 until the first are made) */
 		xgpu_vulkan_lt2_fill(frame, LT2_SCALE_BUFFER, 0, (LT2_SCALE_MATERIALS + 1u) * 4u, 0x3f800000u);
+		scale.tiles_known = 0;
 	}
 	xgpu_vulkan_lt2_set_buffer(frame, LT2_SCALE_BUFFER, scale.buffer);
+	/* (the cube atlas's tiles named for another bake, another map's: none
+	until the atlas is made again, so that no pixel reads another map's
+	cube) */
+	if (!scale.tiles_known || scale.tiles_serial != xgpu_vulkan_lt2_bake_serial())
+	{
+		xgpu_vulkan_lt2_fill(frame, LT2_SCALE_BUFFER, LT2_SCALE_CUBE_TILES * 4u, LT2_SCALE_CUBE_SLOTS * 4u, 0);
+		scale.tiles_serial = xgpu_vulkan_lt2_bake_serial();
+		scale.tiles_known = 1;
+	}
+	if (!scale.atlas)
+		scale.atlas = xgpu_vulkan_lt2_image(NULL, XGPU_VULKAN_FORMAT_RGBA16F, LT2_SCALE_ATLAS_ACROSS * LT2_SCALE_ATLAS_TILE,
+			(LT2_SCALE_ATLAS_TILES / LT2_SCALE_ATLAS_ACROSS) * LT2_SCALE_ATLAS_TILE);
+	xgpu_vulkan_lt2_set_image(frame, LT2_SCALE_ATLAS, scale.atlas);
 	return 1;
 }
 
@@ -287,6 +314,18 @@ void xgpu_vulkan_lt2_reflect_scale_frame(struct xgpu_vulkan_lt2_frame *frame)
 			(void)xgpu_vulkan_lt2_dispatch(frame, "lt2_reflect_cube_records.comp", groups, own, sizeof(own), written, 1);
 			groups[0] = 1;
 			(void)xgpu_vulkan_lt2_dispatch(frame, "lt2_reflect_cube_mean.comp", groups, own, sizeof(own), written, 1);
+			/* (its tile of the atlas, the cubes' order's: the first
+			LT2_SCALE_ATLAS_TILES; past them, the materials' scales alone) */
+			if (scale.atlas && scale.cube_next < LT2_SCALE_ATLAS_TILES)
+			{
+				int atlas_written[2] = { LT2_SCALE_ATLAS, LT2_WRITES_BUFFER(LT2_SCALE_BUFFER) };
+
+				own[1] = scale.cube_next;
+				groups[0] = groups[1] = LT2_SCALE_ATLAS_TILE / 8u;
+				(void)xgpu_vulkan_lt2_dispatch(frame, "lt2_reflect_cube_atlas.comp", groups, own, sizeof(own),
+					atlas_written, 2);
+				groups[1] = 1;
+			}
 			for (face = 0; face < 6; face++)
 				xgpu_vulkan_lt2_set_image(frame, LT2_SCALE_FACES + (int)face, NULL);
 		}
@@ -322,5 +361,6 @@ void xgpu_vulkan_lt2_reflect_scale_prepare(void)
 	xgpu_vulkan_lt2_kernel_prepare("lt2_reflect_measure.comp");
 	xgpu_vulkan_lt2_kernel_prepare("lt2_reflect_cube_records.comp");
 	xgpu_vulkan_lt2_kernel_prepare("lt2_reflect_cube_mean.comp");
+	xgpu_vulkan_lt2_kernel_prepare("lt2_reflect_cube_atlas.comp");
 	xgpu_vulkan_lt2_kernel_prepare("lt2_reflect_scales.comp");
 }
