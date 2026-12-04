@@ -8,6 +8,8 @@ from classic"). It measures; it changes nothing of lt2's.
         every level's runs on omarchy, the shots fetched, measured, the side-by-sides and the table (the one command;
         --warm's runs, for bakes not yet in the rig's cache, play past goat-rig's 120 s)
     python3 tools/lt2_classic_drift.py shoot --build master --out DIR [--levels b30,a50]
+    python3 tools/lt2_classic_drift.py all --build <ref> --out DIR --scenes b30_door_in,a50_base_in --classic-from OLD
+        only those scenes' levels, lt2 and raw alone: classic's frames copied from an earlier run (OLD)
     python3 tools/lt2_classic_drift.py measure --out DIR        the numbers again from shots already fetched
     python3 tools/lt2_classic_drift.py doors b30                a level's thresholds: the BSP's cluster portals between
                                                                 a cluster with a sky and one without (camera sites)
@@ -303,13 +305,19 @@ def shoot(args):
     home = rig_home(args.host)
     out = Path(args.out).expanduser()
     levels = args.levels.split(",") if args.levels else sorted({s["level"] for s in SCENES.values()})
+    if args.scenes:
+        # (a scene's level is played whole, every camera of it, so that each shot is at the moment it always is: a
+        # classic run's frames from before (--classic-from) are then the same game moment)
+        levels = sorted({SCENES[name]["level"] for name in args.scenes.split(",")})
+    classic_from = Path(args.classic_from).expanduser() if args.classic_from else None
     ssh(args.host, f"mkdir -p ~/{REMOTE}/bake")
 
     def one_level(level):
         scenes = level_cams(level)
         cams = [tuple([s["bsp"], *s["camera"]]) for _, s in scenes]
         cues, main, views = plan(level, cams)
-        labels = {v: f"drift-{level}-{v}" for v in ("classic", "lt2", "raw")}
+        played = ("lt2", "raw") if classic_from else ("classic", "lt2", "raw")
+        labels = {v: f"drift-{level}-{v}" for v in played}
         if args.warm:
             # (a level whose bakes take longer than its timeline gives them (a50's bsp 2, 1137 lamps; c10's bsp 0,
             # 448: the bake takes at most 8 ms of GPU a frame, xgpu_vulkan_lt2_bake.c's LT2_BAKE_BUDGET_MOST_MS,
@@ -332,13 +340,19 @@ def shoot(args):
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
             jobs = [pool.submit(play, args.host, labels[v], args.build,
                                 env_common(level, cues, main) + variant_env(v, home), args.seconds)
-                    for v in ("classic", "lt2")]
+                    for v in ("classic", "lt2") if v in labels]
             [job.result() for job in jobs]
         play(args.host, labels["raw"], args.build, env_common(level, cues, views) + variant_env("raw", home),
              args.seconds)
         local = out / "raw" / level
         subprocess.run(["rm", "-rf", str(local)], check=True)
         local.mkdir(parents=True, exist_ok=True)
+        if classic_from:
+            # (classic's frames from an earlier run of the same plan: what lt2 changes does not change them)
+            source = classic_from / "raw" / level
+            if json.loads((source / "plan.json").read_text())["main"] != main:
+                raise SystemExit(f"lt2_classic_drift: {source}: its shots are not at this plan's moments")
+            subprocess.run(["cp", "-R", str(source / "classic"), str(local / "classic")], check=True)
         for variant, label in labels.items():
             (local / variant).mkdir(exist_ok=True)
             subprocess.run(f"ssh -o BatchMode=yes {target(args.host)} 'cd ~/goat-rig/runs/{label}/game && "
@@ -648,6 +662,8 @@ def measure(args):
     for folder in sorted((out / "raw").iterdir()):
         if (folder / "plan.json").exists():
             results.update(measure_level(folder))
+    if getattr(args, "scenes", None):
+        results = {name: r for name, r in results.items() if name in args.scenes.split(",")}
     (out / "results.json").write_text(json.dumps(results, indent=1))
     table = table_md(results)
     (out / "table.md").write_text(table)
@@ -708,8 +724,12 @@ def main():
         p.add_argument("--warm", type=float, default=0, help="first an lt2 run that holds each BSP this many "
                        "seconds, for bakes the timeline does not finish (a50, c10: 75)")
         p.add_argument("--warm-seconds", type=float, default=300, help="the warm run's limit in real seconds")
+        p.add_argument("--scenes", help="only these scenes' levels played (each whole) and these scenes measured")
+        p.add_argument("--classic-from", help="no classic run: its frames copied from an earlier --out of the "
+                       "same plans (what lt2 changes does not change them)")
     p = sub.add_parser("measure")
     p.add_argument("--out", required=True)
+    p.add_argument("--scenes", help="only these scenes measured")
     p = sub.add_parser("survey")
     p.add_argument("level")
     p.add_argument("--build", required=True)
