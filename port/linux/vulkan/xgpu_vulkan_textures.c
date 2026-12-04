@@ -1000,6 +1000,7 @@ static struct xgpu_vulkan_image *image_get(const struct xgpu_stream_texture_stag
 	uint32_t width = stage->width, height = stage->height;
 	/* (XGPU_IMAGE_RGBA, xgpu_images.h: 4 bytes a pixel) */
 	uint32_t texel = 4;
+	uint64_t bytes;
 
 	if (stage->resource_format == XGPU_GALAXY_IMAGE_FORMAT)
 	{
@@ -1021,7 +1022,10 @@ static struct xgpu_vulkan_image *image_get(const struct xgpu_stream_texture_stag
 		return xgpu_vulkan_galaxy_image(stage);
 	}
 
-	if (!pixels || !width || !height || width > 16384 || height > 16384 || !readable(stage->data, width * height * texel))
+	/* (an XGPU_STREAM_IMAGE_RGBA_LEVELS image's levels as stored, each after
+	the one before; another's first, its others made from it here) */
+	bytes = xgpu_stream_image_bytes(stage);
+	if (!pixels || !bytes || bytes > 0xffffffffu || !readable(stage->data, (uint32_t)bytes))
 		return NULL;
 	for (entry = *bucket; entry; entry = entry->next)
 	{
@@ -1068,12 +1072,32 @@ static struct xgpu_vulkan_image *image_get(const struct xgpu_stream_texture_stag
 	}
 	entry->format_word = stage->resource_size;
 	if (host_render_record_active)
-		host_render_record_note(stage->data, width * height * texel);
-	xgpu_vulkan_image_upload(entry->image, 0, 0, 0, 0, 0, width, height, 1, pixels, width * texel, 0);
-	if (stage->levels > 1)
-		xgpu_vulkan_image_make_levels(entry->image, 1);
+		host_render_record_note(stage->data, (uint32_t)bytes);
+	if (stage->resource_format == XGPU_STREAM_IMAGE_RGBA_LEVELS)
+	{
+		const unsigned char *level_pixels = pixels;
+		uint32_t level, most = levels_most(width, height, 1);
+		/* (the image's, as it was made above) */
+		uint32_t levels = stage->levels > 1 ? (stage->levels < most ? stage->levels : most) : 1;
+
+		for (level = 0; level < levels; level++)
+		{
+			uint32_t level_width = width >> level ? width >> level : 1;
+			uint32_t level_height = height >> level ? height >> level : 1;
+
+			xgpu_vulkan_image_upload(entry->image, level, 0, 0, 0, 0, level_width, level_height, 1, level_pixels,
+				level_width * texel, 0);
+			level_pixels += (size_t)level_width * level_height * texel;
+		}
+	}
+	else
+	{
+		xgpu_vulkan_image_upload(entry->image, 0, 0, 0, 0, 0, width, height, 1, pixels, width * texel, 0);
+		if (stage->levels > 1)
+			xgpu_vulkan_image_make_levels(entry->image, 1);
+	}
 	cache.statistics.images++;
-	cache.statistics.bytes += (uint64_t)width * height * texel;
+	cache.statistics.bytes += bytes;
 	return entry->image;
 }
 

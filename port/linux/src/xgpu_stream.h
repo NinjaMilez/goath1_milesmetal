@@ -1043,13 +1043,20 @@ resource_format its pixels' kind (XGPU_IMAGE_*: RGBA, 4 bytes each),
 resource_size a serial that
 changes with its pixels (no two images have the same), data its first
 level's pixels, width by height, rows from the first; the host makes its
-levels (levels of them) from the first. A stage's source on the wire:
+levels (levels of them) from the first. An image of kind
+XGPU_STREAM_IMAGE_RGBA_LEVELS (an MCC map's texture, xbox_textures.c) has
+its levels stored instead, each after the one before (each half the one
+before's width and height, at least 1: xgpu_stream_image_bytes), which the
+host draws as they are: a map's detail maps fade to grey down their levels,
+which levels made from the first do not. A stage's source on the wire:
 none, an Xbox texture, a render target (xgpu_backend.h's XGPU_SOURCE_*, the
 same values: xgpu_stream_encode.c checks them) or an image */
 #define XGPU_STREAM_SOURCE_NONE 0
 #define XGPU_STREAM_SOURCE_TEXTURE 1
 #define XGPU_STREAM_SOURCE_TARGET 2
 #define XGPU_STREAM_SOURCE_IMAGE 3
+/* (xgpu_images.h's XGPU_IMAGE_RGBA_LEVELS) */
+#define XGPU_STREAM_IMAGE_RGBA_LEVELS 2u
 
 struct xgpu_stream_texture_stage
 {
@@ -1068,6 +1075,25 @@ struct xgpu_stream_texture_level
 {
 	uint32_t target, written;
 };
+
+/* the bytes of an image's pixels (4 a texel) the host reads at its stage's
+data: the first level's, or each level's of one of kind
+XGPU_STREAM_IMAGE_RGBA_LEVELS; 0 for a size no image has */
+static inline uint64_t xgpu_stream_image_bytes(const struct xgpu_stream_texture_stage *stage)
+{
+	uint64_t bytes = 0;
+	uint32_t level, levels = stage->resource_format == XGPU_STREAM_IMAGE_RGBA_LEVELS ? stage->levels : 1;
+
+	if (!stage->width || !stage->height || stage->width > 16384 || stage->height > 16384 || !levels || levels > 15)
+		return 0;
+	for (level = 0; level < levels; level++)
+	{
+		uint64_t width = stage->width >> level, height = stage->height >> level;
+
+		bytes += (width ? width : 1) * (height ? height : 1) * 4;
+	}
+	return bytes;
+}
 
 /* the stages whose bits are set in changed follow, in order, each an
 xgpu_stream_texture_stage and its level_count levels; the others are as
