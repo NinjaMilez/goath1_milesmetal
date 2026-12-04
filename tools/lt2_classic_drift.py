@@ -790,8 +790,9 @@ def bsp_start(level, planned, j):
 
 def bake_level(args, level, home, key):
     """a level's plan, and its bakes in the build's cache: where the cache has none of the level yet (no <level>.whole
-    marker), each BSP held at its first camera, the world still, until its bake is whole and written (rt_frames'
-    until_baked), so that no measured frame waits for a bake"""
+    marker), each camera's frame held, the world still, until the bake is whole and settled and written (rt_frames'
+    until_baked: the lamps there are those of its shot, the BSP's first ones may still change), so that no measured
+    frame waits for a bake"""
     folder = f"{REPLAY_REMOTE}/rec/{level}"
     planned = json.loads(ssh(args.host, f"cat ~/{folder}/plan.json"))
     recording = f"{folder}/lt2.hrpl"
@@ -804,22 +805,19 @@ def bake_level(args, level, home, key):
     status = {}
     marker = f"{bake}/{level}.whole"
     if ssh(args.host, f"test -e {marker} && echo yes || true").strip() != "yes":
-        # (each BSP held at its first camera, the world still, until its bake is whole and written)
         started = time.monotonic()
         svc = service(args.host, args.build, recording, env)
         try:
-            done = set()
             for j, cam in enumerate(planned["cams"]):
-                if cam[0] in done:
-                    continue
-                done.add(cam[0])
-                n = frame_at(j, bsp_start(level, planned, j) + 1.5)
-                reply = svc.ask({"cmd": "rt_frames", "n": n, "hold": args.bake_plays, "last": 1,
+                # (played from the BSP's switch, as the measure plays it, then held)
+                reply = svc.ask({"cmd": "rt_frames", "n": frames[j], "hold": args.bake_plays, "last": 1,
+                                 "warm": frames[j] - frame_at(j, bsp_start(level, planned, j)),
                                  "until_baked": True})
                 if not reply.get("baked"):
-                    raise SystemExit(f"lt2_classic_drift: {level} bsp {cam[0]}: not baked whole in "
+                    raise SystemExit(f"lt2_classic_drift: {level} camera {j}: not baked whole in "
                                      f"{args.bake_plays} plays (--bake-plays; a replay without until_baked?)")
-                say(f"lt2_classic_drift: {level} bsp {cam[0]}: whole at the hold's play {reply['baked_at']}")
+                say(f"lt2_classic_drift: {level} bsp {cam[0]} camera {j}: whole at the hold's play "
+                    f"{reply['baked_at']}")
         finally:
             (Path(args.out).expanduser() / f"bake-{level}.log").write_text(service_log(svc))
             svc.close()
@@ -894,6 +892,9 @@ def measure_replay(args):
         for name, job in jobs.items():
             plays[name] = job.result()
             say(f"lt2_classic_drift: {name} replayed ({plays[name]}, {time.monotonic() - started:.0f} s)")
+            if plays[name]["baked"] is False:
+                say(f"lt2_classic_drift: {name}: the bake was under way at its frame (its numbers show a bake "
+                    "being made)")
     # (the replay's pictures and the kept classic ones fetched: the raw views' half floats, lt2's PNG)
     local = out / "replay"
     subprocess.run(["rm", "-rf", str(local)], check=True)
