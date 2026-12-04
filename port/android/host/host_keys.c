@@ -16,7 +16,10 @@ find where an event was lost (the input trace's cause ring):
 	  starts), the HID system's (kCGEventSourceStateHIDSystemState: the
 	  keyboards themselves, a read of shared memory); without it, the
 	  session's (kCGEventSourceStateCombinedSessionState: the HID system's
-	  and the events programs post);
+	  and the events programs post). Neither needs Input Monitoring to be
+	  read: on macOS 27.2 an app without it (CGPreflightListenEventAccess
+	  false), in the background, read a key held in both, as a program
+	  with it did;
 	- Linux under X11 (Xwayland too: the Steam Deck's Game Mode,
 	  gamescope's): the X server's own key map (XQueryKeymap: an X key code
 	  is the kernel's evdev code + 8) and its pointer's buttons
