@@ -698,9 +698,14 @@ def bake_key(host, ref):
     return hashlib.sha256(objects.encode()).hexdigest()[:16]
 
 
-def service(host, ref, recording, env=()):
+def service(host, ref, recording, env=(), slot=0):
+    """the build's replay serving a recording on the rig (under goat-rig's shared GPU lock), with a pipeline cache of
+    its own (slot: one a replay at once, each saving its own file), so that only a build's first replay compiles its
+    pipelines"""
     import rt2_scorecard
-    return rt2_scorecard.Service(host, rt2_scorecard.replay_path(ref), recording, list(env), "shared")
+    cache = f"{REPLAY_REMOTE}/pipelines/{rt2_scorecard.build_folder(ref)}-{slot}.bin"
+    return rt2_scorecard.Service(host, rt2_scorecard.replay_path(ref), recording,
+                                 [f"HALO_VULKAN_PIPELINE_CACHE={cache}", *env], "shared")
 
 
 def service_log(svc):
@@ -718,7 +723,7 @@ def record(args):
     key = bake_key(args.host, args.build)
     bake = f"{home}/{REPLAY_REMOTE}/bake/{key}"
     sha = ssh(args.host, f"git -C ~/{tree_of(args.build)} rev-parse --short=10 HEAD").strip()
-    ssh(args.host, f"mkdir -p {bake}")
+    ssh(args.host, f"mkdir -p {bake} ~/{REPLAY_REMOTE}/pipelines")
 
     def one_level(level):
         # (every scene of the level recorded, whichever were asked for: the recording serves the full measure too)
@@ -828,8 +833,8 @@ def replay_level(args, level, names, home, key, work):
         items += [(name, view, n, args.raw_warm) for view in RAW_VIEWS]
     logs = []
 
-    def worker(share):
-        svc = service(args.host, args.build, recording, env)
+    def worker(slot, share):
+        svc = service(args.host, args.build, recording, env, slot)
         try:
             for name, view, n, warm in share:
                 if view == "lt2":
@@ -847,9 +852,9 @@ def replay_level(args, level, names, home, key, work):
         finally:
             logs.append(service_log(svc))
             svc.close()
-    shares = [items[k::args.services] for k in range(args.services)]
+    shares = [s for s in (items[k::args.services] for k in range(args.services)) if s]
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.services) as pool:
-        list(pool.map(worker, [s for s in shares if s]))
+        list(pool.map(worker, range(len(shares)), shares))
     log = "\n".join(logs)
     status.update({"read": log.count("texels read from"), "baked_live": log.count("lt2 bake: whole")})
     return planned, status
@@ -867,7 +872,7 @@ def measure_replay(args):
     key = bake_key(args.host, args.build)
     import rt2_scorecard
     work = f"{REPLAY_REMOTE}/measure/{rt2_scorecard.build_folder(args.build)}"
-    ssh(args.host, f"rm -rf ~/{work} && mkdir -p ~/{work} {home}/{REPLAY_REMOTE}/bake/{key}")
+    ssh(args.host, f"rm -rf ~/{work} && mkdir -p ~/{work} {home}/{REPLAY_REMOTE}/bake/{key} ~/{REPLAY_REMOTE}/pipelines")
     say(f"lt2_classic_drift: {args.build} built, its bake cache {key} ({time.monotonic() - started:.0f} s)")
     by_level = {}
     for name in names:
