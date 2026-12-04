@@ -122,16 +122,18 @@ LEVELS = {
 CUES_MOST = 32
 
 # name: (level, BSP, camera x y z yaw pitch, place, what), each level's in the order they are filmed. The place says
-# which numbers a scene gives (indoor, outdoor or both: a threshold seen from one side shows both)
+# which numbers a scene gives (indoor, outdoor or both: a threshold seen from one side shows both). xbox_staged: the
+# scene's view holds objects the level's scripts place, so the Xbox's certification cannot take it cleanly with the
+# scripts off (both sides of the drift are GOAT, staged alike, so the drift itself is not biased)
 SCENES = {
     # b30: the south entrance's open doorway from the sunlit platform and from the corridor inside; the beach in the
-    # sun (rt2_clips' b30_sun)
+    # sun, turned away from the scripted Pelicans and Ghosts
     "b30_gate_out": {"level": "b30", "bsp": 0, "camera": (31.0, -22.0, 9.62, 180, -2), "place": "threshold",
                      "what": "the sunlit platform facing the south entrance's open doorway"},
     "b30_gate_in": {"level": "b30", "bsp": 0, "camera": (21.0, -22.0, 9.92, 0, -2), "place": "threshold",
                     "what": "inside the entrance corridor looking out to the bright doorway"},
-    "b30_beach": {"level": "b30", "bsp": 0, "camera": (-73.0, 16.0, 3.4, 50, -9), "place": "outdoor",
-                  "what": "the beach in daylight, a Pelican, the cliff"},
+    "b30_beach": {"level": "b30", "bsp": 0, "camera": (-73.0, 16.0, 3.4, 260, -6), "place": "outdoor",
+                  "what": "the beach in daylight, the cliff"},
     # a50: outside at night in bsp 0 (before 62 s), then the Covenant base and ship in bsp 2 (portal 35, skyless 72 |
     # sky 64, y = -12.38)
     "a50_lift_night": {"level": "a50", "bsp": 0, "camera": (29.44, 10.52, 102.62, 120, 4), "place": "outdoor",
@@ -139,16 +141,16 @@ SCENES = {
     "a50_lamps_night": {"level": "a50", "bsp": 0, "camera": (26.76, 26.19, 102.5, 225, 0), "place": "outdoor",
                         "what": "Covenant ground lamps on rocks and sand, rain"},
     "a50_base_in": {"level": "a50", "bsp": 2, "camera": (21.73, -16.38, -21.08, 90, -4), "place": "indoor",
-                    "what": "inside the base's red-lit antechamber, facing its door"},
+                    "what": "inside the base's red-lit antechamber, facing its door", "xbox_staged": True},
     "a50_hangar": {"level": "a50", "bsp": 2, "camera": (40.16, -25.93, -26.18, 240, 6), "place": "indoor",
                    "what": "the ship's hangar, blue-lit pillars, purple lamps"},
     # a10: the cryo bay (bsp 0, a hangar-sized room: rt2_emitter_spots' a10_bsp0), a corridor (bsp 1's portal 34) and
     # the lifeboat launch bay open to space (bsp 6, the x30 cutscene's framing: more hull, less sky, which lt2 leaves
     # unlit)
     "a10_cryo": {"level": "a10", "bsp": 0, "camera": (-62.25, 1.2, 0.91, 15, -9), "place": "indoor",
-                 "what": "the cryo bay, a hangar-sized lit room"},
+                 "what": "the cryo bay, a hangar-sized lit room", "xbox_staged": True},
     "a10_corridor": {"level": "a10", "bsp": 1, "camera": (-7.02, -2.9, 0.53, 180, -4), "place": "indoor",
-                     "what": "a ship corridor, ceiling lamps, a door at its end"},
+                     "what": "a ship corridor, ceiling lamps, a door at its end", "xbox_staged": True},
     "a10_launch_bay": {"level": "a10", "bsp": 6, "camera": (-39.42, -57.67, 1.99, 171.3, -7.2), "place": "threshold",
                        "what": "the lifeboat launch bay open to space"},
     # c10: the swamp at the player's start (no threshold portal in bsp 0: the facility's entrance shares sky
@@ -631,7 +633,7 @@ def measure_level(folder):
     return results
 
 
-def scene_numbers(name, classic_png, lt2_png, view_paths, out, views_check):
+def scene_numbers(name, classic_png, lt2_png, view_paths, out, views_check, ui_png=None):
     """a scene's numbers and pictures: classic's and lt2's pictures (PNG files) and lt2's views at exposure 1 with no
     tone map ({view: a debug.screenshot_halves file}: none, vis and TERMS' at least); the side-by-sides into out"""
     import numpy as np
@@ -642,8 +644,11 @@ def scene_numbers(name, classic_png, lt2_png, view_paths, out, views_check):
     light = views["none"]
     e1 = neutral(light)
     h, w = luminance(c).shape
-    # the overlay (the PRACTICE mark): pixels classic and lt2 draw alike, not black
+    # the overlay (the PRACTICE mark): pixels classic and lt2 draw alike, not black; and with ui_png (the replay
+    # mode's) every pixel the frame's interface drew last, the tutorial hints' translucent text among them
     overlay = (np.abs(c - l2).max(axis=-1) < 1e-6) & (luminance(c) > 0.002)
+    if ui_png is not None and Path(ui_png).exists():
+        overlay |= np.asarray(Image.open(ui_png).convert("L")) > 127
     # the sky: pixels every lane's view draws alike, the vis view's hashed hues too (lt2 lights none of them and
     # finds no triangle there; a surface no lane lights still shows its triangle's hue in the vis view), not black
     terms = [views[t] for t in ("vis",) + TERMS]
@@ -791,6 +796,13 @@ def record(args):
     rkeys = recording_keys(args.host, args.build, levels)
     ssh(args.host, f"mkdir -p {bake} ~/{REPLAY_REMOTE}/pipelines")
     say(f"lt2_classic_drift: recording {args.build} ({sha}), its recordings' keys {rkeys}")
+    if args.masks_only:
+        # (the interface's masks made again for recordings there already)
+        for level in levels:
+            folder = f"{REPLAY_REMOTE}/rec/{level}@{rkeys[level]}"
+            ui_masks(args.host, args.build, folder, json.loads(ssh(args.host, f"cat ~/{folder}/plan.json"))
+                     ["frames"]["classic"])
+        return
 
     def one_level(level):
         # (every scene of the level recorded, whichever were asked for: the recording serves the full measure too)
@@ -827,6 +839,7 @@ def record(args):
                 raise SystemExit(f"lt2_classic_drift: {level} {v}: {len(reads)} frames read back, {len(main)} "
                                  f"shots planned ({reads})")
             frames[v] = reads
+        ui_masks(args.host, args.build, folder, frames["classic"])
         size = ssh(args.host, f"du -sh ~/{folder} | cut -f1").strip()
         # (whether the game's own lt2 pictures show whole bakes: each BSP's whole, or read whole, before its first
         # shot; only then is the replay's frame the game's picture (measure's views_check "game"). A level whose bakes
@@ -845,6 +858,39 @@ def record(args):
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.parallel) as pool:
         list(pool.map(one_level, levels))
     say(f"lt2_classic_drift: recorded {', '.join(levels)} in {time.monotonic() - started:.0f} s")
+
+
+# the draws of the interface (the replay's marks' kinds): the text, the HUD, the letterbox, debug drawing
+UI_KINDS = ("hud", "text", "menu_widget", "cinematic_letterbox", "debug")
+
+
+def ui_masks(host, ref, folder, frames):
+    """each shot's interface (the PRACTICE mark, a tutorial hint's translucent text) as a mask, ui_<j>.png in the
+    recording's folder: the pixels whose last draw was the interface's, from the classic recording's ID buffer and
+    its draws' marks (HALO_RENDER_MARKS); classic and lt2 draw the same interface"""
+    import base64
+    import io
+    import zlib
+    import numpy as np
+    from PIL import Image
+    svc = service(host, ref, f"{folder}/classic.hrpl")
+    try:
+        for j, n in enumerate(frames):
+            reply = svc.ask({"cmd": "frame", "n": n, "ids": True, "inline": True, "compress": True})
+            draws = svc.ask({"cmd": "draws", "n": n})["draws"]
+            ui = np.array(sorted(d["i"] + 1 for d in draws if d.get("kind") in UI_KINDS), np.uint32)
+            data = (zlib.decompress(base64.b64decode(reply["ids_zlib_base64"])) if "ids_zlib_base64" in reply
+                    else base64.b64decode(reply["ids_base64"]))
+            ids = np.frombuffer(data, np.uint32)[:reply["width"] * reply["height"]].reshape(reply["height"],
+                                                                                          reply["width"])
+            mask = np.isin(ids, ui) & (ids > 0)
+            picture = io.BytesIO()
+            Image.fromarray((mask * 255).astype(np.uint8)).save(picture, "PNG")
+            subprocess.run(["ssh", "-o", "BatchMode=yes", target(host), f"cat > ~/{folder}/ui_{j}.png"],
+                           input=picture.getvalue(), check=True)
+            say(f"lt2_classic_drift: {folder}: shot {j}'s interface, {mask.mean():.2%} of the frame")
+    finally:
+        svc.close()
 
 
 def game_bakes_whole(log, cams, main):
@@ -891,7 +937,7 @@ def bake_level(args, level, home, key, folder):
     def frame_at(j, second):
         return frames[j] - round((planned["main"][j] - second) / FRAME)
     status = {}
-    marker = f"{bake}/{level}.whole"
+    marker = f"{bake}/{Path(folder).name}.whole"  # (<level>@<recording key>: its cameras)
     if ssh(args.host, f"test -e {marker} && echo yes || true").strip() != "yes":
         started = time.monotonic()
         svc = service(args.host, args.build, recording, env)
@@ -963,7 +1009,8 @@ def measure_replay(args):
     key = bake_key(args.host, args.build)
     import rt2_scorecard
     work = f"{REPLAY_REMOTE}/measure/{rt2_scorecard.build_folder(args.build)}"
-    ssh(args.host, f"rm -rf ~/{work} && mkdir -p ~/{work} {home}/{REPLAY_REMOTE}/bake/{key} ~/{REPLAY_REMOTE}/pipelines")
+    ssh(args.host, f"rm -rf ~/{work} && mkdir -p ~/{work} {home}/{REPLAY_REMOTE}/bake/{key} "
+                   f"~/{REPLAY_REMOTE}/pipelines")
     say(f"lt2_classic_drift: {args.build} built, its bake cache {key} ({time.monotonic() - started:.0f} s)")
     by_level = {}
     for name in names:
@@ -993,8 +1040,8 @@ def measure_replay(args):
     local.mkdir(parents=True)
     subprocess.run(f"ssh -o BatchMode=yes {target(args.host)} 'cd ~/{REPLAY_REMOTE}/rec && tar cf - "
                    + " ".join(f"--transform s,^{level}@{rkeys[level]},{level}, {level}@{rkeys[level]}/classic/shots "
-                              f"{level}@{rkeys[level]}/lt2/shots {level}@{rkeys[level]}/plan.json"
-                              for level in by_level)
+                              f"{level}@{rkeys[level]}/lt2/shots {level}@{rkeys[level]}/plan.json "
+                              f"$(ls -d {level}@{rkeys[level]}/ui_*.png 2>/dev/null)" for level in by_level)
                    + f"' | tar xf - -C {shlex.quote(str(local))}", shell=True, check=True)
 
     def measured(name, play):
@@ -1011,7 +1058,8 @@ def measure_replay(args):
         if not lt2_png.exists() or not classic_png.exists() or not all(p.exists() for p in found.values()):
             return {"missing": True}
         check = {"replay": args.build, "recorded": planned["build"], "recorded_sha": planned.get("sha"),
-                 "recording_key": rkeys[level], "frame": planned["frames"]["lt2"][j], "play": play, "bake": states[level]}
+                 "recording_key": rkeys[level], "frame": planned["frames"]["lt2"][j], "play": play,
+                 "bake": states[level]}
         # (the replay's lt2 against the game's own picture of the same frame: equal when the replay is the recording's
         # build and the bake the game showed was the cache's)
         game_png = local / level / "lt2" / "shots" / f"at{j}.png"
@@ -1019,7 +1067,7 @@ def measure_replay(args):
             check["game"] = picture_match(game_png, lt2_png)
             whole = planned.get("game_bakes_whole")
             check["game"]["game_bake_whole"] = whole[j] if whole else None
-        result = scene_numbers(name, classic_png, lt2_png, found, out, check)
+        result = scene_numbers(name, classic_png, lt2_png, found, out, check, local / level / f"ui_{j}.png")
         if not args.keep_halves:
             for path in found.values():
                 path.unlink()
@@ -1143,6 +1191,8 @@ def main():
     p.add_argument("--host", default=HOST)
     p.add_argument("--seconds", type=float, default=115)
     p.add_argument("--parallel", type=int, default=1, help="levels at once (each records two runs at once)")
+    p.add_argument("--masks-only", action="store_true", help="only the interface's masks (ui_<j>.png) made again "
+                   "for the recordings there")
     p = sub.add_parser("measure")
     p.add_argument("--out", required=True)
     p.add_argument("--scenes", help="only these scenes measured")
