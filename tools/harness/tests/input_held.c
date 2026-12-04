@@ -314,6 +314,32 @@ int main(int argc, char **argv)
 		CHECK(text && count_of(text, "a while: the last events") == 1, "the ring written twice at once: %s", text);
 		free(text);
 	}
+	else CASE("load")
+	{
+		/* W held as a map's load starts; no events are taken during it, and
+		W is let go of then: the first take after it reads the system's
+		state, before the queued release reaches the game or SDL */
+		key_down(SDL_SCANCODE_W);
+		pump();
+		CHECK(read_key(SDL_SCANCODE_W), "W not held before the load");
+		system_keys[SDL_SCANCODE_W] = 0;
+		now_ns += 2800000000ull;
+		pump();
+		CHECK(!read_key(SDL_SCANCODE_W), "W let go of during the load held after it");
+		/* the release's burst, late */
+		sdl_keys[SDL_SCANCODE_W] = 0;
+		key_event(SDL_SCANCODE_W, 0, 0, 0);
+		pump();
+		CHECK(!read_key(SDL_SCANCODE_W), "W held after its late release");
+		/* a tap during the load counts once after it */
+		now_ns += 2800000000ull;
+		key_event(SDL_SCANCODE_W, 1, 0, 0);
+		key_event(SDL_SCANCODE_W, 0, 0, 0);
+		pump();
+		CHECK(read_key(SDL_SCANCODE_W), "a tap during the load lost");
+		pump();
+		CHECK(!read_key(SDL_SCANCODE_W), "a tap during the load held");
+	}
 	else CASE("tap")
 	{
 		/* pressed and let go of between two readings: counts once */

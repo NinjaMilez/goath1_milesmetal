@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
 
 PLATFORM = "port/linux/src/sdl_platform.c"
-CASES = ["lost_release", "press_missed", "session", "lost_release_sdl", "dropped_release", "cause_ring", "tap",
+CASES = ["lost_release", "press_missed", "session", "lost_release_sdl", "dropped_release", "cause_ring", "load", "tap",
          "focus_regained", "pressed_after_focus", "unfocused", "menu_click", "scripted"]
 
 BEGIN = "/* ---------- the keys and mouse buttons held"
@@ -50,6 +50,8 @@ def test_input_held(case):
       "int down = (keys[scancode] & (key_source | INPUT_SOURCE_SDL)) != 0;"), "lost_release"),
     (("int down = (keys[scancode] & key_source) != 0;",
       "int down = (keys[scancode] & (key_source | INPUT_SOURCE_SDL)) != 0;"), "session"),
+    (("int down = (keys[scancode] & key_source) != 0;",
+      "int down = (keys[scancode] & (key_source | INPUT_SOURCE_SDL)) != 0;"), "load"),
     # SDL's state the one read: the press the system holds lost
     (("int down = (keys[scancode] & key_source) != 0;", "int down = (keys[scancode] & INPUT_SOURCE_SDL) != 0;"),
      "press_missed"),
