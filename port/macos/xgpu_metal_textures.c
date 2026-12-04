@@ -704,9 +704,11 @@ static uint32_t image_get(const struct xgpu_stream_texture_stage *stage)
 	struct entry *entry;
 	const void *pixels = host_pointer(stage->data);
 	uint32_t width = stage->width, height = stage->height;
+	/* (an XGPU_STREAM_IMAGE_RGBA_LEVELS image's levels as stored, each after
+	the one before; another's first, its others made from it here) */
+	uint64_t bytes = xgpu_stream_image_bytes(stage);
 
-	if (!pixels || !width || !height || width > 16384 || height > 16384 ||
-		!readable(stage->data, width * height * IMAGE_TEXEL))
+	if (!pixels || !bytes || bytes > 0xffffffffu || !readable(stage->data, (uint32_t)bytes))
 		return 0;
 	for (entry = *bucket; entry; entry = entry->next)
 	{
@@ -757,13 +759,33 @@ static uint32_t image_get(const struct xgpu_stream_texture_stage *stage)
 	}
 	entry->format_word = stage->resource_size;
 	if (host_render_record_active)
-		host_render_record_note(stage->data, width * height * IMAGE_TEXEL);
-	xgpu_metal_texture_upload(entry->texture, 0, 0, 0, 0, 0, width, height, 1, pixels,
-		width * IMAGE_TEXEL, 0);
-	if (stage->levels > 1)
-		xgpu_metal_texture_make_levels(entry->texture);
+		host_render_record_note(stage->data, (uint32_t)bytes);
+	if (stage->resource_format == XGPU_STREAM_IMAGE_RGBA_LEVELS)
+	{
+		const unsigned char *level_pixels = pixels;
+		uint32_t level, most = levels_most(width, height, 1);
+		/* (the texture's, as it was made above) */
+		uint32_t levels = stage->levels > 1 ? (stage->levels < most ? stage->levels : most) : 1;
+
+		for (level = 0; level < levels; level++)
+		{
+			uint32_t level_width = width >> level ? width >> level : 1;
+			uint32_t level_height = height >> level ? height >> level : 1;
+
+			xgpu_metal_texture_upload(entry->texture, level, 0, 0, 0, 0, level_width, level_height, 1, level_pixels,
+				level_width * IMAGE_TEXEL, 0);
+			level_pixels += (size_t)level_width * level_height * IMAGE_TEXEL;
+		}
+	}
+	else
+	{
+		xgpu_metal_texture_upload(entry->texture, 0, 0, 0, 0, 0, width, height, 1, pixels,
+			width * IMAGE_TEXEL, 0);
+		if (stage->levels > 1)
+			xgpu_metal_texture_make_levels(entry->texture);
+	}
 	cache.statistics.images++;
-	cache.statistics.bytes += (uint64_t)width * height * IMAGE_TEXEL;
+	cache.statistics.bytes += bytes;
 	return entry->texture;
 }
 
