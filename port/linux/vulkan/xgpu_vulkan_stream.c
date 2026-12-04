@@ -520,6 +520,10 @@ static struct
 	struct xgpu_vulkan_pipeline_description filter;
 	struct xgpu_vulkan_image *filtered;
 	int filter_said;
+	/* (the history's texels the rays' pass's, which hold their length and
+	the objects' distance: xgpu_spirv.c's world_ao_history_pack; the other
+	pass reads only its own) */
+	int history_rays;
 	/* the window's depth target the pre-pass began from (its depth copied
 	into the pre-pass's at the BEGIN of a walk played twice), whose depth
 	the pre-pass's is copied back into at the END: prepass_prime_begin (0:
@@ -7962,7 +7966,9 @@ static void stream_world_ao_prepass(void *context, const struct xgpu_stream_worl
 
 			if (uniforms.history[3] == 2.0f)
 			{
-				if (prepass.rays_shader && xgpu_vulkan_pipeline_ready(&prepass.rays) && xgpu_vulkan_rt_build())
+				/* (with its filter, which reads its texels for the surfaces) */
+				if (prepass.rays_shader && xgpu_vulkan_pipeline_ready(&prepass.rays) && prepass.filter_shader &&
+					xgpu_vulkan_pipeline_ready(&prepass.filter) && xgpu_vulkan_rt_build())
 					pass = &prepass.rays;
 				else
 					uniforms.history[3] = 1.0f;
@@ -7982,13 +7988,19 @@ static void stream_world_ao_prepass(void *context, const struct xgpu_stream_worl
 			else if (prepass.pixels && rectangle[2] > rectangle[0] && rectangle[3] > rectangle[1] &&
 				xgpu_vulkan_pipeline_ready(pass))
 			{
-				/* (the history, read where it is this window's) */
+				/* (the history, read where it is this window's and the same
+				pass's) */
+				if ((pass == &prepass.rays) != prepass.history_rays)
+					uniforms.history[0] = 0.0f;
+				prepass.history_rays = pass == &prepass.rays;
 				prepass_pass_draw(prepass.pixels, rectangle, &uniforms, pass, uniforms.history[0] != 0.0f ?
 					prepass.history : NULL);
 				/* ("ray_traced": the surfaces read its filter's, where it is
 				made; the pass's texels stay the next one's history) */
-				if (pass == &prepass.rays && prepass.filter_shader && xgpu_vulkan_pipeline_ready(&prepass.filter) &&
-					(prepass.filtered = prepass_image(prepass.filtered, XGPU_VULKAN_FORMAT_RGBA32F, width, height)))
+				if (pass == &prepass.rays && !(prepass.filtered = prepass_image(prepass.filtered,
+					XGPU_VULKAN_FORMAT_RGBA32F, width, height)))
+					xgpu_vulkan_world_ao_set_pixels(NULL);
+				else if (pass == &prepass.rays)
 				{
 					prepass_pass_draw(prepass.filtered, rectangle, &uniforms, &prepass.filter, prepass.pixels);
 					xgpu_vulkan_world_ao_set_pixels(prepass.filtered);

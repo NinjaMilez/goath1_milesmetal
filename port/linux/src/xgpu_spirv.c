@@ -73,7 +73,7 @@ enum
 /* GLSL.std.450's instructions */
 enum
 {
-	GLSL_F_ABS = 4, GLSL_F_SIGN = 6, GLSL_ACOS = 17, GLSL_ATAN = 18, GLSL_ATAN2 = 25, GLSL_FLOOR = 8, GLSL_CEIL = 9, GLSL_FRACT = 10, GLSL_SIN = 13, GLSL_COS = 14, GLSL_POW = 26, GLSL_EXP = 27, GLSL_EXP2 = 29,
+	GLSL_ROUND = 1, GLSL_F_ABS = 4, GLSL_F_SIGN = 6, GLSL_ACOS = 17, GLSL_ATAN = 18, GLSL_ATAN2 = 25, GLSL_FLOOR = 8, GLSL_CEIL = 9, GLSL_FRACT = 10, GLSL_SIN = 13, GLSL_COS = 14, GLSL_POW = 26, GLSL_EXP = 27, GLSL_EXP2 = 29,
 	GLSL_LOG2 = 30, GLSL_SQRT = 31, GLSL_INVERSE_SQRT = 32, GLSL_F_MIN = 37, GLSL_F_MAX = 40, GLSL_F_CLAMP = 43,
 	GLSL_U_MIN = 38, GLSL_S_MIN = 39, GLSL_S_MAX = 42, GLSL_S_CLAMP = 45, GLSL_F_MIX = 46, GLSL_SMOOTH_STEP = 49, GLSL_LENGTH = 66, GLSL_CROSS = 68, GLSL_NORMALIZE = 69, GLSL_REFRACT = 72, GLSL_FIND_I_LSB = 73,
 	GLSL_PACK_SNORM_2X16 = 56, GLSL_PACK_HALF_2X16 = 58, GLSL_UNPACK_SNORM_2X16 = 60, GLSL_UNPACK_HALF_2X16 = 62,
@@ -8179,6 +8179,49 @@ static unsigned int world_ao_evaluate(struct module *m, struct pixel_state *stat
 	return fselect(m, lightmap, level, model);
 }
 
+/* "ray_traced"'s texels (the pass's, the filter reads them; #1429): x the
+occlusion plus 2 n, n the history's length; w the normal's second
+component plus 4 k, k the objects' distance at the point in 255ths of the
+rays' reach. "world"'s are as they were (n and k 0) */
+static unsigned int world_ao_history_pack(struct module *m, unsigned int occlusion, unsigned int n, unsigned int nearest,
+	unsigned int packed, unsigned int k)
+{
+	return construct4(m, fadd(m, 1, occlusion, fmul(m, 1, constant_float(m, 2.0f), n)), nearest, extract(m, packed, 0),
+		fadd(m, 1, extract(m, packed, 1), fmul(m, 1, constant_float(m, 4.0f), k)));
+}
+
+/* its n (*n_out) and k (*k_out), and the texel as "world"'s */
+static unsigned int world_ao_history_unpack(struct module *m, unsigned int texel, unsigned int *n_out, unsigned int *k_out)
+{
+	unsigned int n = ext1(m, GLSL_FLOOR, m->t_float, fmul(m, 1, extract(m, texel, 0), constant_float(m, 0.5f)));
+	unsigned int k = ext1(m, GLSL_FLOOR, m->t_float, fmul(m, 1, fadd(m, 1, extract(m, texel, 3), constant_float(m, 2.0f)),
+		constant_float(m, 0.25f)));
+
+	if (n_out)
+		*n_out = n;
+	if (k_out)
+		*k_out = k;
+	return construct4(m, fsub(m, 1, extract(m, texel, 0), fmul(m, 1, constant_float(m, 2.0f), n)), extract(m, texel, 1),
+		extract(m, texel, 2), fsub(m, 1, extract(m, texel, 3), fmul(m, 1, constant_float(m, 4.0f), k)));
+}
+
+/* the objects' distance at a point in 255ths of the rays' reach (their
+cascade's, the finest from the rays' on; 255 none within it) */
+static unsigned int world_ao_history_objects(struct module *m, struct world_ao_pass_state *pass, unsigned int p)
+{
+	unsigned int cascades[XGPU_WORLD_CASCADES], probe, objects, voxel;
+	int cascade;
+
+	for (cascade = 0; cascade < XGPU_WORLD_CASCADES; cascade++)
+		cascades[cascade] = world_ao_pass_vector(m, pass, WORLD_AO_PASS_CASCADES, cascade);
+	probe = world_cascade_find(m, cascades, p, XGPU_WORLD_AO_RAY_CASCADE);
+	objects = extract(m, world_cascade_sample(m, pass->cascades, cascades, probe, p, &voxel), 1);
+	objects = fselect(m, op2(m, OP_S_LESS_THAN, m->t_bool, probe, constant_int(m, 0)),
+		constant_float(m, XGPU_WORLD_AO_RAY_REACH), objects);
+	return ext1(m, GLSL_ROUND, m->t_float, fmul(m, 1, saturate(m, 1, fdiv(m, 1, objects,
+		constant_float(m, XGPU_WORLD_AO_RAY_REACH))), constant_float(m, 255.0f)));
+}
+
 /* the occlusion's pass: at its block's nearest pixel drawn (a quarter of
 the pixels: pass.camera[3].w 2; else each pixel's own), the static term
 (a model's field relative to its reference; the lightmap pass's page's
@@ -8197,7 +8240,7 @@ static void world_ao_occlusion_main(struct module *m, struct world_ao_pass_state
 		(unsigned int[]){ iscale, iscale }));
 	unsigned int nearest = constant_float(m, 3.0e38f), words = op(m, OP_COMPOSITE_CONSTRUCT, m->t_uv4, 4,
 		(unsigned int[]){ constant_uint(m, 0), constant_uint(m, 0), constant_uint(m, 0), constant_uint(m, 0) });
-	unsigned int p, packed, merge, present, occlusion, history, history_merge;
+	unsigned int p, packed, merge, present, occlusion, history, history_merge, objects = 0;
 	int i, j;
 
 	/* (its block's nearest pixel drawn: at most 2x2) */
@@ -8242,7 +8285,13 @@ static void world_ao_occlusion_main(struct module *m, struct world_ao_pass_state
 	ray, but on the weapon's own projection's) */
 	occlusion = fselect(m, op2(m, OP_I_EQUAL, m->t_bool, uextract(m, words, 3), constant_uint(m, 0xFFFFu)),
 		constant_float(m, 1.0f), occlusion);
-	store(m, out, construct4(m, occlusion, nearest, extract(m, packed, 0), extract(m, packed, 1)));
+	if (pass->scene)
+	{
+		objects = world_ao_history_objects(m, pass, p);
+		store(m, out, world_ao_history_pack(m, occlusion, constant_float(m, 1.0f), nearest, packed, objects));
+	}
+	else
+		store(m, out, construct4(m, occlusion, nearest, extract(m, packed, 0), extract(m, packed, 1)));
 	/* the previous frame's occlusion at the same point, where it is the same
 	surface, blended with this frame's (xgpu_msl.c's xgpu_world_ao_pass) */
 	history = world_ao_pass_vector(m, pass, WORLD_AO_PASS_HISTORY, 0);
@@ -8250,7 +8299,7 @@ static void world_ao_occlusion_main(struct module *m, struct world_ao_pass_state
 	{
 		unsigned int previous[4], previous_corners = world_ao_pass_vector(m, pass, WORLD_AO_PASS_PREVIOUS_CORNERS, 0);
 		unsigned int v, f, r, u, along, screen, low, high, at, texel, valid, valid_merge, image, operands[4], old, distance;
-		unsigned int same;
+		unsigned int same, old_n = 0, old_k = 0;
 		int index;
 
 		for (index = 0; index < 4; index++)
@@ -8282,6 +8331,8 @@ static void world_ao_occlusion_main(struct module *m, struct world_ao_pass_state
 		operands[2] = IMAGE_OPERANDS_LOD;
 		operands[3] = constant_int(m, 0);
 		old = op(m, OP_IMAGE_FETCH, m->t_v4, 4, operands);
+		if (pass->scene)
+			old = world_ao_history_unpack(m, old, &old_n, &old_k);
 		distance = flength(m, v);
 		same = op2(m, OP_LOGICAL_AND, m->t_bool, op2(m, OP_LOGICAL_AND, m->t_bool,
 			compare(m, OP_F_ORD_GREATER_THAN, extract(m, old, 1), constant_float(m, 0.0f)),
@@ -8289,9 +8340,33 @@ static void world_ao_occlusion_main(struct module *m, struct world_ao_pass_state
 			fmul(m, 1, constant_float(m, XGPU_WORLD_AO_HISTORY_DISTANCE), distance))),
 			compare(m, OP_F_ORD_GREATER_THAN_EQUAL, fdot(m, world_ao_unfold(m, op(m, OP_VECTOR_SHUFFLE, m->t_v2, 4,
 			(unsigned int[]){ old, old, 2, 3 })), world_ao_unfold(m, packed)), constant_float(m, XGPU_WORLD_AO_HISTORY_NORMAL)));
-		occlusion = fselect(m, same, ext3(m, GLSL_F_MIX, m->t_float, extract(m, old, 0), occlusion, extract(m, history, 2)),
-			occlusion);
-		store(m, out, construct4(m, occlusion, nearest, extract(m, packed, 0), extract(m, packed, 1)));
+		if (pass->scene)
+		{
+			/* ("ray_traced": the history's length one more, at most the longest;
+			at most HISTORY_MOVING where the objects within reach moved, their
+			distance at the point then this frame's; one where it is not the
+			same surface) */
+			unsigned int moved = compare(m, OP_F_ORD_GREATER_THAN, fmul(m, 1, ext1(m, GLSL_F_ABS, m->t_float,
+				fsub(m, 1, objects, old_k)), constant_float(m, XGPU_WORLD_AO_RAY_REACH / 255.0f)),
+				fadd(m, 1, constant_float(m, XGPU_WORLD_AO_HISTORY_OBJECTS), fmul(m, 1,
+				constant_float(m, XGPU_WORLD_AO_HISTORY_OBJECTS_FAR), distance)));
+			unsigned int n = ext2(m, GLSL_F_MIN, m->t_float, fadd(m, 1, old_n, constant_float(m, 1.0f)),
+				fselect(m, moved, constant_float(m, XGPU_WORLD_AO_HISTORY_MOVING),
+				constant_float(m, XGPU_WORLD_AO_HISTORY_LONGEST)));
+
+			n = fselect(m, same, n, constant_float(m, 1.0f));
+			occlusion = fselect(m, same, ext3(m, GLSL_F_MIX, m->t_float, extract(m, old, 0), occlusion,
+				fdiv(m, 1, constant_float(m, 1.0f), n)), occlusion);
+			store(m, out, world_ao_history_pack(m, occlusion, n, nearest, packed,
+				fselect(m, op2(m, OP_LOGICAL_AND, m->t_bool, same, op1(m, OP_LOGICAL_NOT, m->t_bool, moved)), old_k,
+				objects)));
+		}
+		else
+		{
+			occlusion = fselect(m, same, ext3(m, GLSL_F_MIX, m->t_float, extract(m, old, 0), occlusion,
+				extract(m, history, 2)), occlusion);
+			store(m, out, construct4(m, occlusion, nearest, extract(m, packed, 0), extract(m, packed, 1)));
+		}
 		selection_end(m, valid_merge);
 	}
 	selection_end(m, history_merge);
@@ -8320,7 +8395,7 @@ static void world_ao_filter_main(struct module *m, struct world_ao_pass_state *p
 	unsigned int at = op1(m, OP_CONVERT_F_TO_S, m->t_iv2, xy(m, load(m, m->t_v4, pass->frag_coord)));
 	unsigned int sampled = load(m, type_sampled_image(m, DIM_2D, FALSE, FALSE, TRUE), pass->history);
 	unsigned int image = op(m, OP_IMAGE, type_sampled_image(m, DIM_2D, FALSE, FALSE, FALSE), 1, &sampled);
-	unsigned int centre = world_ao_pixels_fetch(m, image, at), merge;
+	unsigned int centre = world_ao_history_unpack(m, world_ao_pixels_fetch(m, image, at), NULL, NULL), merge;
 
 	store(m, out, centre);
 	selection_begin(m, compare(m, OP_F_ORD_GREATER_THAN, extract(m, centre, 1), constant_float(m, 0.0f)), &merge);
@@ -8347,9 +8422,9 @@ static void world_ao_filter_main(struct module *m, struct world_ao_pass_state *p
 
 				if (!dx && !dy)
 					continue;
-				near = world_ao_pixels_fetch(m, image, ext3(m, GLSL_S_CLAMP, m->t_iv2, op2(m, OP_I_ADD, m->t_iv2, at,
-					op(m, OP_COMPOSITE_CONSTRUCT, m->t_iv2, 2, (unsigned int[]){ constant_int(m, dx), constant_int(m, dy) })),
-					low, high));
+				near = world_ao_history_unpack(m, world_ao_pixels_fetch(m, image, ext3(m, GLSL_S_CLAMP, m->t_iv2,
+					op2(m, OP_I_ADD, m->t_iv2, at, op(m, OP_COMPOSITE_CONSTRUCT, m->t_iv2, 2,
+					(unsigned int[]){ constant_int(m, dx), constant_int(m, dy) })), low, high)), NULL, NULL);
 				same = op2(m, OP_LOGICAL_AND, m->t_bool, op2(m, OP_LOGICAL_AND, m->t_bool,
 					compare(m, OP_F_ORD_GREATER_THAN, extract(m, near, 1), constant_float(m, 0.0f)),
 					compare(m, OP_F_ORD_LESS_THAN_EQUAL, ext1(m, GLSL_F_ABS, m->t_float, fsub(m, 1, extract(m, near, 1),

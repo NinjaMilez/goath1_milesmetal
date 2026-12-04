@@ -465,6 +465,17 @@ holds the reach, cascade 1's 2 wu) */
 #define XGPU_WORLD_AO_HISTORY_NEW 0.2f
 #define XGPU_WORLD_AO_HISTORY_DISTANCE 0.05f
 #define XGPU_WORLD_AO_HISTORY_NORMAL 0.8f
+/* "ray_traced"'s history (#1429): each texel's length n, the new frame
+1/n of it up to the longest (a still scene's noise falls as 1/n, where a
+fixed share leaves a third of a frame's for ever); where the objects in the
+rays' reach moved (their distance at the point, in the cascades, beyond
+HISTORY_OBJECTS world units plus HISTORY_OBJECTS_FAR of the point's
+distance), at most HISTORY_MOVING frames (a fifth of the new, "world"'s
+share) */
+#define XGPU_WORLD_AO_HISTORY_LONGEST 32.0f
+#define XGPU_WORLD_AO_HISTORY_MOVING 5.0f
+#define XGPU_WORLD_AO_HISTORY_OBJECTS 0.03f
+#define XGPU_WORLD_AO_HISTORY_OBJECTS_FAR 0.002f
 
 /* ---------- enhanced dynamic lights
 
