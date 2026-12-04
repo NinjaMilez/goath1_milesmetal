@@ -730,7 +730,10 @@ BSP changes release only the previous BSP's buffers.
 Bitmap conversion supports the common Halo pixel formats, including P8,
 DXT1/3/5 and MCC's BC7 format 18. BC7 is decoded to ARGB8888 for the existing
 renderer. Pixel rows, Morton ordering and cube/mip layout are packed by
-the independent MCC adapter. The MCC environment bitmap flag is metadata, so it is cleared
+the independent MCC adapter. A 2D texture is drawn with the levels the map
+stores, not levels made from its first: detail maps fade to grey down their
+stored levels, and a detail map tiled over a surface drawn from levels made
+from its first shows its tiles far away as a lattice of lines (#1681). The MCC environment bitmap flag is metadata, so it is cleared
 when constructing the Xbox descriptor. Compressed and palette flags are
 derived from the resulting format. Model flag `0x40` and HUD meter flag
 `0x20` identify resources already in Xbox channel order. Those channels
