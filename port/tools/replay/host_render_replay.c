@@ -4083,6 +4083,10 @@ static void serve_rt_frames(struct text *text, const struct request *request)
 	int until_baked = request_true(request, "until_baked") && platform->lt2_baked, baked = 0;
 	int inline_reply = request_true(request, "inline") || !directory, compress = request_true(request, "compress");
 	double number, count = 30, held = 0, warm = SEEK_WHOLE_FRAMES, last = 20, every = 0, started = seconds_now();
+	double switch_every = 0;
+	/* (a hold's settings switched in turn: "switch_env"'s '|'-separated sets, one every "switch_every" plays
+	after the first, each without the lighting's restart: lt2's views of one held moment, tools/lt2_classic_drift.py's) */
+	const char *switch_env = request_string(request, "switch_env");
 	struct rt_measure measure;
 	uint32_t n, plays, k, measured_from;
 
@@ -4098,6 +4102,12 @@ static void serve_rt_frames(struct text *text, const struct request *request)
 	request_number(request, "warm", &warm);
 	request_number(request, "last", &last);
 	request_number(request, "every", &every);
+	request_number(request, "switch_every", &switch_every);
+	if (switch_env && (!held || switch_every < 1 || !platform->lt_settings_changed))
+	{
+		reply_error(text, "switch_env: a hold, switch_every 1 or more and a backend whose settings change");
+		return;
+	}
 	plays = held >= 1 ? (uint32_t)held : (uint32_t)(count >= 1 ? count : 1);
 	if (plays > 100000 || (!held && (uint64_t)n + plays > recording.frame_count))
 	{
@@ -4109,11 +4119,10 @@ static void serve_rt_frames(struct text *text, const struct request *request)
 		reply_error(text, "this backend reads no pictures");
 		return;
 	}
-	/* (the wanted plays' half floats too, beside their pictures: played,
-	not held, into dir) */
-	if (halves && (!platform->read_halves || held || !directory))
+	/* (the wanted plays' half floats too, beside their pictures, into dir) */
+	if (halves && (!platform->read_halves || !directory))
 	{
-		reply_error(text, "halves: a backend with half floats, played frames (no hold) and a dir");
+		reply_error(text, "halves: a backend with half floats and a dir");
 		return;
 	}
 	if (directory)
@@ -4133,6 +4142,38 @@ static void serve_rt_frames(struct text *text, const struct request *request)
 		int wanted = k == plays || (every >= 1 && k % (uint32_t)every == 0), measured = k >= measured_from;
 		unsigned char *pixels = NULL;
 		uint32_t width = 0, height = 0;
+
+		/* (with switch_env: the first play and each set's last kept, the next set taken before its first) */
+		if (switch_env)
+		{
+			uint32_t group = (uint32_t)switch_every;
+
+			wanted = k == 1 || (k - 1) % group == 0;
+			if (k > 1 && (k - 2) % group == 0)
+			{
+				const char *at = switch_env;
+				uint32_t index = (k - 2) / group;
+				char set[2048];
+				size_t length;
+
+				while (index-- && at)
+					at = (at = strchr(at, '|')) ? at + 1 : NULL;
+				length = at ? strcspn(at, "|") : 0;
+				if (length >= sizeof(set))
+					length = sizeof(set) - 1;
+				memcpy(set, at ? at : "", length);
+				set[length] = 0;
+				{
+					struct text said = { NULL, 0, 0 };
+
+					error = environment_set(set, &said);
+					free(said.data);
+				}
+				if (error)
+					break;
+				platform->lt_settings_changed();
+			}
+		}
 
 		if (k == 1 || !held)
 		{
@@ -4160,7 +4201,13 @@ static void serve_rt_frames(struct text *text, const struct request *request)
 			}
 		}
 		else
+		{
+			free(halves_read.values);
+			halves_read.values = NULL;
+			halves_read.wanted = halves && wanted;
 			pixels = hold_play(n, k, wanted || measured, &width, &height);
+			halves_read.wanted = 0;
+		}
 		if (ring->error)
 			error = "the stream stopped";
 		if (until_baked && k < plays && platform->lt2_baked())
@@ -4238,8 +4285,11 @@ static void serve_rt_frames(struct text *text, const struct request *request)
 		return;
 	}
 	TEXT(text, "]");
+	/* (lt2's bake whole at the last play, made or read: every reply, where the backend says) */
+	if (platform->lt2_baked)
+		text_printf(text, ",\"baked\":%s", baked || platform->lt2_baked() ? "true" : "false");
 	if (until_baked)
-		text_printf(text, ",\"baked\":%s,\"baked_at\":%u", baked || platform->lt2_baked() ? "true" : "false", plays);
+		text_printf(text, ",\"baked_at\":%u", plays);
 	rt_measure_json(text, &measure, request);
 	text_printf(text, ",\"width\":%u,\"height\":%u,\"ms\":%.1f}", measure.width, measure.height,
 		(seconds_now() - started) * 1000.0);

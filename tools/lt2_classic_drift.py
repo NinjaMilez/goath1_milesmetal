@@ -89,6 +89,8 @@ QUICK = ("a50_base_in", "b30_door_in", "c10_facility")
 # the raw views drawn by the replay (the light at exposure 1, no tone map): none's light, vis's and the terms' for the
 # sky's mask and the lanes' shares
 RAW_VIEWS = ("none", "vis") + TERMS
+# the plays each raw view is held for before its picture (the game's raw run gave each view 16 frames: its cycle)
+SWITCH_EVERY = CYCLE
 # the sources whose change can change a bake without changing its key (lt2_bake_key hashes the bake's version, its
 # kernels' SPIR-V, the structure and its lights, but not the C that drives it): the replay's bake cache is a folder
 # per hash of these files' git objects in the build, so a build that changes them bakes again
@@ -786,10 +788,10 @@ def bsp_start(level, planned, j):
     return main[k] - SHOT - wait + 0.5
 
 
-def replay_level(args, level, names, home, key, work):
-    """a level's scenes drawn by the build's replay from its lt2 recording: lt2 as players see it, and each raw view
-    (HALO_TONE_MAP_SKIP: the light at exposure 1, no tone map) as half floats; the bake read from the build's cache
-    (made first by holding each BSP's first camera where the cache has none of the level)"""
+def bake_level(args, level, home, key):
+    """a level's plan, and its bakes in the build's cache: where the cache has none of the level yet (no <level>.whole
+    marker), each BSP held at its first camera, the world still, until its bake is whole and written (rt_frames'
+    until_baked), so that no measured frame waits for a bake"""
     folder = f"{REPLAY_REMOTE}/rec/{level}"
     planned = json.loads(ssh(args.host, f"cat ~/{folder}/plan.json"))
     recording = f"{folder}/lt2.hrpl"
@@ -818,54 +820,49 @@ def replay_level(args, level, names, home, key, work):
                     raise SystemExit(f"lt2_classic_drift: {level} bsp {cam[0]}: not baked whole in "
                                      f"{args.bake_plays} plays (--bake-plays; a replay without until_baked?)")
                 say(f"lt2_classic_drift: {level} bsp {cam[0]}: whole at the hold's play {reply['baked_at']}")
-            for _ in range(60):
-                if service_log(svc).count("texels written") >= service_log(svc).count("lt2 bake: whole"):
-                    break
-                time.sleep(1)
         finally:
             (Path(args.out).expanduser() / f"bake-{level}.log").write_text(service_log(svc))
             svc.close()
         ssh(args.host, f"touch {marker}")
         status["baked"] = round(time.monotonic() - started)
         say(f"lt2_classic_drift: {level}: baked in {status['baked']} s")
-    items = []
-    for name in names:
-        j = planned["scenes"].index(name)
-        n = frames[j]
-        # (lt2 as shown: every frame from its BSP's switch played whole, so its exposure adapted as in the game)
-        whole = n - frame_at(j, bsp_start(level, planned, j))
-        items.append((name, "lt2", n, whole))
-        items += [(name, view, n, args.raw_warm) for view in RAW_VIEWS]
-    logs = []
-    # (the replay makes only the last folder of a dir)
-    ssh(args.host, "mkdir -p " + " ".join(f"{home}/{work}/{level}/{name}/{view}" for name, view, _, _ in items))
-
-    def worker(slot, share):
-        svc = service(args.host, args.build, recording, env, slot)
-        try:
-            for name, view, n, warm in share:
-                if view == "lt2":
-                    svc.ask({"cmd": "rt_set", "env": "-HALO_TONE_MAP_SKIP -HALO_LT2_VIEW"})
-                else:
-                    svc.ask({"cmd": "rt_set", "env": f"HALO_TONE_MAP_SKIP=1 HALO_LT2_VIEW={view}"})
-                request = {"cmd": "rt_frames", "n": n, "count": 1, "warm": warm, "last": 1,
-                           "dir": f"{home}/{work}/{level}/{name}/{view}"}
-                if view != "lt2":
-                    request["halves"] = True
-                reply = svc.ask(request)
-                if view != "lt2" and not reply["pictures"][0].get("halves"):
-                    raise SystemExit(f"lt2_classic_drift: {name} {view}: no half floats (the back buffer is not "
-                                     "RGBA16F: display.hdr off?)")
-        finally:
-            logs.append(service_log(svc))
-            svc.close()
-    shares = [s for s in (items[k::args.services] for k in range(args.services)) if s]
-    with concurrent.futures.ThreadPoolExecutor(max_workers=args.services) as pool:
-        list(pool.map(worker, range(len(shares)), shares))
-    log = "\n".join(logs)
-    (Path(args.out).expanduser() / f"replay-{level}.log").write_text(log)
-    status.update({"read": log.count("texels read from"), "baked_live": log.count("lt2 bake: whole")})
     return planned, status
+
+
+def replay_scene(args, level, planned, name, home, key, work, slot):
+    """a scene drawn by the build's replay from its level's lt2 recording in one play: its frame as players see it
+    (every frame from its BSP's switch played whole, so its exposure adapted as in the game's), then held, the world
+    still, with each raw view in turn (HALO_TONE_MAP_SKIP and HALO_LT2_VIEW switched without the lighting's restart,
+    SWITCH_EVERY plays each, for the temporal upscaler's history to settle) and its half floats kept: <name>/lt2.png
+    and <name>/<view>.rgba16f in the work folder. Returns what the play said of the bake"""
+    folder = f"{REPLAY_REMOTE}/rec/{level}"
+    frames = planned["frames"]["lt2"]
+    j = planned["scenes"].index(name)
+    n = frames[j]
+    whole = round((planned["main"][j] - bsp_start(level, planned, j)) / FRAME)
+    out = f"{home}/{work}/{level}/{name}"
+    env = [f"HALO_LT2_BAKE_CACHE={home}/{REPLAY_REMOTE}/bake/{key}", "HALO_LT2_BAKE_MS=60"]
+    svc = service(args.host, args.build, f"{folder}/lt2.hrpl", env, slot)
+    try:
+        ssh(args.host, f"rm -rf {out} && mkdir -p {out}")
+        svc.ask({"cmd": "rt_set", "env": "-HALO_TONE_MAP_SKIP -HALO_LT2_VIEW"})
+        reply = svc.ask({"cmd": "rt_frames", "n": n, "warm": whole, "hold": 1 + SWITCH_EVERY * len(RAW_VIEWS),
+                         "switch_every": SWITCH_EVERY, "switch_env": "|".join(
+                             f"HALO_TONE_MAP_SKIP=1 HALO_LT2_VIEW={view}" for view in RAW_VIEWS),
+                         "halves": True, "last": 1, "dir": out})
+    finally:
+        (Path(args.out).expanduser() / f"replay-{name}.log").write_text(service_log(svc))
+        svc.close()
+    pictures = {p["k"]: p for p in reply["pictures"]}
+    moves = [f"mv {pictures[1]['png']} {out}/lt2.png"]
+    for i, view in enumerate(RAW_VIEWS):
+        halves = pictures.get(1 + SWITCH_EVERY * (i + 1), {}).get("halves")
+        if not halves:
+            raise SystemExit(f"lt2_classic_drift: {name} {view}: no half floats (a replay without the replay mode's "
+                             "hooks, or display.hdr off?)")
+        moves.append(f"mv {halves} {out}/{view}.rgba16f")
+    ssh(args.host, " && ".join(moves) + f" && rm -f {out}/rt_*")
+    return {"frame": n, "whole": whole, "baked": reply.get("baked"), "ms": reply.get("ms")}
 
 
 def measure_replay(args):
@@ -886,17 +883,23 @@ def measure_replay(args):
     for name in names:
         by_level.setdefault(SCENES[name]["level"], []).append(name)
     plans, states = {}, {}
-    for level, level_names in sorted(by_level.items()):
-        t0 = time.monotonic()
-        plans[level], states[level] = replay_level(args, level, level_names, home, key, work)
-        say(f"lt2_classic_drift: {level} replayed in {time.monotonic() - t0:.0f} s (bake: {states[level]})")
+    for level in sorted(by_level):
+        plans[level], states[level] = bake_level(args, level, home, key)
+    say(f"lt2_classic_drift: the bakes ready ({time.monotonic() - started:.0f} s)")
+    # (one play a scene, args.services at once: goat-rig's picture slots)
+    plays = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.services) as pool:
+        jobs = {name: pool.submit(replay_scene, args, SCENES[name]["level"], plans[SCENES[name]["level"]], name, home,
+                                  key, work, k % args.services) for k, name in enumerate(names)}
+        for name, job in jobs.items():
+            plays[name] = job.result()
+            say(f"lt2_classic_drift: {name} replayed ({plays[name]}, {time.monotonic() - started:.0f} s)")
     # (the replay's pictures and the kept classic ones fetched: the raw views' half floats, lt2's PNG)
     local = out / "replay"
     subprocess.run(["rm", "-rf", str(local)], check=True)
     local.mkdir(parents=True)
-    subprocess.run(f"ssh -o BatchMode=yes {target(args.host)} 'cd ~/{work} && find . -name \"*.rgba16f\" -o -path "
-                   f"\"*/lt2/*.png\" | tar cf - -T - | zstd -q -1' | zstd -dq | tar xf - -C {shlex.quote(str(local))}",
-                   shell=True, check=True)
+    subprocess.run(f"ssh -o BatchMode=yes {target(args.host)} 'cd ~/{work} && tar cf - . | zstd -q -1' | zstd -dq | "
+                   f"tar xf - -C {shlex.quote(str(local))}", shell=True, check=True)
     subprocess.run(f"ssh -o BatchMode=yes {target(args.host)} 'cd ~/{REPLAY_REMOTE}/rec && tar cf - "
                    + " ".join(f"{level}/classic/shots {level}/lt2/shots {level}/plan.json" for level in by_level)
                    + f"' | tar xf - -C {shlex.quote(str(local))}", shell=True, check=True)
@@ -907,14 +910,13 @@ def measure_replay(args):
         planned = plans[level]
         j = planned["scenes"].index(name)
         n = planned["frames"]["lt2"][j]
-        found = {view: next(iter(sorted((local / level / name / view).glob("*.rgba16f"))), None)
-                 for view in RAW_VIEWS}
-        lt2_png = next(iter(sorted((local / level / name / "lt2").glob("*.png"))), None)
+        found = {view: local / level / name / f"{view}.rgba16f" for view in RAW_VIEWS}
+        lt2_png = local / level / name / "lt2.png"
         classic_png = local / level / "classic" / "shots" / f"at{j}.png"
-        if not lt2_png or not classic_png.exists() or not all(found.values()):
+        if not lt2_png.exists() or not classic_png.exists() or not all(p.exists() for p in found.values()):
             results[name] = {"missing": True}
             continue
-        check = {"replay": args.build, "recorded": planned["build"], "frame": n, "raw_warm": args.raw_warm,
+        check = {"replay": args.build, "recorded": planned["build"], "frame": n, "play": plays[name],
                  "bake": states[level]}
         # (the replay's lt2 against the game's own picture of the same frame: equal when the replay is the recording's
         # build and the bake the game showed was the cache's)
@@ -1027,7 +1029,6 @@ def main():
     p.add_argument("--quick", action="store_true", help="only " + ", ".join(QUICK))
     p.add_argument("--host", default=HOST)
     p.add_argument("--services", type=int, default=3, help="replays at once (goat-rig's 3 picture slots)")
-    p.add_argument("--raw-warm", type=int, default=60, help="frames played whole before a raw view's frame")
     p.add_argument("--bake-plays", type=int, default=8000, help="a BSP's hold, at most, when its bake is not cached")
     p = sub.add_parser("survey")
     p.add_argument("level")

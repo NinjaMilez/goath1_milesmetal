@@ -189,6 +189,10 @@ struct host_render_replay_platform
 	whole for the scene played (made, or read from its cache): rt_frames'
 	"until_baked" ends a hold there */
 	int (*lt2_baked)(void);
+	/* Debug (NULL: none): the ray-traced lighting's settings read again
+	from the environment, without beginning its state again (rt_frames'
+	"switch_env") */
+	void (*lt_settings_changed)(void);
 	/* The ID buffer (NULL: none). ids_begin: the frame about to be played
 	(the render thread, before its first record) keeps one for the target it
 	presents, of depth draws a pixel; ids_draw: what the backend is
