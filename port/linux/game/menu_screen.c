@@ -3628,6 +3628,22 @@ boolean menu_screen_picture_stretched(struct widget_instance const *widget)
 	return widget && screens.blocks_found && tall_stretched(widget);
 }
 
+/* whether a widget draws no picture of its own: the one a <dialog>'s screen
+is made in (Quit's, the PC version's quit_screen, whose picture is its alert
+box, alert_bkd), as the dialog draws its box itself, as wide and as tall as
+its words and choices need (dialog_build) */
+boolean menu_screen_picture_hidden(struct widget_instance const *widget)
+{
+	long open_index;
+
+	for (open_index = 0; widget && screens.blocks_found && open_index < SCREEN_MAXIMUM_OPEN; open_index++)
+	{
+		if (screens.open[open_index].widget == widget && screens.open[open_index].dialog_box)
+			return TRUE;
+	}
+	return FALSE;
+}
+
 boolean menu_screen_item_picture(struct widget_instance const *widget, long *bitmap_tag, rectangle2d *bounds)
 {
 	long open_index, index;

@@ -193,6 +193,10 @@ drawn in (what its widget's own size shows of it), not cut to it: the
 original picture in a tall panel's <spartan> line, smaller than the
 picture */
 boolean menu_screen_picture_stretched(struct widget_instance const *widget);
+/* whether a hand-written screen's widget draws no picture of its own: the
+widget a <dialog> is made in, whose box the dialog draws itself (Quit's, the
+PC version's quit_screen and its alert box) */
+boolean menu_screen_picture_hidden(struct widget_instance const *widget);
 /* the screen a pause menu opens as (name: the map's pause screen's tag):
 under the menu engine, the hand-written pause menu that takes its place,
 else name */
