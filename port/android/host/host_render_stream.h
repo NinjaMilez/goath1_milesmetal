@@ -531,6 +531,13 @@ void host_render_stream_frame_ready(void);
 /* the input to screen times since the last call: median and 95th
 percentile in milliseconds; returns how many */
 uint32_t host_render_stream_latency(float *median, float *high);
+/* (host_sdl.c, as the game takes a key's or a mouse button's press or
+release) the event's time, as the system stamped it, and now, both of
+SDL_GetTicksNS: its wait in the queues before the game read it, which the
+input to screen times (from the frame's input read) leave out. And those
+waits since the last call, as host_render_stream_latency's */
+void host_render_stream_input_waited(uint64_t sent, uint64_t read);
+uint32_t host_render_stream_input_wait(float *median, float *high);
 /* the render thread is playing the stream (1), or waits for more (0) */
 int host_render_stream_playing(void);
 
