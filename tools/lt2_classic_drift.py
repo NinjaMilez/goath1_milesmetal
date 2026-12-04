@@ -51,7 +51,14 @@ is (an indication: the views do not add up to the picture exactly). results.json
 (<scene>_terms.jpg: still, direct, movers, reflect) go to --out.
 """
 
-import argparse
+import os
+
+# (numpy's BLAS on one thread: the measures' small products spun for minutes on a busy Mac with its threads, while
+# the replay mode's own threads wait on the rig)
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+
+import argparse  # noqa: E402
 import concurrent.futures
 import json
 import math
@@ -799,17 +806,42 @@ def record(args):
                                  f"shots planned ({reads})")
             frames[v] = reads
         size = ssh(args.host, f"du -sh ~/{folder} | cut -f1").strip()
+        # (whether the game's own lt2 pictures show whole bakes: each BSP's whole, or read whole, before its first
+        # shot; only then is the replay's frame the game's picture (measure's views_check "game"). A level whose bakes
+        # were not in the cache yet bakes as it plays: record it again after a measure has baked it)
+        log = ssh(args.host, f"cat ~/{folder}/lt2/halo.log", check=False)
+        whole = game_bakes_whole(log, cams, main)
         planned = {"scenes": [n for n, _ in scenes], "cams": cams, "cues": cues, "main": main, "frames": frames,
-                   "build": args.build, "sha": sha, "bake": key, "recording_key": rkey,
+                   "build": args.build, "sha": sha, "bake": key, "recording_key": rkey, "game_bakes_whole": whole,
                    "recorded": time.strftime("%Y-%m-%d %H:%M")}
         ssh(args.host, f"cat > ~/{folder}/plan.json <<'EOF'\n{json.dumps(planned, indent=1)}\nEOF\n")
-        say(f"lt2_classic_drift: {level} recorded ({size}): shots at frames {frames}")
+        say(f"lt2_classic_drift: {level} recorded ({size}): shots at frames {frames}; the game's bakes whole at its "
+            f"shots: {whole}")
         return level
 
     started = time.monotonic()
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.parallel) as pool:
         list(pool.map(one_level, levels))
     say(f"lt2_classic_drift: recorded {', '.join(levels)} in {time.monotonic() - started:.0f} s")
+
+
+def game_bakes_whole(log, cams, main):
+    """from an lt2 run's log: for each shot, whether every BSP the run had reached by then had its bake whole (made
+    or read) before the shot's tick"""
+    import re
+    tick, wholes = 0, []
+    for line in log.splitlines():
+        m = re.search(r"network test: tick (\d+)", line)
+        if m:
+            tick = int(m.group(1))
+        elif "lt2 bake: whole" in line or ("lt2 bake:" in line and "texels read from" in line):
+            wholes.append(tick)
+    out, bsps = [], []
+    for cam, second in zip(cams, main):
+        if not bsps or bsps[-1] != cam[0]:
+            bsps.append(cam[0])
+        out.append(len([t for t in wholes if t <= second * 30]) >= len(bsps))
+    return out
 
 
 def bsp_start(level, planned, j):
@@ -959,6 +991,8 @@ def measure_replay(args):
         game_png = local / level / "lt2" / "shots" / f"at{j}.png"
         if game_png.exists():
             check["game"] = picture_match(game_png, lt2_png)
+            whole = planned.get("game_bakes_whole")
+            check["game"]["game_bake_whole"] = whole[j] if whole else None
         result = scene_numbers(name, classic_png, lt2_png, found, out, check)
         if not args.keep_halves:
             for path in found.values():
