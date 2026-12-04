@@ -2195,10 +2195,33 @@ uint32_t xgpu_vulkan_rt_store_lattice(uint32_t most, uint64_t *made);
 int xgpu_vulkan_rt_store_info(uint32_t *mesh, uint32_t *triangles, uint64_t hash[2]);
 int xgpu_vulkan_rt_store_emitters(float (*out)[16], int most);
 uint32_t xgpu_vulkan_rt_store_texels_in(const float (*boxes)[2][3], int count, uint32_t *list, uint32_t most);
+void xgpu_vulkan_rt_store_lightmaps(uint32_t *pages, uint32_t *loaded);
 
 uint32_t xgpu_vulkan_rt_store_lattice(uint32_t most, uint64_t *made)
 {
 	return rt_store_make(most, made);
+}
+
+/* the lightmap pages the engine named (their sizes sent: a slot a page)
+into pages, and of them those whose texels the hit set holds (its slot's
+view a texture's, not the stand-in) into loaded: the pages lt2's anchor
+reads (lt/lt2_still.glsl's lt2_still_lightmap_page) */
+void xgpu_vulkan_rt_store_lightmaps(uint32_t *pages, uint32_t *loaded)
+{
+	VkImageView stand_in = rt.stand_in ? xgpu_vulkan_image_view(rt.stand_in) : VK_NULL_HANDLE;
+	uint32_t slot;
+
+	*pages = *loaded = 0;
+	if (!rt.ready)
+		return;
+	for (slot = 1; slot < SCENE_TEXTURE_SLOTS; slot++)
+	{
+		if (!rt.lightmap_sizes[slot])
+			continue;
+		(*pages)++;
+		if (rt.texture_views[slot] && rt.texture_views[slot] != stand_in)
+			(*loaded)++;
+	}
 }
 
 /* (FNV-1a, 64 bits, over words: two of them from two bases, the key's) */
