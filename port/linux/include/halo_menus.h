@@ -35,6 +35,8 @@ the widget */
 struct halo_menu_frame
 {
 	char const *png;
+	/* png's live renderer (NULL: the PNG), presently "logo" */
+	char const *live;
 	char const *svg;
 	float slice[8];
 	int sliced;
@@ -354,6 +356,9 @@ void halo_menus_log(char const *file, long line, char const *message, char const
 /* menu art: the D3D texture (as the game's bitmap holds it) a frame's PNG is
 drawn for, until halo_menus_art_forget */
 void halo_menus_art_register(void const *texture, char const *png);
+/* ... or a PNG whose live="logo" map file is its name with .png replaced
+by .live.bin; PNG decoding remains the fallback. */
+void halo_menus_art_register_live(void const *texture, char const *png, long width, long height);
 /* ... or a frame's SVGs (file: one or two files ending in .svg, separated
 by a space), drawn for its width by height of the menus' units at the
 display's scale (with slice, four edges for each: halo_menu_frame); a

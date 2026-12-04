@@ -64,6 +64,8 @@ loading screen for those it asked for (xgpu_vulkan_textures_thickness_settle).
 #include "xgpu_vulkan_effects.h"
 #include "xgpu_vulkan_galaxy.h"
 #include "xgpu_galaxy.h"
+#include "xgpu_vulkan_logo.h"
+#include "xgpu_logo.h"
 #include "xgpu_vulkan_textures.h"
 #ifdef HALO_ASTC
 #include "xgpu_astc.h"
@@ -1021,6 +1023,22 @@ static struct xgpu_vulkan_image *image_get(const struct xgpu_stream_texture_stag
 		}
 		return xgpu_vulkan_galaxy_image(stage);
 	}
+	if (stage->resource_format == XGPU_LOGO_IMAGE_FORMAT)
+	{
+		/* (the live menu logo: its block, and the maps file it names, drawn by
+		xgpu_vulkan_logo.c) */
+		const struct xgpu_logo_block *block = host_pointer(stage->data);
+
+		if (!block || !readable(stage->data, sizeof(*block)) || block->magic != XGPU_LOGO_MAGIC ||
+			block->version != XGPU_LOGO_VERSION || !block->maps_size || !readable(block->maps_data, block->maps_size))
+			return NULL;
+		if (host_render_record_active)
+		{
+			host_render_record_note(stage->data, sizeof(*block));
+			host_render_record_note(block->maps_data, block->maps_size);
+		}
+		return xgpu_vulkan_logo_image(stage);
+	}
 
 	/* (an XGPU_STREAM_IMAGE_RGBA_LEVELS image's levels as stored, each after
 	the one before; another's first, its others made from it here) */
@@ -1150,6 +1168,7 @@ void xgpu_vulkan_textures_frame_end(void)
 
 	cache.frame++;
 	xgpu_vulkan_galaxy_frame_end();
+	xgpu_vulkan_logo_frame_end();
 	astc_finished();
 	/* (the bakes come back, a few images' worth a frame) */
 	thickness_collect(THICKNESS_LANDED_BYTES);

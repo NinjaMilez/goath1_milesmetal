@@ -660,6 +660,16 @@ static const struct config_setting config_settings[] =
 		"discrete GPU and keeps ui.map's original bitmap on any other\n"
 		"(\"stored\", its old name, is \"auto\"); \"off\" keeps the bitmap. Other\n"
 		"renderers keep it." },
+	{ "display.menu_logo_live", _config_boolean, "true", "HALO_MENU_LOGO_LIVE", _environment_value, _platform_all,
+		"The main menu logo drawn live on the GPU (a menus folder frame with\n"
+		"live=\"logo\" and its maps): moving grain on its lines and its bevel and\n"
+		"shadow lit from the menu planet's light. Vulkan only; on by default.\n"
+		"Off: the frame's PNG." },
+	{ "display.menu_logo_light_turn", _config_real, "3.0", "HALO_MENU_LOGO_LIGHT_TURN", _environment_value,
+		_platform_all,
+		"With display.menu_logo_live: how many times the planet light's on-screen\n"
+		"turn the logo's bevel and shadow turn as the menu camera flies, 0.0 (still,\n"
+		"as the PNG) to 8.0." },
 	{ "display.menu_stars_brightness", _config_real, "1.5", "HALO_MENU_STARS_BRIGHTNESS", _environment_value,
 		_platform_all,
 		"With display.menu_galaxy: the menu sky's baked stars and the galaxy's\n"

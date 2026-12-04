@@ -23,6 +23,7 @@ HUD's are (hud_hires.c).
 #include "hud_hires.h"
 #include "menu_files.h"
 #include "menu_vector.h"
+#include "logo_image.h"
 #include "zlib_prefixed.h"
 #include "embedded_assets.h"
 #include "platform.h"
@@ -611,7 +612,7 @@ static void read_frame(struct reader *reader, const XML_Char **attributes, long 
 	int layers = 1;
 	struct attribute table[] =
 	{
-		{ "png", &frame.png }, { "svg", &frame.svg }, { "slice", &slice }, { "map", &frame.map },
+		{ "png", &frame.png }, { "live", &frame.live }, { "svg", &frame.svg }, { "slice", &slice }, { "map", &frame.map },
 		{ "index", NULL, &frame.index }, { "width", NULL, &frame.width }, { "height", NULL, &frame.height },
 		{ "x", NULL, &frame.x }, { "y", NULL, &frame.y },
 	};
@@ -659,6 +660,8 @@ static void read_frame(struct reader *reader, const XML_Char **attributes, long 
 	free((void *)slice);
 	if (!reader->failed && (frame.png != NULL) + (frame.svg != NULL) + (frame.map != NULL) != 1)
 		reader_error(reader, "a <frame> has a png, an svg or a map bitmap, one of them");
+	else if (!reader->failed && frame.live && (!frame.png || strcmp(frame.live, "logo")))
+		reader_error(reader, "a <frame>'s live is logo on a PNG frame");
 	else if (!reader->failed && (frame.png || frame.svg) && (frame.width <= 0 || frame.height <= 0))
 		reader_error(reader, "a <frame> with a png or an svg needs width and height");
 	else if (!reader->failed && frame.sliced && !frame.svg)
@@ -1383,7 +1386,8 @@ static struct
 	char *png;
 	unsigned int texture;
 	unsigned long levels;
-	int failed;
+	int failed, live, maps_read;
+	long live_width, live_height;
 	/* an SVG frame's: its layers, its size in the menus' units, its edges
 	kept (sliced), and the scale its texture was drawn at */
 	int vector, layers, sliced;
@@ -1590,6 +1594,31 @@ void halo_menus_art_register_frame(void const *texture, char const *file, long w
 void halo_menus_art_register(void const *texture, char const *png)
 {
 	halo_menus_art_register_frame(texture, png, 0, 0, NULL);
+	{
+		unsigned long slot = art_slot(((const unsigned long *)texture)[1]);
+		long index = art_lookup[slot] ? art_lookup[slot] - 1 : -1;
+
+		if (index >= 0)
+			art[index].live = 0;
+	}
+}
+
+void halo_menus_art_register_live(void const *texture, char const *png, long width, long height)
+{
+	unsigned long slot;
+	long index;
+
+	halo_menus_art_register_frame(texture, png, 0, 0, NULL);
+	slot = art_slot(((const unsigned long *)texture)[1]);
+	index = art_lookup[slot] ? art_lookup[slot] - 1 : -1;
+	/* (the same frame again keeps its maps, and the logo's light reference) */
+	if (index >= 0 && !(art[index].live && art[index].live_width == width && art[index].live_height == height))
+	{
+		art[index].live = 1;
+		art[index].maps_read = 0;
+		art[index].live_width = width;
+		art[index].live_height = height;
+	}
 }
 
 void halo_menus_art_forget(void)
@@ -1608,6 +1637,7 @@ void halo_menus_art_forget(void)
 			xgpu_image_delete(art[index].texture);
 		}
 	}
+	logo_image_forget();
 	art_count = 0;
 	art_vector_count = 0;
 	memset(art_lookup, 0, sizeof(art_lookup));
@@ -1782,6 +1812,29 @@ unsigned int menu_art_texture(unsigned long data, unsigned long *levels)
 	/* (no png: out of memory registering it) */
 	if (index == art_count || art[index].failed || !art[index].png)
 		return 0;
+	if (art[index].live)
+	{
+		char maps[1100];
+		const char *extension;
+		const unsigned char *data;
+		unsigned long size;
+		unsigned int live;
+
+		if (!art[index].maps_read)
+		{
+			/* (its name with .png replaced by .live.bin, when that fits) */
+			extension = strrchr(art[index].png, '.');
+			if (!extension || strcmp(extension, ".png") || snprintf(maps, sizeof(maps), "%.*s.live.bin",
+				(int)(extension - art[index].png), art[index].png) >= (int)sizeof(maps))
+				maps[0] = 0;
+			data = maps[0] ? file_data(maps, &size) : NULL;
+			logo_image_maps(data, data ? size : 0);
+			art[index].maps_read = 1;
+		}
+		live = logo_image_texture(levels);
+		if (live)
+			return live;
+	}
 	if (!art[index].texture)
 	{
 		unsigned char *pixels = NULL;

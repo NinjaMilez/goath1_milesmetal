@@ -51,6 +51,7 @@ options' gamma) first, where the setting is not 1.
 #include "xgpu_vulkan_gpu.h"
 #include "xgpu_vulkan_galaxy.h"
 #include "xgpu_vulkan_kernel_times.h"
+#include "xgpu_vulkan_logo.h"
 #include "xgpu_vulkan_loading.h"
 #include "xgpu_vulkan_pacing.h"
 #include "xgpu_vulkan_framegen.h"
@@ -16011,6 +16012,18 @@ int xgpu_vulkan_initialize(const struct xgpu_vulkan_options *options)
 		device.timestamp_period = vk.properties.limits.timestampPeriod;
 		xgpu_vulkan_galaxy_create(&device);
 	}
+	{
+		/* (display.menu_logo_live: xgpu_vulkan_logo.c) */
+		struct xgpu_vulkan_logo_device device;
+
+		memset(&device, 0, sizeof(device));
+		device.device = vk.device;
+		device.get_device_proc_addr = vkGetDeviceProcAddr;
+		device.cache = vk.pipeline_cache;
+		device.early_commands = xgpu_vulkan_early_commands;
+		device.timestamp_period = vk.properties.limits.timestampPeriod;
+		xgpu_vulkan_logo_create(&device);
+	}
 	/* (display.temporal_aa "dlss": NVIDIA DLSS through NGX, where its module
 	is and the GPU is NVIDIA's: xgpu_vulkan_dlss.c) */
 	vk.capabilities.temporal_dlss = vk.capabilities.ray_reconstruction = 0;
@@ -16126,6 +16139,7 @@ void xgpu_vulkan_initialize_undo(void)
 		xgpu_vulkan_rt_destroy();
 		xgpu_vulkan_fsr_destroy();
 		xgpu_vulkan_galaxy_destroy();
+		xgpu_vulkan_logo_destroy();
 		xgpu_vulkan_dlss_destroy();
 		if (vkDestroyDevice)
 			vkDestroyDevice(vk.device, NULL);

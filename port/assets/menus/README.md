@@ -31,7 +31,9 @@ more pair in its row there.
 To change the menus without building the game, put files in a `menus` folder
 next to `config.toml`. A file with the same path as one here replaces it. On
 the desktop, any other `.xml` file there is added too. A PNG or SVG that a
-`<frame>` names is found there first. If any file has a problem, the log names the
+`<frame>` names is found there first. A PNG frame may also say `live="logo"`:
+Vulkan looks for the same name with `.png` replaced by `.live.bin`, while the PNG
+remains its fallback. If any file has a problem, the log names the
 file, the line and the problem, and the game uses the Xbox's menus. The
 setting `display.menus = "xbox"` also uses them. `debug.menu_open` starts on
 one screen (by its name, `main_menu/settings_select/...`), for looking at it.

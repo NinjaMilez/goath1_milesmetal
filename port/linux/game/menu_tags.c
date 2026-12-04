@@ -1847,7 +1847,9 @@ static void *frames_bitmap_build(struct halo_menu_bitmap const *source, struct h
 		}
 		menu_tags.bitmaps[menu_tags.bitmap_count++] = bitmap;
 		/* (none without a renderer: debug.null_renderer) */
-		if (bitmap->hardware_format && data->svg && png == data->svg)
+		if (bitmap->hardware_format && data->live && png == data->png)
+			halo_menus_art_register_live(bitmap->hardware_format, png, width, height);
+		else if (bitmap->hardware_format && data->svg && png == data->svg)
 			halo_menus_art_register_frame(bitmap->hardware_format, png, width, height, data->sliced ? data->slice : NULL);
 		else if (bitmap->hardware_format)
 			halo_menus_art_register(bitmap->hardware_format, png);

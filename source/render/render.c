@@ -100,6 +100,7 @@ symbols in this file:
 #include "royale_fx.h" /* port: port/linux/game/royale_fx.c */
 #include "projectile_muzzle.h" /* port: port/linux/game/projectile_muzzle.c */
 #include "galaxy_sky.h" /* port: port/linux/game/galaxy_sky.c */
+#include "../port/linux/src/logo_image.h" /* port: the live menu logo */
 #include "lt_lights.h" /* port: port/linux/game/lt_lights.c, the ray-traced lighting on */
 #include "profile_sections.h" /* port: port/linux/include/profile_sections.h */
 
@@ -509,7 +510,18 @@ static void render_window(
 	render.frustum = *frustum;
 	/* port: the menu galaxy turns with the main view (port/linux/game/galaxy_sky.c) */
 	if (rasterizer_target == _render_target_primary)
+	{
 		galaxy_sky_camera(camera);
+		{
+			/* port: the live menu logo follows this camera */
+			float forward[3] = { camera->forward.i, camera->forward.j, camera->forward.k };
+			float up[3] = { camera->up.i, camera->up.j, camera->up.k };
+			short width = camera->viewport_bounds.x1 - camera->viewport_bounds.x0;
+			short height = camera->viewport_bounds.y1 - camera->viewport_bounds.y0;
+
+			logo_image_camera(forward, up, camera->vertical_field_of_view, height ? (float)width / (float)height : 0.0f);
+		}
+	}
 	parameters.camera = *rasterizer_camera;
 	parameters.frustum = *rasterizer_frustum;
 	parameters.rasterizer_target = rasterizer_target;

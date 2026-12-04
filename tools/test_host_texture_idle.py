@@ -76,6 +76,8 @@ static void astc_finished(void) {}
 static void thickness_collect(uint64_t bytes) { (void)bytes; }
 /* (the menu galaxy's replacement images, let go each frame: xgpu_vulkan_galaxy.c) */
 static void xgpu_vulkan_galaxy_frame_end(void) {}
+/* (the live menu logo: xgpu_vulkan_logo.c) */
+static void xgpu_vulkan_logo_frame_end(void) {}
 static void resident_log(void) {}
 static void texture_release(struct entry *entry)
 {

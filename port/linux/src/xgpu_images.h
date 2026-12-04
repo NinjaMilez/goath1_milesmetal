@@ -14,6 +14,7 @@ XGPU_STREAM_SOURCE_IMAGE). xgpu_images.c.
 
 #include "xgpu.h"
 #include "xgpu_galaxy.h"
+#include "xgpu_logo.h"
 #include "xgpu_stream.h"
 
 /* an image's pixels: 4 bytes each, red, green, blue and alpha (the PNGs'
@@ -29,9 +30,12 @@ enum
 	host makes none (an MCC map's texture, whose stored levels are the
 	map's: xbox_textures.c) */
 	XGPU_IMAGE_RGBA_LEVELS,
+	/* A Vulkan-only generated main-menu logo (xgpu_logo.h). */
+	XGPU_IMAGE_LOGO,
 };
 _Static_assert(XGPU_IMAGE_GALAXY == XGPU_GALAXY_IMAGE_FORMAT, "the host's number for it (xgpu_galaxy.h)");
 _Static_assert(XGPU_IMAGE_RGBA_LEVELS == XGPU_STREAM_IMAGE_RGBA_LEVELS, "the host's number for it (xgpu_stream.h)");
+_Static_assert(XGPU_IMAGE_LOGO == XGPU_LOGO_IMAGE_FORMAT, "the host's number for it (xgpu_logo.h)");
 
 struct xgpu_image
 {

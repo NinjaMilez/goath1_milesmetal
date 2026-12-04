@@ -26,6 +26,7 @@ Edition channel orders, which the command stream hands the host.
 #include "menu_files.h"
 #include "../game/galaxy_sky.h"
 #include "galaxy_image.h"
+#include "logo_image.h"
 #include "sky_layers.h"
 #include "menu_pictures.h"
 #include "text_hires.h"
@@ -425,6 +426,7 @@ void xgpu_texture_cache_begin_frame(void)
 	/* (the menus' vector art, drawn again for a display of another size) */
 	menu_art_begin_frame();
 	galaxy_sky_begin_frame();
+	logo_image_begin_frame();
 	replacement_frame++;
 	if (!changed && replacement_frame % 600)
 		return;
