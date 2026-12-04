@@ -89,8 +89,8 @@
 // the reference's mirror ray, which has no scale)
 #define LT2_REFLECT_DEBUG_UNSCALED 11u
 // (the anchor's terms: classic's cube term at the pixel, per unit of the albedo (what classic showed there); and the
-// traced reflection's ratio to the probes' light along the same direction (the content the anchor keeps), grey 1 at
-// 0.5, a heat map's colours past it: lt2_reflect_pixel.glsl)
+// traced reflection's ratio to the light the surface receives (the content the anchor keeps), grey 1 at 0.5, a heat
+// map's colours past it: lt2_reflect_pixel.glsl)
 #define LT2_REFLECT_DEBUG_CLASSIC 12u
 #define LT2_REFLECT_DEBUG_CONTENT 13u
 // (the debug views': the kind lt2_reflect_ray met, its distance, light and albedo)

@@ -127,22 +127,53 @@ float lt2_reflect_alpha2(Lt2ReflectPixel r, vec3 normal)
 // whose purple is their cube map's, reflected the brown hall.
 // So where the pixel's material has a cube map, its reflection is classic's term there times what the trace sees that
 // the cube does not:
-//     reflection = classic(d) x traced(d) / probes(d)
-// probes(d) the probes' light along the same direction at the point (their harmonics' radiance: the surroundings' low
-// frequencies, from the same still light as the trace's hits, lane C's anchored lightmaps), so the ratio is the traced
-// reflection's own detail, a window's sky, a lamp, a wall's edge, a shadow, its mean over the directions about 1: on
-// average the reflection is classic's, in classic's colour, and the traced content is the variation about it. The ratio
-// in luminance (at most LT2_ANCHOR_CONTENT_MOST either way) and in colour (each channel's share against the probes',
-// at most LT2_ANCHOR_HUE_MOST either way, its luminance kept): a red lamp seen in a grey room stays red. Where the
-// probes hold nothing there, classic's term alone. Not anchored: a material with no cube map (a dynamic mirror: its
-// traced reflection is classic's own second view), one the vis does not know (the first-person weapon), one the
-// material table gives a scale (the maintainer's, as it is).
-#define LT2_ANCHOR_CONTENT_MOST 8.0
+//     reflection = classic(d) x traced(d) / around
+// around the light the surface itself receives, E / pi: the cosine-weighted mean of the radiance arriving over its
+// hemisphere, which is what its reflections see on average (the traced radiance along d is the radiance arriving from
+// d). It is the pixel's still light: at a structure pixel lane C's (the lightmap's, anchored), at an object's lane G's
+// (the probes held to the lightmaps under them); where neither holds it, the probes' at the point. All of it from the
+// same still light as the trace's hits (lane C's anchored lightmaps), so the ratio is the traced reflection's own
+// detail, a window's sky, a lamp, a wall's edge, a shadow, its mean over the directions about 1: on average the
+// reflection is classic's, in classic's colour, and the traced content is the variation about it. (The probes' light
+// along d, their harmonics' radiance, was tried first: near a door the grid's probes on its other side leaked in and
+// held the ratio at its most over the whole door.) The ratio in luminance (at most LT2_ANCHOR_CONTENT_MOST either way)
+// and in colour (each channel's share against around's, at most LT2_ANCHOR_HUE_MOST either way, its luminance kept): a
+// red lamp seen in a grey room stays red. Where nothing is known of around, classic's term alone. Not anchored: a
+// material with no cube map (a dynamic mirror: its traced reflection is classic's own second view), one the vis does
+// not know (the first-person weapon), one the material table gives a scale (the maintainer's, as it is).
+#define LT2_ANCHOR_CONTENT_MOST 4.0
 #define LT2_ANCHOR_HUE_MOST 2.0
 
-// the anchored reflection along l at the point p (normal n toward the eye, shaded normal normal) of a material, traced
-// the traced radiance per unit of the albedo; false where the material has no cube map in the atlas
-bool lt2_reflect_anchored(uint material, vec3 p, vec3 n, vec3 normal, vec3 l, float wide, vec3 traced, out vec3 radiance)
+// the light about the reflecting pixel (above), E / pi, at the lighting's pixel light_pixel; false none
+bool lt2_reflect_around(Lt2Vis seen, ivec2 light_pixel, vec3 p, vec3 n, float wide, out vec3 around)
+{
+    around = vec3(0.0);
+    if (seen.kind == LT2_VIS_KIND_STRUCTURE)
+    {
+        vec4 still = lt2_fetch(LT2_IMAGE_STILL, light_pixel);
+        if (still.a > 0.0 && lt2_luminance(still.rgb) > 1.0e-6)
+        {
+            around = max(still.rgb, vec3(0.0));
+            return true;
+        }
+    }
+    else if (seen.kind != LT2_VIS_KIND_NONE)
+    {
+        vec3 movers = lt2_fetch(LT2_IMAGE_MOVERS, light_pixel).rgb;
+        if (lt2_luminance(movers) > 1.0e-6)
+        {
+            around = max(movers, vec3(0.0));
+            return true;
+        }
+    }
+    return lt2_probe_at(p + n * lt2_ray_lift(wide), n, around) && lt2_luminance(around) > 1.0e-6;
+}
+
+// the anchored reflection along l at the point p (normal n toward the eye, shaded normal normal) of a material, its vis
+// seen at the lighting's pixel light_pixel, traced the traced radiance per unit of the albedo; false where the
+// material has no cube map in the atlas
+bool lt2_reflect_anchored(uint material, Lt2Vis seen, ivec2 light_pixel, vec3 p, vec3 n, vec3 normal, vec3 l,
+    float wide, vec3 traced, out vec3 radiance)
 {
     radiance = traced;
     vec3 view = normalize(camera_axis(pass.camera[1].xyz, pass.camera[2].xyz, pass.camera[3].xyz));
@@ -150,33 +181,19 @@ bool lt2_reflect_anchored(uint material, vec3 p, vec3 n, vec3 normal, vec3 l, fl
     if (!lt2_scale_classic_at(material, l, normal, view, classic))
         return false;
     lt2_reflect_anchor_classic = classic;
-    Lt2Harmonics h;
-    float seen = lt2_luminance(traced);
-    if (!lt2_probe_harmonics(p + n * lt2_ray_lift(wide), n, h))
-    {
-        lt2_reflect_anchor_content = 1.0;
-        radiance = classic;
+    lt2_reflect_anchor_content = 1.0;
+    radiance = classic;
+    vec3 around;
+    if (!lt2_reflect_around(seen, light_pixel, p, n, wide, around))
         return true;
-    }
-    // (the probes' radiance along l, no less than a quarter of their mean over the sphere: their first band can fall
-    // to 0 away from a strong light, where the ratio would mean nothing)
-    vec3 mean = max(LT2_PROBES_Y0 * h.l0, vec3(0.0));
-    vec3 along = max(mean + LT2_PROBES_Y1 * (h.lx * l.x + h.ly * l.y + h.lz * l.z), vec3(0.0));
-    float around = max(lt2_luminance(along), 0.25 * lt2_luminance(mean));
-    if (!(around > 1.0e-6))
-    {
-        lt2_reflect_anchor_content = 1.0;
-        radiance = classic;
-        return true;
-    }
-    float content = clamp(seen / around, 1.0 / LT2_ANCHOR_CONTENT_MOST, LT2_ANCHOR_CONTENT_MOST);
-    // (the traced colour's share against the probes', each channel at most LT2_ANCHOR_HUE_MOST either way, its
-    // luminance 1)
+    float seen_light = lt2_luminance(traced), around_light = lt2_luminance(around);
+    float content = clamp(seen_light / around_light, 1.0 / LT2_ANCHOR_CONTENT_MOST, LT2_ANCHOR_CONTENT_MOST);
+    // (the traced colour's share against around's, each channel at most LT2_ANCHOR_HUE_MOST either way, its luminance
+    // 1)
     vec3 hue = vec3(1.0);
-    float along_seen = lt2_luminance(along);
-    if (seen > 1.0e-6 && along_seen > 1.0e-6)
+    if (seen_light > 1.0e-6)
     {
-        hue = clamp((traced / seen) / max(along / along_seen, vec3(1.0e-3)), vec3(1.0 / LT2_ANCHOR_HUE_MOST),
+        hue = clamp((traced / seen_light) / max(around / around_light, vec3(1.0e-3)), vec3(1.0 / LT2_ANCHOR_HUE_MOST),
             vec3(LT2_ANCHOR_HUE_MOST));
         hue /= max(lt2_luminance(hue), 1.0e-3);
     }
@@ -244,7 +261,7 @@ vec3 lt2_reflect_pixel(Lt2ReflectPixel r, out float scale, out float shine)
     // where it sets one, is the maintainer's and taken as it is. scale out: the lift taken, for the views)
     vec3 radiance;
     if (scale == derived && (flags & LT2_REFLECT_ANCHOR) != 0u && seen.kind != LT2_VIS_KIND_NONE &&
-        lt2_reflect_anchored(material, r.p, n, normal, l, wide, traced, radiance))
+        lt2_reflect_anchored(material, seen, r.light_pixel, r.p, n, normal, l, wide, traced, radiance))
         lt2_reflect_scale_kind = LT2_REFLECT_SCALE_ANCHORED;
     else
         radiance = scale == derived ? lt2_reflect_scaled(traced, scale, lt2_reflect_scale_ceiling(material)) :
