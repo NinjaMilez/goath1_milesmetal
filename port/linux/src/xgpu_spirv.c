@@ -8179,30 +8179,41 @@ static unsigned int world_ao_evaluate(struct module *m, struct pixel_state *stat
 	return fselect(m, lightmap, level, model);
 }
 
-/* "ray_traced"'s texels (the pass's, the filter reads them; #1429): x the
-occlusion plus 2 n, n the history's length; w the normal's second
-component plus 4 k, k the objects' distance at the point in 255ths of the
-rays' reach. "world"'s are as they were (n and k 0) */
+/* "ray_traced"'s texels (the pass's, which its filter reads; #1429): x
+the occlusion, y the distance, as "world"'s; z the normal's two components
+as 12-bit integers (their sum with 4096 times the second, exact in a
+float), w the history's length n plus 64 k, k the objects' distance at the
+point in 255ths of the rays' reach */
 static unsigned int world_ao_history_pack(struct module *m, unsigned int occlusion, unsigned int n, unsigned int nearest,
 	unsigned int packed, unsigned int k)
 {
-	return construct4(m, fadd(m, 1, occlusion, fmul(m, 1, constant_float(m, 2.0f), n)), nearest, extract(m, packed, 0),
-		fadd(m, 1, extract(m, packed, 1), fmul(m, 1, constant_float(m, 4.0f), k)));
+	unsigned int q = fadd(m, 2, ext1(m, GLSL_ROUND, m->t_v2, fscale(m, 2, ext3(m, GLSL_F_CLAMP, m->t_v2, packed,
+		constant_splat(m, 2, -1.0f), constant_splat(m, 2, 1.0f)), constant_float(m, 2047.0f))),
+		constant_splat(m, 2, 2048.0f));
+
+	return construct4(m, occlusion, nearest, fadd(m, 1, extract(m, q, 0), fmul(m, 1, extract(m, q, 1),
+		constant_float(m, 4096.0f))), fadd(m, 1, n, fmul(m, 1, k, constant_float(m, 64.0f))));
 }
 
-/* its n (*n_out) and k (*k_out), and the texel as "world"'s */
+/* its n (*n_out) and k (*k_out), and the texel as "world"'s (none's
+normal 0, as the pass leaves it) */
 static unsigned int world_ao_history_unpack(struct module *m, unsigned int texel, unsigned int *n_out, unsigned int *k_out)
 {
-	unsigned int n = ext1(m, GLSL_FLOOR, m->t_float, fmul(m, 1, extract(m, texel, 0), constant_float(m, 0.5f)));
-	unsigned int k = ext1(m, GLSL_FLOOR, m->t_float, fmul(m, 1, fadd(m, 1, extract(m, texel, 3), constant_float(m, 2.0f)),
-		constant_float(m, 0.25f)));
+	unsigned int z = extract(m, texel, 2), w = extract(m, texel, 3);
+	unsigned int qy = ext1(m, GLSL_FLOOR, m->t_float, fmul(m, 1, z, constant_float(m, 1.0f / 4096.0f)));
+	unsigned int qx = fsub(m, 1, z, fmul(m, 1, qy, constant_float(m, 4096.0f)));
+	unsigned int k = ext1(m, GLSL_FLOOR, m->t_float, fmul(m, 1, w, constant_float(m, 1.0f / 64.0f)));
+	unsigned int present = compare(m, OP_F_ORD_GREATER_THAN, extract(m, texel, 1), constant_float(m, 0.0f));
+	unsigned int normal = op(m, OP_COMPOSITE_CONSTRUCT, m->t_v2, 2, (unsigned int[]){ qx, qy });
 
+	normal = fscale(m, 2, fsub(m, 2, normal, constant_splat(m, 2, 2048.0f)), constant_float(m, 1.0f / 2047.0f));
+	normal = op3(m, OP_SELECT, m->t_v2, op(m, OP_COMPOSITE_CONSTRUCT, m->t_bv2, 2, (unsigned int[]){ present, present }),
+		normal, constant_splat(m, 2, 0.0f));
 	if (n_out)
-		*n_out = n;
+		*n_out = fsub(m, 1, w, fmul(m, 1, k, constant_float(m, 64.0f)));
 	if (k_out)
 		*k_out = k;
-	return construct4(m, fsub(m, 1, extract(m, texel, 0), fmul(m, 1, constant_float(m, 2.0f), n)), extract(m, texel, 1),
-		extract(m, texel, 2), fsub(m, 1, extract(m, texel, 3), fmul(m, 1, constant_float(m, 4.0f), k)));
+	return construct4(m, extract(m, texel, 0), extract(m, texel, 1), extract(m, normal, 0), extract(m, normal, 1));
 }
 
 /* the objects' distance at a point in 255ths of the rays' reach (their
