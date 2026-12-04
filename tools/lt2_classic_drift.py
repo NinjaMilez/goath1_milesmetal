@@ -930,50 +930,56 @@ def measure_replay(args):
     for level in sorted(by_level):
         plans[level], states[level] = bake_level(args, level, home, key, folders[level])
     say(f"lt2_classic_drift: the bakes ready ({time.monotonic() - started:.0f} s)")
-    # (one play a scene, args.services at once: goat-rig's picture slots)
-    plays = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=args.services) as pool:
-        jobs = {name: pool.submit(replay_scene, args, SCENES[name]["level"], plans[SCENES[name]["level"]], name, home,
-                                  key, work, k % args.services) for k, name in enumerate(names)}
-        for name, job in jobs.items():
-            plays[name] = job.result()
-            say(f"lt2_classic_drift: {name} replayed ({plays[name]}, {time.monotonic() - started:.0f} s)")
-            if plays[name]["baked"] is False:
-                say(f"lt2_classic_drift: {name}: the bake was under way at its frame (its numbers show a bake "
-                    "being made)")
-    # (the replay's pictures and the kept classic ones fetched: the raw views' half floats, lt2's PNG)
+    # (the kept classic pictures and the game's own lt2 ones first: small)
     local = out / "replay"
     subprocess.run(["rm", "-rf", str(local)], check=True)
     local.mkdir(parents=True)
-    subprocess.run(f"ssh -o BatchMode=yes {target(args.host)} 'cd ~/{work} && tar cf - . | zstd -q -1' | zstd -dq | "
-                   f"tar xf - -C {shlex.quote(str(local))}", shell=True, check=True)
     subprocess.run(f"ssh -o BatchMode=yes {target(args.host)} 'cd ~/{REPLAY_REMOTE}/rec && tar cf - "
                    + " ".join(f"--transform s,^{level}@{rkey},{level}, {level}@{rkey}/classic/shots "
                               f"{level}@{rkey}/lt2/shots {level}@{rkey}/plan.json" for level in by_level)
                    + f"' | tar xf - -C {shlex.quote(str(local))}", shell=True, check=True)
-    say(f"lt2_classic_drift: fetched ({time.monotonic() - started:.0f} s)")
-    results = {}
-    for name in names:
+
+    def measured(name, play):
+        """a scene's pictures fetched and measured as its play ends (its half floats then let go, unless
+        --keep-halves: 44 MB a scene)"""
         level = SCENES[name]["level"]
         planned = plans[level]
         j = planned["scenes"].index(name)
-        n = planned["frames"]["lt2"][j]
+        subprocess.run(f"ssh -o BatchMode=yes {target(args.host)} 'cd ~/{work} && tar cf - {level}/{name} | "
+                       f"zstd -q -1' | zstd -dq | tar xf - -C {shlex.quote(str(local))}", shell=True, check=True)
         found = {view: local / level / name / f"{view}.rgba16f" for view in RAW_VIEWS}
         lt2_png = local / level / name / "lt2.png"
         classic_png = local / level / "classic" / "shots" / f"at{j}.png"
         if not lt2_png.exists() or not classic_png.exists() or not all(p.exists() for p in found.values()):
-            results[name] = {"missing": True}
-            continue
+            return {"missing": True}
         check = {"replay": args.build, "recorded": planned["build"], "recorded_sha": planned.get("sha"),
-                 "recording_key": rkey, "frame": n, "play": plays[name],
-                 "bake": states[level]}
+                 "recording_key": rkey, "frame": planned["frames"]["lt2"][j], "play": play, "bake": states[level]}
         # (the replay's lt2 against the game's own picture of the same frame: equal when the replay is the recording's
         # build and the bake the game showed was the cache's)
         game_png = local / level / "lt2" / "shots" / f"at{j}.png"
         if game_png.exists():
             check["game"] = picture_match(game_png, lt2_png)
-        results[name] = scene_numbers(name, classic_png, lt2_png, found, out, check)
+        result = scene_numbers(name, classic_png, lt2_png, found, out, check)
+        if not args.keep_halves:
+            for path in found.values():
+                path.unlink()
         say(f"lt2_classic_drift: {name}: the replay's lt2 against the game's picture: {check.get('game')}")
+        return result
+
+    # (one play a scene, args.services at once: goat-rig's picture slots; each measured here as it ends)
+    results = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.services) as pool:
+        jobs = {pool.submit(replay_scene, args, SCENES[name]["level"], plans[SCENES[name]["level"]], name, home,
+                            key, work, k % args.services): name for k, name in enumerate(names)}
+        for job in concurrent.futures.as_completed(jobs):
+            name = jobs[job]
+            play = job.result()
+            say(f"lt2_classic_drift: {name} replayed ({play}, {time.monotonic() - started:.0f} s)")
+            if play["baked"] is False:
+                say(f"lt2_classic_drift: {name}: the bake was under way at its frame (its numbers show a bake "
+                    "being made)")
+            results[name] = measured(name, play)
+    results = {name: results[name] for name in names}
     (out / "results.json").write_text(json.dumps(results, indent=1))
     table = table_md(results)
     (out / "table.md").write_text(table)
@@ -1087,6 +1093,7 @@ def main():
     p.add_argument("--services", type=int, default=3, help="replays at once (goat-rig's 3 picture slots)")
     p.add_argument("--bake-plays", type=int, default=8000, help="a camera's hold, at most, when its bake is not "
                    "cached")
+    p.add_argument("--keep-halves", action="store_true", help="keep the raw views' half floats (out/replay)")
     p.add_argument("--recorded", help="the recordings of this key (rec/<level>@<key>) whatever the build's game "
                    "side is: a deliberate check across game sides, said in its output")
     p = sub.add_parser("survey")
