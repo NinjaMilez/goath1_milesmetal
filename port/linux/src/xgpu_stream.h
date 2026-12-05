@@ -47,8 +47,10 @@ CONTACT_SHADOWS (display.contact_shadows), which a host of 25 would refuse
 as a record it does not know. 27: GPUS (display.gpu's devices, Settings'
 GRAPHICS CARD), which a host of 26 would refuse so. 28: LT_LIGHTS (the
 light-transport pass's light list), which a host of 27 would refuse so. 29:
-COLOR_FILTER, which a host of 28 would not know */
-#define XGPU_STREAM_VERSION 29
+COLOR_FILTER, which a host of 28 would not know. 30: WORLD_AO_WINDOW's
+block with its owners' lighting points after its cells, which a host of 29
+would read as a record of another size */
+#define XGPU_STREAM_VERSION 30
 #define XGPU_STREAM_LOADING_ART_BYTES (640u * 480u * 4u)
 /* the longest DEV_COMMAND's text */
 #define XGPU_STREAM_DEV_COMMAND_MOST 4096u
@@ -687,8 +689,13 @@ point its ambient sample already holds) and three spare; then the
 proxies, three vec4s each (world_proxies.h's struct world_proxy); then
 their grid about the camera (world_ao.h's world_ao_grid): [0] the camera,
 [1] each axis's scale and one over the cell, and the cells' 64-bit masks of
-the proxies that can reach them, two cells a uvec4 */
+the proxies that can reach them, two cells a uvec4; then, by the proxies'
+owner slot, the points the game samples each one's object's lighting at
+(world_scene.h's world_scene_lighting_samples: five, w 1 where it samples
+there), which the ray-traced lighting measures its own light at
+(lt/lt2_movers_shapes.glsl's lt2_owner_light) */
 #define XGPU_WORLD_AO_GRID_CELLS_MAXIMUM (16 * 16 * 8)
+#define XGPU_WORLD_AO_LIGHTING_POINTS 5
 struct xgpu_world_ao_block
 {
 	float field[2][4];
@@ -696,6 +703,7 @@ struct xgpu_world_ao_block
 	float proxies[XGPU_WORLD_AO_PROXIES_MAXIMUM][3][4];
 	float grid[2][4];
 	uint32_t cells[XGPU_WORLD_AO_GRID_CELLS_MAXIMUM / 2][4];
+	float lighting[XGPU_WORLD_AO_PROXIES_MAXIMUM][XGPU_WORLD_AO_LIGHTING_POINTS][4];
 };
 
 /* WORLD_AO_WINDOW: display.ambient_occlusion "world"'s block for the
@@ -2533,7 +2541,7 @@ XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_hdr, 24);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_tone_map, 24);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_panini, 56);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_world_ao_window, 16 + 32 + 32 + XGPU_WORLD_AO_PROXIES_MAXIMUM * 48 + 32 +
-	XGPU_WORLD_AO_GRID_CELLS_MAXIMUM * 8);
+	XGPU_WORLD_AO_GRID_CELLS_MAXIMUM * 8 + XGPU_WORLD_AO_PROXIES_MAXIMUM * XGPU_WORLD_AO_LIGHTING_POINTS * 16);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_world_ao_field, 40);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_world_ao_prepass, 96 + 64 + 64 + 16 + 16);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_world_ao_cascades, 40);

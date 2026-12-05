@@ -926,6 +926,19 @@ void halo_world_ao_span(int span)
 	inputs.world_span = span;
 }
 
+/* (the window's owner slots' lighting points, halo_world_ao_lighting's,
+for its next block) */
+static float world_ao_lighting[XGPU_WORLD_AO_PROXIES_MAXIMUM][XGPU_WORLD_AO_LIGHTING_POINTS][4];
+
+void halo_world_ao_lighting(float const (*points)[5][4], int owners)
+{
+	_Static_assert(XGPU_WORLD_AO_LIGHTING_POINTS == 5, "world_scene_lighting_samples' five points");
+	memset(world_ao_lighting, 0, sizeof(world_ao_lighting));
+	if (points && owners > 0)
+		memcpy(world_ao_lighting, points, (size_t)(owners < XGPU_WORLD_AO_PROXIES_MAXIMUM ? owners :
+			XGPU_WORLD_AO_PROXIES_MAXIMUM) * sizeof(world_ao_lighting[0]));
+}
+
 void halo_world_ao_window(float const field[2][4], float const parameters[2][4], float const (*proxies)[3][4],
 	int count, float const grid[2][4], unsigned int const (*cells)[4])
 {
@@ -965,6 +978,7 @@ void halo_world_ao_window(float const field[2][4], float const parameters[2][4],
 	made->parameters[1][3] = world_ao.scale;
 	memcpy(made->grid, grid, sizeof(made->grid));
 	memcpy(made->cells, cells, sizeof(made->cells));
+	memcpy(made->lighting, world_ao_lighting, sizeof(made->lighting));
 	xgpu_backend_world_ao_window(made);
 }
 
