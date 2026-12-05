@@ -1045,6 +1045,11 @@ rt_held), with its OBJECT bit: lt2's bake's rays take it as the still world (lt/
 LT2_BAKE_MASK_STILL), every other ray as the object it is (xgpu_vulkan_rt.c's
 rt_instance_of) */
 #define XGPU_VULKAN_INSTANCE_STILL 64u
+/* (the same, never sent) any other object instance, with its OBJECT bit:
+one that can move, whose shadow on the still light the bake does not hold.
+lt2's movers' shadow rays take these alone (lt/lt2_movers_main.glsl's
+LT2_MOVERS_MASK); every other ray takes them by their OBJECT bit */
+#define XGPU_VULKAN_INSTANCE_MOVING 128u
 /* the level's emitters' list (lt/emitters.comp's form) in the hit table,
 made again where the structure's instances or the materials' evaluations
 changed: its word and its count; its generation (a new list a new one; 0

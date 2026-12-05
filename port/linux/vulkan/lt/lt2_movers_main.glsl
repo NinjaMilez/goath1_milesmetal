@@ -93,8 +93,10 @@ shared uint tile_count, tile_directed;
 // the tile's shapes: their records (lt2_movers_shapes.glsl's four rows each), copied from the frame's
 shared vec4 tile_shapes[PROXIES_MOST * LT2_SHAPE_RECORD_ROWS];
 // each thread's point (and its object's slot) and normal (and kind), for its 2x2 quad's sharing of the shapes' work;
-// then, once the quads have read them, its part of its quad's products (bounce, open; left)
+// then, once the quads have read them, its part of its quad's sums (the shapes' bounce and shares; open)
 shared vec4 quad_point[64], quad_normal[64];
+// each thread's whether an object's shape is near enough to shade it from every side (its quad's rays)
+shared uint quad_near[64];
 
 // (floats ordered as unsigned words, for the tile's box by atomics)
 uint lt2_order(float x)
@@ -108,36 +110,97 @@ float lt2_unorder(uint u)
     return uintBitsToFloat((u & 0x80000000u) != 0u ? u & 0x7fffffffu : ~u);
 }
 
-float lt2_shape_cover(Lt2Shape shape, vec3 p, vec3 L, float k)
+// The objects' shadows on the still light, traced against the objects that can move as they are drawn (their
+// triangles), not their shapes: a shadow is the shape of what is there, a Shade's legs and gun, not its box's (a box
+// is solid: a point under a Shade's was wholly dark, a square with hard edges). Each ray a fixed pattern's, the same
+// every frame (no noise), of LT2_MOVERS_RAYS points; the shapes only say where rays are worth casting.
+// - The dominant direction's share: rays from p about L through the cone of tangent k (Vogel's spiral on its disk:
+//   the share of the disk the objects leave, the penumbra), a hit at t taking its light, faded out from 0.6 to 1 times
+//   LT2_SHADOW_REACH (the dominant direction is the still lights' mean, whose own distance is not known: a far mover's
+//   shadow is left to the light from every side).
+// - The light from every side (the sky's, the bounce's): the share of the cosine-weighted hemisphere about n the
+//   objects block (Malley's: the spiral lifted onto the hemisphere), a hit at t counting 1 - (t / LT2_OPEN_REACH)^2:
+//   the world AO's rays' measure (docs/world-ao.md, "The dynamic objects by rays").
+// skip: the receiver's own instance (an object's pixel; 0 none), which its own terms light.
+#define LT2_MOVERS_RAYS 8u
+#define LT2_OPEN_REACH 2.0
+// (lt/lt2_direct.glsl's masks: the structure, which ends a ray (the still light holds what it blocks: a mover past a
+// wall shades nothing); XGPU_VULKAN_INSTANCE_MOVING, the objects that can move; and the viewer's own body in first
+// person (LT2_MASK_PLAYER), as the shapes held both. The objects classed still are the bake's, their shadow in the
+// still light already, and those that cast no shadow are left out)
+#define LT2_MOVERS_MASK 0x89u
+
+vec2 lt2_movers_point(uint index)
 {
-    // (the ray's nearest approach to the shape: a capsule's segment's, a box's centre's)
-    float along;
-    if (shape.box || dot(shape.b - shape.a, shape.b - shape.a) < 1.0e-8)
-        along = dot(shape.centre - p, L);
-    else
+    float r = sqrt((float(index) + 0.5) / float(LT2_MOVERS_RAYS)), a = float(index) * 2.39996323;
+    return r * vec2(cos(a), sin(a));
+}
+
+// the nearest distance along d from p within reach at which a ray meets an object that can move (the structure first:
+// none), else -1
+float lt2_movers_hit(vec3 p, vec3 d, float reach, uint skip)
+{
+    rayQueryEXT q;
+    uvec3 skips = uvec3(skip, 0u, 0u);
+    for (uint walk = 0u; walk < 2u; walk++)
     {
-        vec3 u = shape.b - shape.a, w = p - shape.a;
-        float b = dot(L, u), c = dot(u, u), d = dot(L, w), e = dot(u, w), denominator = c - b * b;
-        float s = denominator > 1.0e-6 ? clamp((d * b - e) / denominator, 0.0, 1.0) : 0.5;
-        along = dot(shape.a + u * s - p, L);
-    }
-    if (along + shape.bound < LT2_SHADOW_NEAR || along - shape.bound > LT2_SHADOW_REACH)
-        return 1.0;
-    float cover = 1.0, at = along;
-    for (int k_step = -2; k_step <= 2; k_step++)
-    {
-        float t = along + float(k_step) * 0.5 * shape.bound;
-        if (t < LT2_SHADOW_NEAR || t > LT2_SHADOW_REACH)
-            continue;
-        float c = clamp(0.5 + 0.5 * lt2_shape_distance(shape, p + L * t) / (k * t), 0.0, 1.0);
-        if (c < cover)
+        LT2_SKIP_WALK(q, walk, gl_RayFlagsNoneEXT, LT2_MOVERS_MASK, p, d, reach)
         {
-            cover = c;
-            at = t;
+            if (lt2_walk_skipped(uint(rayQueryGetIntersectionInstanceCustomIndexEXT(q, false)), skips))
+                continue;
+            // (a candidate, an alpha-tested triangle's, taken whole: lt2_movers_shapes.glsl's lt2_light_sun_clear's
+            // rule)
+            if (rayQueryGetIntersectionTypeEXT(q, false) == gl_RayQueryCandidateIntersectionTriangleEXT)
+                rayQueryConfirmIntersectionEXT(q);
         }
+        if (lt2_walk_final(q, walk, skips))
+            break;
     }
-    cover = smoothstep(0.0, 1.0, cover);
-    return mix(cover, 1.0, smoothstep(0.6 * LT2_SHADOW_REACH, LT2_SHADOW_REACH, at));
+    if (rayQueryGetIntersectionTypeEXT(q, true) == gl_RayQueryCommittedIntersectionNoneEXT ||
+        rayQueryGetIntersectionInstanceCustomIndexEXT(q, true) == 0)
+        return -1.0;
+    return rayQueryGetIntersectionTEXT(q, true);
+}
+
+// a unit vector's two perpendiculars
+void lt2_movers_frame(vec3 axis, out vec3 u, out vec3 v)
+{
+    u = normalize(abs(axis.z) < 0.9 ? cross(axis, vec3(0.0, 0.0, 1.0)) : cross(axis, vec3(1.0, 0.0, 0.0)));
+    v = cross(axis, u);
+}
+
+// the share of the dominant direction's light the objects leave
+float lt2_movers_cover(vec3 p, vec3 L, float k, uint skip)
+{
+    vec3 u, v;
+    lt2_movers_frame(L, u, v);
+    float sum = 0.0;
+    for (uint index = 0u; index < LT2_MOVERS_RAYS; index++)
+    {
+        vec2 disk = k * lt2_movers_point(index);
+        float t = lt2_movers_hit(p, normalize(L + disk.x * u + disk.y * v), LT2_SHADOW_REACH, skip);
+        sum += t < 0.0 ? 1.0 : smoothstep(0.6 * LT2_SHADOW_REACH, LT2_SHADOW_REACH, t);
+    }
+    return sum / float(LT2_MOVERS_RAYS);
+}
+
+// the share of the light from every side the objects block, by the pattern's points first, first + step, ... (a
+// quad's quarter of them, or all)
+float lt2_movers_blocked(vec3 p, vec3 n, uint first, uint step, uint skip)
+{
+    vec3 u, v;
+    lt2_movers_frame(n, u, v);
+    float sum = 0.0, rays = 0.0;
+    for (uint index = first; index < LT2_MOVERS_RAYS; index += step)
+    {
+        vec2 disk = lt2_movers_point(index);
+        float t = lt2_movers_hit(p, disk.x * u + disk.y * v + sqrt(max(1.0 - dot(disk, disk), 0.0)) * n,
+            LT2_OPEN_REACH, skip);
+        if (t >= 0.0)
+            sum += 1.0 - (t / LT2_OPEN_REACH) * (t / LT2_OPEN_REACH);
+        rays += 1.0;
+    }
+    return rays > 0.0 ? sum / rays : 0.0;
 }
 
 // an object's light from the BSP's default lighting at normal s, E / pi: the game's object lighting where no lightmap is
@@ -283,73 +346,90 @@ void main()
     vec3 L = directed ? normalize(direction.xyz) : n;
     float share = directed ? clamp(direction.w, 0.0, 1.0) : 0.0, k = mix(LT2_SHADOW_WIDE, LT2_SHADOW_NARROW, share);
     float left = 1.0, open = 1.0;
+    // (off the surface a little, so a shape resting on it is not inside the receiver's own point)
+    vec3 from = p + n * 0.005;
+    bool receiver_object = kind != LT2_VIS_KIND_STRUCTURE || unbaked;
     // (the objects' light they send onto the still ground: each shape's share of the receiver's hemisphere times its
-    // light toward it, E / pi; at the bake's structure alone)
+    // light toward it, E / pi; at the bake's structure alone. The shapes' shares (their sum, shares) only divide the
+    // share the rays found blocked among them, by which shape's light reaches the receiver)
     vec3 bounce = vec3(0.0), sun_toward = lt2_sun_count() > 0 ? normalize(lt2_sun(0).axis.xyz) : vec3(0.0, 0.0, 1.0);
+    float shares = 0.0;
+    // (whether an object's shape is near enough to shade the point: along the dominant direction, from every side)
+    bool cover_near = false, open_near = false;
+    if (shadowed && inside)
+        for (uint k_item = 0u; k_item < tile_count && !(cover_near && open_near); k_item++)
+        {
+            uint at = k_item * LT2_SHAPE_RECORD_ROWS;
+            if (tile_shapes[at + 3u].x == own_slot)
+                continue;
+            // (along the dominant direction: the shape's bound within the cone's width of the ray toward L over its
+            // reach; from every side: within the reach of the shape's occlusion, LT2_AO_LEAST's)
+            vec3 to = tile_shapes[at].xyz - from;
+            float bound = abs(tile_shapes[at + 2u].w), along = clamp(dot(to, L), 0.0, LT2_SHADOW_REACH);
+            cover_near = cover_near || (directed && length(to - L * along) < bound + k * along + 0.05);
+            open_near = open_near || length(to) < min(tile_shapes[at].w, bound + LT2_OPEN_REACH);
+        }
+    // (a split quad's four cast the rays from every side together, each a quarter of them: where any of them is near)
+    quad_near[thread] = open_near ? 1u : 0u;
+    barrier();
+    if (split)
+        open_near = (quad_near[quad << 2] | quad_near[(quad << 2) + 1u] | quad_near[(quad << 2) + 2u] |
+            quad_near[(quad << 2) + 3u]) != 0u;
     if (shadowed && inside)
     {
-        // (the share from the dominant direction: each shape's soft shadow about it; the rest, the light from every
-        // side: the share of the cosine-weighted hemisphere each shape leaves. Off the surface a little, so a shape
-        // resting on it is not inside the receiver's own point)
-        vec3 from = p + n * 0.005;
-        bool receiver_object = kind != LT2_VIS_KIND_STRUCTURE || unbaked;
-        uint listed = tile_count, step = split ? 4u : 1u;
-        float cover_reach = directed ? LT2_SHADOW_REACH : -1.0e9;
-        for (uint k_item = split ? lane : 0u; k_item < listed && (left > 0.0 || open > 0.0); k_item += step)
+        if (cover_near)
+            left = lt2_movers_cover(from, L, k, receiver_object ? owner : 0u);
+        if (open_near)
+            open = 1.0 - lt2_movers_blocked(from, n, split ? lane : 0u, split ? 4u : 1u, receiver_object ? owner : 0u);
+        uint listed = receiver_object ? 0u : tile_count, step = split ? 4u : 1u;
+        for (uint k_item = split ? lane : 0u; k_item < listed; k_item += step)
         {
             // (the record's centre and reach first: most of a tile's shapes are past most of its pixels)
             uint at = k_item * LT2_SHAPE_RECORD_ROWS;
             vec4 r0 = tile_shapes[at], r2 = tile_shapes[at + 2u];
             float away = length(r0.xyz - from);
-            bool occludes = away < r0.w, covers = away < abs(r2.w) + cover_reach;
-            if (!occludes && !covers)
+            if (!(away < r0.w))
                 continue;
             vec4 r3 = tile_shapes[at + 3u];
             if (r3.x == own_slot)
                 continue;
             Lt2Shape shape = lt2_record_shape(r0, tile_shapes[at + 1u], r2, r3.x);
-            // (at an object's pixel, a shape about the receiver's own point is its own, whatever its slot says: a
-            // static placement's box of its collision geometry, a slot the pre-pass did not get)
-            if (receiver_object && lt2_shape_distance(shape, from) < 0.02 + 0.05 * shape.bound)
-                continue;
-            if (directed && covers)
-                left *= lt2_shape_cover(shape, from, L, k);
-            // (the light from every side: past the shape's reach none, faded to it over its last fifth)
-            if (occludes)
+            // (its share of the hemisphere: past the shape's reach none, faded to it over its last fifth)
+            float occluded = (1.0 - smoothstep(0.8 * shape.reach, shape.reach, away)) *
+                (shape.box ? lt2_box_occlusion(shape.centre, shape.axes, shape.extents, from, n) :
+                lt2_capsule_occlusion(shape.a, shape.b, shape.radius, from, n));
+            if (occluded > 0.0)
             {
-                float occluded = (1.0 - smoothstep(0.8 * shape.reach, shape.reach, away)) *
-                    (shape.box ? lt2_box_occlusion(shape.centre, shape.axes, shape.extents, from, n) :
-                    lt2_capsule_occlusion(shape.a, shape.b, shape.radius, from, n));
-                open *= 1.0 - occluded;
-                if (!receiver_object && occluded > 0.0)
-                {
-                    // (the shape as a Lambertian sphere seen from the receiver: its disk's mean radiance at phase
-                    // angle alpha, 2/3 of its albedo times the light's E / pi at full phase, by the Lambert sphere's
-                    // phase function (sin a + (pi - a) cos a) / pi, here as the quadratic in c = cos a through its
-                    // ends and middle, 1/pi + c/2 + (1/2 - 1/pi) c^2 (within 0.008 of it); and the light from every
-                    // side)
-                    vec3 sun, around;
-                    lt2_record_light(r3, sun, around);
-                    float c = dot(sun_toward, (from - shape.centre) / max(away, 1.0e-6));
-                    float phase = max(0.31830989 + 0.5 * c + 0.18169011 * c * c, 0.0);
-                    bounce += occluded * LT2_BOUNCE_ALBEDO * ((2.0 / 3.0) * phase * sun + around);
-                }
+                // (the shape as a Lambertian sphere seen from the receiver: its disk's mean radiance at phase
+                // angle alpha, 2/3 of its albedo times the light's E / pi at full phase, by the Lambert sphere's
+                // phase function (sin a + (pi - a) cos a) / pi, here as the quadratic in c = cos a through its
+                // ends and middle, 1/pi + c/2 + (1/2 - 1/pi) c^2 (within 0.008 of it); and the light from every
+                // side)
+                vec3 sun, around;
+                lt2_record_light(r3, sun, around);
+                float c = dot(sun_toward, (from - shape.centre) / max(away, 1.0e-6));
+                float phase = max(0.31830989 + 0.5 * c + 0.18169011 * c * c, 0.0);
+                bounce += occluded * LT2_BOUNCE_ALBEDO * ((2.0 / 3.0) * phase * sun + around);
+                shares += occluded;
             }
         }
     }
-    // (the quads' points and normals read: their slots take each thread's parts)
+    // (the quads' points and normals read: their slots take each thread's parts of the shapes' bounce)
     barrier();
-    quad_point[thread] = vec4(bounce, open);
-    quad_normal[thread].x = left;
+    quad_point[thread] = vec4(bounce, shares);
+    quad_normal[thread].x = open;
     barrier();
     if (split)
     {
         uint at = quad << 2;
         vec4 a0 = quad_point[at], a1 = quad_point[at + 1u], a2 = quad_point[at + 2u], a3 = quad_point[at + 3u];
-        open = a0.w * a1.w * a2.w * a3.w;
         bounce = a0.rgb + a1.rgb + a2.rgb + a3.rgb;
-        left = quad_normal[at].x * quad_normal[at + 1u].x * quad_normal[at + 2u].x * quad_normal[at + 3u].x;
+        shares = a0.w + a1.w + a2.w + a3.w;
+        // (each cast a quarter of the rays from every side: their mean)
+        open = 0.25 * (quad_normal[at].x + quad_normal[at + 1u].x + quad_normal[at + 2u].x + quad_normal[at + 3u].x);
     }
+    // (the bounce of the share the rays found blocked, divided among the shapes as their shares are)
+    bounce = shares > 0.0 ? bounce * ((1.0 - open) / shares) : vec3(0.0);
 
     if (!inside)
         return;

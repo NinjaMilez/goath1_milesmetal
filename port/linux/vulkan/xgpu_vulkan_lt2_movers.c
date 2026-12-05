@@ -15,8 +15,11 @@ world is still, and there is no noise.
 
 Each frame (lt/lt2_movers.comp): an object's pixel takes its still light from
 the grid; a structure pixel takes the share of the still light the objects
-leave, from the world AO's proxies, copied each frame from the window's block
-(xgpu_vulkan_world_ao_block's upload) into this lane's buffer.
+leave, traced against the objects that can move (their triangles: the
+scene's instances of XGPU_VULKAN_INSTANCE_MOVING) where the world AO's
+proxies, copied each frame from the window's block
+(xgpu_vulkan_world_ao_block's upload) into this lane's buffer, say one is
+near.
 
 The buffers (LT2_BUFFER_OWN_MOVERS's two): the window's world AO block; the
 grid's state (its header, each slot's stamp, the frame's fill list:

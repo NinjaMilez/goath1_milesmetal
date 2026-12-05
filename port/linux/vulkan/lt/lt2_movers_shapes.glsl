@@ -25,8 +25,6 @@
 #define LT2_SHADOW_REACH 3.0
 #define LT2_SHADOW_WIDE 0.25
 #define LT2_SHADOW_NARROW 0.1
-// the nearest distance along the ray a shape is looked at (a receiver's own contact)
-#define LT2_SHADOW_NEAR 0.01
 // the least occlusion of the light from every side worth computing (a shape is left out where its occlusion is
 // under it, faded to it)
 #define LT2_AO_LEAST 0.04
@@ -266,8 +264,6 @@ float lt2_shape_distance(Lt2Shape shape, vec3 x)
     float h = dot(ba, ba) > 0.0 ? clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0) : 0.0;
     return length(pa - ba * h) - shape.radius;
 }
-
-// the share of the cone (apex p, axis L, tangent k) the shape leaves
 
 // a record's row in the frame's records (record: its first word)
 vec4 lt2_record_row(uint record, uint row)
