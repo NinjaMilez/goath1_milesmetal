@@ -82,13 +82,14 @@ vec3 lt2_light_classic(Lt2Light l, Lt2LightMore m, float scale, vec3 p, vec3 n, 
 // (rasterizer_xbox_environment.c's rasterizer_environment_specular_spot_light_begin, its combiners), added in its
 // gamma on the environment shaders with a specular brightness, ONE by the framebuffer's alpha (the mask M, the bump
 // map's alpha):
-//   2 o min(lerp(parallel, perpendicular, N.V) gel, 1) min(B S, 1) sat(8 n.l) sat(8 n.v) (R.l)^k (1 - ramp)
+//   2 o min(lerp(parallel, perpendicular, N.V) gel, 1) min(B S, 1) sat(8 n.l) sat(8 n.v) max(R.l, 0)^k (1 - ramp)
 // N the bump map's normal, n the surface's, v toward the eye, l toward the light (from its own position, as its
 // diffuse term's), R the view reflected about N; the shader's specular colours lerped by N.V (linear, unclamped
 // below), its specular brightness S by the light's brightness B (one constant, clamped as a product), o 2 where the
-// shader is overbright (else 1: combiner 4 doubles, overbright quadruples); k 8, 32 extra shiny. R.l is a signed dot
-// raised to an even power, so the lobe shows where R points away from the light too: the c20 corridor's diamond
-// wall's teal sheen at grazing, where GGX's lobe is 0. ramp: the beam's end, 0 to half the specular radius along its
+// shader is overbright (else 1: combiner 4 doubles, overbright quadruples); k 8, 32 extra shiny, R.l taken at 0 below
+// (stage 3's unsigned input), a Phong lobe about the view's reflection: with the flashlight beside the eye it lights
+// the bumps that face the eye on a wall seen at grazing, the c20 corridor's diamond wall's teal sheen, where GGX's
+// lobe about the half vector gave almost nothing. ramp: the beam's end, 0 to half the specular radius along its
 // axis, 1 at it (specular_radius_multiplier x the radius), from the fog's register. No distance attenuation: the
 // gel and the ramp are its shape.
 // lt2's highlight is radiance per unit of the specular pass's albedo, which the compose multiplies by that albedo
@@ -123,7 +124,7 @@ vec3 lt2_light_spot_shine(Lt2Light l, Lt2LightMore m, float scale, float reach, 
     float brightness = uintBitsToFloat(table.words[at + 24u]);
     float over = (bits & LT2_EVAL_SPECULAR_OVERBRIGHT) != 0u ? 2.0 : 1.0;
     vec3 perpendicular = unpackUnorm4x8(table.words[at + 26u]).zyx, parallel = unpackUnorm4x8(table.words[at + 27u]).zyx;
-    float rl = clamp(dot(2.0 * dot(shaded, v) * shaded - v, dir), -1.0, 1.0);
+    float rl = clamp(dot(2.0 * dot(shaded, v) * shaded - v, dir), 0.0, 1.0);
     rl *= rl;
     rl *= rl;
     rl *= rl;
