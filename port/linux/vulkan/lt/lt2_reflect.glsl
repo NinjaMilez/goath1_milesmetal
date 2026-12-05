@@ -24,9 +24,10 @@
 // A reflection's ray and the light its hit sends back, with no history, cache or second bounce:
 // - its hit's material: lt/material.glsl's evaluation (an environment or a model shader, at the ray cone's
 //   footprint), else the hit table's approximate reading (lt/indirect.glsl's hit_material_approximate, copied);
-// - its light: the bake's on the structure (lt2_still_whole_at: every bounce and the suns' direct light from its
-//   visibilities, no ray), the probes' on an object (lt2_probe_at; the structure's too where the bake holds none of
-//   it) with the suns' direct light by one shadow ray each, its emission and glow, and the changing lights lane D
+// - its light: the still light on the structure (the BSP's lightmap there times its incident shading, as lane C's
+//   anchored still light: every still light, the suns' direct with it; the bake's where it has none, with no ray),
+//   the probes' on an object (lt2_probe_at; the structure's too where the bake holds none of it) with the suns'
+//   direct light by one shadow ray each, its emission and glow, and the changing lights lane D
 //   lists there (at most 6, a shadow ray each: lt2_changing_at);
 // - a ray that meets nothing: the sky map's radiance along it (lt/sky.glsl's, read from LT2_IMAGE_SKY).
 // The transparent surfaces the ray passes tint what it brings back (lt/e1.frag's candidate_through), and the frame's
@@ -46,6 +47,11 @@
 #define LT2_REFLECT_FULL_MIRRORS (LT2_IMAGE_OWN_REFLECT + 3)
 // (the upsample's reads of the reflections, lt2_reflect_mirror_at and lt2_reflect_low: lt2_reflect_mirror.glsl)
 #include "lt2_reflect_mirror.glsl"
+// (the anchor's, at the lighting's resolution, lt2_reflect_pixel.glsl: the traced image, RGBA32F, rgb an anchored
+// pixel's traced radiance, a its material plus 1 (0 not anchored: the selection clears it); the surface's mean,
+// RGBA16F, rgb the mean traced radiance of its material's pixels about it, a 1 where known)
+#define LT2_REFLECT_TRACED (LT2_IMAGE_OWN_REFLECT + 4)
+#define LT2_REFLECT_AROUND (LT2_IMAGE_OWN_REFLECT + 5)
 #define LT2_REFLECT_GLASS_LAYER (LT2_IMAGE_OWN_REFLECT + 1)
 #define LT2_REFLECT_GLASS_LIGHT (LT2_IMAGE_OWN_REFLECT + 2)
 // the lane row's flags: the suns' direct light at a hit (one shadow ray a sun), the suns' shine at the pixel
@@ -58,6 +64,8 @@
 #define LT2_REFLECT_LIGHT_SHADOWS 8u
 #define LT2_REFLECT_LIGHTS_MOST 6
 #define LT2_REFLECT_LIGHTS_SHADOWED 1
+// each pixel's reflection anchored to classic's cube term there (lt2_reflect_pixel.glsl; HALO_LT2_REFLECT_ANCHOR=0 off)
+#define LT2_REFLECT_ANCHOR 16u
 // the debug views: the selection (green chosen; red a specular lobe below the threshold; blue a specular albedo but no
 // lobe in the guides), the reflection as traced before the compose's product, the hits' kinds (green the structure lit
 // by the bake, red the structure not, cyan an object lit by the probes, magenta an object not, blue the sky, yellow a
@@ -86,6 +94,11 @@
 // scale: the traced radiance, lt2's estimate of a physical mirror's, for tools/lt2_reference.py's comparison against
 // the reference's mirror ray, which has no scale)
 #define LT2_REFLECT_DEBUG_UNSCALED 11u
+// (the anchor's terms: classic's cube term at the pixel, per unit of the albedo (what classic showed there); and the
+// traced reflection's ratio to the light the surface receives (the content the anchor keeps), grey 1 at 0.5, a heat
+// map's colours past it: lt2_reflect_pixel.glsl)
+#define LT2_REFLECT_DEBUG_CLASSIC 12u
+#define LT2_REFLECT_DEBUG_CONTENT 13u
 // (the debug views': the kind lt2_reflect_ray met, its distance, light and albedo)
 vec3 lt2_reflect_kind = vec3(0.0), lt2_reflect_seen[3] = vec3[3](vec3(0.0), vec3(0.0), vec3(0.0));
 
@@ -584,15 +597,25 @@ vec3 lt2_reflect_ray_behind(vec3 origin, vec3 d, uint mask, vec2 cone, uint flag
     else
         lt2_material_approximate(HIT_MATERIALS + (material << 4), st, albedo, emission);
 
-    // (its light: the bake on the structure (the custom index 0), else, or where the bake holds none, the probes)
+    // (its light: the still light on the structure (the custom index 0): classic's there, the lightmap's times the
+    // lightmap pass's incident shading at the hit's bump normal, as the pixels' own anchored still light is (lane C's
+    // lt2_still_lightmap_at and lt2_still_incident: the art's light), the bake's where it has no lightmap (and with the
+    // anchor off, HALO_LT2_REFLECT_ANCHOR=0, the bake's alone, as before); else, or where neither holds it, the probes)
     vec3 e = vec3(0.0);
     bool lit = false;
     if (c.custom == 0)
     {
         uint mesh = c.sbt & (HIT_MESHES - 1u);
         uint triangle = c.primitive + (c.geometry == 1 ? table.words[(mesh << 2) + 3u] : 0u);
-        lit = lt2_still_whole_at(mesh, triangle, vec3(1.0 - c.barycentrics.x - c.barycentrics.y, c.barycentrics), interpolated,
-            shaded, e);
+        vec3 at = vec3(1.0 - c.barycentrics.x - c.barycentrics.y, c.barycentrics);
+        if ((pass.lane[LT2_LANE_REFLECT].z & LT2_REFLECT_ANCHOR) != 0u && lt2_still_anchor_on() &&
+            mesh == pass.lane[LT2_LANE_STILL].z && lt2_still_lightmap_at(mesh, triangle, at, e))
+        {
+            e *= lt2_still_incident(mesh, triangle, at, shaded);
+            lit = true;
+        }
+        else
+            lit = lt2_still_whole_at(mesh, triangle, at, interpolated, shaded, e);
     }
     bool baked = lit;
     lt2_reflect_kind = c.custom == 0 ? (lit ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)) : vec3(1.0, 0.0, 1.0);
@@ -601,7 +624,8 @@ vec3 lt2_reflect_ray_behind(vec3 origin, vec3 d, uint mask, vec2 cone, uint flag
         lit = true;
         lt2_reflect_kind = c.custom == 0 ? vec3(0.0, 0.5, 0.0) : vec3(0.0, 1.0, 1.0);
     }
-    // (the bake's answer has the suns in it, from its visibilities, with no ray; elsewhere one shadow ray a sun)
+    // (the still answer has the suns in it (the lightmap's, or the bake's from its visibilities), with no ray;
+    // elsewhere one shadow ray a sun)
     if (suns && !baked)
         e += lt2_suns_at(p, n, shaded, wide);
     // (the changing lights: the muzzle flashes, plasma, explosions, the flashlight)

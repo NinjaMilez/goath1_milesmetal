@@ -986,7 +986,7 @@ def replay_scene(args, level, planned, name, home, key, work, slot):
     n = frames[j]
     whole = round((planned["main"][j] - bsp_start(level, planned, j)) / FRAME)
     out = f"{home}/{work}/{level}/{name}"
-    env = [f"HALO_LT2_BAKE_CACHE={home}/{REPLAY_REMOTE}/bake/{key}", "HALO_LT2_BAKE_MS=60", LT2_CLOCK]
+    env = [f"HALO_LT2_BAKE_CACHE={home}/{REPLAY_REMOTE}/bake/{key}", "HALO_LT2_BAKE_MS=60", LT2_CLOCK, *args.env]
     svc = service(args.host, args.build, f"{folder}/lt2.hrpl", env, slot)
     try:
         ssh(args.host, f"rm -rf {out} && mkdir -p {out}")
@@ -1014,10 +1014,15 @@ def measure_replay(args):
     """lt2's frames drawn again by --build's replay from the kept recordings, classic's kept pictures, measured as
     measure does; results.json, table.md and the pictures into --out"""
     started = time.monotonic()
+    bad = [e for e in args.env if "=" not in e or not e.split("=", 1)[0].isidentifier() or any(c.isspace() for c in e)]
+    if bad:
+        raise SystemExit(f"lt2_classic_drift: --env takes VAR=VALUE, no spaces: {bad}")
     out = Path(args.out).expanduser()
     out.mkdir(parents=True, exist_ok=True)
     names = chosen_scenes(args)
     home = rig_home(args.host)
+    if args.env:
+        say(f"lt2_classic_drift: the replays' environment overridden: {' '.join(args.env)}")
     build_replay(args.host, args.build)
     key = bake_key(args.host, args.build)
     import rt2_scorecard
@@ -1054,7 +1059,7 @@ def measure_replay(args):
     subprocess.run(f"ssh -o BatchMode=yes {target(args.host)} 'cd ~/{REPLAY_REMOTE}/rec && tar cf - "
                    + " ".join(f"--transform s,^{level}@{rkeys[level]},{level}, {level}@{rkeys[level]}/classic/shots "
                               f"{level}@{rkeys[level]}/lt2/shots {level}@{rkeys[level]}/plan.json "
-                              f"$(ls -d {level}@{rkeys[level]}/ui_*.png 2>/dev/null)" for level in by_level)
+                              f"$(command ls -d {level}@{rkeys[level]}/ui_*.png 2>/dev/null)" for level in by_level)
                    + f"' | tar xf - -C {shlex.quote(str(local))}", shell=True, check=True)
 
     def measured(name, play):
@@ -1072,7 +1077,7 @@ def measure_replay(args):
             return {"missing": True}
         check = {"replay": args.build, "recorded": planned["build"], "recorded_sha": planned.get("sha"),
                  "recording_key": rkeys[level], "frame": planned["frames"]["lt2"][j], "play": play,
-                 "bake": states[level]}
+                 "bake": states[level], "env": args.env}
         # (the replay's lt2 against the game's own picture of the same frame: equal when the replay is the recording's
         # build and the bake the game showed was the cache's)
         game_png = local / level / "lt2" / "shots" / f"at{j}.png"
@@ -1221,6 +1226,9 @@ def main():
     p.add_argument("--bake-plays", type=int, default=3000, help="a camera's hold, at most, when its bake is not "
                    "cached")
     p.add_argument("--keep-halves", action="store_true", help="keep the raw views' half floats (out/replay)")
+    p.add_argument("--env", action="append", default=[], metavar="VAR=VALUE", help="the replay mode: a variable for "
+                   "every replay of lt2 (repeatable; results.json's views_check records it), e.g. "
+                   "HALO_LT2_REFLECT_ANCHOR=0 or a debug view")
     p.add_argument("--recorded", help="the recordings of this key (rec/<level>@<key>) whatever the build's game "
                    "side is: a deliberate check across game sides, said in its output")
     p = sub.add_parser("survey")

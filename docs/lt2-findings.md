@@ -557,3 +557,125 @@ What is left:
   incident shading is a little lighter in lt2 than in classic.
 - **Recordings.** A render-stream recording made before this carries no incident radiosity: replayed, its incident
   shading is 1 (the light as before the fix). The replay loop needs recordings made again for it.
+
+## The reflections anchored to classic's cube term (lane H, 2026-12-04)
+
+`HALO_LT2_REFLECT_ANCHOR` (on unless `0`; `0` is the materials' scales alone, as before). Where a pixel's material has
+a cube map, its reflection is classic's reflection term there (the cube map's texel along the reflected direction
+through the material's own combiners, per unit of the compose's specular albedo: `lt2_scale_classic_at`) times the
+traced radiance's ratio to the mean of its surface's traced reflection about it (the pixels of the same material
+within 7 x 7 taps, 2 lighting pixels apart: `lt/lt2_reflect_anchor.comp`), the ratio held in luminance and in hue
+(`lt/lt2_reflect_pixel.glsl`, "the anchor"). Over a door, a crate's face or a stretch of floor the reflection is as
+bright and as tinted as classic's; within it the traced content (a window's sky, a lamp, an edge, a shadow) varies
+about it. The reflections' structure hits are lit from the anchored still light, shaded by the lightmap pass's
+incident shading as the pixels' own are; a model's anchored reflection takes classic's object reflection tint
+(`object_lights.c`'s `build_distant_lights`) and distance fade (`reflection_fraction`), which the material pass's
+albedo leaves out. Not anchored: a material with no cube map (a dynamic mirror), one the vis does not know (the
+first-person weapon), one the material table gives a scale.
+
+Two measures of the content were tried first and dropped: the light the surface receives, and the probes' light
+along the ray. Both are another quantity than the traced reflection: a50's far door, whose lightmap is dark and which
+reflects the lit antechamber, came out 3 stops over classic at the ratio's most.
+
+Measured with `lt2_classic_drift.py` replays (the bake cache ba32c51ef8287e52), `HALO_LT2_REFLECT_ANCHOR=0` against
+the anchor, at d6be03868 (the first four scenes) and at 4bbdbff4b (the last four; d6be03868 changes only the models'),
+the picture against classic and the reflections' share of the raw light:
+
+| Scene | picture (stops) | bake | bake rms | contrast | chroma | p95 c/l2 | reflect share |
+|---|---|---|---|---|---|---|---|
+| b30_gate_out | -0.69 -> -0.65 | +0.10 -> +0.16 | 0.54 -> 0.59 | -0.10 -> -0.13 | x0.91 -> x0.91 | 148/115 -> 148/113 | 41 -> 45 % |
+| a50_base_in | +0.45 -> +0.40 | +0.34 -> +0.01 | 1.28 -> 0.71 | +0.17 -> -0.17 | x1.14 -> x1.31 | 52/88 -> 52/55 | 97 -> 93 % |
+| c10_facility | +0.71 -> +0.71 | +0.33 -> +0.35 | 0.42 -> 0.46 | -0.03 -> -0.04 | x1.28 -> x1.26 | 44/56 -> 44/56 | 44 -> 60 % |
+| a50_lamps_night | +1.02 -> +0.97 | +0.09 -> +0.05 | 0.49 -> 0.41 | -0.07 -> -0.06 | x1.32 -> x1.29 | 37/54 -> 37/54 | 35 -> 18 % |
+| b30_door_in | +1.42 -> +1.44 | +0.99 -> +1.04 | 1.45 -> 1.45 | -0.52 -> -0.53 | x0.81 -> x0.96 | 58/76 -> 58/77 | 43 -> 68 % |
+| b30_door_out | +1.28 -> +1.36 | +0.56 -> +0.64 | 0.83 -> 0.83 | +0.40 -> +0.30 | x1.01 -> x1.49 | 36/68 -> 36/68 | 32 -> 69 % |
+| b30_beach | -0.82 -> -0.81 | +0.18 -> +0.18 | 0.73 -> 0.72 | -0.32 -> -0.32 | x0.90 -> x0.90 | 157/114 -> 157/114 | 12 -> 12 % |
+| a50_base_out | +0.19 -> +0.38 | +0.07 -> +0.10 | 0.89 -> 0.73 | +0.06 -> +0.01 | x1.06 -> x1.18 | 55/65 -> 54/58 | 96 -> 92 % |
+
+a50's Covenant interior is where it tells: the raw light's spread against classic falls from 1.28 to 0.71 stops rms
+and the brightest twentieth from 88 to 55 (classic's 52); the hall's metal sends back what classic's cube does, not
+4.6 times its still light. Elsewhere the picture moves by a tenth of a stop or less, but a50_base_out (+0.19 stops
+brighter) and the hue of b30's doorway (chroma x1.01 -> x1.49).
+
+What is left:
+
+- **b30's shut door panel** is no darker: b30_door_in's picture is +1.4 stops either way, so its excess is not the
+  reflections' (they are now two thirds of its raw light, as classic's term there says), but its still light's
+  (bake +1.0).
+- **Surfaces whose classic term is strong but whose classic picture is dark.** On b30_gate_out the right-hand wall
+  (rows 120-460, columns 840-1040) was +0.82 stops over classic with the anchor and -0.31 without it. The anchor's
+  classic term there (`HALO_LT2_REFLECT_DEBUG=12`) was bright (a cyan 0.2/0.42/0.54 per unit of the albedo), while
+  classic's picture is 0.018. Traced below ("Classic's reflection blend"); fixed.
+- **The chroma** of a50 and b30's doorway rose (x1.14 -> x1.31, x1.01 -> x1.49): the cube maps' tints, kept in the
+  anchor's hue, are stronger than the picture's around them. a50's came down with the blend's fix (below).
+
+### Classic's reflection blend (lane H, 2026-12-04)
+
+Classic's reflection pass adds its colour times the framebuffer's alpha. Every factor below is from
+`source/rasterizer/xbox/rasterizer_xbox_environment.c` and was confirmed in GOAT's Classic draws: the replay's `pick`
+of b30_gate_out's classic recording at the right-hand wall lists the lightmap, texture, reflection lightmap mask and
+reflection draws of `levels\b30\shaders\metal panels generic ext`. The lit left block, which has the same shader,
+has no mask draw, because a bright lightmap leaves the mask's alpha as it was.
+
+1. The lightmap pass writes every channel (line 1128, `D3DCOLORWRITEENABLE_ALL`, no blend). Its final combiner's G is
+   `t0.a` (lines 865 and 964, `0x1C011800`), the bump map's alpha. So the alpha is `bump.a`.
+2. The texture pass blends `D3DBLEND_DESTCOLOR` by `ZERO` (line 1581), and the alpha is multiplied by its own output
+   too. That output is the specular mask M: the detail maps' alphas by type, times the base's, times the micro
+   detail's (lines 1749, 1751 and 1808). So the alpha is `bump.a M`.
+3. The reflection lightmap mask (`_reflection_lightmap_mask_draw`) is drawn only where the shader's
+   `lightmap_brightness_scale` s is under 1 (line 2596). It writes the alpha alone (line 2509) by `DESTALPHA` and
+   `ZERO` (lines 2511 and 2512). Its combiners give `lerp(s, 1, L)` (lines 2523 and 2526), where L is the lightmap's
+   texel dotted with c0 (0x80, 0xB0, 0x50) / 255 and clamped, and s is uploaded as 8 bits (line 2621). The alpha is
+   then `bump.a M lerp(s, 1, L)`.
+4. The reflection pass blends `DESTALPHA` by `ONE` (line 3018). Its final combiner is `r0 x r0.a x` (the bump map's
+   colour where it is the specular mask), lines 3176 to 3185. In Halo's gamma:
+   `frame += lerp(C^8, C, T) B [bump.rgb] x bump.a M lerp(s, 1, L)`.
+   The mirror pass (line 2737) and the specular passes (lines 1937 and 2267) blend by the same alpha.
+
+The material pass's specular albedo was `(T B M)^2.2`, which left out both `bump.a` and the mask. b30's wall has s 0 (the
+shader's tag) and lies in its lightmap's shade, so classic shows its cube term at a fraction L of its strength. The fix:
+
+- the anchored term is multiplied by the mask at the pixel, `lerp(s, 1, L)^2.2` (`lt2_reflect_lightmap_mask`: L from
+  the lightmap page as the lane C anchor reads it, s from the evaluation record's word 25);
+- the specular albedos (the reflection's in `lt/material.glsl` and the specular pass's in `material_draw.frag`) are
+  multiplied by `bump.a`. `m.mask` stays M, the texture pass's own output, which the material check compares.
+
+The Xbox was not needed to settle the blend: it is the game's code, and GOAT's Classic draws it as the pick shows.
+
+Each change was tested on its own on a50_base_in and b30_gate_out, with one experiment build for each. `bump.a`
+changes nothing on these scenes: lt2 reads 1 there, from b30's X8R8G8B8 bump map and a50's P8 ones. The mask accounts
+for the whole change.
+
+Measured on the 5900x with `lt2_classic_drift.py measure --build` replays of master's recordings (b89ffc2f3's
+staging, bake cache 2ac5df911b4509ab). `--env HALO_LT2_REFLECT_ANCHOR=0` is compared with the anchor, both at this
+branch's head. Values are the picture against classic and the reflections' share of the raw light:
+
+| Scene | picture (stops) | bake | bake rms | chroma | hue | p95 c/l2 | reflect share |
+|---|---|---|---|---|---|---|---|
+| b30_gate_out | -0.69 -> -0.68 | +0.10 -> +0.07 | 0.54 -> 0.54 | x0.91 -> x0.85 | -23 -> | 148/114 -> 148/116 | 41 -> 22 % |
+| a50_base_in | +0.45 -> +0.20 | +0.33 -> -0.37 | 1.27 -> 0.69 | x1.14 -> x0.90 | -20 -> +9 | 52/88 -> 52/54 | 97 -> 78 % |
+| c10_facility | +0.71 -> +0.70 | +0.33 -> +0.32 | 0.42 -> 0.42 | x1.27 -> x1.27 | -1 -> -1 | 44/56 -> 44/56 | 44 -> 32 % |
+| a50_lamps_night | +0.98 -> +0.94 | +0.06 -> +0.01 | 0.49 -> 0.40 | x1.28 -> x1.26 | -2 -> -3 | 37/53 -> 37/53 | 35 -> 14 % |
+| b30_gate_in | +1.12 -> +1.12 | +0.33 -> +0.29 | 0.47 -> 0.41 | x1.49 -> x1.49 | | 36/61 -> 36/57 | 61 -> 20 % |
+
+- **b30's wall** (raw light at exposure 1, the region above): -0.23 stops against classic without the anchor, -0.19
+  with it. Before the mask it was +0.82.
+- **a50** keeps its gain: its spread drops from 1.27 to 0.69 stops rms, and its brightest twentieth matches classic's.
+  Its chroma is no longer over classic's (x0.90).
+- **b30's doorway** (b30_gate_in, which replaces b30_door_out among the scenes) is x1.49 with the anchor on or off, so
+  that saturation is not the reflections'.
+
+What is left:
+
+- **a50's pillars and floor are darker than classic:** -1.38 and -0.36 stops (raw light), against +0.87 and +0.86
+  without the anchor.
+  - The mask means the same on their shaders. The pick shows its draws there. The lightmaps are R5G6B5, like b30's, and
+    the mask reads their colour. s is 0.125 on the pillars (`covenant rounded caripace`) and 0.5 on the floor
+    (`covenant cor floor`).
+  - lt2's L there is 0.37 to 0.43. It comes from the ratio of `HALO_LT2_REFLECT_DEBUG=12` with the mask to the same
+    view without it.
+  - Classic's pillar is red over blue (0.026, 0.009, 0.019), while the cube term there is blue over red by about three
+    to one. Classic's own reflection on the pillars is therefore small, and their light is mostly the rest of the
+    pixel's.
+  - The unmasked anchor (+0.87) covered a shortfall in that rest. The fix is not fitted to it. Where it is (the still
+    light at the pillars or their albedo) is not traced yet.
