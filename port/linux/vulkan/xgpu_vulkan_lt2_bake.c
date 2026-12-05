@@ -57,7 +57,12 @@ none: four bounces in all, past which an interior's albedos leave little)
 and no sample reads a mean still filling: the bake is the same however its
 passes are sliced over the frames, whatever the GPU's speed. Last, the
 gather is smoothed over each texel's lattice neighbours
-(lt/lt2_bake_smooth.comp). Each sample's two
+(lt/lt2_bake_smooth.comp), and every layer stitched across the triangles'
+edges (lt/lt2_bake_stitch.comp: each triangle's lattice is sampled on its
+own, so two sharing an edge each held their own estimate of the light
+along it, and the bake stepped there; an edge's texels now take the mean
+of both sides', a corner's its fan's, where the surface goes on smoothly:
+xgpu_vulkan_rt.c's edges' table). Each sample's two
 gather directions are the texel's own low-discrepancy sequence
 (lt/lt2_bake.glsl's R4), the lamps drawn by RIS: the noise left is well
 under a display step on the gather's smooth light.
@@ -133,8 +138,9 @@ placed rock's other variant in its place is made again, not read; the still
 set's signatures alone (a mesh's counts) need not tell two variants apart.
 7: a gather ray's hit on a surface of no texels (a still object's) takes
 the sky and the bounce by one cosine ray more, not its direct light alone
-(lt/lt2_bake.comp's lt2_bake_hit_light) */
-#define LT2_BAKE_VERSION 7u
+(lt/lt2_bake.comp's lt2_bake_hit_light). 8: the bake stitched across its
+triangles' edges (lt/lt2_bake_stitch.comp) */
+#define LT2_BAKE_VERSION 8u
 /* (lt/lt2_still.glsl's, lt/lt2_bake.glsl's) */
 #define LT2_BAKE_TEXEL_BYTES 96u
 #define LT2_BAKE_SUNS 8
@@ -146,6 +152,11 @@ the sky and the bounce by one cosine ray more, not its direct light alone
 #define LT2_BAKE_KEEP 2u
 #define LT2_BAKE_GATHER 4u
 #define LT2_BAKE_SEED 8u
+/* lt/lt2_bake_stitch.comp's: the layers it stitches (the lamps, their
+direction, the suns', the gather, its moment), and its step that joins a
+layer from its copy (own.work's w) */
+#define LT2_BAKE_STITCH_LAYERS 5
+#define LT2_BAKE_STITCH_JOIN 16u
 /* the most lamps: the level's emitters, the structure's self-illuminated
 triangles, lane D's still lights */
 #define LT2_BAKE_SELF_LIT_MOST 8192
@@ -654,7 +665,7 @@ static uint64_t lt2_bake_inputs(void)
 
 /* the bake's own kernels */
 static const char *const lt2_bake_kernels[] = { "lt2_bake.comp", "lt2_bake_clear.comp", "lt2_bake_freeze.comp",
-	"lt2_bake_smooth.comp", "lt2_bake_pack.comp", "lt2_bake_unpack.comp" };
+	"lt2_bake_smooth.comp", "lt2_bake_stitch.comp", "lt2_bake_pack.comp", "lt2_bake_unpack.comp" };
 
 /* the bake's kernels' code into the key: each one's SPIR-V as built in, or
 the kernels' folder's file of it where one is there (HALO_LT_SHADER_DIR's,
@@ -973,6 +984,12 @@ static int lt2_bake_all(struct xgpu_vulkan_lt2_frame *frame, const char *kernel,
 {
 	return lt2_bake_run(frame, kernel, 0u, bake.list_mode ? bake.list_count : bake.count,
 		flags | (bake.list_mode ? LT2_BAKE_FROM_LIST : 0u), 0u, LT2_WRITES_BUFFER(LT2_BUFFER_OWN_STILL));
+}
+
+/* the bake's work over every texel, whatever its list (extra: own.work's w) */
+static int lt2_bake_every(struct xgpu_vulkan_lt2_frame *frame, const char *kernel, uint32_t flags, uint32_t extra)
+{
+	return lt2_bake_run(frame, kernel, 0u, bake.count, flags, extra, LT2_WRITES_BUFFER(LT2_BUFFER_OWN_STILL));
 }
 
 /* ---------- the bake's steps */
@@ -1362,16 +1379,26 @@ static void lt2_bake_slice(struct xgpu_vulkan_lt2_frame *frame)
 			if (bake.pass == bake.samples)
 			{
 				/* (the gather's means copied, then smoothed from the copy,
-				then the whole light frozen from it for a later bake of
-				boxes to read: each step once, the next frame on from the
-				one not done) */
+				then stitched, then the whole light frozen from it for a
+				later bake of boxes to read: each step once, the next frame
+				on from the one not done) */
 				if (bake.end_step == 0 && lt2_bake_all(frame, "lt2_bake_freeze.comp", LT2_BAKE_KEEP | LT2_BAKE_GATHER))
 					bake.end_step = 1;
 				if (bake.end_step == 1 && lt2_bake_all(frame, "lt2_bake_smooth.comp", 0u))
 					bake.end_step = 2;
-				if (bake.end_step == 2 && lt2_bake_all(frame, "lt2_bake_freeze.comp", LT2_BAKE_KEEP))
-					bake.end_step = 3;
-				if (bake.end_step != 3)
+				/* (then each layer stitched across the triangles' edges, its
+				means copied into layer 5 and stitched from the copy, over
+				every texel: a list's edges' neighbours are outside it; and
+				the whole light frozen again over every texel, layer 5 having
+				held the copies) */
+				while (bake.end_step >= 2 && bake.end_step < 2 + 2 * LT2_BAKE_STITCH_LAYERS &&
+					lt2_bake_every(frame, "lt2_bake_stitch.comp", 0u, (uint32_t)(bake.end_step - 2) / 2u |
+						((bake.end_step - 2) % 2 ? LT2_BAKE_STITCH_JOIN : 0u)))
+					bake.end_step++;
+				if (bake.end_step == 2 + 2 * LT2_BAKE_STITCH_LAYERS &&
+					lt2_bake_every(frame, "lt2_bake_freeze.comp", LT2_BAKE_KEEP, 0u))
+					bake.end_step++;
+				if (bake.end_step != 3 + 2 * LT2_BAKE_STITCH_LAYERS)
 					break;
 				bake.state = LT2_BAKE_WHOLE;
 				bake.serial++;
@@ -1735,6 +1762,7 @@ void xgpu_vulkan_lt2_bake_prepare(void)
 	xgpu_vulkan_lt2_kernel_prepare("lt2_bake_clear.comp");
 	xgpu_vulkan_lt2_kernel_prepare("lt2_bake_freeze.comp");
 	xgpu_vulkan_lt2_kernel_prepare("lt2_bake_smooth.comp");
+	xgpu_vulkan_lt2_kernel_prepare("lt2_bake_stitch.comp");
 	xgpu_vulkan_lt2_kernel_prepare("lt2_bake_pack.comp");
 	xgpu_vulkan_lt2_kernel_prepare("lt2_bake_unpack.comp");
 }
