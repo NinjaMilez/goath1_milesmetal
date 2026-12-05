@@ -111,6 +111,23 @@ struct menu_table_cell
 	short control_mark;
 	short control_limit;
 	unsigned short choices[MENU_TABLE_CHOICES][MENU_TABLE_CHOICE_LENGTH];
+	/* a control cell's: what its row opens (MENU_TABLE_OPENS_*), drawn as
+	a mark in the place of its arrows where its column has them
+	(<column arrows="...">); elsewhere its words alone, as they are */
+	short opens;
+};
+
+/* what a control cell's row opens (menu_table_cell's opens) */
+enum
+{
+	MENU_TABLE_OPENS_NONE,
+	/* (a page: no words, one triangle pointing right at the place's left) */
+	MENU_TABLE_OPENS_PAGE,
+	/* (a list: its words, a burger of three bars at the place's right) */
+	MENU_TABLE_OPENS_LIST,
+	/* (a change it lets go of: its words, an open-loop arrow at the
+	place's right) */
+	MENU_TABLE_OPENS_REVERT
 };
 
 /* a control cell's controls (menu_table_cell's control) */

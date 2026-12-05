@@ -27,6 +27,7 @@ kept on the item of the same id.
 #include "math/integer_math.h"
 #include "text/draw_string.h"
 #include "tag_files/tag_groups.h"
+#include "bitmaps/bitmap_group.h"
 #include "text/text_group.h"
 #include "interface/player_ui.h"
 #include "saved games/player_profile.h"
@@ -64,6 +65,12 @@ long menu_tags_flags(long tag_index);
 short menu_tags_legend_growth(long legends_tag);
 unsigned long menu_tags_pause_rows(short local_player_index);
 int halo_keyboard_prompts(void);
+/* (port/linux/game/hud_key_prompts.c, port/linux/src/controller_buttons.c:
+<header detail-do>'s View key's cap, menu_screen_tall.inc) */
+char const *hud_key_prompt_back_name(int family);
+short hud_key_prompt_cap_advance(short name_left, short name_right);
+int controller_button_style_family(int style);
+int controller_button_style_for_port(short port);
 boolean config_boolean(char const *name);
 struct widget_instance *ui_widget_port_add_child(struct widget_instance *parent, long tag_index,
 	struct widget_instance *before);
@@ -2737,9 +2744,13 @@ static struct screen_tall *menu_screen_scrolling(struct widget_instance const *w
 
 boolean menu_screen_widget_cut(struct widget_instance const *widget, point2d offset, rectangle2d *cut)
 {
-	struct screen_tall *tall = menu_screen_scrolling(widget);
+	struct screen_open *open = widget ?
+		screen_open_of(widget_instance_get_topmost_parent((struct widget_instance *)widget)) : NULL;
+	struct screen_tall *tall = open ? tall_of(open) : NULL;
 
-	return tall && tall_rows_cut(tall, widget, offset, cut);
+	/* (folders wider than their room between keys of a picture, or a table
+	of scroll="pixel"'s rows) */
+	return tall && (tall_tabs_cut(tall, widget, offset, cut) || tall_rows_cut(tall, widget, offset, cut));
 }
 
 void menu_screen_widget_uncut(void)
@@ -2759,6 +2770,14 @@ boolean menu_screen_widget_steps(struct widget_instance *widget, short vertical)
 	if (index >= tall->row_count)
 		return FALSE;
 	return tall->source->step(vertical) != 0;
+}
+
+boolean menu_screen_pointer_keeps_cue(struct widget_instance *widget)
+{
+	struct screen_open *open = widget ? screen_open_of(widget_instance_get_topmost_parent(widget)) : NULL;
+	struct screen_tall *tall = open ? tall_of(open) : NULL;
+
+	return tall && tall_pointer_keeps_cue(widget, tall->detail, tall->detail_bar);
 }
 
 boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x, short y)
@@ -2832,6 +2851,9 @@ void menu_screen_widget_drawing(struct widget_instance const *widget, point2d of
 		/* (its <keyboard>, where its anchor is) */
 		if (open->widget && open->keyboard_area == widget)
 			keyboard_draw((real)(offset.x + widget->horizontal_offset), (real)(offset.y + widget->vertical_offset));
+		/* (its frame, band= or foot=, under everything) */
+		if (open->widget && tall_screens[index])
+			tall_frame_draw(tall_screens[index], widget, offset);
 		/* (its table's symbols' caps, under their legends: Controller
 		Layout's) */
 		if (open->widget && tall_screens[index])
@@ -2839,9 +2861,21 @@ void menu_screen_widget_drawing(struct widget_instance const *widget, point2d of
 		/* (its table's controls, under their words) */
 		if (open->widget && tall_screens[index])
 			tall_control_draw(tall_screens[index], widget, offset);
+		/* (its table's badges' capsules, under their words: <table badge>) */
+		if (open->widget && tall_screens[index])
+			tall_badge_draw(tall_screens[index], widget, offset);
 		/* (its table's plates, under their cells) */
 		if (open->widget && tall_screens[index])
 			tall_plate_draw(tall_screens[index], widget, offset);
+		/* (its <header detail-do>'s link's chevron and frame, under its words) */
+		if (open->widget && tall_screens[index])
+			tall_detail_draw(tall_screens[index], widget, offset);
+		/* (its <buttons style="frame">' frames, under their words) */
+		if (open->widget && tall_screens[index])
+			tall_button_frame_draw(tall_screens[index], widget, offset);
+		/* (its header's glow, under its title: <header glow>) */
+		if (open->widget && tall_screens[index] && widget == open->header)
+			tall_title_draw(tall_screens[index], widget, offset);
 		/* (its folders' line, the current one's outline and their dots,
 		under their words) */
 		if (open->widget && tall_screens[index])
@@ -3397,6 +3431,8 @@ boolean menu_screen_back(struct widget_instance *widget, struct event_record *ev
 the larger, from 4:3 to 16:9 */
 boolean menu_screen_text_scale(long definition_index, short wide_extra, real *scale)
 {
+	if (screens.blocks_found && tall_text_scale(definition_index, scale))
+		return TRUE;
 	if (screens.blocks_found && definition_index == screens.header_text_tag)
 	{
 		*scale = HEADER_TITLE_SCALE;

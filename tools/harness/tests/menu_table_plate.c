@@ -2,8 +2,10 @@
 MENU_TABLE_PLATE.C (test)
 
 The plate and list helpers taken from menu_screen_tall.inc. The generated
-under_test.inc supplies tall_plate_dimmed, tall_plate_pin_mark and
-tall_list_place.
+under_test.inc supplies tall_plate_dimmed, tall_plate_pin_mark,
+tall_plate_look (with menu_screens.h's enum menu_screen_rest),
+tall_plate_rows_top, tall_plate_words, tall_plate_heading,
+tall_list_place and tall_panel_widget.
 */
 
 #include "harness.h"
@@ -11,11 +13,20 @@ tall_list_place.
 #define TALL_ROW_HEIGHT 24
 #define TALL_PLATE_STEP 29
 #define TALL_PLATE_SEEN 0x020A29UL
+#define TALL_PLATE_FILL 0x99000021UL
+#define TALL_PLATE_FOCUSED 0xFF000C21UL
+#define TALL_PLATE_EDGE 2.0f
 #define TALL_LIST_LEAST 200
 #define TALL_LIST_MOST 10
 #define TALL_LIST_BAR_GAP 8
 #define PROMPT_TOP 1
 #define TALL_PROMPT_HEIGHT 24
+#define TALL_TAB_HEIGHT 22
+#define TALL_FOLDER_HEIGHT 29
+#define TALL_FOLDER_ROWS_GAP 9
+#define TALL_CONTROL_WORDS 0xCCCCCCFFUL
+#define TALL_CONTROL_WORDS_BLUE 0x2895FFFFUL
+#define TALL_HEADING_COLOR 0x6F9CD0FFUL
 
 #include "under_test.inc"
 
@@ -35,6 +46,57 @@ static void pin_mark(void)
 	CHECK(tall_plate_pin_mark(2, 0) == 2 && tall_plate_pin_mark(2, 1) == 2, "a pinned row is not filled");
 }
 
+static void plate_look(void)
+{
+	unsigned long fill = 0;
+	real edge = -1.0f;
+
+	CHECK(tall_plate_look(MENU_SCREEN_REST_FILL, FALSE, &fill, &edge) && fill == TALL_PLATE_FILL && edge == 0.0f,
+		"a resting row of rest=fill is not on an unringed plate");
+	fill = 0;
+	edge = -1.0f;
+	CHECK(tall_plate_look(MENU_SCREEN_REST_FILL, TRUE, &fill, &edge) && fill == TALL_PLATE_FOCUSED &&
+		edge == TALL_PLATE_EDGE, "the focused row of rest=fill is not on its ringed plate");
+	CHECK(!tall_plate_look(MENU_SCREEN_REST_NONE, FALSE, &fill, &edge), "a resting row of rest=none has a plate");
+	fill = 0;
+	edge = -1.0f;
+	CHECK(tall_plate_look(MENU_SCREEN_REST_NONE, TRUE, &fill, &edge) && fill == TALL_PLATE_FOCUSED &&
+		edge == TALL_PLATE_EDGE, "the focused row of rest=none is not on its ringed plate");
+}
+
+static void rows_top(void)
+{
+	/* (under folders, rest="none": the strip's top, half the tab and the
+	folder, then the gap: 46 + 26 + 9) */
+	CHECK(tall_plate_rows_top(MENU_SCREEN_REST_NONE, TRUE, 74, 46) == 81, "rest=none's rows not under the folders' gap");
+	CHECK(tall_plate_rows_top(MENU_SCREEN_REST_NONE, TRUE, 80, 52) == 87, "the strip's own top not followed");
+	CHECK(tall_plate_rows_top(MENU_SCREEN_REST_NONE, FALSE, 74, 46) == 74, "rest=none's rows moved with no folders");
+	CHECK(tall_plate_rows_top(MENU_SCREEN_REST_FILL, TRUE, 74, 46) == 74, "rest=fill's rows moved under folders");
+}
+
+static void words(void)
+{
+	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, TRUE, 0, 0) == TALL_CONTROL_WORDS_BLUE,
+		"a resting strong cell of rest=none is not blue");
+	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, TRUE, 1, 0) == TALL_CONTROL_WORDS,
+		"the focused strong cell of rest=none is not CE's light grey (P2)");
+	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, TRUE, 2, 0) == TALL_CONTROL_WORDS,
+		"the chosen strong cell of rest=none is not CE's light grey (P2)");
+	CHECK(tall_plate_words(MENU_SCREEN_REST_FILL, TRUE, 1, 0) == 0xFFFFFFFFUL,
+		"the focused strong cell of rest=fill is not white");
+	CHECK(tall_plate_words(MENU_SCREEN_REST_FILL, TRUE, 0, 0) == 0xFFFFFFFFUL,
+		"a resting strong cell of rest=fill is not white");
+	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, FALSE, 0, 0) == 0, "a plain cell is given a color");
+	CHECK(tall_plate_words(MENU_SCREEN_REST_NONE, TRUE, 0, 0x11223344UL) == 0x11223344UL,
+		"a cell's own color is not kept");
+}
+
+static void heading(void)
+{
+	CHECK(tall_plate_heading(MENU_SCREEN_REST_NONE) == TALL_CONTROL_WORDS_BLUE, "rest=none's heading not blue");
+	CHECK(tall_plate_heading(MENU_SCREEN_REST_FILL) == TALL_HEADING_COLOR, "rest=fill's heading changed");
+}
+
 static void list_place(void)
 {
 	short x, width, top, rows_height;
@@ -49,6 +111,20 @@ static void list_place(void)
 	CHECK(x == 200 && width == 240 && top == 183 && rows_height == 82, "three rows with a bar are wrong");
 }
 
+static void rest_fits(void)
+{
+	CHECK(table_rest_fits(MENU_SCREEN_REST_NONE, MENU_SCREEN_STYLE_PLATE), "rest=none refused on a plate table");
+	CHECK(table_rest_fits(MENU_SCREEN_REST_NONE, MENU_SCREEN_STYLE_LIST), "rest=none refused on a list (P29)");
+	CHECK(!table_rest_fits(MENU_SCREEN_REST_NONE, MENU_SCREEN_STYLE_STOCK), "rest=none taken on a stock table");
+	CHECK(table_rest_fits(MENU_SCREEN_REST_FILL, MENU_SCREEN_STYLE_STOCK), "rest=fill refused on a stock table");
+}
+
+static void panel_widget(void)
+{
+	CHECK(!strcmp(tall_panel_widget(TRUE), "plate_panel"), "a plate panel has the stock panel's picture");
+	CHECK(!strcmp(tall_panel_widget(FALSE), "panel"), "a stock panel lost its picture");
+}
+
 int main(int argc, char **argv)
 {
 	char const *name = argc > 1 ? argv[1] : "";
@@ -57,8 +133,20 @@ int main(int argc, char **argv)
 		dimmed();
 	else if (!strcmp(name, "pin-mark"))
 		pin_mark();
+	else if (!strcmp(name, "plate-look"))
+		plate_look();
+	else if (!strcmp(name, "rows-top"))
+		rows_top();
+	else if (!strcmp(name, "words"))
+		words();
+	else if (!strcmp(name, "heading"))
+		heading();
 	else if (!strcmp(name, "list-place"))
 		list_place();
+	else if (!strcmp(name, "rest-fits"))
+		rest_fits();
+	else if (!strcmp(name, "panel-widget"))
+		panel_widget();
 	else
 		return 2;
 	return 0;

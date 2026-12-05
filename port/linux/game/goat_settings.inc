@@ -828,6 +828,8 @@ static void goat_cell(short index, char const *column, int focused, struct menu_
 	{
 		goat_value_text(listed, text, sizeof(text));
 		goat_control(listed, cell);
+		if (goat_row_page(listed))
+			cell->opens = MENU_TABLE_OPENS_PAGE;
 	}
 	else
 		return;
@@ -984,7 +986,10 @@ static void goat_changes_cell(short index, char const *column, int focused, stru
 		if (!strcmp(column, "label"))
 			halo_menus_utf16(bind_label, cell->text, MENU_TABLE_TEXT_LENGTH);
 		else if (!strcmp(column, "value"))
+		{
 			halo_menus_utf16(bind_value, cell->text, MENU_TABLE_TEXT_LENGTH);
+			cell->opens = MENU_TABLE_OPENS_REVERT;
+		}
 		return;
 	}
 	found = goat_pending_row(index, &listed);
@@ -997,6 +1002,7 @@ static void goat_changes_cell(short index, char const *column, int focused, stru
 			goat_value_text(&listed, text, sizeof(text));
 		if (!text[0] || !strcmp(text, GOAT_OPENS))
 			snprintf(text, sizeof(text), "%s", settings_pending.entries[index].value);
+		cell->opens = MENU_TABLE_OPENS_REVERT;
 	}
 	else
 		return;

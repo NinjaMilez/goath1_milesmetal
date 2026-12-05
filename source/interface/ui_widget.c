@@ -7629,7 +7629,7 @@ static boolean ui_widget_port_key_label_text(
 
 /* a widget's left in its parent, as widget_instance_render_recursive
 places it */
-static short ui_widget_port_left_in_parent(
+short ui_widget_port_left_in_parent(
 	struct widget_instance *widget)
 {
 	struct ui_widget_definition *definition = ui_widget_definition_get(widget->definition_tag_index);
@@ -8617,7 +8617,9 @@ static void ui_mouse_give_focus(
 {
 	struct widget_instance *ancestor;
 
-	ui_mouse_focused_last = TRUE;
+	/* port: (menu_screen_pointer_keeps_cue) */
+	if (!menu_screen_pointer_keeps_cue(widget))
+		ui_mouse_focused_last = TRUE;
 	if (ui_mouse_widget_has_focus(widget))
 		return;
 	widget_instance_give_focus_directly(widget_instance_get_topmost_parent(widget), widget);
