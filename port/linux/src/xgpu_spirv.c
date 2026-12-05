@@ -10996,6 +10996,68 @@ static unsigned int lt_grid_light(struct module *m, struct pixel_state *state, u
 		0.0f));
 }
 
+/* (lt/fog.glsl's FOG_PLANAR_RAMP: the planar fog density bitmap's 16
+texels, of 255) */
+static const float lt_fog_planar_ramp_texels[16] = { 0.0f, 3.0f, 11.0f, 24.0f, 42.0f, 64.0f, 88.0f, 114.0f, 141.0f,
+	167.0f, 191.0f, 213.0f, 231.0f, 244.0f, 252.0f, 255.0f };
+
+/* lt/fog.glsl's fog_planar_ramp at u (a float): the bitmap bilinear between
+its texels, clamped */
+static unsigned int lt_fog_planar_ramp(struct module *m, unsigned int u)
+{
+	unsigned int x = ext3(m, GLSL_F_CLAMP, m->t_float, fsub(m, 1, fmul(m, 1, u, constant_float(m, 16.0f)),
+		constant_float(m, 0.5f)), constant_float(m, 0.0f), constant_float(m, 15.0f));
+	unsigned int i = ext1(m, GLSL_FLOOR, m->t_float, x), j = ext2(m, GLSL_F_MIN, m->t_float, fadd(m, 1, i,
+		constant_float(m, 1.0f)), constant_float(m, 15.0f));
+	unsigned int at_i = constant_float(m, 0.0f), at_j = constant_float(m, 0.0f);
+	int k;
+
+	for (k = 1; k < 16; k++)
+	{
+		unsigned int value = constant_float(m, lt_fog_planar_ramp_texels[k] / 255.0f);
+		unsigned int place = constant_float(m, (float)k);
+
+		at_i = op3(m, OP_SELECT, m->t_float, compare(m, OP_F_ORD_EQUAL, i, place), value, at_i);
+		at_j = op3(m, OP_SELECT, m->t_float, compare(m, OP_F_ORD_EQUAL, j, place), value, at_j);
+	}
+	return ext3(m, GLSL_F_MIX, m->t_float, at_i, at_j, fsub(m, 1, x, i));
+}
+
+/* the fog's transmittance from the eye to the world point p (a vec3) at
+view distance z, as lt/fog.glsl's fog_transmittance and the compose have it
+(Halo's fog read exactly: no grid's cells), from the grid's fog record
+(its last row's texels 2 to 4: the plane, the atmospheric fog, the planar
+fog) */
+static unsigned int lt_fog_transmittance(struct module *m, struct pixel_state *state, unsigned int eye, unsigned int p,
+	unsigned int z)
+{
+	unsigned int image, raw, size, plane, atmospheric, planar, range, depth, a, e, h, f, zero = constant_float(m, 0.0f),
+		one = constant_float(m, 1.0f);
+
+	lt_grid_declare(m, state);
+	image = load(m, type_sampled_image(m, DIM_2D, FALSE, FALSE, TRUE), state->lt_grid);
+	raw = op(m, OP_IMAGE, type_sampled_image(m, DIM_2D, FALSE, FALSE, FALSE), 1, &image);
+	size = image_size(m, raw, m->t_iv2);
+	plane = lt_grid_fetch(m, raw, size, constant_int(m, 2), constant_int(m, XGPU_LT_GRID_ROWS - 1));
+	atmospheric = lt_grid_fetch(m, raw, size, constant_int(m, 3), constant_int(m, XGPU_LT_GRID_ROWS - 1));
+	planar = lt_grid_fetch(m, raw, size, constant_int(m, 4), constant_int(m, XGPU_LT_GRID_ROWS - 1));
+	range = fmax_scalar(m, 1, fsub(m, 1, extract(m, atmospheric, 1), extract(m, atmospheric, 0)), 1.0e-6f);
+	depth = fmax_scalar(m, 1, extract(m, atmospheric, 3), 1.0e-6f);
+	/* (fog_ramp: the atmospheric bitmap, texel k k / 15) */
+	a = fmul(m, 1, extract(m, atmospheric, 2), fdiv(m, 1, ext3(m, GLSL_F_CLAMP, m->t_float, fsub(m, 1,
+		fmul(m, 1, fdiv(m, 1, fsub(m, 1, z, extract(m, atmospheric, 0)), range), constant_float(m, 16.0f)),
+		constant_float(m, 0.5f)), zero, constant_float(m, 15.0f)), constant_float(m, 15.0f)));
+	e = ext3(m, GLSL_F_CLAMP, m->t_float, fdiv(m, 1, fsub(m, 1, extract(m, plane, 3), fdot(m, xyz(m, plane), eye)), depth),
+		zero, one);
+	h = fdiv(m, 1, fsub(m, 1, extract(m, plane, 3), fdot(m, xyz(m, plane), p)), depth);
+	f = fmul(m, 1, fmul(m, 1, extract(m, planar, 1), lt_fog_planar_ramp(m, fdiv(m, 1, z,
+		fmax_scalar(m, 1, extract(m, planar, 0), 1.0e-6f)))), fadd(m, 1, e, fmul(m, 1, fsub(m, 1, one, e),
+		lt_fog_planar_ramp(m, h))));
+	a = ext3(m, GLSL_F_CLAMP, m->t_float, a, zero, one);
+	f = ext3(m, GLSL_F_CLAMP, m->t_float, f, zero, one);
+	return fmul(m, 1, fsub(m, 1, one, a), fsub(m, 1, one, f));
+}
+
 /* The volumetric fog (port/linux/vulkan/lt/fog.glsl: Halo's fog read as a
 medium lit by the light pass) for a blended draw with the ray-traced
 lighting, in its fog register's place. Classic: the fog's colour and the
@@ -11358,7 +11420,7 @@ static unsigned int water_refraction(struct module *m, struct pixel_state *state
 	unsigned int sampled_type = type_sampled_image(m, DIM_2D, FALSE, FALSE, TRUE);
 	unsigned int image_type = type_sampled_image(m, DIM_2D, FALSE, FALSE, FALSE);
 	unsigned int frag, p, eye, v, n, below, t, depth_image, screen, last, pixel, here, f, open, q, w;
-	unsigned int bent, plane, side_eye, at, size, texel, colour;
+	unsigned int bent, plane, side_eye, at, size, texel, colour, valid;
 	unsigned int columns[4], rows[4], operands[4], zero = constant_float(m, 0.0f), one = constant_float(m, 1.0f);
 	int index;
 
@@ -11463,7 +11525,7 @@ static unsigned int water_refraction(struct module *m, struct pixel_state *state
 	vec2 at = !open && w.w > 0.0 && under(bent) ? bent : gl_FragCoord.xy; */
 	{
 		unsigned int far = ext1(m, GLSL_LENGTH, m->t_float, fsub(m, 3, effect_point(m, f), p));
-		unsigned int lo = zero, hi = far, found = constant_bool(m, FALSE), u, behind, valid;
+		unsigned int lo = zero, hi = far, found = constant_bool(m, FALSE), u, behind;
 		int k;
 
 		for (k = 1; k <= REFRACTION_STEPS; k++)
@@ -11503,6 +11565,54 @@ static unsigned int water_refraction(struct module *m, struct pixel_state *state
 		operands[2] = IMAGE_OPERANDS_LOD;
 		operands[3] = zero;
 		texel = op(m, OP_IMAGE_SAMPLE_EXPLICIT_LOD, m->t_v4, 4, operands);
+	}
+	/* port: the bend shows only as much as the water's fog lets through.
+	Where the march met a rock and read the pixel's own texel, its outline
+	stood as a pale column up the far water beside the bent reads: the
+	screen's texels are the compose's, each surface seen through the fog
+	along its own pixel's straight ray (T L + S, lt/compose.frag's fogged),
+	the pixel's own texel the far floor through a long path under the water,
+	a bent read the floor just under the surface through a short one, and
+	under lane V's lit fog those two fogs differ (lavender toward the
+	horizon, teal near). What the bend moves is the floor seen through the
+	fog, T L, not the fog: so the bent read is taken by the share the
+	pixel's own fog lets through, T at its straight surface (Halo's fog
+	read exactly, lt_fog_transmittance), and the pixel's own texel for the
+	rest. Where that fog hides the floor (deep water) the pixel shows what
+	classic's does, and a fallback beside it is the same; in the shallows
+	the floor bends. (The fogs cannot be taken out of the texels instead:
+	what the screen shows over the floor is not all at the floor's depth,
+	the surf drawn before the water is at the surface.) As GLSL (lin(x) =
+	pow(x, 2.2)):
+
+	float share = valid && live ? fog_transmittance(eye, f.xyz / f.w, w(f)) : 1.0;
+	colour = pow(mix(lin(own.rgb), lin(texel.rgb), share), vec3(1.0 / 2.2)) */
+	{
+		unsigned int live, share, own, mixed, operands_own[4];
+
+		lt_grid_declare(m, state);
+		{
+			unsigned int image = load(m, type_sampled_image(m, DIM_2D, FALSE, FALSE, TRUE), state->lt_grid);
+			unsigned int raw = op(m, OP_IMAGE, type_sampled_image(m, DIM_2D, FALSE, FALSE, FALSE), 1, &image);
+
+			live = op1(m, OP_LOGICAL_NOT, m->t_bool, op2(m, OP_S_LESS_THAN, m->t_bool,
+				op2(m, OP_COMPOSITE_EXTRACT, m->t_int, image_size(m, raw, m->t_iv2), 0),
+				constant_int(m, 3 * XGPU_LT_GRID_WIDTH)));
+		}
+		share = lt_fog_transmittance(m, state, eye, effect_point(m, f),
+			fdot(m, rows[3], vec4_of(m, effect_point(m, f), one)));
+		share = op3(m, OP_SELECT, m->t_float, op2(m, OP_LOGICAL_AND, m->t_bool, valid, live), share, one);
+		operands_own[0] = load(m, sampled_type, state->refract_screen);
+		operands_own[1] = fdiv(m, 2, xy(m, frag), size);
+		operands_own[2] = IMAGE_OPERANDS_LOD;
+		operands_own[3] = zero;
+		own = op(m, OP_IMAGE_SAMPLE_EXPLICIT_LOD, m->t_v4, 4, operands_own);
+		mixed = ext3(m, GLSL_F_MIX, m->t_v3,
+			ext2(m, GLSL_POW, m->t_v3, fmax_scalar(m, 3, xyz(m, own), 0.0f), constant_splat(m, 3, 2.2f)),
+			ext2(m, GLSL_POW, m->t_v3, fmax_scalar(m, 3, xyz(m, texel), 0.0f), constant_splat(m, 3, 2.2f)),
+			splat(m, 3, share));
+		texel = vec4_of(m, ext2(m, GLSL_POW, m->t_v3, fmax_scalar(m, 3, mixed, 0.0f), constant_splat(m, 3, 1.0f / 2.2f)),
+			extract(m, texel, 3));
 	}
 	colour = select_n(m, 3, compare(m, OP_F_ORD_GREATER_THAN, fdot(m, t, t), zero), xyz(m, texel),
 		constant_splat(m, 3, 0.0f));
