@@ -360,7 +360,7 @@ void main()
     // ambient, a stand-in for the light the cube map would show), light the traced reflection already carries)
     {
         uint at = HIT_EVALS + (index - 1u) * 32u;
-        float f = clamp(dot(interpolated_normal(), normalize(world_block.grid0.xyz - world_position)), 0.0, 1.0);
+        float f = reg(dot(interpolated_normal(), normalize(world_block.grid0.xyz - world_position)));
         vec4 perpendicular = vec4(eval_color(table.words[at + 22u]).rgb, uintBitsToFloat(table.words[at + 24u]));
         vec4 parallel = vec4(eval_color(table.words[at + 23u]).rgb, uintBitsToFloat(table.words[at + 25u]));
         vec4 unlit, unused_fog;
@@ -379,7 +379,7 @@ void main()
     if ((flags & MATERIAL_FLAG_CUBE) != 0u)
     {
         uint at = HIT_EVALS + (index - 1u) * 32u;
-        float f = clamp(dot(interpolated_normal(), normalize(world_block.grid0.xyz - world_position)), 0.0, 1.0);
+        float f = reg(dot(interpolated_normal(), normalize(world_block.grid0.xyz - world_position)));
         vec4 perpendicular = vec4(eval_color(table.words[at + 22u]).rgb, uintBitsToFloat(table.words[at + 24u]));
         vec4 parallel = vec4(eval_color(table.words[at + 23u]).rgb, uintBitsToFloat(table.words[at + 25u]));
         vec4 apart = abs(clamp(mix(parallel, perpendicular, f), 0.0, 1.0) - clamp(d1, 0.0, 1.0));
