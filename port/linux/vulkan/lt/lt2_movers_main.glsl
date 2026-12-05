@@ -18,14 +18,20 @@ layout(local_size_x = 8, local_size_y = 8) in;
 #include "lt2_movers_shapes.glsl"
 
 // a point of a surface moved off it along n by its position's floating-point error (Waechter and Binder, Ray Tracing
-// Gems chapter 6: lt/lt2_direct.glsl's lt2_offset_ray, copied)
+// Gems chapter 6), and by at least 32 float steps of the largest coordinate (the point's or the eye's): the
+// triangle's corners are as far from the origin as that, so the point's error off the surface is the largest
+// coordinate's in every axis, not each coordinate's own (lt/lt2_direct.glsl's lt2_offset_ray, copied: why there)
 vec3 lt2_owner_offset_ray(vec3 p, vec3 n)
 {
     const float origin = 1.0 / 32.0, float_scale = 1.0 / 65536.0, int_scale = 256.0;
     ivec3 of_i = ivec3(int_scale * n);
     vec3 p_i = intBitsToFloat(floatBitsToInt(p) + ivec3(mix(vec3(of_i), vec3(-of_i), lessThan(p, vec3(0.0)))));
-    return vec3(abs(p.x) < origin ? p.x + float_scale * n.x : p_i.x, abs(p.y) < origin ? p.y + float_scale * n.y : p_i.y,
-        abs(p.z) < origin ? p.z + float_scale * n.z : p_i.z);
+    vec3 moved = vec3(abs(p.x) < origin ? p.x + float_scale * n.x : p_i.x,
+        abs(p.y) < origin ? p.y + float_scale * n.y : p_i.y, abs(p.z) < origin ? p.z + float_scale * n.z : p_i.z);
+    vec3 at = abs(p), eye = abs(pass.camera[0].xyz);
+    float largest = max(max(max(at.x, at.y), at.z), max(max(eye.x, eye.y), eye.z));
+    float least = 32.0 * 1.1920929e-7 * largest, along = dot(moved - p, n);
+    return along >= least ? moved : moved + n * (least - along);
 }
 
 // a model's pixel's sun rays' start, on the side of its surface toward d: on the ray-traced scene's own triangle (the
