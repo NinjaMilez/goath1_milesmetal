@@ -5,12 +5,19 @@
 // readers' parameters, lt/lt2_light_read.glsl's, which take it to each output pixel), as the old pass's FINAL writes
 // it with the level lit live
 // (lt/e1.frag's FINAL with LIGHTS_REAL: no sun share taken off, alpha 1): its left half the diffuse light, E / pi;
-// its right half the reflections' radiance. The diffuse light is
+// its right half the reflections' radiance. The diffuse light is (g(rest) + changing)^2.2, g(x) = x^(1 / 2.2), where
+// changing is lane F's changing lights in Halo's gamma (each light's g, summed: lt/lt2_direct.glsl's
+// LT2_IMAGE_DIRECT_CHANGING, classic's dynamic lights pass, which adds each light to the lightmap's light in its
+// framebuffer's gamma before the texture multiplies it in) and rest the light the lightmap stands for, linear:
 //   a structure pixel the bake holds: still x the share the objects leave (movers' a) + the objects' bounce
 //                                      (movers' rgb there) + direct
 //   an object's pixel:                 the probes' still light (movers' rgb) x the share other objects leave
 //                                      (movers' a) + direct
 //   else:                              direct
+// (direct: lane F's suns and the lightmap's live fixtures. The bounce is light the surface receives that classic has
+// no term for: it adds to the still light as light adds, linear, and goes into the gamma sum with it. The compose
+// multiplies the sum by the albedo, (g(rest) + changing)^2.2 A = (g(rest) g(A) + changing g(A))^2.2: classic's
+// (g(lightmap) + sum of g(light i)) T)
 // The right half: the reflection. The left half's alpha: the lights' highlight, lane F's changing lights' and wide
 // suns' (LT2_IMAGE_SHINE), its still lamps' (its slot 41, by the objects' shadow) and lane H's narrow suns' (the reflect image's alpha past 1, by their hue), rgb radiance per unit
 // of the specular pass's albedo in the light's own hue, packed (lt/lt2_highlight.glsl), which the compose multiplies
@@ -29,6 +36,9 @@
 #include "lt2_volume_read.glsl"
 
 layout(local_size_x = 8, local_size_y = 8) in;
+
+// (lane F's own slot of the changing lights in Halo's gamma: lt/lt2_direct.glsl's LT2_IMAGE_DIRECT_CHANGING)
+#define LT2_FINAL_CHANGING (LT2_IMAGE_OWN_DIRECT + 2)
 
 vec3 lt2_hue(uint h)
 {
@@ -100,6 +110,10 @@ void main()
         diffuse += still.rgb * movers.a + movers.rgb; // (the objects' shadow on the still light, and their bounce)
     else if (object)
         diffuse += movers.rgb * movers.a;
+    // (the changing lights added in Halo's gamma, as classic's dynamic lights pass adds them: above)
+    vec3 changing = max(lt2_fetch(LT2_FINAL_CHANGING, pixel).rgb, vec3(0.0));
+    if (any(greaterThan(changing, vec3(0.0))))
+        diffuse = pow(pow(max(diffuse, vec3(0.0)), vec3(1.0 / 2.2)) + changing, vec3(2.2));
     // (a preview of 1000 or more: lane B's upsample classes view on, the preview itself less 1000)
     float preview = own.preview.x >= 1000.0 ? own.preview.x - 1000.0 : own.preview.x;
     preview = preview > 0.0 ? preview : 1.0;
@@ -135,6 +149,9 @@ void main()
         shine = vec3(0.0);
         break;
     case LT2_VIEW_DIRECT:
+        diffuse = pow(pow(max(direct.rgb, vec3(0.0)), vec3(1.0 / 2.2)) + changing, vec3(2.2));
+        shine = vec3(0.0);
+        break;
     case LT2_VIEW_LIGHTS:
         diffuse = direct.rgb;
         shine = vec3(0.0);

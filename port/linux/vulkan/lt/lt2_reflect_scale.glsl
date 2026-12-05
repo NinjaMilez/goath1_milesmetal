@@ -212,7 +212,7 @@ vec3 lt2_scale_atlas(uint tile, vec3 d)
 // classic's reflection along d (unit) at a pixel of the material, per unit of the compose's specular albedo there,
 // per channel (the header's rule at the pixel itself: its own direction, its own tint): an environment shader's
 // (lerp(C^8, C, T) / T)^2.2, T the reflection's tint lerped by the view as the material pass lerps it (f the shaded
-// normal's cosine to the camera's axis, to the fourth: lt/material.glsl), its brightness and mask cancelling; a model's
+// normal's cosine to the camera's axis, squared: lt/material.glsl), its brightness and mask cancelling; a model's
 // C^2.2 (its reflection linear in the cube's texel, the tint and strength the albedo's). False where the material has
 // no cube map in the atlas
 bool lt2_scale_classic_at(uint material, vec3 d, vec3 normal, vec3 view, out vec3 classic)
@@ -231,7 +231,6 @@ bool lt2_scale_classic_at(uint material, vec3 d, vec3 normal, vec3 view, out vec
     if ((bits & 15u) != LT2_EVAL_CLASS_ENVIRONMENT || (bits & LT2_EVAL_REFLECTION) == 0u)
         return false;
     float f = clamp(dot(normal, -view), 0.0, 1.0);
-    f = f * f;
     f = f * f;
     vec3 t = clamp(mix(lt2_scale_color(table.words[at + 23u]), lt2_scale_color(table.words[at + 22u]), f), 0.0, 1.0);
     vec3 c2 = c * c, c4 = c2 * c2;

@@ -202,7 +202,8 @@ void cone_footprint(vec3 d, float wide, vec3 e1, vec3 e2, vec2 uv[3], out vec2 d
 #define LT2_SHINE_NO_REFLECTION vec3(-1.0)
 
 // the ratio at a pixel of the vis v (the eye's surface), n its shaded normal (unit), view the camera's forward axis
-// (unit: the material pass's view_axis, the reflection's f = dot(n, -view)^4 as lt/material.glsl takes it): per channel
+// (unit: the material pass's view_axis; the specular pass's f = dot(n, -view)^4, the reflection's squared as
+// lt/material.glsl takes it): per channel
 // ((S_spec B_spec o) / (T_refl B_refl))^2.2; 0 where the material has no specular pass (or none is known: no surface,
 // not evaluated, a model); LT2_SHINE_NO_REFLECTION (every channel -1) where it has one but no reflection to scale
 vec3 lt2_shine_albedo_ratio(Lt2Vis v, vec3 n, vec3 view)
@@ -226,8 +227,10 @@ vec3 lt2_shine_albedo_ratio(Lt2Vis v, vec3 n, vec3 view)
     if ((bits & (LT2_EVAL_REFLECTION | LT2_EVAL_DYNAMIC_MIRROR)) == 0u)
         return LT2_SHINE_NO_REFLECTION;
     uint perpendicular = table.words[at + 22u], parallel = table.words[at + 23u];
+    float f_reflection = clamp(dot(n, -view), 0.0, 1.0);
+    f_reflection *= f_reflection;
     vec4 tint = clamp(mix(vec4(lt2_scale_color(parallel), float(parallel >> 24) / 255.0),
-        vec4(lt2_scale_color(perpendicular), float(perpendicular >> 24) / 255.0), f), 0.0, 1.0);
+        vec4(lt2_scale_color(perpendicular), float(perpendicular >> 24) / 255.0), f_reflection), 0.0, 1.0);
     vec3 reflection = clamp(tint.rgb * tint.a, 0.0, 1.0);
     if (max(reflection.r, max(reflection.g, reflection.b)) < 1.0 / 255.0)
         return LT2_SHINE_NO_REFLECTION;

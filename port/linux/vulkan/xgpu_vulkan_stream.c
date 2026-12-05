@@ -7824,7 +7824,7 @@ static void material_words_check(void)
 		for (w = 0; w < 8; w++)
 			fprintf(out, "    %s: %lu wrong (largest %.6g)\n", word_names[w], wrong[c][w], largest[c][w]);
 	}
-	fprintf(out, "model reflection tint (a hit's v1, f = (N.V)^4, against the draw's): %lu px, %lu apart (largest %d "
+	fprintf(out, "model reflection tint (a hit's v1, f = N.V, against the draw's): %lu px, %lu apart (largest %d "
 		"steps of 255)\n", tint_pixels, tint_wrong, tint_largest);
 	if (illumination)
 		fprintf(out, "structure illumination: %lu px, %lu wrong (largest %d steps of 255; 1 step %lu, 2-3 %lu, "
