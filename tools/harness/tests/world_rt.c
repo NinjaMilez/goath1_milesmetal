@@ -288,6 +288,12 @@ void world_rt_source_still_forget(void)
 {
 }
 
+int world_rt_source_placed(long object_index)
+{
+	(void)object_index;
+	return 0;
+}
+
 /* (the instances' facts handed just before (their count; -1 none since the
 last instances): every whole list has its own, of its count, the wire's
 contract with the backend, xgpu_stream.h's _INSTANCE_FACTS) */
