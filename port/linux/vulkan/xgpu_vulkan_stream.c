@@ -541,6 +541,10 @@ static struct
 	int32_t drawn_viewport[4];
 } prepass;
 
+/* whether a window of this frame was one of the loading screen's hold for
+lt2's bake, its light left out (xgpu_vulkan_lt2_held): never to be shown */
+static int lt2_held_frame;
+
 /* a draw's kind in the material pass (its uniforms' material[2], the
 game's halo_world_rt_material_draw): a structure's material draw (the
 texture pass's), a model's, the first-person weapon's, and a structure's
@@ -8097,6 +8101,8 @@ static void stream_world_ao_prepass(void *context, const struct xgpu_stream_worl
 			if (!xgpu_vulkan_lt_draw(prepass.inputs, xgpu_vulkan_lt_mode() ? &lt_pass : &record->pass, cells,
 				&lights_block))
 				xgpu_vulkan_rt_bounce_draw(prepass.inputs, &record->pass);
+			if (xgpu_vulkan_lt2_held())
+				lt2_held_frame = 1;
 		}
 		/* (the surfaces' walk, played next, from the pre-pass's depth) */
 		if (prepass.primed_depth)
@@ -8125,8 +8131,14 @@ static void stream_world_ao_prepass(void *context, const struct xgpu_stream_worl
 				material.composed = 1;
 			/* (a multisampled window: never one with the ray-traced lighting,
 			whose setting turns multisampling off (d3d8_device.c's
-			anti_aliasing_read)) */
-			else if (color && color->image && !(stream.samples > 1 && color->multisampled))
+			anti_aliasing_read). A frame of the loading screen's hold for
+			lt2's bake, whose lanes and light lt2 left out to give the bake
+			the GPU, has no light to compose, nor the decals' (decal_draw):
+			it is never shown, the hold letting go only after lt2's frames
+			are whole again (xgpu_vulkan_lt2_bake.c's lt2_bake_hold_light),
+			and one shown is a failure, stream_frame_end's) */
+			else if (color && color->image && !(stream.samples > 1 && color->multisampled) &&
+				!xgpu_vulkan_lt2_held())
 			{
 				/* (the decals' light cleared, for the decals the walk draws
 				into the material pass's targets: decal_draw; the window this
@@ -8154,7 +8166,7 @@ static void stream_world_ao_prepass(void *context, const struct xgpu_stream_worl
 			left out of the picture: an error that fails the run (goat-rig's
 			failed_signs), never the classic passes in its place, whose
 			pipelines the map's preparation no longer makes) */
-			if (!material.composed)
+			if (!material.composed && !xgpu_vulkan_lt2_held())
 				xgpu_vulkan_fail("material pass: the light not composed (%s%s): the structure left out",
 					stream.samples > 1 ? "a multisampled window, which the ray-traced lighting turns off" :
 					!color || !color->image ? "no window colour" : !xgpu_vulkan_rt_bounce_image() ?
@@ -8475,6 +8487,13 @@ static void stream_frame_end(void *context)
 			textures.made - stream.after_textures.made, textures.remade - stream.after_textures.remade,
 			(unsigned long long)(textures.bytes - stream.after_textures.bytes), stream.pipeline_misses);
 	}
+	/* (a frame of lt2's bake hold, its light left out, the structure with
+	it, is never shown: the hold lets go after lt2's frames are whole again;
+	one shown, the sky over an empty world, fails the run) */
+	if (lt2_held_frame && back_buffer && present_window)
+		xgpu_vulkan_fail("a frame of the loading screen's hold for lt2's bake shown: its light left out, the "
+			"structure with it");
+	lt2_held_frame = 0;
 	stream.back_buffer = 0;
 	xgpu_vulkan_textures_frame_end();
 	/* (the GPU's time so far, for the guest: a report's) */

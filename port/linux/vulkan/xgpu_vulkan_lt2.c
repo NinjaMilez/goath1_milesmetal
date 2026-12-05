@@ -131,7 +131,16 @@ static struct
 	(so DLSS's history settles), in views[]' order from none; 0 off */
 	unsigned cycle_hold;
 	unsigned long cycle_frames;
-} lt2;
+	/* the loading screen's hold for the bake (xgpu_vulkan_lt2_bake.c): this
+	window's frame was one of it, its lanes left out and no light drawn
+	(xgpu_vulkan_lt2_held); lt2's frames drawn whole (every lane, the light)
+	in a row since its last such frame, which the hold waits for before it
+	lets go (xgpu_vulkan_lt2_whole_frames: LT2_WHOLE_NONE_HELD while none
+	has been held); and its frames drawn whole in all */
+	int held;
+	uint32_t whole_frames;
+	uint64_t drawn_frames;
+} lt2 = { .whole_frames = LT2_WHOLE_NONE_HELD };
 
 static void lt2_cache_forget(void);
 static void lt2_section_close(void);
@@ -1531,10 +1540,13 @@ static int lt2_draw(struct xgpu_vulkan_image *inputs, const struct xgpu_world_ao
 	unseen, xgpu_vulkan_lt2_bake.c's hold) */
 	if (xgpu_vulkan_lt2_bake_holding())
 	{
+		lt2.held = 1;
+		lt2.whole_frames = 0;
 		xgpu_vulkan_lt2_lights_draw(&frame);
 		xgpu_vulkan_lt2_still_draw(&frame);
 		return 0;
 	}
+	lt2.drawn_frames++;
 	groups[0] = (uint32_t)(frame.rectangle[2] - frame.rectangle[0] + 7) / 8;
 	groups[1] = (uint32_t)(frame.rectangle[3] - frame.rectangle[1] + 7) / 8;
 	groups[2] = 1;
@@ -1661,6 +1673,8 @@ static int lt2_draw(struct xgpu_vulkan_image *inputs, const struct xgpu_world_ao
 	/* (the replay's views: the light at the lighting's resolution) */
 	xgpu_vulkan_lt2_view_keep(&frame, lt2.final);
 	xgpu_vulkan_rt_bounce_set(lt2.final);
+	if (lt2.whole_frames < LT2_WHOLE_NONE_HELD)
+		lt2.whole_frames++;
 	if (!lt2.said_drawn)
 		host_logf(HOST_LOG_INFO, "vulkan: lt2: the light drawn (%ux%u, lit at %ux%u: scale %d)", frame.full_width,
 			frame.full_height, frame.width, frame.height, frame.scale);
@@ -1675,6 +1689,7 @@ int xgpu_vulkan_lt2_draw(struct xgpu_vulkan_image *inputs, const struct xgpu_wor
 
 	/* (its kernels' times under one owner: "LT2 lt2_x.comp") */
 	xgpu_vulkan_pass_owner("LT2");
+	lt2.held = 0;
 	/* (the auto exposure meters only the pixels the pre-pass drew a surface at: the sky left out) */
 	if (inputs)
 		xgpu_vulkan_exposure_surfaces(inputs);
@@ -1717,6 +1732,21 @@ int xgpu_vulkan_lt2_draw(struct xgpu_vulkan_image *inputs, const struct xgpu_wor
 	/* (the pre-pass's end's own owner again: its caller's, xgpu_vulkan_stream.c's PASS_OWNER_AO) */
 	xgpu_vulkan_pass_owner("AO");
 	return drawn;
+}
+
+int xgpu_vulkan_lt2_held(void)
+{
+	return lt2.on && lt2.held;
+}
+
+uint32_t xgpu_vulkan_lt2_whole_frames(void)
+{
+	return lt2.whole_frames;
+}
+
+uint64_t xgpu_vulkan_lt2_drawn_frames(void)
+{
+	return lt2.drawn_frames;
 }
 
 /* whether this frame made lane V's fog grid (the light grid with its fog
