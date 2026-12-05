@@ -21,7 +21,9 @@ the weapon the player took, NONE if none */
 long ally_weapon_swap_held(long player_index, long unit_index);
 /* (a test: the console's "ally_swap_test") the first player stood beside
 the nearest armed AI ally, facing it, in a game of this computer's;
-"ally_swap_test check" logs what the player is offered */
+"ally_swap_test check" logs what the player is offered and what each holds,
+"ally_swap_test swap" swaps as the held button does, and "ally_swap_test
+give <name>" gives the player the weapon whose tag's name has it */
 boolean ally_weapon_swap_test(char const *arguments);
 
 #endif

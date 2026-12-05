@@ -28,8 +28,12 @@ weapons and inventories reach the clients as a pickup's do.
 #include "items/weapon_definitions.h"
 #include "objects/objects.h"
 #include "units/units.h"
+#include "tag_files/tag_groups.h"
+#include "cache/cache_files.h"
 #include "network_standard.h"
 #include "ally_weapon_swap.h"
+
+#include <string.h>
 
 void platform_log(const char *format, ...);
 
@@ -139,11 +143,75 @@ long ally_weapon_swap_held(
 		unit_add_weapon_to_inventory(unit_index, taken, TRUE);
 		return NONE;
 	}
-	unit_add_weapon_to_inventory(player->unit_index, taken, TRUE);
-	unit_add_weapon_to_inventory(unit_index, given, TRUE);
+	if (!object_try_and_get(taken) || !unit_add_weapon_to_inventory(player->unit_index, taken, TRUE))
+		error(_error_log, "ally weapon swap: player %lx could not take weapon %lx", player_index, taken);
+	if (!object_try_and_get(given) || !unit_add_weapon_to_inventory(unit_index, given, TRUE))
+		error(_error_log, "ally weapon swap: ally %lx could not take weapon %lx", unit_index, given);
 	error(_error_log, "ally weapon swap: player %lx's unit %lx takes weapon %lx from ally %lx, which takes weapon %lx",
 		player_index, player->unit_index, taken, unit_index, given);
 	return taken;
+}
+
+/* (the test's) a weapon whose tag's name has the text in it, made and put
+in the player's hands in place of every other */
+static void ally_weapon_swap_test_give(
+	long unit_index,
+	char const *name)
+{
+	struct tag_iterator iterator;
+	long tag_index;
+
+	tag_iterator_new(&iterator, WEAPON_DEFINITION_TAG);
+	while ((tag_index = tag_iterator_next(&iterator)) != NONE)
+	{
+		struct object_placement_data placement;
+		long weapon_index;
+
+		if (!strstr(tag_get_name(tag_index), name))
+			continue;
+		object_placement_data_new(&placement, tag_index, NONE);
+		weapon_index = object_new(&placement);
+		if (weapon_index != NONE && !unit_add_weapon_to_inventory(unit_index, weapon_index, _unit_add_weapon_replace))
+			object_delete(weapon_index);
+		platform_log("ally weapon swap test: the player given %s (%08lx)", tag_get_name(tag_index),
+			(unsigned long)weapon_index);
+		return;
+	}
+	platform_log("ally weapon swap test: no weapon '%s' on this map", name);
+}
+
+/* (the test's) a unit's weapon in hand, its rounds, and its others */
+static void ally_weapon_swap_test_log_weapons(
+	char const *who,
+	long unit_index)
+{
+	struct unit_datum *unit = unit_get(unit_index);
+	long weapon_index = ally_weapon_swap_weapon_in_hand(unit, unit_index);
+	short slot;
+
+	if (weapon_index == NONE)
+	{
+		platform_log("ally weapon swap check: %s %08lx holds nothing", who, (unsigned long)unit_index);
+	}
+	else
+	{
+		struct weapon_datum *weapon = weapon_get(weapon_index);
+
+		platform_log("ally weapon swap check: %s %08lx holds %s (%08lx), %d loaded, %d more, fired at tick %ld",
+			who, (unsigned long)unit_index, tag_get_name(weapon->definition_index), (unsigned long)weapon_index,
+			(int)weapon->weapon.magazines[0].rounds_loaded, (int)weapon->weapon.magazines[0].rounds_total,
+			(long)weapon->weapon.game_time_last_fired);
+	}
+	for (slot = 0; slot < MAXIMUM_WEAPONS_PER_UNIT; slot++)
+	{
+		long other = unit->unit.weapon_object_indices[slot];
+
+		if (other != NONE && other != weapon_index)
+		{
+			platform_log("ally weapon swap check: %s %08lx carries %s (%08lx) too", who, (unsigned long)unit_index,
+				tag_get_name(weapon_get(other)->definition_index), (unsigned long)other);
+		}
+	}
 }
 
 static long ally_weapon_swap_test_ally = NONE;
@@ -168,14 +236,35 @@ boolean ally_weapon_swap_test(
 		return TRUE;
 	}
 	unit = unit_get(player->unit_index);
-	/* ("check": what the player is offered, and why the ally is or is not) */
+	while (arguments && (*arguments == ' ' || *arguments == '\t'))
+		arguments++;
+	/* ("give <name>": the player's weapons one, made from the weapon tag
+	whose name has the text in it) */
+	if (arguments && strncmp(arguments, "give ", 5) == 0)
+	{
+		ally_weapon_swap_test_give(player->unit_index, arguments + 5);
+		return TRUE;
+	}
+	if (arguments && (strstr(arguments, "check") || strstr(arguments, "swap")) &&
+		(ally_weapon_swap_test_ally == NONE || !object_try_and_get(ally_weapon_swap_test_ally)))
+	{
+		platform_log("ally weapon swap check: no ally placed");
+		return TRUE;
+	}
+	/* ("swap": the action button held out on the placed ally, as the
+	host's players.c has it) */
+	if (arguments && strstr(arguments, "swap"))
+	{
+		platform_log("ally weapon swap test: swapped, the player taking %08lx",
+			(unsigned long)ally_weapon_swap_held(player_index, ally_weapon_swap_test_ally));
+		return TRUE;
+	}
+	/* ("check": what the player is offered, and why the ally is or is not;
+	what each holds) */
 	if (arguments && strstr(arguments, "check"))
 	{
-		if (ally_weapon_swap_test_ally == NONE || !object_try_and_get(ally_weapon_swap_test_ally))
-		{
-			platform_log("ally weapon swap check: no ally placed");
-			return TRUE;
-		}
+		ally_weapon_swap_test_log_weapons("player", player->unit_index);
+		ally_weapon_swap_test_log_weapons("ally", ally_weapon_swap_test_ally);
 		ally = unit_get(ally_weapon_swap_test_ally);
 		vector_from_points3d(&unit->object.bounding_sphere_center, &ally->object.bounding_sphere_center, &toward);
 		distance = magnitude3d(&toward);
