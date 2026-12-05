@@ -92,13 +92,17 @@ static struct
 	struct xgpu_vulkan_buffer *blank_buffer;
 	struct xgpu_vulkan_image *final;
 	int said_none, said_drawn, said_full;
-	/* the kept sets (lt2_set) */
+	/* the kept sets (lt2_set): each its key, its last submission, and the
+	scene's and the effects' structures' addresses it was written with */
 	VkDescriptorPool cache_pool;
 	struct
 	{
 		uint64_t key, used;
 		VkDescriptorSet set;
+		VkDeviceAddress addresses[2];
 	} kept[LT2_CACHE];
+	/* (kept sets found naming a structure let go of: #1765) */
+	unsigned stale_sets;
 	/* the frame's dispatches in one piece of outside work (lt2_section): its
 	commands, the images it named, its submission */
 	VkCommandBuffer section;
@@ -901,14 +905,22 @@ static VkDescriptorSet lt2_set(struct xgpu_vulkan_lt2_frame *frame)
 	struct lt2_internal *internal = frame->internal;
 	VkAccelerationStructureKHR structure = xgpu_vulkan_rt_scene();
 	uint64_t key, completed = xgpu_vulkan_completed();
+	VkDeviceAddress addresses[2];
 	int k, victim = -1;
 
 	if (!structure || !internal->uniforms_ok)
 		return VK_NULL_HANDLE;
 	key = lt2_key(internal, structure, frame->effects);
+	addresses[0] = xgpu_vulkan_rt_structure_address(structure);
+	addresses[1] = frame->effects ? xgpu_vulkan_rt_structure_address(frame->effects) : addresses[0];
 	for (k = 0; k < LT2_CACHE; k++)
 		if (lt2.kept[k].key == key && lt2.kept[k].set)
 		{
+			/* (a set written for a structure let go of since, whose handle
+			another has now (the key holds handles): said) */
+			if (memcmp(lt2.kept[k].addresses, addresses, sizeof(addresses)) && lt2.stale_sets++ < 8)
+				host_logf(HOST_LOG_WARN, "vulkan: lt2: a kept set names a structure let go of, its handle another's "
+					"now (#1765): %u so far", lt2.stale_sets);
 			lt2.kept[k].used = xgpu_vulkan_serial();
 			return lt2.kept[k].set;
 		}
@@ -939,6 +951,7 @@ static VkDescriptorSet lt2_set(struct xgpu_vulkan_lt2_frame *frame)
 			lt2_set_write(frame, lt2.kept[victim].set, structure);
 			lt2.kept[victim].key = key;
 			lt2.kept[victim].used = xgpu_vulkan_serial();
+			memcpy(lt2.kept[victim].addresses, addresses, sizeof(addresses));
 			return lt2.kept[victim].set;
 		}
 		lt2.kept[victim].set = VK_NULL_HANDLE;

@@ -221,6 +221,8 @@ _Static_assert(XGPU_VULKAN_RT_FOG_SCREEN_SLOT == XGPU_WORLD_RT_TEXTURES, "the fo
 #define RT_LOGGED_TRIANGLES 2048u
 /* an acceleration structure's offset in its buffer (the specification's) */
 #define RT_STRUCTURE_ALIGNMENT 256u
+/* the structures let go of kept for rt_released_check at most */
+#define RT_RELEASED 1024u
 
 /* ---------- structures */
 
@@ -672,6 +674,21 @@ static struct
 	uint64_t instances_serial, instances_seen, meshes_seen, colours_version;
 	struct rt_garbage *garbage;
 	uint32_t garbage_count, garbage_capacity;
+	/* (the meshes' and skinned objects' structures let go of since the
+	current scene was built, their addresses and submissions: a scene handed
+	out in a later submission that still names one is said, rt_released_check;
+	whether more came than are kept, and the submission last checked) */
+	struct { VkDeviceAddress address; uint64_t serial; } released[RT_RELEASED];
+	uint32_t released_count, released_said;
+	int released_more;
+	uint64_t released_checked;
+	/* (#1765's stress, debug only: HALO_RT_STRICT_MEMORY=1 gives every
+	buffer memory of its own, never a block's range, so a buffer let go of is
+	unmapped at once and any later read of it faults; HALO_RT_SCENE_REMAKE=N
+	makes every Nth scene's structure again as one the instances outgrew is,
+	rt_scene_room) */
+	int strict_memory;
+	uint32_t remake_every, remakes;
 	/* the blocks the smaller buffers are bound into (rt_buffer_make) */
 	struct rt_block *blocks;
 	int failed_said;
@@ -925,8 +942,9 @@ static int rt_buffer_make(VkDeviceSize size, VkBufferUsageFlags usage, int host,
 	allocate.pNext = &flags;
 	allocate.allocationSize = requirements.size;
 	/* (a smaller one in a block: RT_HOST_NEAR's in a bar block with room,
-	or a new one the heap's budget has room for, else in one of the type's) */
-	if (requirements.size <= RT_BLOCK_BYTES / 4)
+	or a new one the heap's budget has room for, else in one of the type's;
+	never with HALO_RT_STRICT_MEMORY) */
+	if (requirements.size <= RT_BLOCK_BYTES / 4 && !rt.strict_memory)
 	{
 		bar = host == RT_HOST_NEAR ? xgpu_vulkan_bar_type(0) : -1;
 		if (bar >= 0 && (requirements.memoryTypeBits & (1u << bar)) &&
@@ -1060,6 +1078,55 @@ static void rt_garbage_add(const struct rt_buffer *buffer, VkAccelerationStructu
 	item->structure = structure;
 }
 
+/* a mesh's or skinned object's structure let go of (its address), for
+rt_released_check */
+static void rt_released_note(VkDeviceAddress address)
+{
+	if (!address)
+		return;
+	if (rt.released_count == RT_RELEASED)
+	{
+		rt.released_more = 1;
+		return;
+	}
+	rt.released[rt.released_count].address = address;
+	rt.released[rt.released_count].serial = xgpu_vulkan_serial();
+	rt.released_count++;
+}
+
+/* (the current scene handed out, in a submission after one that let go of
+a structure it names: a read of freed memory once the GPU is past that
+submission (#1765). Looked at once a submission, only while structures let
+go of since its build are noted; said, with how many it names) */
+static void rt_released_check(void)
+{
+	uint64_t serial = xgpu_vulkan_serial();
+	uint32_t index, each, named = 0;
+
+	if (!rt.released_count || rt.current < 0 || rt.released_checked == serial)
+		return;
+	rt.released_checked = serial;
+	for (each = 0; each < rt.released_count; each++)
+	{
+		if (rt.released[each].serial >= serial)
+			continue;
+		for (index = 0; index < rt.instances_last_count; index++)
+		{
+			if (rt.instances_last[index].accelerationStructureReference == rt.released[each].address)
+			{
+				named++;
+				break;
+			}
+		}
+	}
+	if (named && rt.released_said < 8)
+	{
+		rt.released_said++;
+		host_logf(HOST_LOG_WARN, "vulkan: the ray-traced scene handed out names %u structures let go of in an earlier "
+			"submission (#1765)", named);
+	}
+}
+
 /* ---------- the meshes */
 
 /* room for a mesh's structure in the meshes' storage: its buffer and
@@ -1120,7 +1187,10 @@ static void rt_meshes_release(void)
 		if (!mesh)
 			continue;
 		if (mesh->structure)
+		{
 			rt_garbage_add(mesh->own.buffer ? &mesh->own : NULL, mesh->structure);
+			rt_released_note(mesh->address);
+		}
 		if (mesh->corners.buffer)
 			rt_garbage_add(&mesh->corners, VK_NULL_HANDLE);
 		rt_omm_free(mesh);
@@ -1219,6 +1289,7 @@ void xgpu_vulkan_rt_mesh_release(uint32_t id)
 	if (mesh->structure)
 	{
 		rt_garbage_add(mesh->own.buffer ? &mesh->own : NULL, mesh->structure);
+		rt_released_note(mesh->address);
 		rt_live_bytes(0, mesh->bytes);
 		/* (the scene built again: the instances may still name it) */
 		rt.given_new = 1;
@@ -4415,7 +4486,10 @@ static void rt_skinned_release(uint32_t index)
 	rt.instances_serial++;
 
 	if (object->structure)
+	{
 		rt_garbage_add(&object->own, object->structure);
+		rt_released_note(object->address);
+	}
 	else if (object->own.buffer)
 		rt_garbage_add(&object->own, VK_NULL_HANDLE);
 	rt_live_bytes(0, object->bytes);
@@ -5174,6 +5248,7 @@ static void rt_meshes_compact(VkCommandBuffer commands)
 		copy.mode = VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR;
 		rt.copy(commands, &copy);
 		rt_garbage_add(&mesh->own, mesh->structure);
+		rt_released_note(mesh->address);
 		mesh->own = buffer;
 		mesh->structure = compact;
 		memset(&address, 0, sizeof(address));
@@ -6498,8 +6573,9 @@ objects' poses changed (rt_scene_refits) */
 	(VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR | VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR)
 
 /* a scene's structure, with room for count instances (made again where it
-has not: the old let go of once its work is done); 0 if it cannot be */
-static int rt_scene_room(struct rt_scene *scene, uint32_t count)
+has not, or where again: the old let go of once its work is done); 0 if it
+cannot be */
+static int rt_scene_room(struct rt_scene *scene, uint32_t count, int again)
 {
 	VkAccelerationStructureGeometryKHR geometry;
 	VkAccelerationStructureBuildGeometryInfoKHR info;
@@ -6508,8 +6584,12 @@ static int rt_scene_room(struct rt_scene *scene, uint32_t count)
 	VkDeviceSize scratch_bytes;
 	uint32_t capacity;
 
-	if (scene->structure && count <= scene->capacity)
+	if (scene->structure && count <= scene->capacity && !again)
 		return 1;
+	/* (a scene made again in play is rare: said, as #1765's fault followed one) */
+	if (scene->structure && !again)
+		host_logf(HOST_LOG_INFO, "vulkan: the ray-traced scene's top level %d made again for %u instances (it had room "
+			"for %u)", (int)(scene - rt.scenes), count, scene->capacity);
 	if (scene->structure)
 		rt_garbage_add(&scene->storage, scene->structure);
 	if (scene->instances.buffer)
@@ -7063,7 +7143,7 @@ static int rt_empty_scene(void)
 {
 	if (rt.empty.built)
 		return 1;
-	if (!rt.empty.structure && !rt_scene_room(&rt.empty, 0))
+	if (!rt.empty.structure && !rt_scene_room(&rt.empty, 0, 0))
 		return 0;
 	rt_scene_build(xgpu_vulkan_early_commands(), &rt.empty, 0, NULL);
 	return 1;
@@ -7178,7 +7258,7 @@ static int rt_scene_make(VkCommandBuffer commands, uint64_t serial, uint32_t cou
 		xgpu_vulkan_wait(oldest->used);
 		scene = oldest;
 	}
-	if (!rt_scene_room(scene, rt.given_count))
+	if (!rt_scene_room(scene, rt.given_count, rt.remake_every && ++rt.remakes % rt.remake_every == 0))
 	{
 		if (!rt.failed_said)
 			host_logf(HOST_LOG_WARN, "vulkan: display.ambient_occlusion \"ray_traced\"'s scene cannot be made: drawn as \"world\"");
@@ -7230,6 +7310,9 @@ static int rt_scene_make(VkCommandBuffer commands, uint64_t serial, uint32_t cou
 	}
 	rt.refit_scene = rt.current + 1;
 	rt.instances_at = RT_HIT_INSTANCES + (uint32_t)rt.current * RT_INSTANCE_WORDS;
+	/* (the structures let go of before this build: none of them in it) */
+	rt.released_count = 0;
+	rt.released_more = 0;
 	return 1;
 }
 
@@ -7481,8 +7564,21 @@ VkAccelerationStructureKHR xgpu_vulkan_rt_scene(void)
 	scene = rt.current >= 0 ? &rt.scenes[rt.current] : &rt.empty;
 	if (scene == &rt.empty && !rt_empty_scene())
 		return VK_NULL_HANDLE;
+	rt_released_check();
 	scene->used = xgpu_vulkan_serial();
 	return scene->structure;
+}
+
+VkDeviceAddress xgpu_vulkan_rt_structure_address(VkAccelerationStructureKHR structure)
+{
+	VkAccelerationStructureDeviceAddressInfoKHR address;
+
+	if (!rt.ready || !structure)
+		return 0;
+	memset(&address, 0, sizeof(address));
+	address.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR;
+	address.accelerationStructure = structure;
+	return rt.structure_address(rt.device, &address);
 }
 
 VkAccelerationStructureKHR xgpu_vulkan_rt_scene_candidates(void)
@@ -7508,6 +7604,13 @@ int xgpu_vulkan_rt_create(const struct xgpu_vulkan_rt_device *device)
 	rt.scratch_alignment = device->scratch_alignment ? device->scratch_alignment : 256u;
 	rt.current = -1;
 	rt.flip = getenv("HALO_VULKAN_RT_FLIP") && atoi(getenv("HALO_VULKAN_RT_FLIP")) != 0;
+	rt.strict_memory = getenv("HALO_RT_STRICT_MEMORY") && atoi(getenv("HALO_RT_STRICT_MEMORY")) != 0;
+	rt.remake_every = getenv("HALO_RT_SCENE_REMAKE") && atoi(getenv("HALO_RT_SCENE_REMAKE")) > 0 ?
+		(uint32_t)atoi(getenv("HALO_RT_SCENE_REMAKE")) : 0u;
+	if (rt.strict_memory || rt.remake_every)
+		host_logf(HOST_LOG_WARN, "vulkan: the ray-traced scene's stress (#1765): %s, %s",
+			rt.strict_memory ? "every buffer's memory its own (HALO_RT_STRICT_MEMORY)" : "buffers in blocks",
+			rt.remake_every ? "scenes made again (HALO_RT_SCENE_REMAKE)" : "scenes made again as they grow");
 #define LOAD(name, field) rt.field = (PFN_##name)device->get_device_proc_addr(device->device, #name);
 	LOAD(vkCreateAccelerationStructureKHR, create)
 	LOAD(vkDestroyAccelerationStructureKHR, destroy)
