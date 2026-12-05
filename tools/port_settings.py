@@ -353,6 +353,9 @@ VOLUMES = Slider(0, 100, 1, 0, 100, whole=True, curve="volume")
 MASTER_VOLUMES = Slider(0, 110, 1, 0, 110, whole=True, curve="volume")
 # audio.stereo_spread's: 0 (mixed to one) to 1
 STEREO_SPREADS = Slider(0.0, 1.0, 0.05, 0.0, 1.0)
+# display.menu_cursor_scale's: times Halo PC's cursor, 0.25 to 4 along the
+# track, 0.1 to 64 typed (sdl_platform.c's menu_cursor_size)
+MENU_CURSOR_SCALES = Slider(0.25, 4.0, 0.025, 0.1, 64.0)
 # the geometry, in the 640x480 menu units (menu_functions.c's SETTINGS_*
 # have the same): the rows' column and the panel beside it
 SETTINGS_ROW_X, SETTINGS_ROW_WIDTH, SETTINGS_ROW_HEIGHT, SETTINGS_ROW_STEP = 28, 344, 20, 21
@@ -877,6 +880,9 @@ STREAMING = ("interface_settings/streaming", "streaming_screen")
 # (Interface's SPARTAN LINK: display.spartan_link_shown and display.spartan_link,
 # port/linux/game/spartan_link.c)
 SPARTAN_LINK = ("interface_settings/spartan_link", "spartan_link_screen")
+# (Mouse's menu cursor: port/linux/src/sdl_platform.c's menu_cursor_size;
+# a page of its own once Mouse had no room for its size)
+MENU_CURSOR_PAGE = ("mouse_settings/menu_cursor", "menu_cursor_screen")
 # (Interface's CAMPAIGN: campaign.bigger_battles, port/linux/game/coop_enemies.c;
 # the campaign's gameplay, a page of its own outside Online)
 CAMPAIGN_PAGE = ("interface_settings/campaign", "campaign_screen")
@@ -1365,14 +1371,12 @@ PAGES = {
             ("INSTANT AIM", "display.direct_camera", ON_OFF,
              "Turns the view the moment the mouse moves, not up to two of the game's updates later. Off feels as "
              "the original did.|Off for everyone in a Pro 2v2 Classic game; yours again after it.", "computer"),
-            # (port/linux/src/sdl_platform.c's menu_cursor_size; hidden in the
-            # headset, where VR Setup's row takes its room and the menus have
+            # (its own page once Mouse had no room for MENU CURSOR SIZE; hidden in
+            # the headset, where VR Setup's row takes its room and the menus have
             # no desktop pointer: SETTINGS_ROW_WHEN)
-            ("MENU CURSOR", "display.menu_cursor",
-             [("OFF", "off"), ("SMALL", "small"), ("MEDIUM", "medium"), ("LARGE", "large"),
-              ("EXTRA LARGE", "extra_large")],
-             "The menus' blue arrow for the mouse, and its size. The sizes keep their share of the screen at any "
-             "resolution.|Off shows the system's pointer.", "computer"),
+            ("MENU CURSOR ›", None, _page_screen(*MENU_CURSOR_PAGE),
+             "The menus' blue arrow for the mouse, on or off, and its size.", "computer",
+             "menu_cursor"),
             # (display.menu_scroll_speed: GOAT Settings' table's wheel=, its
             # goat.menu.wheel binding; GOAT H1's menus' alone: SETTINGS_ROW_WHEN)
             ("MENU SCROLL SPEED", "display.menu_scroll_speed", Slider(1, 5, 1, 1, 5, whole=True),
@@ -2483,6 +2487,20 @@ PAGES = {
             ("SCORE CORNER", "display.score_corner", ON_OFF,
              "Your score and the leader's at the bottom right of the HUD, as in multiplayer, counting up as "
              "you score. Off hides them; Tab still shows the scores.", None),
+        ],
+    },
+    MENU_CURSOR_PAGE[0]: {
+        "screen": MENU_CURSOR_PAGE[1], "title": "MENU CURSOR",
+        "rows": [
+            (SECTION, "MENU CURSOR"),
+            ("MENU CURSOR", "display.menu_cursor", [("ON", "on"), ("OFF", "off")],
+             "The menus' blue arrow for the mouse, as tall a share of the screen as Halo PC's at any "
+             "resolution.|Off shows the system's pointer.", "computer"),
+            # (display.menu_cursor_scale: menu_cursor_size's scale, typed to
+            # three places)
+            ("SIZE", "display.menu_cursor_scale", MENU_CURSOR_SCALES,
+             "The menus' blue arrow this many times Halo PC's size. 1 keeps its share of the screen at any "
+             "resolution.|Type a size from 0.1 to 64; it is at most 2048 pixels tall.", "computer"),
         ],
     },
     SPARTAN_LINK[0]: {

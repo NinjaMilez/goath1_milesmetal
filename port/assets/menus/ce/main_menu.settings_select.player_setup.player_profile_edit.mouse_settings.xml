@@ -244,13 +244,12 @@
 		<on event="a" run="port setting segment"/>
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/op_menu_cursor" width="344" height="20" flags="pass_unhandled_to_focused_child" bitmap="main_menu/settings/row" color="#FF2896FF" platform="computer" wide="-106 244" source="tools/port_settings.py settings_files/_settings_page">
+		<on event="a" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/menu_cursor/menu_cursor_screen"/>
+		<on event="start" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/menu_cursor/menu_cursor_screen"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/menu_cursor_label"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/menu_cursor_spinner" x="188"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/menu_cursor_label" type="text" controller="1" width="184" height="20" string_list="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/labels" string_index="7" color="#FF2896FF" text_x="10" text_y="1" wide="0 20" font="ui\small_ui" source="tools/port_settings.py settings_files/_settings_page/_settings_text">
-	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/menu_cursor_spinner" type="spinner" top="1" width="140" height="18" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|SMALL|MEDIUM|LARGE|EXTRA LARGE" setting="display.menu_cursor" values="off|small|medium|large|extra_large" font="ui\small_ui" color="#FF2896FF" align="center" text_y="0" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="4 -6 16 0" footer_bounds="4 140 16 146" wide="20 120" source="tools/port_settings.py settings_files/_settings_page">
-		<on event="created" run="port setting load"/>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/menu_cursor_label" type="text" controller="1" width="332" height="20" string_list="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/labels" string_index="7" color="#FF2896FF" text_x="10" text_y="1" wide="0 244" font="ui\small_ui" source="tools/port_settings.py settings_files/_settings_page/_settings_text">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/op_menu_scroll_speed" width="344" height="20" flags="pass_unhandled_to_focused_child" bitmap="main_menu/settings/row" color="#FF2896FF" platform="computer" wide="-106 244" source="tools/port_settings.py settings_files/_settings_page">
 		<on event="left" run="port slider left"/>
@@ -500,7 +499,7 @@
 		<string text="INVERT MOUSE"/>
 		<string text="MOUSE AIM ASSIST"/>
 		<string text="INSTANT AIM"/>
-		<string text="MENU CURSOR"/>
+		<string text="MENU CURSOR ›"/>
 		<string text="MENU SCROLL SPEED"/>
 		<string text="SMOOTH SCROLLING"/>
 		<string text="MENU STYLE"/>
@@ -528,7 +527,7 @@
 		<string text="Moving the mouse forward looks down, as a flight stick does."/>
 		<string text="Slows and drags your aim along with a target while you aim with the mouse, as it does with a controller.|Off in Pro 2v2 games, for everyone."/>
 		<string text="Turns the view the moment the mouse moves, not up to two of the game's updates later. Off feels as the original did.|Off for everyone in a Pro 2v2 Classic game; yours again after it."/>
-		<string text="The menus' blue arrow for the mouse, and its size. The sizes keep their share of the screen at any resolution.|Off shows the system's pointer."/>
+		<string text="The menus' blue arrow for the mouse, on or off, and its size."/>
 		<string text="How many rows the list moves for each notch of the mouse wheel."/>
 		<string text="The lists and tabs glide as they scroll.|Off moves them at once, for less motion."/>
 		<string text="The main menu: the PC version's, or the Xbox's."/>

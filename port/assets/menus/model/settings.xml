@@ -353,14 +353,8 @@
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
-		<row key="menu_cursor" kind="choice" setting="display.menu_cursor" label="MENU CURSOR" crumb="CONTROLS › MOUSE AND KEYBOARD" search_choices="small medium large extra" when="computer+!vr" not_in_vr="true">
-			<help>The menus' blue arrow for the mouse, and its size. The sizes keep their share of the screen at any resolution.</help>
-			<note>Off shows the system's pointer.</note>
-			<choice shown="OFF" value="off"/>
-			<choice shown="SMALL" value="small"/>
-			<choice shown="MEDIUM" value="medium"/>
-			<choice shown="LARGE" value="large"/>
-			<choice shown="EXTRA LARGE" value="extra_large"/>
+		<row key="menu_cursor" kind="link" label="MENU CURSOR ›" crumb="CONTROLS › MOUSE AND KEYBOARD" when="computer+!vr" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/menu_cursor/menu_cursor_screen" not_in_vr="true">
+			<help>The menus' blue arrow for the mouse, on or off, and its size.</help>
 		</row>
 		<row key="menu_scroll_speed" kind="slider" setting="display.menu_scroll_speed" label="MENU SCROLL SPEED" crumb="CONTROLS › MOUSE AND KEYBOARD" when="computer+goat_menus" least="1" most="5" step="1" typed_least="1" typed_most="5" whole="true">
 			<help>How many rows the list moves for each notch of the mouse wheel.</help>
@@ -1991,6 +1985,22 @@
 			<help>Your score and the leader's at the bottom right of the HUD, as in multiplayer, counting up as you score. Off hides them; Tab still shows the scores.</help>
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
+		</row>
+		<button key="button_defaults" kind="defaults" run="port settings defaults" help="Puts this page's settings back to their defaults."/>
+		<button key="button_ok" kind="ok" run="port settings keep" help="Saves your changes, on this page and every tab, and applies them."/>
+		<button key="button_cancel" kind="cancel" run="port settings page cancel" help="Goes back without these changes."/>
+	</screen>
+	<screen name="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/menu_cursor/menu_cursor_screen" kind="settings" layout="page" geometry="tall" title="MENU CURSOR">
+		<section key="section_0" title="MENU CURSOR" when="computer"/>
+		<row key="menu_cursor" kind="choice" setting="display.menu_cursor" label="MENU CURSOR" crumb="CONTROLS › MENU CURSOR" when="computer+!vr" not_in_vr="true">
+			<help>The menus' blue arrow for the mouse, as tall a share of the screen as Halo PC's at any resolution.</help>
+			<note>Off shows the system's pointer.</note>
+			<choice shown="ON" value="on"/>
+			<choice shown="OFF" value="off"/>
+		</row>
+		<row key="menu_cursor_scale" kind="slider" setting="display.menu_cursor_scale" label="SIZE" crumb="CONTROLS › MENU CURSOR" when="computer" least="0.25" most="4" step="0.025" typed_least="0.1" typed_most="64">
+			<help>The menus' blue arrow this many times Halo PC's size. 1 keeps its share of the screen at any resolution.</help>
+			<note>Type a size from 0.1 to 64; it is at most 2048 pixels tall.</note>
 		</row>
 		<button key="button_defaults" kind="defaults" run="port settings defaults" help="Puts this page's settings back to their defaults."/>
 		<button key="button_ok" kind="ok" run="port settings keep" help="Saves your changes, on this page and every tab, and applies them."/>

@@ -391,10 +391,17 @@ static const struct config_setting config_settings[] =
 	{ "display.interpolation", _config_boolean, "true", "HALO_INTERPOLATION", _environment_value, _platform_all,
 		"Draw a frame for every display refresh, blending between the game's 30\n"
 		"ticks a second; false keeps the original 30 frames a second." },
-	{ "display.menu_cursor", _config_string, "\"medium\"", "HALO_MENU_CURSOR", _environment_value, _platform_desktop,
-		"The menus' pointer for the mouse: the game's blue arrow, \"small\",\n"
-		"\"medium\", \"large\" or \"extra_large\" (18, 24, 32 or 40 of the menus'\n"
-		"480 lines tall, at any resolution), or \"off\" for the system's pointer." },
+	{ "display.menu_cursor", _config_string, "\"on\"", "HALO_MENU_CURSOR", _environment_value, _platform_desktop,
+		"The menus' pointer for the mouse: \"on\", the game's blue arrow, as tall\n"
+		"a share of the screen's lines as Halo PC's at any resolution, times\n"
+		"display.menu_cursor_scale; or \"off\" for the system's pointer. The\n"
+		"older sizes \"small\", \"large\" and \"extra_large\" (18, 32 or 40 of the\n"
+		"menus' 480 lines) still apply while the scale is 1.0; \"medium\" is \"on\"." },
+	{ "display.menu_cursor_scale", _config_real, "1.0", "HALO_MENU_CURSOR_SCALE", _environment_value,
+		_platform_desktop,
+		"The menus' blue arrow this many times Halo PC's size, 0.1 to 64.0\n"
+		"(1.0: the same share of the screen's lines as Halo PC's); at most\n"
+		"2048 pixels tall." },
 	{ "display.menu_scroll_speed", _config_integer, "1", "HALO_MENU_SCROLL_SPEED", _environment_value, _platform_desktop,
 		"With GOAT H1's menus (display.goat_menus): the rows GOAT Settings' list\n"
 		"moves for each notch of the mouse wheel, 1 to 5; 1 as before." },
@@ -5880,7 +5887,7 @@ static const struct
 	{ "display.spartan_link_position", { "bottom", "top", NULL }, NULL },
 	{ "display.menus", { "pc", "xbox", NULL }, NULL },
 	{ "display.menu_engine", { "classic", "new", NULL }, NULL },
-	{ "display.menu_cursor", { "off", "small", "medium", "large", "extra_large", NULL }, "medium" },
+	{ "display.menu_cursor", { "on", "off", "small", "medium", "large", "extra_large", NULL }, "on" },
 	{ "display.player_names", { "all", "allies", "enemies", "none", NULL }, NULL },
 	{ "display.scoreboard_team_layout", { "teams", "score", NULL }, NULL },
 	{ "display.chat_style", { "colors", "white", NULL }, NULL },
