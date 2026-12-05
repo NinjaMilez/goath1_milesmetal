@@ -1059,7 +1059,7 @@ def measure_replay(args):
     subprocess.run(f"ssh -o BatchMode=yes {target(args.host)} 'cd ~/{REPLAY_REMOTE}/rec && tar cf - "
                    + " ".join(f"--transform s,^{level}@{rkeys[level]},{level}, {level}@{rkeys[level]}/classic/shots "
                               f"{level}@{rkeys[level]}/lt2/shots {level}@{rkeys[level]}/plan.json "
-                              f"$(ls -d {level}@{rkeys[level]}/ui_*.png 2>/dev/null)" for level in by_level)
+                              f"$(command ls -d {level}@{rkeys[level]}/ui_*.png 2>/dev/null)" for level in by_level)
                    + f"' | tar xf - -C {shlex.quote(str(local))}", shell=True, check=True)
 
     def measured(name, play):
