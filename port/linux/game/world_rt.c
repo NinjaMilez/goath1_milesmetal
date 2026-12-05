@@ -2347,6 +2347,7 @@ void world_rt_frame(unsigned long frame)
 		return;
 	world_rt.adding_object = world_rt.adding_definition = -1;
 	world_rt.glow_count = 0;
+	world_rt_source_still_check();
 	world_rt_structure();
 	/* (the map's object types', once, as it loads; their alpha maps read
 	with this frame's textures) */

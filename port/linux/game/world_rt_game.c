@@ -1719,6 +1719,23 @@ void world_rt_source_still_forget(void)
 	placed_forget();
 }
 
+void world_rt_source_still_check(void)
+{
+	static long last = -1;
+	long now = object_header_data && object_header_data->valid ?
+		(long)(unsigned short)object_header_data->next_identifier : -1;
+
+	/* (the objects' next handle gone back: the array emptied (its
+	identifiers seeded again, data_delete_all) or a game state read, its
+	next handles the same as some already answered for. a10's start gave a
+	crewman the handle an exhaust of BSP 7 had had: the placed answer kept
+	for the exhaust made the crewman placed, held by lt2's bake wherever a
+	frame first saw him, a still set unlike any before) */
+	if (last >= 0 && now >= 0 && now < last)
+		world_rt_source_still_forget();
+	last = now;
+}
+
 int world_rt_source_still(long object_index)
 {
 	unsigned long slot = (unsigned long)object_index & 0xffffu;

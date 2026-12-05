@@ -451,6 +451,11 @@ renderer demotes what it sees move); answered once an object handle, until
 world_rt_source_still_forget (a map unloaded). Read only */
 int world_rt_source_still(long object_index);
 void world_rt_source_still_forget(void);
+/* world_rt_source_still's and world_rt_source_placed's answers forgotten
+where the objects' next handle has gone back since the last call (their
+array emptied, a game state read: a handle answered for may name another
+object from then). Each frame */
+void world_rt_source_still_check(void);
 /* whether an object is one the level's lightmaps were made with: scenery,
 a machine, a control or a light fixture on no other object, standing at
 one of the scenario's placements of its definition (whatever its name or
