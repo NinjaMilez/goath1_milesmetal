@@ -769,3 +769,109 @@ What is left:
   classic's tint is half perpendicular, lt2's a quarter. Not changed here (it moves every reflecting surface and
   rebakes: the bake kernels include material.glsl); on these Covenant shaders the perpendicular brightness is the
   greater (0.65 against 0.46), so it would brighten lt2's reflection a little.
+
+## The reflection's view factors, the changing lights in gamma (2026-12-04)
+
+What #1750 left open, measured on master's recordings after the MCC merges (4ac24dd126's game side) with a debug build
+whose `HALO_LT2_REFLECT_DEBUG` views put one quantity in the reflection's place at the anchored pixels (20: classic's
+term with the mask, 21: 1, so the compose shows the specular albedo, 22: the atlas's texel C^2.2, 24: classic's term
+without the mask, 25: no reflection) and a replay that draws classic's frame with one pass's draws left out. lt2's
+compose adds its terms in Halo's gamma, so a view's raw half floats less view 25's are that term in gamma exactly;
+classic's are its PNG's values less those of its frame without the pass. Values are region means in gamma.
+
+**The anchored reflection matches classic's reflection pass where there is no fog.** With the view factor below,
+lt2's term without its content ratio (view 20) against classic's reflection pass (its frame less its frame without
+the reflection draws):
+
+| Region | classic | lt2, view 20 | ratio | classic's mask | lt2's mask |
+|---|---|---|---|---|---|
+| a50_base_in left pillar | 0.037/0.015/0.079 | 0.037/0.015/0.077 | 0.98 | 0.343 | 0.342 |
+| a50_base_in right pillar | 0.047/0.020/0.098 | 0.047/0.020/0.098 | 1.00 | 0.380 | 0.380 |
+| a50_base_in floor | 0.082/0.013/0.125 | 0.084/0.013/0.130 | 1.03 | 0.688 | 0.687 |
+| b30_gate_out right wall | 0.029/0.043/0.048 | 0.029/0.043/0.049 | 1.01 | 0.242 | 0.242 |
+| b30_gate_out frame | 0.044/0.078/0.084 | 0.044/0.078/0.084 | 1.00 | 0.54-0.60 | 0.54-0.60 |
+
+(the mask: the term with it over the term without it, classic's from its frame without the mask pass.) So the
+reflection lightmap mask is right (L's weights (0x80, 0xB0, 0x50) / 255 and its clamp, s's 8 bits, the ^2.2), and
+the atlas's texel is classic's cube texel: classic's term without the mask per unit of lt2's specular albedo against
+the atlas's (view 22 over view 21) is 0.383/0.149/0.568 against 0.375/0.147/0.549 on the left pillar, 0.389/0.081/
+0.447 against 0.398/0.081/0.463 on the floor, 0.805/0.769/0.876 against 0.813/0.775/0.879 on b30's wall. The quarter
+over classic and the 0.06 to 0.12 per channel of the section before do not reproduce measured this way: they were
+estimates, the mask predicted from the lightmap's texel (HALO_LT2_STILL_DEBUG=1) rather than measured, classic's
+cube texel its reflection over a specular albedo taken at (N.V)^4, on the recordings before today's MCC merges.
+Nothing to change in lt2_reflect_lightmap_mask or the cube atlas.
+
+What is left of the reflection against classic is the content ratio and the fog:
+
+- The anchored reflection (with its content ratio) is 0.88 to 0.94 of classic's on a50's pillars and floor in gamma:
+  the ratio's mean over a surface is 1 in linear light, and its gamma's mean is less where the traced content varies.
+- On c10_facility lt2's reflection in the picture is 0.70 to 0.76 of classic's, the same with the anchor's content
+  ratio or without it, and the same with the atlas made from 16 or 8 texel faces (so not the cube's level of detail;
+  every anchored pixel there is a bumped cube map, as on a50 and b30). c10's facility has fog (classic's fog pass adds
+  15% to the frame), and the two fogs combine differently: classic's fog pass blends in its gamma (frame (1 - f) +
+  colour f), lt2's compose adds the fog's in-scattered light in linear light before the gamma (T x + S), which
+  compresses every term under it. Lane V's.
+
+**The reflection's view factor, environment shaders: (N.V)^2.** Classic's reflection pass (_reflection_draw):
+combiner 0 writes the dot product to r0, combiner 1 writes r0 r0 to r0, combiner 2 squares only the cube's term (r1,
+C^4 to C^8) and discards its r0 output, so combiner 3's lerp of the perpendicular and parallel colours and
+brightnesses reads (N.V)^2. lt/material.glsl's specular albedo, lt2_reflect_scale.glsl's classic term and
+lt2_reflect.glsl's highlight-to-reflection ratio now take (N.V)^2 (they took (N.V)^4). The bake's kernels compile to
+the same SPIR-V (the bake does not read the specular albedo): no rebake.
+
+**Models: N.V itself.** The model vertex programs (9, 10 and 17; program 9's instructions 37 to 44, decoded with
+nv2a_vsh.c's fields) write oD1 = dp3(the eye's direction normalized, the normal) c[-81] + c[-80], c[-81] the
+perpendicular colour and brightness less the parallel ones, c[-80] the parallel ones (rasterizer_xbox_models.c), the
+colour output clamped, no power. lt/material_draw.frag (a drawn model) and lt/material.glsl's material_model (a ray's
+hit) took (N.V)^4; both take N.V now. On the object scenes (lt2/objects-drift's, the raw light at exposure 1 against
+classic): b30_obj_fp's bipeds -0.71 -> -0.23 stops, b30_obj_beach's vehicles -0.87 -> -0.53, b30_obj_warthog's bipeds
+-0.71 -> +0.03. The first-person rifle is unchanged (-1.10 -> -1.09, the blue streak along its barrel as it was): its
+reflection is a mirror of the ground and sky (roughness 0, its vis not a model material), not the tint's power.
+
+**The changing lights add in Halo's gamma.** Classic draws its dynamic lights between the lightmap pass and the texture
+pass, one draw a light, each blended ONE by ONE into the 8-bit framebuffer (_diffuse_lights_begin), which the texture
+pass then multiplies by the texture: (g(lightmap) + sum of g(light i)) T. Lane F now writes the changing lights apart
+(its own slot 42: each light's g, its visibility's g by it), and lt2_final adds them to the rest of the pixel's light
+in gamma, (g(rest) + changing)^2.2, which the compose's albedo multiplies as classic's texture pass does. The rest
+stays linear: the still light, lane F's suns (an anchored pixel's share of the lightmap's light), the lightmap's live
+fixtures (`LT2_LIGHT_FLAG_LIGHTMAP`), and the objects' bounce, light the surface receives that classic has no term
+for, which adds to the still light as light adds. In the quick set's frames the dynamic lights are small (classic's
+pass adds 0.005 in red on a50_base_in, nothing on c10_facility), so the pictures move by a hundredth of a stop; it
+tells where lights are strong against the light under them (d40, a fired weapon, the flashlight).
+
+The quick set, master against this, on the 5900x (the raw light at exposure 1 against classic):
+
+| Scene | Region | before: stops, hue, chroma | after |
+|---|---|---|---|
+| a50_base_in | left pillar | -1.20, -14.2, x0.95 | -1.11, -15.6, x0.98 |
+| a50_base_in | right pillar | -0.15, -0.1, x0.98 | -0.09, -2.2, x0.98 |
+| a50_base_in | floor | +0.20, +4.5, x1.01 | +0.22, +4.2, x1.03 |
+| b30_gate_out | right wall | +0.38, +2.6, x0.91 | +0.43, -0.0, x0.96 |
+| c10_facility | frame | +0.37, +1.4, x1.13 | +0.38, +1.3, x1.13 |
+
+(hue: the shift from classic's, degrees.) b30's right wall is brighter than classic either way, and not from its
+reflection (lt2's term there is classic's, above): its still light's.
+
+The full set on omarchy, master against this (the drift tool's measure: the picture against classic, the raw light
+at exposure 1, its spread and chroma):
+
+| Scene | picture | bake | bake rms | chroma |
+|---|---|---|---|---|
+| b30_gate_out | -0.63 -> -0.62 | +0.20 -> +0.22 | 0.53 -> 0.53 | x0.99 -> x0.99 |
+| b30_gate_in | +1.12 -> +1.12 | +0.25 -> +0.25 | 0.37 -> 0.37 | x1.34 -> x1.34 |
+| b30_beach | -0.90 -> -0.89 | +0.10 -> +0.11 | 1.04 -> 1.04 | x0.90 -> x0.90 |
+| a50_lift_night | +1.02 -> +1.02 | +0.20 -> +0.20 | 0.71 -> 0.71 | x1.29 -> x1.29 |
+| a50_lamps_night | +0.97 -> +0.97 | +0.05 -> +0.05 | 0.40 -> 0.40 | x1.28 -> x1.28 |
+| a50_base_in | +0.34 -> +0.36 | +0.02 -> +0.06 | 0.56 -> 0.57 | x1.10 -> x1.12 |
+| a50_hangar | +0.61 -> +0.63 | +0.14 -> +0.17 | 0.49 -> 0.53 | x1.13 -> x1.14 |
+| a10_cryo | +0.10 -> +0.11 | +0.31 -> +0.34 | 1.16 -> 1.19 | x1.22 -> x1.20 |
+| a10_corridor | -0.10 -> -0.09 | +0.35 -> +0.37 | 0.85 -> 0.87 | x0.94 -> x0.94 |
+| a10_launch_bay | +1.29 -> +1.35 | +0.28 -> +0.38 | 1.92 -> 1.94 | x0.85 -> x0.86 |
+| c10_swamp | +1.46 -> +1.46 | +0.72 -> +0.72 | 0.88 -> 0.88 | x2.46 -> x2.46 |
+| c10_facility | +0.68 -> +0.68 | +0.25 -> +0.26 | 0.37 -> 0.38 | x1.26 -> x1.26 |
+| d40_dark | +0.14 -> +0.14 | -0.68 -> -0.67 | 1.04 -> 1.04 | x1.06 -> x1.06 |
+
+Every scene moves by a tenth of a stop or less, and brighter: the reflections, where a shader's perpendicular
+brightness exceeds its parallel one, are lerped toward it by (N.V)^2 as classic's are. Where a scene was already over
+classic (a10's launch bay, a50's hangar) that is a little further from it in the frame's mean; the term itself is
+classic's (above), so what is over classic there is not the view factor.
