@@ -157,6 +157,9 @@ static struct
 	int made, log_read, log;
 	struct xgpu_vulkan_image *lights, *grid, *air, *air_rects, *air_sun[2];
 	uint32_t air_frames;
+	/* the stamp the air's kernel wrote the first sun's visibility with
+	this frame (lt/lt2_lights_air.comp's AIR_SUN_NOW: its a); 0 none */
+	uint32_t air_stamp;
 	struct xgpu_vulkan_buffer *air_buffer;
 	int air_read, air_on, air_said;
 	/* the effect groups' boxes: the frame's being given, and the frame
@@ -634,6 +637,7 @@ static void lt2d_air(struct xgpu_vulkan_lt2_frame *frame)
 	int written[2], count, fresh;
 	static unsigned air_seen;
 
+	lt2d.air_stamp = 0;
 	if (xgpu_vulkan_lt2_settings_fresh(&air_seen))
 	{
 		const char *given = getenv("HALO_LT2_AIR");
@@ -747,12 +751,18 @@ static void lt2d_air(struct xgpu_vulkan_lt2_frame *frame)
 		xgpu_vulkan_lt_grid_set(NULL);
 		return;
 	}
+	lt2d.air_stamp = own.air[0] ? own.air[0] % 1024u + 1u : 0u;
 	xgpu_vulkan_lt_grid_set(lt2d.air);
 	if (!lt2d.air_said)
 		host_logf(HOST_LOG_INFO, "vulkan: lt2: the light in the air (%dx%dx%d cells, those read) lights the "
 			"transparents%s", XGPU_LT_GRID_WIDTH, XGPU_LT_GRID_HEIGHT, XGPU_LT_GRID_DEPTH, lt2d.effects_given ? "" :
 			" (no effects given yet: every cell)");
 	lt2d.air_said = 1;
+}
+
+uint32_t xgpu_vulkan_lt2_lights_air_stamp(void)
+{
+	return lt2d.air_stamp;
 }
 
 void xgpu_vulkan_lt2_lights_draw(struct xgpu_vulkan_lt2_frame *frame)

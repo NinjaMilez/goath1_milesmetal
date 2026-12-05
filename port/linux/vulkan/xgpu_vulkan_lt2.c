@@ -1591,7 +1591,7 @@ static int lt2_draw(struct xgpu_vulkan_image *inputs, const struct xgpu_world_ao
 	with it in the occlusion set (xgpu_vulkan_lt2_read_set): the lighting's
 	and the output's inputs and guides, lane H's reflect image and mirrors
 	(at the output's resolution, where it traced them), lane F's suns at the
-	output's (where on) */
+	output's (where on), lane V's sun in the fog at the output's (where drawn) */
 	lt2.light_read_valid = 0;
 	lt2.final = xgpu_vulkan_lt2_image(lt2.final, XGPU_VULKAN_FORMAT_RGBA32F, frame.width * 2, frame.height + 1);
 	if (!lt2.final)
@@ -1601,6 +1601,7 @@ static int lt2_draw(struct xgpu_vulkan_image *inputs, const struct xgpu_world_ao
 	{
 		struct xgpu_vulkan_image *suns = frame.scale > 1 ? xgpu_vulkan_lt2_direct_suns_full(&frame) : NULL;
 		struct xgpu_vulkan_image *mirrors = frame.scale > 1 ? internal.images[LT2_IMAGE_OWN_REFLECT + 3] : NULL;
+		struct xgpu_vulkan_image *air = lt2.volume ? xgpu_vulkan_lt2_volume_sun() : NULL;
 		struct
 		{
 			/* x: HALO_LT2_REFLECT_PREVIEW; y: HALO_LT2_STILL_SHINE */
@@ -1625,7 +1626,7 @@ static int lt2_draw(struct xgpu_vulkan_image *inputs, const struct xgpu_world_ao
 			getenv("HALO_LT2_STILL_SHINE") && !strcmp(getenv("HALO_LT2_STILL_SHINE"), "all") ? 2.0f : 0.0f;
 		memcpy(own.full_corners, pass->corners, sizeof(own.full_corners));
 		own.read[0] = frame.scale;
-		own.read[1] = (mirrors ? 1 : 0) | (suns ? 2 : 0);
+		own.read[1] = (mirrors ? 1 : 0) | (suns ? 2 : 0) | (air ? 4 : 0);
 		if (!xgpu_vulkan_lt2_dispatch(&frame, "lt2_final.comp", groups, &own, sizeof(own), &written, 1))
 			return 0;
 		lt2.light_read.light = lt2.final;
@@ -1636,6 +1637,7 @@ static int lt2_draw(struct xgpu_vulkan_image *inputs, const struct xgpu_world_ao
 		lt2.light_read.reads[4] = internal.images[LT2_IMAGE_REFLECT];
 		lt2.light_read.reads[5] = mirrors;
 		lt2.light_read.reads[6] = suns;
+		lt2.light_read.reads[7] = air;
 		lt2.light_read_valid = 1;
 		xgpu_vulkan_lt2_read_set(lt2.light_read.reads);
 	}

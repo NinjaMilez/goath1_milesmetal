@@ -118,8 +118,8 @@ struct xgpu_vulkan_lt2_light_read
 	struct xgpu_vulkan_image *light;
 	/* LT2_READ's, in order: the pre-pass's inputs and guides at the
 	lighting's resolution, its inputs and guides at the output's, lane H's
-	reflect image, its mirrors and lane F's suns at the output's (NULL: none,
-	the stand-in, not read) */
+	reflect image, its mirrors and lane F's suns at the output's, lane V's sun
+	in the fog at the output's (NULL: none, the stand-in, not read) */
 	struct xgpu_vulkan_image *reads[XGPU_VULKAN_LT2_READS];
 };
 /* this frame's (0: lt2 drew no light) */
@@ -505,6 +505,10 @@ bakes). */
 void xgpu_vulkan_lt2_lights_begin(struct xgpu_vulkan_lt2_frame *frame);
 /* fills frame->lights */
 void xgpu_vulkan_lt2_lights_draw(struct xgpu_vulkan_lt2_frame *frame);
+/* the stamp the light in the air wrote its first sun's visibility with this
+frame (lt/lt2_lights_air.comp's AIR_SUN_NOW, LT2_IMAGE_OWN_LIGHTS + 3: a cell's
+a where it was lit now; lane V's sun edges read it); 0 where it wrote none */
+uint32_t xgpu_vulkan_lt2_lights_air_stamp(void);
 /* the still lights for the bake: count, and each one's record in lane D's
 layout (lt2_lights.glsl's Lt2Light, as the host has it) */
 struct xgpu_vulkan_lt2_light
@@ -594,6 +598,10 @@ int xgpu_vulkan_lt2_volume_draw(struct xgpu_vulkan_lt2_frame *frame);
 void xgpu_vulkan_lt2_volume_prepare(void);
 /* (the frame lane's) whether this frame made the fog's grid */
 int xgpu_vulkan_lt2_volume_drawn(void);
+/* the first sun's light in the fog at the output's resolution where the
+grid's cells are too coarse for it (lt/lt2_volume_sun.comp: RGBA16F, rgb what
+the compose adds to the grid's fog), this frame's; NULL none */
+struct xgpu_vulkan_image *xgpu_vulkan_lt2_volume_sun(void);
 /* the effects' structure the dispatches bind at set 0 binding 8 from now
 (VK_NULL_HANDLE: the scene's in its place) */
 void xgpu_vulkan_lt2_set_effects_structure(struct xgpu_vulkan_lt2_frame *frame, VkAccelerationStructureKHR structure);
