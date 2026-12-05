@@ -195,7 +195,8 @@ GLSL's include graph from every kernel; each `getenv` name's files.
 ### Settings
 
 No `config.toml` setting steers the old pass alone. `display.ray_traced_lighting` (`HALO_RAY_TRACED_LIGHTING`) turns
-the ray-traced lighting on (lt2 too); `display.rt_auto_exposure` is lt2's (`xgpu_vulkan_exposure.c`). The old pass's
+the ray-traced lighting on (lt2 too); lt2's light is shown at exposure 1, as Classic's (the auto exposure,
+`xgpu_vulkan_exposure.c`, once `display.rt_auto_exposure`, is a test's alone: `HALO_RT_AUTO_EXPOSURE=1`). The old pass's
 knobs are environment variables:
 
 | Variables | Class |

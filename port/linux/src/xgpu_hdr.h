@@ -102,10 +102,10 @@ enum
 	front end's, while the light-transport pass is on; below) */
 	XGPU_HDR_MODE_CAMERA,
 };
-/* (the mode the front end sends, xgpu_backend_hdr's: the camera's with
-display.rt_auto_exposure on has this bit too; the backends that know it
-take it off, xgpu_hdr_frame.auto_exposure, and the others' modes never
-were the camera's) */
+/* (the mode the front end sent, xgpu_backend_hdr's: the camera's with
+display.rt_auto_exposure on, a setting no more, had this bit too, which a
+recording may still carry; Vulkan's backend takes it off and ignores it,
+and the others' modes never were the camera's) */
 #define XGPU_HDR_MODE_AUTO_EXPOSURE 0x100
 
 /* display.hdr_paper_white_nits: paper white in nits, these at most and
@@ -316,15 +316,16 @@ shows) is
   a dim surround), not to the scene. So the pass's unit 1 is the display's
   reference white, and a frame like the ones the levels were made for (a
   sunlit outdoor frame) is shown at exposure 1, as the classic picture is.
-  But the pass's light is physical where the classic picture's was painted:
-  an interior the sun reaches only by bounces is darker than the artists'
-  lightmap made it, a sunlit beach as bright. With display.rt_auto_exposure
-  (on by default) the camera meters the view and adapts part of the way, as
-  eyes do between a room and the outdoors (XGPU_HDR_CAMERA_KEY below): a
-  dark corridor brighter than its raw light but still darker than the
-  beach, the levels' moods kept. Off, the exposure is 1
-  (XGPU_HDR_CAMERA_EXPOSURE). No contrast curve either way. The light's
-  power is the tags' (lt_light_colour.h), and nothing here changes it.
+  Every frame is: the exposure is 1 (XGPU_HDR_CAMERA_EXPOSURE), as
+  Classic's, which has none (its lightmaps and textures are the final
+  brightness, as the levels were tuned). The pass's light is anchored to
+  Classic's own terms (the lightmaps', docs/lt2.md), so at exposure 1 it is
+  Classic's brightness; an auto exposure (XGPU_HDR_CAMERA_KEY below, once
+  display.rt_auto_exposure, made when the pass's light was physical and its
+  bounce-lit interiors darker than their lightmaps) moved it away again, and
+  is a test's alone now (HALO_RT_AUTO_EXPOSURE=1). No contrast curve. The
+  light's power is the tags' (lt_light_colour.h), and nothing here changes
+  it.
 - tone mapped by a published operator, none of its numbers ours
   (xgpu_hdr.c's hdr_camera): on an SDR frame Khronos PBR Neutral (Khronos
   3D Formats Working Group, 2024: made for reference white 1.0, base colours
@@ -343,7 +344,8 @@ exposure 1 (DLSS's no exposure texture and pre-exposure 1, openh1_dlss.c;
 FSR's default exposure, xgpu_vulkan_fsr.c). */
 #define XGPU_HDR_CAMERA_EXPOSURE 1.0f
 
-/* display.rt_auto_exposure: the camera's exposure from the view's light,
+/* (HALO_RT_AUTO_EXPOSURE=1, a test's; once display.rt_auto_exposure, on
+by default) the camera's exposure from the view's light,
 metered and adapted on the GPU (port/linux/vulkan/xgpu_vulkan_exposure.c,
 lt/lt2_exposure_*.comp), with no reading back. The meter: each 4th pixel
 each way of the view, its luminance's log2 (Rec. 709's, of the light the
@@ -470,8 +472,8 @@ struct xgpu_hdr_frame
 	(xgpu_hdr_gamut_target's: -1 sRGB's, 0 P3's, 1 BT.2020's) */
 	int gamut;
 	float gamut_target;
-	/* (the camera's) display.rt_auto_exposure: the exposure metered and
-	adapted (XGPU_HDR_CAMERA_KEY); 0, 1 (XGPU_HDR_CAMERA_EXPOSURE) */
+	/* (the camera's) the exposure metered and adapted (XGPU_HDR_CAMERA_KEY:
+	HALO_RT_AUTO_EXPOSURE=1, a test's); 0, 1 (XGPU_HDR_CAMERA_EXPOSURE) */
 	int auto_exposure;
 };
 
