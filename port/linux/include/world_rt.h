@@ -451,6 +451,12 @@ renderer demotes what it sees move); answered once an object handle, until
 world_rt_source_still_forget (a map unloaded). Read only */
 int world_rt_source_still(long object_index);
 void world_rt_source_still_forget(void);
+/* whether an object is one the level's lightmaps were made with: scenery,
+a machine, a control or a light fixture on no other object, standing at
+one of the scenario's placements of its definition (whatever its name or
+animations: it may move later, a door that opens). Answered once an object
+handle, until world_rt_source_still_forget. Read only */
+int world_rt_source_placed(long object_index);
 /* the map's objects' choices of permutations kept, each a definition's,
 for world_rt_source_detail and world_rt_source_details (an object's other
 choice kept as it is first drawn); forgotten as the map unloads */
@@ -536,6 +542,8 @@ enum
 	WORLD_RT_FACTS_TEXTURES = 12,
 	/* (an instance's facts' still bit: xgpu_stream.h's XGPU_WORLD_RT_FACT_STILL) */
 	WORLD_RT_FACT_STILL = 1,
+	/* (and its placed bit: xgpu_stream.h's XGPU_WORLD_RT_FACT_PLACED) */
+	WORLD_RT_FACT_PLACED = 2,
 };
 void halo_world_rt_facts(unsigned int kind, unsigned int const *pairs, unsigned long count);
 /* a definition's nodes (at most WORLD_RT_NODES), its bounding sphere in

@@ -2194,6 +2194,14 @@ animation graph, in no device group, not named by the scripts
 backend demotes what it sees move, lt/scene_records.glsl's
 SCENE_INSTANCE_STILL_BIT) */
 #define XGPU_WORLD_RT_FACT_STILL 1u
+/* (an instance's: its object is scenery or a device on no other object,
+standing at one of the scenario's placements of its definition when first
+asked of, as the level's lightmaps were made with it (port/linux/game/
+world_rt_game.c's world_rt_source_placed): in lt2's still world, its
+place in the still world's set where it first stood whatever it does
+later (xgpu_vulkan_rt.c's rt_held). It may move: a door, a tree that
+sways) */
+#define XGPU_WORLD_RT_FACT_PLACED 2u
 
 /* An indexed mesh's data (docs/rt-plan/1-geometry.md, "Per-hit data"):
 this header, then its vertices' positions (vertex_count of three floats,

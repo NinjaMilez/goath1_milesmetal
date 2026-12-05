@@ -1104,7 +1104,8 @@ void halo_world_rt_instance_colours(unsigned int const *words, unsigned long cou
 }
 
 _Static_assert(WORLD_RT_FACTS_INSTANCES == XGPU_WORLD_AO_MESH_INSTANCE_FACTS &&
-	WORLD_RT_FACTS_TEXTURES == XGPU_WORLD_AO_MESH_TEXTURE_FACTS && WORLD_RT_FACT_STILL == XGPU_WORLD_RT_FACT_STILL,
+	WORLD_RT_FACTS_TEXTURES == XGPU_WORLD_AO_MESH_TEXTURE_FACTS && WORLD_RT_FACT_STILL == XGPU_WORLD_RT_FACT_STILL &&
+	WORLD_RT_FACT_PLACED == XGPU_WORLD_RT_FACT_PLACED,
 	"the renderer's facts");
 
 void halo_world_rt_facts(unsigned int kind, unsigned int const *pairs, unsigned long count)

@@ -2000,8 +2000,11 @@ static void world_rt_poses_send(long pose_count)
 
 /* each instance's facts for the renderer (#1699; xgpu_stream.h's WORLD_AO_MESH
 _INSTANCE_FACTS), with the ray-traced lighting: its object's handle (0xFFFFFFFF
-the structure, a first-person model) and whether it can never move (the
-structure; an object world_rt_source_still says so). Whether they are made */
+the structure, a first-person model), whether it can never move (the
+structure; an object world_rt_source_still says so) and whether it is one
+the level's lightmaps were made with (an object world_rt_source_placed
+says so, which may move: lt2's bake keeps it as placed). Whether they are
+made */
 static int world_rt_instance_facts(long count)
 {
 	long index;
@@ -2023,7 +2026,8 @@ static int world_rt_instance_facts(long count)
 			world_rt_source_still(object);
 
 		world_rt.facts[index][0] = object == -1 ? 0xFFFFFFFFu : (unsigned int)object;
-		world_rt.facts[index][1] = still ? WORLD_RT_FACT_STILL : 0u;
+		world_rt.facts[index][1] = (still ? WORLD_RT_FACT_STILL : 0u) |
+			(kind == WORLD_RT_OBJECT && world_rt_source_placed(object) ? WORLD_RT_FACT_PLACED : 0u);
 	}
 	return 1;
 }

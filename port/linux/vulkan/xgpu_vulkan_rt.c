@@ -178,6 +178,17 @@ cannot be had (rt_emitter_statics)) */
 #define RT_HIT_SETS 8u
 /* (the objects demoted from still a map: a power of two, kept below 3/4 full) */
 #define RT_DEMOTED 4096u
+/* (the placed objects' instances held where they first stood, a map's: a
+power of two, kept below 3/4 full; rt_held) */
+#define RT_HELD 8192u
+#define RT_HELD_NONE 0xFFFFFFFFu
+/* (one: its object's handle (0 an empty entry) and its place among its
+object's instances in the list, its mesh and transform as first given) */
+struct rt_held
+{
+	uint32_t object, ordinal, mesh;
+	float transform[3][4];
+};
 /* (as the shaders read it: xgpu_spirv.h's XGPU_SPIRV_RT_HIT_*, which
 xgpu_vulkan_stream.c checks against these) */
 /* the skinning (xgpu_vulkan_rt_skin): its frames in turn, the skinned
@@ -643,6 +654,11 @@ static struct
 	int changed_whole;
 	uint32_t demoted[RT_DEMOTED];
 	uint32_t demoted_count;
+	/* (the placed objects' instances as they first stood, XGPU_WORLD_RT_FACT
+	_PLACED: rt_held; each given instance's entry, RT_HELD_NONE none) */
+	struct rt_held held[RT_HELD];
+	uint32_t held_count;
+	uint32_t held_of[XGPU_STREAM_WORLD_AO_INSTANCES_MAXIMUM];
 	/* (the lightmap pages' sizes by texture slot, _TEXTURE_FACTS: kept here
 	too, for a hit table made after they came) */
 	uint32_t lightmap_sizes[SCENE_TEXTURE_SLOTS];
@@ -2493,6 +2509,7 @@ static int rt_still_now, rt_still_said;
 
 int xgpu_vulkan_rt_store_still(uint64_t hash[2], float (*boxes)[2][3], int most, int reset);
 static uint32_t rt_instance_flags(uint32_t given);
+static const struct rt_held *rt_held_of(uint32_t given);
 
 static int rt_still_order(const void *a, const void *b)
 {
@@ -2520,29 +2537,35 @@ int xgpu_vulkan_rt_store_still(uint64_t hash[2], float (*boxes)[2][3], int most,
 	{
 		const struct xgpu_world_ao_instance *given = &rt.given[index];
 		const struct rt_mesh *mesh = given->mesh < XGPU_STREAM_WORLD_AO_MESHES ? rt.meshes[given->mesh] : NULL;
+		/* (a placed object's instance where it was held, whether it stands
+		there now or not: rt_held) */
+		const struct rt_held *held = given->kind == XGPU_WORLD_AO_INSTANCE_OBJECT ? rt_held_of(index) : NULL;
+		const float (*transform)[4] = held ? (const float (*)[4])held->transform : (const float (*)[4])given->transform;
 		uint64_t signature[2] = { 0xcbf29ce484222325ull, 0x84222325cbf29ce4ull };
 		uint32_t shape[2];
 		float scale = 0.0f, centre[3], reach;
 		int row, axis;
 
-		/* (an object classed still, or a placement of the structure: every
-		structure instance but the lattice's own, the scenery the scene
-		takes for the structure, world_rt.c's lightmapped placements) */
-		if (!mesh || (given->kind == XGPU_WORLD_AO_INSTANCE_OBJECT ? rt_instance_flags(index) != SCENE_INSTANCE_STILL_BIT :
+		/* (an object classed still, a placed object's instance held, or a
+		placement of the structure: every structure instance but the
+		lattice's own, the scenery the scene takes for the structure,
+		world_rt.c's lightmapped placements) */
+		if (!mesh || (given->kind == XGPU_WORLD_AO_INSTANCE_OBJECT ?
+			!held && rt_instance_flags(index) != SCENE_INSTANCE_STILL_BIT :
 			given->kind != XGPU_WORLD_AO_INSTANCE_STRUCTURE || given->mesh == rt.store_mesh))
 			continue;
 		shape[0] = mesh->count;
 		shape[1] = mesh->vertex_count | (given->kind == XGPU_WORLD_AO_INSTANCE_STRUCTURE ? 0x80000000u : 0u);
 		rt_store_hash_words(signature, shape, 2u);
-		rt_store_hash_words(signature, (const uint32_t *)given->transform, 12u);
+		rt_store_hash_words(signature, (const uint32_t *)transform, 12u);
 		for (row = 0; row < 3; row++)
 		{
-			float length = sqrtf(given->transform[0][row] * given->transform[0][row] +
-				given->transform[1][row] * given->transform[1][row] + given->transform[2][row] * given->transform[2][row]);
+			float length = sqrtf(transform[0][row] * transform[0][row] +
+				transform[1][row] * transform[1][row] + transform[2][row] * transform[2][row]);
 
 			scale = length > scale ? length : scale;
-			centre[row] = given->transform[row][0] * mesh->centre[0] + given->transform[row][1] * mesh->centre[1] +
-				given->transform[row][2] * mesh->centre[2] + given->transform[row][3];
+			centre[row] = transform[row][0] * mesh->centre[0] + transform[row][1] * mesh->centre[1] +
+				transform[row][2] * mesh->centre[2] + transform[row][3];
 		}
 		reach = 3.0f * mesh->radius * scale + 2.0f;
 		if (!isfinite(reach))
@@ -5886,11 +5909,67 @@ static void rt_demote(uint32_t object)
 			rt.demoted_count);
 }
 
+/* the placed objects (XGPU_WORLD_RT_FACT_PLACED: scenery and devices standing
+at their scenario placements, which the level's lightmaps were made with:
+a door, a tree that sways): each of their instances held as it stood when
+first given, its object's handle and its place among its object's
+instances in the list the key, for the map (rt_facts_forget). The still
+world's set counts the instance where it was held, whatever the object
+does later (rt_store_still), so a door that opens or a tree that sways
+changes nothing of the set and asks for no bake again; the instance keeps
+the still world's mask bit as it moves (rt_instance_flags), never demoted.
+The bake is made as a level starts, with its doors as placed (shut, as
+the lightmaps hold them); lane F's rays see a door open */
+static uint32_t rt_held_at(uint32_t object, uint32_t ordinal)
+{
+	return ((object * 2654435761u) ^ (ordinal * 40503u)) & (RT_HELD - 1u);
+}
+
+/* (the entry of an object's instance, made with this mesh and transform
+where it has none: RT_HELD_NONE where the table is full) */
+static uint32_t rt_held(uint32_t object, uint32_t ordinal, const struct xgpu_world_ao_instance *now)
+{
+	uint32_t at;
+
+	for (at = rt_held_at(object, ordinal); rt.held[at].object; at = (at + 1u) & (RT_HELD - 1u))
+	{
+		if (rt.held[at].object == object && rt.held[at].ordinal == ordinal)
+			return at;
+	}
+	if (rt.held_count >= RT_HELD / 4u * 3u)
+		return RT_HELD_NONE;
+	rt.held[at].object = object;
+	rt.held[at].ordinal = ordinal;
+	rt.held[at].mesh = now->mesh;
+	memcpy(rt.held[at].transform, now->transform, sizeof(rt.held[at].transform));
+	rt.held_count++;
+	return at;
+}
+
+/* (a given instance's held entry: none where it is not a placed object's,
+or holds another mesh than it was given now, a permutation of another
+shape) */
+static const struct rt_held *rt_held_of(uint32_t given)
+{
+	uint32_t at;
+
+	if (!rt.facts_known || given >= rt.given_count || given >= XGPU_STREAM_WORLD_AO_INSTANCES_MAXIMUM ||
+		!(rt.facts[given][1] & XGPU_WORLD_RT_FACT_PLACED))
+		return NULL;
+	at = rt.held_of[given];
+	return at < RT_HELD && rt.held[at].mesh == rt.given[given].mesh ? &rt.held[at] : NULL;
+}
+
 /* a given instance's SCENE_INSTANCE_* flags now, but MOVED (none where its
 facts are not known) */
 static uint32_t rt_instance_flags(uint32_t given)
 {
-	if (!rt.facts_known || given >= rt.given_count || !(rt.facts[given][1] & XGPU_WORLD_RT_FACT_STILL))
+	if (!rt.facts_known || given >= rt.given_count)
+		return 0;
+	/* (a placed object's: still where it is held, rt_held) */
+	if (rt.facts[given][1] & XGPU_WORLD_RT_FACT_PLACED)
+		return rt_held_of(given) ? SCENE_INSTANCE_STILL_BIT : 0;
+	if (!(rt.facts[given][1] & XGPU_WORLD_RT_FACT_STILL))
 		return 0;
 	return rt.facts[given][0] != 0xFFFFFFFFu && rt_demoted(rt.facts[given][0]) ? SCENE_INSTANCE_DEMOTED_BIT :
 		SCENE_INSTANCE_STILL_BIT;
@@ -5902,7 +5981,8 @@ static void rt_instance_changed(uint32_t given, int moved)
 {
 	if (given >= XGPU_STREAM_WORLD_AO_INSTANCES_MAXIMUM)
 		return;
-	if (moved && rt.facts_known && given < rt.given_count && (rt.facts[given][1] & XGPU_WORLD_RT_FACT_STILL))
+	if (moved && rt.facts_known && given < rt.given_count &&
+		(rt.facts[given][1] & (XGPU_WORLD_RT_FACT_STILL | XGPU_WORLD_RT_FACT_PLACED)) == XGPU_WORLD_RT_FACT_STILL)
 		rt_demote(rt.facts[given][0]);
 	if (rt.changed_flags[given])
 		return;
@@ -5949,7 +6029,7 @@ static int rt_facts_said;
 static void rt_instances_facts(const struct xgpu_world_ao_instance *instances, uint32_t count)
 {
 	int known = rt.facts_next_count >= 0 && (uint32_t)rt.facts_next_count == count && rt_facts_room(count);
-	uint32_t index;
+	uint32_t index, ordinal;
 
 	for (index = 0; index < count; index++)
 	{
@@ -5966,7 +6046,8 @@ static void rt_instances_facts(const struct xgpu_world_ao_instance *instances, u
 		{
 			/* (the same object in both lists, known: its facts the new
 			list's, so the demotion is its object's) */
-			if (known && rt.facts_known && (rt.facts_next[index][1] & XGPU_WORLD_RT_FACT_STILL))
+			if (known && rt.facts_known && (rt.facts_next[index][1] &
+				(XGPU_WORLD_RT_FACT_STILL | XGPU_WORLD_RT_FACT_PLACED)) == XGPU_WORLD_RT_FACT_STILL)
 				rt_demote(rt.facts_next[index][0]);
 			rt_instance_changed(index, 0);
 		}
@@ -5974,11 +6055,20 @@ static void rt_instances_facts(const struct xgpu_world_ao_instance *instances, u
 	rt.changed_whole = 1;
 	if (known && count)
 		memcpy(rt.facts, rt.facts_next, (size_t)count * sizeof(*rt.facts));
+	/* (the placed objects' instances' held entries, as this list gives
+	them: an object's instances follow each other, in its nodes' order) */
+	for (index = 0, ordinal = 0; index < count && index < XGPU_STREAM_WORLD_AO_INSTANCES_MAXIMUM; index++)
+	{
+		ordinal = index > 0 && known && rt.facts_next[index][0] == rt.facts_next[index - 1u][0] ? ordinal + 1u : 0u;
+		rt.held_of[index] = known && (rt.facts_next[index][1] & XGPU_WORLD_RT_FACT_PLACED) &&
+			rt.facts_next[index][0] != 0xFFFFFFFFu && rt.facts_next[index][0] ?
+			rt_held(rt.facts_next[index][0], ordinal, &instances[index]) : RT_HELD_NONE;
+	}
 	/* (a map's first lists said: whether their facts came, and how many of
 	the objects they class still, which lt2's bake's still world is made of) */
 	if (rt_facts_said < 3)
 	{
-		uint32_t objects = 0, still = 0;
+		uint32_t objects = 0, still = 0, placed = 0;
 
 		for (index = 0; index < count; index++)
 		{
@@ -5986,11 +6076,12 @@ static void rt_instances_facts(const struct xgpu_world_ao_instance *instances, u
 				continue;
 			objects++;
 			still += known && (rt.facts_next[index][1] & XGPU_WORLD_RT_FACT_STILL) ? 1u : 0u;
+			placed += known && (rt.facts_next[index][1] & XGPU_WORLD_RT_FACT_PLACED) ? 1u : 0u;
 		}
 		rt_facts_said++;
 		host_logf(HOST_LOG_INFO, "vulkan: ray-traced scene: a list of %u instances, %u objects; its facts %s "
-			"(%d given), %u objects classed still", count, objects, known ? "known" : "not known",
-			rt.facts_next_count, still);
+			"(%d given), %u objects classed still, %u placed", count, objects, known ? "known" : "not known",
+			rt.facts_next_count, still, placed);
 	}
 	rt.facts_known = known;
 	rt.facts_next_count = -1;
@@ -6311,6 +6402,8 @@ static void rt_facts_forget(void)
 
 	memset(rt.demoted, 0, sizeof(rt.demoted));
 	rt.demoted_count = 0;
+	memset(rt.held, 0, sizeof(rt.held));
+	rt.held_count = 0;
 	memset(rt.lightmap_sizes, 0, sizeof(rt.lightmap_sizes));
 	xgpu_vulkan_lt_lights_forget();
 	/* (lt2's lights too: their still set and grid, the map's) */

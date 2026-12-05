@@ -1710,10 +1710,13 @@ static struct
 	signed char still;
 } still_cache[STILL_SLOTS];
 
+static void placed_forget(void);
+
 void world_rt_source_still_forget(void)
 {
 	memset(still_cache, 0, sizeof(still_cache));
 	still_groups.scenario = NULL;
+	placed_forget();
 }
 
 int world_rt_source_still(long object_index)
@@ -1760,6 +1763,145 @@ int world_rt_source_still(long object_index)
 		still_cache[slot].still = still ? 1 : -1;
 	}
 	return still;
+}
+
+/* the scenario's placements of the kinds the lightmaps were made with
+(scenery, machines, controls, light fixtures: struct scenario's blocks,
+their elements' sizes tag_schema_scenario.c's, as world_sdf.c's
+sdf_scenery_kinds), each one's definition and position, sorted by x: made
+the first time they are asked for in a scenario, let go of with the map */
+struct placed_entry
+{
+	long definition;
+	float position[3];
+};
+static struct
+{
+	void const *scenario;
+	struct placed_entry *entries;
+	long count;
+} placed;
+/* (world_rt_source_placed's answers, as world_rt_source_still's: 1 placed,
+-1 not, 0 not yet asked) */
+static struct
+{
+	long handle;
+	signed char placed;
+} placed_cache[STILL_SLOTS];
+
+static void placed_forget(void)
+{
+	free(placed.entries);
+	memset(&placed, 0, sizeof(placed));
+	memset(placed_cache, 0, sizeof(placed_cache));
+}
+
+static int placed_order(void const *a, void const *b)
+{
+	float x = ((struct placed_entry const *)a)->position[0], y = ((struct placed_entry const *)b)->position[0];
+
+	return x < y ? -1 : x > y;
+}
+
+static void placed_make(struct scenario *scenario)
+{
+	struct tag_block const *blocks[4], *palettes[4];
+	static long const sizes[4] = { 0x48, 0x40, 0x40, 0x58 };
+	long room = 0, index;
+	int kind;
+
+	free(placed.entries);
+	memset(&placed, 0, sizeof(placed));
+	placed.scenario = scenario;
+	blocks[0] = &scenario->scenery;
+	palettes[0] = &scenario->scenery_palette;
+	blocks[1] = &scenario->machines;
+	palettes[1] = &scenario->machine_palette;
+	blocks[2] = &scenario->controls;
+	palettes[2] = &scenario->control_palette;
+	blocks[3] = &scenario->light_fixtures;
+	palettes[3] = &scenario->light_fixtures_palette;
+	for (kind = 0; kind < 4; kind++)
+		room += blocks[kind]->address && blocks[kind]->count > 0 ? blocks[kind]->count : 0;
+	placed.entries = room ? malloc((size_t)room * sizeof(*placed.entries)) : NULL;
+	for (kind = 0; placed.entries && kind < 4; kind++)
+	{
+		for (index = 0; blocks[kind]->address && index < blocks[kind]->count; index++)
+		{
+			struct scenario_object_datum const *placement = (struct scenario_object_datum const *)
+				((char const *)blocks[kind]->address + index * sizes[kind]);
+			struct placed_entry *entry = &placed.entries[placed.count];
+
+			if (!palettes[kind]->address || placement->palette_entry_index < 0 ||
+				placement->palette_entry_index >= palettes[kind]->count)
+				continue;
+			entry->definition = TAG_BLOCK_GET_ELEMENT(palettes[kind], placement->palette_entry_index,
+				struct scenario_object_palette_entry)->reference.index;
+			if (entry->definition == NONE)
+				continue;
+			entry->position[0] = placement->position.x;
+			entry->position[1] = placement->position.y;
+			entry->position[2] = placement->position.z;
+			placed.count++;
+		}
+	}
+	if (placed.count > 1)
+		qsort(placed.entries, (size_t)placed.count, sizeof(*placed.entries), placed_order);
+}
+
+/* whether an object (scenery or a device on no other object) stands at one
+of the scenario's placements of its definition */
+static int placed_found(struct object_datum const *object)
+{
+	struct scenario *scenario = global_scenario_get();
+	long low = 0, high, index;
+
+	if (!scenario || object->object.parent_object_index != NONE || (object->object.type != _object_type_scenery &&
+		object->object.type != _object_type_machine && object->object.type != _object_type_control &&
+		object->object.type != _object_type_light_fixture))
+		return 0;
+	if (placed.scenario != scenario)
+		placed_make(scenario);
+	high = placed.count;
+	while (low < high)
+	{
+		long middle = (low + high) / 2;
+
+		if (placed.entries[middle].position[0] < object->object.position.x)
+			low = middle + 1;
+		else
+			high = middle;
+	}
+	for (index = low; index < placed.count && placed.entries[index].position[0] == object->object.position.x; index++)
+	{
+		if (placed.entries[index].definition == object->definition_index &&
+			placed.entries[index].position[1] == object->object.position.y &&
+			placed.entries[index].position[2] == object->object.position.z)
+			return 1;
+	}
+	return 0;
+}
+
+int world_rt_source_placed(long object_index)
+{
+	unsigned long slot = (unsigned long)object_index & 0xffffu;
+	struct object_datum const *object;
+	int found;
+
+	if (object_index == NONE)
+		return 0;
+	if (slot < STILL_SLOTS && placed_cache[slot].placed && placed_cache[slot].handle == object_index)
+		return placed_cache[slot].placed > 0;
+	object = (struct object_datum const *)object_try_and_get(object_index);
+	if (!object)
+		return 0;
+	found = placed_found(object);
+	if (slot < STILL_SLOTS)
+	{
+		placed_cache[slot].handle = object_index;
+		placed_cache[slot].placed = found ? 1 : -1;
+	}
+	return found;
 }
 
 void const *world_rt_source_cube_texture(struct world_rt_source_map const *map)
