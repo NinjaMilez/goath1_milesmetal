@@ -33,6 +33,9 @@ layout(set = 0, binding = 1, std140) uniform Draw
     vec4 fog_parameters;
     // (each stage's coordinates' scale, as the draws' pixel shaders take it: xgpu_spirv.c's U_TEXTURE_SCALE)
     layout(offset = 496) vec4 texture_scale[4];
+    // (the model lighting's constants, xgpu_backend.h's XGPU_MODEL_LIGHT_REGISTER: c[-82], then c[-79] to c[-69], as
+    // the game's rasterizer_set_model_lighting sets them for the draw's object: xgpu_spirv.c's model_lighting)
+    layout(offset = 656) vec4 model_lights[13];
     // (the draw's object: its owner slot, its reference, its instance among the ray-traced scene's, its cards:
     // xgpu_spirv.h's world_ao)
     layout(offset = 1488) vec4 world_ao;
@@ -307,6 +310,42 @@ vec3 model_mapped_normal(vec3 n, vec2 uv)
     return normalize(tangent * (scale * t.x) - binormal * (scale * t.y) + n * max(t.z, 0.001));
 }
 
+// a model's still light in Halo's gamma, classic's (rasterizer_xbox_vertex_shaders' model programs, whose oD0 the
+// combiners' v0 is: xgpu_spirv.c's model_lighting has them per pixel): the ambient, the lightmap's light along the
+// radiosity normal (its back lit by the translucency) and the light from below (the ground's colour), each from the
+// object's lighting (object_lights.c's build_distant_lights: the lightmap and the ground's diffuse texel under the
+// object, sampled at its points and eased) and its point lights, at most two (object_lights.c's, the lamps and the
+// changing lights that reach the object, as the game chose them), at the pixel's normal (the vertex's, at its length,
+// as the program takes it) and point. Clamped as the program's output is
+#define MODEL_STILL_MARK -2.0
+// (and the share of it the ambient is, by luminance: the light from every side, which the objects about the model
+// occlude, where its other terms come from a direction: lt/compose.frag)
+float model_still_ambient = 0.0;
+vec3 model_still_light()
+{
+    vec3 normal = world_normal.xyz;
+    vec3 n = normal * (world_normal.w * inversesqrt(max(dot(normal, normal), 1.0e-24)));
+    float facing = dot(n, -draw.model_lights[7].xyz);
+    vec3 light = draw.model_lights[11].xyz +
+        max(max(facing, -facing * draw.model_lights[0].z), 0.0) * draw.model_lights[8].xyz +
+        max(dot(n, -draw.model_lights[9].xyz), 0.0) * draw.model_lights[10].xyz;
+    for (int k = 0; k < 2; k++)
+    {
+        vec4 place = draw.model_lights[1 + 3 * k], cone = draw.model_lights[2 + 3 * k];
+        vec4 colour = draw.model_lights[3 + 3 * k];
+        vec3 to = place.xyz - world_position;
+        float d2 = dot(to, to);
+        vec3 l = to * inversesqrt(max(d2, 1.0e-12));
+        light += max(1.0 - d2 * place.w, 0.0) * clamp(dot(l, n), 0.0, 1.0) *
+            clamp(dot(l, -cone.xyz) * cone.w + colour.w, 0.0, 1.0) * colour.rgb;
+    }
+    vec3 shown = clamp(light, 0.0, 1.0);
+    float whole = dot(shown, vec3(0.2126, 0.7152, 0.0722));
+    model_still_ambient = whole > 1.0e-6 ?
+        clamp(dot(min(draw.model_lights[11].xyz, shown), vec3(0.2126, 0.7152, 0.0722)) / whole, 0.0, 1.0) : 1.0;
+    return shown;
+}
+
 // a model's draw (M2): its own textures at its own coordinates, its colours its uniforms' (models.c's constants)
 void main()
 {
@@ -376,6 +415,14 @@ void main()
     specular_albedo = vec4(m.specular, m.mask);
     emission = vec4(m.emission, 1.0);
     fog = fogged;
+    // (with lt2, a model's still light as classic lights it, in the fog's place, which lt2 reads not as fog: the
+    // compose's, lt/compose.frag, with lt2_final's share the other objects leave)
+    if ((flags & MATERIAL_FLAG_INPUTS) != 0u && index < GUIDES_MATERIAL_AUTHORED)
+    {
+        vec3 still = model_still_light();
+        // (the mark, less the ambient's share: -2 to -3)
+        fog = vec4(still, MODEL_STILL_MARK - model_still_ambient);
+    }
     check = classic;
     // (HALO_LT_MATERIAL_CHECK: the reflection's tint and strength a ray's hit derives from the record, material_model's
     // v1, lerp(parallel, perpendicular, f) with f = N.V by the eye's direction, against the draw's own v1 (its

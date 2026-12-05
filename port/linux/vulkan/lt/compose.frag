@@ -62,7 +62,8 @@ layout(set = 1, binding = 2) uniform sampler2D specular_albedo;
 layout(set = 1, binding = 3) uniform sampler2D emission;
 layout(set = 1, binding = 4) uniform usampler2D inputs;
 // (binding 5 the models' fog, no longer read as fog: at an environment shader's pixel the specular pass's albedo, a
-// -1 its mark, lt/material_draw.frag; read with lt2 alone, sizes.y; the decals' light)
+// -1 its mark; at a model's its still light, classic's v0, a -2 less the ambient's share; lt/material_draw.frag; read
+// with lt2 alone, sizes.y; the decals' light)
 layout(set = 1, binding = 5) uniform sampler2D specular_pass_albedo;
 layout(set = 1, binding = 6) uniform sampler2D decals;
 // (the occlusion's set: the light grid, xgpu_vulkan.h's XGPU_VULKAN_BINDING_LT_GRID; a 1x1 stand-in where none)
@@ -74,6 +75,8 @@ layout(set = 4, binding = 1) uniform sampler2D hit_textures[FOG_SCREEN_SLOT + 4]
 
 layout(location = 0) out vec4 result;
 
+// (lt/material_draw.frag's MODEL_STILL_MARK, -2, in binding 5's alpha: below this a model's still light)
+#define MODEL_STILL_BELOW -1.5
 // (xgpu.h's XGPU_WORLD_AO_INPUT_PRESENT: a pixel the light pass lit, lt/material_draw.frag's input_words)
 #define INPUT_PRESENT 0x400u
 // (xgpu.h's XGPU_LT_GRID_*)
@@ -211,14 +214,25 @@ void main()
     {
         vec4 specular_pass = texelFetch(specular_pass_albedo, pixel, 0);
         vec3 highlight = lt2_highlight_unpack(diffuse_light.a), albedo_s = max(specular_pass.rgb, vec3(0.0));
-        if (specular_pass.a < 0.0)
+        // (a model's pixel: its still light as classic lights it, in Halo's gamma, in the specular pass's albedo's
+        // place (lt/material_draw.frag's model_still_light, its a MODEL_STILL_MARK less the ambient's share f of it):
+        // classic's v0 times its texture, g(A) v0. Its ambient, the light from every side, by the share of it the
+        // objects about it leave (lt2_final's, lane G's occlusion by their proxies, in the highlight's place: a model
+        // has no specular pass); its other terms, from a direction, as classic has them: v0 ((1 - f) + f s))
+        bool model_still = specular_pass.a < MODEL_STILL_BELOW;
+        if (model_still)
+        {
+            float ambient = clamp(-2.0 - specular_pass.a, 0.0, 1.0);
+            halo += halo_gamma(albedo.rgb) * albedo_s * mix(1.0, clamp(highlight.g, 0.0, 1.0), ambient);
+        }
+        else if (specular_pass.a < 0.0)
             halo += halo_gamma(highlight * albedo_s);
         // (HALO_LT2_HIGHLIGHT_VIEW, sizes.z: 1 the highlight times the specular pass's albedo alone, 2 that albedo
         // alone (by 10), 3 the highlight alone (its radiance per unit albedo); black where the pixel has no specular
         // pass's albedo (not an environment shader's pixel: its a not -1))
         if (pass.sizes.z != 0)
         {
-            vec3 shown = specular_pass.a >= 0.0 ? vec3(0.0) : pass.sizes.z == 1 ? highlight * albedo_s :
+            vec3 shown = specular_pass.a >= 0.0 || model_still ? vec3(0.0) : pass.sizes.z == 1 ? highlight * albedo_s :
                 pass.sizes.z == 2 ? 10.0 * albedo_s : highlight;
             result = vec4(pow(max(shown, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
             return;
