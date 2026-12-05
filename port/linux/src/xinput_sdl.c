@@ -2321,7 +2321,10 @@ static void test_input_menu_gamepad(XINPUT_GAMEPAD *pad, int port)
 window) clicks the menus' pointer there, once, in its second
 (platform_ui_pointer_read, sdl_platform.c: the mouse's own path through the
 menus), and its "point:<x>:<y>" moves the pointer there without a click (a
-hover); returns 1 for a click, 2 for a move */
+hover); returns 1 for a click, 2 for a move. Its "drag:<x0>:<x1>:<y>"
+presses the left button at x0 and holds it as the pointer moves along to
+x1 over most of its second (3 each frame while held), then lets it go
+there (2) */
 int platform_test_menu_click(float *x, float *y)
 {
 	static Uint64 clicked_step = (Uint64)-1;
@@ -2341,6 +2344,19 @@ int platform_test_menu_click(float *x, float *y)
 		token += length;
 	}
 	step = elapsed / 1000;
+	if (length && !strncmp(token, "drag:", 5) && step != clicked_step)
+	{
+		float from, to, along = (float)(elapsed % 1000) / 800.0f;
+
+		if (sscanf(token + 5, "%f:%f:%f", &from, &to, y) != 3)
+			return 0;
+		along = along < 0.1f ? 0.0f : along > 1.0f ? 1.0f : (along - 0.1f) / 0.9f;
+		*x = from + (to - from) * along;
+		if ((elapsed % 1000) < 900)
+			return 3;
+		clicked_step = step;
+		return 2;
+	}
 	if (!length || (strncmp(token, "click:", 6) && strncmp(token, "point:", 6)) || step == clicked_step ||
 		sscanf(token + 6, "%f:%f", x, y) != 2)
 		return 0;

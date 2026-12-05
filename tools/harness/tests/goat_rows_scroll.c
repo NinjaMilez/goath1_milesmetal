@@ -25,7 +25,7 @@ struct goat_row
 
 static struct
 {
-	short count;
+	short count, engaged, chosen, typing;
 } goat;
 static unsigned char heading[8], dimmed[8];
 static struct goat_row listed_rows[8];
@@ -44,6 +44,30 @@ static struct goat_row const *goat_row_at(short index)
 static int goat_row_dimmed(struct goat_row const *listed)
 {
 	return dimmed[listed - listed_rows];
+}
+
+/* (the wheel over an engaged slider, test_goat_wheel_slider's: no row is
+engaged here) */
+#define SOUND_CURSOR 0
+
+static void ui_play_audio_feedback_sound(int sound)
+{
+	(void)sound;
+}
+
+static boolean goat_wheel_steps(short engaged, short chosen, short hover)
+{
+	(void)engaged;
+	(void)chosen;
+	(void)hover;
+	return FALSE;
+}
+
+static boolean goat_slider_step(struct goat_row const *listed, short step)
+{
+	(void)listed;
+	(void)step;
+	return FALSE;
 }
 
 #include "under_test.inc"

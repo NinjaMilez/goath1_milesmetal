@@ -712,7 +712,9 @@ STICK_OUTER_DEAD_ZONES = [("NONE", "0")] + [(f"{percent}%", str(percent)) for pe
 FIELDS_OF_VIEW = Slider(80, 160, 5, 20, 160,
                         stops=(("DEFAULT", "0"),) + tuple((str(n), str(n)) for n in range(80, 161, 5)))
 # display.safe_area's: 85% to 100% of the screen, a monitor's whole screen and a TV's usual 90% named
-SAFE_AREAS = [(f"{n}%" + {90: " TV", 100: " MONITOR"}.get(n, ""), str(n)) for n in range(85, 101)]
+# (CE-STYLE C30); a slider along them (user 2026-11-24 item 6), 85 to 100 typed
+SAFE_AREAS = Slider(85, 100, 1, 85, 100, whole=True,
+                    stops=tuple((f"{n}%" + {90: " TV", 100: " MONITOR"}.get(n, ""), str(n)) for n in range(85, 101)))
 # display.viewmodel_fov's: to 150, the widest rectilinear view (menu_functions.c's
 # settings_viewmodel_fov_stops)
 WEAPON_FIELDS_OF_VIEW = Slider(80, 150, 5, 20, 150, stops=FIELDS_OF_VIEW.stops[:-2])
@@ -1220,6 +1222,9 @@ PAGES = {
             # goat.menu.wheel binding; GOAT H1's menus' alone: SETTINGS_ROW_WHEN)
             ("MENU SCROLL SPEED", "display.menu_scroll_speed", Slider(1, 5, 1, 1, 5, whole=True),
              "How many rows the list moves for each notch of the mouse wheel.", "computer"),
+            # (display.menu_smooth_scroll: GOAT H1's menus' lists and tabs glide; theirs alone: SETTINGS_ROW_WHEN)
+            ("SMOOTH SCROLLING", "display.menu_smooth_scroll", [("ON", "true"), ("OFF", "false")],
+             "The lists and tabs glide as they scroll.|Off moves them at once, for less motion.", "computer"),
             ("KEY BINDINGS ›", None, _page_screen(*KEY_BINDINGS),
              "The keys and mouse buttons for each action, two for each.", None),
             ("BUTTON PROMPTS", "input.button_prompts",
@@ -3130,6 +3135,7 @@ SETTINGS_ROW_WHEN = {
     "propagation": "goat_menus",
     # (the speakers' and the menus' language's rows: settings GOAT Settings shows, on stock pages)
     "channels": "goat_menus", "menu_language": "goat_menus", "menu_scroll_speed": "goat_menus",
+    "menu_smooth_scroll": "goat_menus",
     # (the panned render's rows: GOAT features on a stock page)
     "speaker_render": "goat_menus", "crossover_hz": "goat_menus",
     # (the headset's menus have no desktop pointer; the VR build never curves
@@ -10329,6 +10335,7 @@ GOAT_TABS = [
                             ("audio_settings/advanced_audio", "color_filter_strength")])], []),
     ("SYSTEM", [("LANGUAGE", [("profile_settings", "menu_language"), ("profile_settings", "keyboard_layout")]),
                 ("MENUS", [("mouse_settings", "menu_cursor"), ("mouse_settings", "menu_scroll_speed"),
+                           ("mouse_settings", "menu_smooth_scroll"),
                            ("video_settings/frame_rate", "movies")]),
                 ("MAPS AND MODS", [("network_setup/mcc_packages", "workshop_maps", "STEAM WORKSHOP MAPS"),
                                    ("network_setup/mcc_packages", "mcc_campaigns", "MCC CAMPAIGNS"),

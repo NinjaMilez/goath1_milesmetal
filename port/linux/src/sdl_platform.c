@@ -5058,6 +5058,7 @@ BOOL platform_ui_pointer_read(struct platform_ui_pointer *pointer)
 		pointer->y = pointer->click_y = y * height;
 		pointer->moved = TRUE;
 		pointer->left_clicks = clicked == 1;
+		pointer->left_held = clicked == 3;
 		return TRUE;
 	}
 	return active;

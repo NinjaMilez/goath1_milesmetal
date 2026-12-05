@@ -37,6 +37,7 @@ kept on the item of the same id.
 #include "menu_screens.h"
 #include "menu_table.h"
 #include "menu_nav.h" /* port: port/linux/game/menu_nav.c */
+#include "menu_scroll.h" /* port: port/linux/game/menu_scroll.c */
 #include "menu_widget.h"
 #include "menu_spartan.h"
 #include "galaxy_sky.h"

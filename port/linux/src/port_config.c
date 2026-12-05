@@ -398,6 +398,10 @@ static const struct config_setting config_settings[] =
 	{ "display.menu_scroll_speed", _config_integer, "1", "HALO_MENU_SCROLL_SPEED", _environment_value, _platform_desktop,
 		"With GOAT H1's menus (display.goat_menus): the rows GOAT Settings' list\n"
 		"moves for each notch of the mouse wheel, 1 to 5; 1 as before." },
+	{ "display.menu_smooth_scroll", _config_boolean, "true", "HALO_MENU_SMOOTH_SCROLL", _environment_value, _platform_all,
+		"With GOAT H1's menus (display.goat_menus): their lists and tabs glide\n"
+		"as the wheel or the d-pad scrolls them; false moves them at once (less\n"
+		"motion)." },
 	{ "display.direct_camera", _config_boolean, "true", "HALO_DIRECT_CAMERA", _environment_value, _platform_all,
 		"Point the view where the player aims now instead of where the last\n"
 		"tick left it: the view turns the frame the mouse, the touch swipe or\n"

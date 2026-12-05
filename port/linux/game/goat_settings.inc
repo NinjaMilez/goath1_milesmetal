@@ -121,6 +121,9 @@ static struct
 	struct goat_row choices_row;
 	short choices_first, choices_chosen;
 	boolean choices_fresh;
+	/* port: (the slider the pointer last set, its place in rows + 1, 0:
+	none; the wheel steps it while the pointer stays on it, goat_wheel_steps) */
+	short engaged;
 } goat;
 
 /* whether the hand-written screen takes Settings' place (menu_screen.c's
@@ -388,6 +391,15 @@ static boolean goat_section_value(char const *name, char *value, unsigned long s
 static boolean goat_row_dimmed(struct goat_row const *listed)
 {
 	return listed->row->enabled && !goat_model_condition(listed->page, listed->row->enabled);
+}
+
+/* whether a dimmed row takes the action name with an error sound, so that
+it goes no further (pre-PR af62ba7bd: Left, Right, A and a click on its
+bar all do; X's RESET and R3's PIN still act on it) */
+static boolean goat_dimmed_takes(char const *name)
+{
+	return !strcmp(name, "goat left") || !strcmp(name, "goat right") || !strcmp(name, "goat row") ||
+		!strcmp(name, "goat pick");
 }
 
 /* a term of the game's state's reason, a dimmed row's (term: its words,
@@ -884,8 +896,48 @@ static boolean goat_choice_step(struct goat_row const *listed, short step, boole
 	return TRUE;
 }
 
-/* a slider row's value a step along: to its next stop, else by its step,
-stopping at its ends; FALSE if it did not move */
+/* port: the controller's X held: a slider steps ten at a time, and X's
+RESET waits for its release, taken then only if no step was (pre-PR
+af62ba7bd) */
+static struct
+{
+	boolean reset_waiting, stepped;
+	short reset_row;
+} goat_hold;
+
+static boolean goat_x_held(void)
+{
+	short gamepad;
+
+	for (gamepad = 0; gamepad < MAXIMUM_GAMEPADS; gamepad++)
+	{
+		struct gamepad_state const *state = input_get_gamepad_state(gamepad);
+
+		if (state && state->buttons[FIRST_GAMEPAD_ANALOG_BUTTON + _gamepad_analog_button_x] > 0)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* a slider step's scale (menu_readout_step): ten steps with Shift or the
+controller's X held (coarse), a tenth with Ctrl (fine), else one */
+static int goat_step_scale_of(boolean coarse, boolean fine)
+{
+	return coarse ? MENU_READOUT_COARSE : fine ? MENU_READOUT_FINE : MENU_READOUT_NORMAL;
+}
+
+static int goat_step_scale(void)
+{
+	boolean x = goat_x_held();
+
+	if (x)
+		goat_hold.stepped = TRUE;
+	return goat_step_scale_of(x || input_key_is_down(_key_left_shift) || input_key_is_down(_key_right_shift),
+		input_key_is_down(_key_left_control) || input_key_is_down(_key_right_control));
+}
+
+/* a slider row's value a step along: to its next stop, else by its step
+at goat_step_scale's scale, stopping at its ends; FALSE if it did not move */
 static boolean goat_slider_step(struct goat_row const *listed, short step)
 {
 	struct settings_slider const *slider = goat_slider(listed);
@@ -903,7 +955,8 @@ static boolean goat_slider_step(struct goat_row const *listed, short step)
 		next = slider->stops[PIN(stop, 0, slider->stop_count - 1)].value;
 	}
 	else
-		next = PIN(value + step * slider->step, slider->least, slider->most);
+		next = menu_readout_step(value, slider->step, slider->least, slider->most, step, goat_step_scale(),
+			slider->whole);
 	if (next == value)
 		return FALSE;
 	settings_slider_set(slider, next);
@@ -1144,6 +1197,8 @@ static boolean goat_pick(struct goat_row const *listed, short pick)
 	}
 	if ((slider = goat_slider(listed)) == NULL)
 		return FALSE;
+	if (listed >= goat.rows && listed < goat.rows + goat.count)
+		goat.engaged = (short)(listed - goat.rows + 1);
 	value = settings_slider_value(slider);
 	if (slider->stop_count > 1)
 		next = slider->stops[(short)(fraction * (slider->stop_count - 1) + 0.5)].value;
@@ -1154,6 +1209,16 @@ static boolean goat_pick(struct goat_row const *listed, short pick)
 		return FALSE;
 	settings_slider_set(slider, next);
 	return TRUE;
+}
+
+/* a slider's bar, or a choice's of numbers, pressed and moved along (the
+table's drag): its value where the pointer is along it, at once */
+static void goat_drag(short index, short pick)
+{
+	struct goat_row const *listed = goat_row_at(index);
+
+	if (listed && !goat_row_dimmed(listed) && goat_pick(listed, pick))
+		ui_play_audio_feedback_sound(SOUND_CURSOR);
 }
 
 /* ---- the row source goat.rows */
@@ -1380,6 +1445,21 @@ static int goat_scroll_hover_takes(void *data, short row)
 	return !listed || !goat_row_dimmed(listed);
 }
 
+/* the slider the pointer last set (goat.engaged: its row + 1, 0 none),
+kept while the pointer is on its row (hover, NONE: off the rows), else
+none */
+static short goat_engaged_kept(short engaged, short hover)
+{
+	return (short)(engaged && hover == engaged - 1 ? engaged : 0);
+}
+
+/* whether the wheel steps the slider the pointer last set (engaged: its row
++ 1, 0 none): it is the row chosen and the pointer is on it */
+static boolean goat_wheel_steps(short engaged, short chosen, short hover)
+{
+	return engaged > 0 && chosen == engaged - 1 && hover == engaged - 1;
+}
+
 /* each frame of a table of scroll="pixel": the tab opened afresh at its
 top, its first row chosen; a key's row (keys="extended") chosen and
 revealed; a row the engine's focus moved onto (a click, the pointer) chosen;
@@ -1417,7 +1497,7 @@ static void goat_scroll_frame(struct menu_table_view *view)
 	{
 		goat_scroll.chosen = (short)(goat.first + view->focused);
 	}
-	menu_scroll_tick(&goat_scroll, view->elapsed, FALSE);
+	menu_scroll_tick(&goat_scroll, view->elapsed, !config_boolean("display.menu_smooth_scroll"));
 	goat_scroll.pointer_active = view->pointer >= 0.0f;
 	if (goat_scroll.pointer_active)
 	{
@@ -1436,6 +1516,7 @@ static void goat_scroll_frame(struct menu_table_view *view)
 			menu_scroll_reveal(&goat_scroll, goat_scroll.chosen);
 	}
 	goat_scroll_pointer_was = view->pointer;
+	goat.engaged = goat_engaged_kept(goat.engaged, goat_scroll.pointer_active ? goat_scroll.hover : NONE);
 	if (goat.count && (goat_scroll.chosen == MENU_SCROLL_NONE || !goat_scroll_takes(NULL, goat_scroll.chosen)))
 		menu_scroll_step(&goat_scroll, 1, goat_scroll_takes, NULL);
 	goat.first = menu_scroll_first(&goat_scroll);
@@ -1465,9 +1546,20 @@ static int goat_scroll_step(short vertical)
 }
 
 /* the wheel's notches (+ down; the table's wheel="" rows each already): the
-view scrolled alone, the row chosen kept */
+slider the pointer last set a step a notch (+ up its track), while it is the
+row chosen and the pointer is still on it (goat_wheel_steps, pre-PR
+af62ba7bd's R581); else the view scrolled alone, the row chosen kept */
 static void goat_scroll_wheel(float notches)
 {
+	struct goat_row const *listed = goat.engaged ? goat_row_at((short)(goat.engaged - 1)) : NULL;
+
+	if (listed && notches != 0.0f && goat_wheel_steps(goat.engaged, goat.chosen, goat_scroll.hover) &&
+		!goat_row_dimmed(listed))
+	{
+		if (goat_slider_step(listed, (short)(notches > 0.0f ? 1 : -1)))
+			ui_play_audio_feedback_sound(SOUND_CURSOR);
+		return;
+	}
 	if (goat_scroll.step > 0.0f)
 		menu_scroll_wheel(&goat_scroll, notches, 1.0f);
 }
@@ -1481,6 +1573,23 @@ static void goat_scroll_to(float offset)
 	goat_scroll.offset = goat_scroll.target;
 }
 
+/* each frame: X released, the RESET it held back taken, unless it stepped
+a slider while held or the row chosen changed (goat_hold) */
+static void goat_hold_frame(void)
+{
+	struct goat_row const *listed;
+
+	if (!goat_hold.reset_waiting || goat_x_held())
+		return;
+	goat_hold.reset_waiting = FALSE;
+	listed = goat_row_at(goat_hold.reset_row);
+	if (!goat_hold.stepped && goat_hold.reset_row == goat.chosen && listed && goat_row_edited(listed))
+	{
+		settings_pending_remove(listed->row->setting);
+		ui_play_audio_feedback_sound(SOUND_CURSOR);
+	}
+}
+
 static void goat_update(struct menu_table_view *view)
 {
 	short shown = view->shown;
@@ -1488,6 +1597,7 @@ static void goat_update(struct menu_table_view *view)
 
 	goat_list();
 	goat_bind_frame();
+	goat_hold_frame();
 	/* (a table of scroll="pixel"'s: goat_scroll_frame) */
 	if (view->step > 0.0f)
 	{
@@ -1648,6 +1758,7 @@ static void goat_opened(void)
 struct menu_table_source const pc_menu_goat_source =
 {
 	goat_update, goat_heading, goat_cell, goat_opened, NULL, goat_scroll_step, goat_scroll_wheel, goat_scroll_to,
+	goat_drag,
 };
 
 #include "goat_keep_revert.inc"
@@ -2231,6 +2342,15 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		/* (X: the row's change waiting let go of) */
 		if (!goat_row_edited(listed))
 			return FALSE;
+		/* (the controller's X: as it is released, unless it stepped a
+		slider ten steps while held, goat_hold_frame) */
+		if (goat_x_held())
+		{
+			goat_hold.reset_waiting = TRUE;
+			goat_hold.stepped = FALSE;
+			goat_hold.reset_row = goat.chosen;
+			return TRUE;
+		}
 		settings_pending_remove(listed->row->setting);
 		ui_play_audio_feedback_sound(SOUND_CURSOR);
 		return TRUE;
@@ -2246,14 +2366,18 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		ui_play_audio_feedback_sound(goat_pin_switch(id) ? SOUND_CURSOR : SOUND_ERROR);
 		return TRUE;
 	}
+	/* (Left, Right, A or a click on a dimmed row: an error, the key taken) */
+	if (goat_row_dimmed(listed) && goat_dimmed_takes(name))
+	{
+		ui_play_audio_feedback_sound(SOUND_ERROR);
+		return TRUE;
+	}
 	if (!strcmp(name, "goat pick"))
 	{
 		/* (a click or a tap along the row's bar; elsewhere on it, as A) */
 		if (menu_table_control_pick == NONE)
 			return pc_menu_goat_action(widget, event, "goat row", row, deleted);
-		if (goat_row_dimmed(listed))
-			ui_play_audio_feedback_sound(SOUND_ERROR);
-		else if (goat_pick(listed, menu_table_control_pick))
+		if (goat_pick(listed, menu_table_control_pick))
 			ui_play_audio_feedback_sound(SOUND_CURSOR);
 		return TRUE;
 	}
@@ -2263,8 +2387,6 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		struct pc_menu_setting *setting;
 		boolean wrap;
 
-		if (goat_row_dimmed(listed))
-			return FALSE;
 		goat_choice_index(listed, &setting);
 		wrap = setting && goat_choice_wraps(setting->value_count, goat_choice_bar(listed, setting));
 		if (goat_choice_step(listed, step, wrap) || goat_slider_step(listed, step))
@@ -2276,11 +2398,6 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		char const *page;
 		struct pc_menu_setting *setting;
 
-		if (goat_row_dimmed(listed))
-		{
-			ui_play_audio_feedback_sound(SOUND_ERROR);
-			return TRUE;
-		}
 		goat_choice_index(listed, &setting);
 		/* (a choice of many values: its values in a pop-up over Settings,
 		screens/goat_choices.xml) */

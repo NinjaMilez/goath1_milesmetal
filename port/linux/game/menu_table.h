@@ -183,6 +183,10 @@ struct menu_table_source
 	int (*step)(short vertical);
 	void (*wheel)(float notches);
 	void (*scroll_to)(float offset);
+	/* a table of scroll="pixel"'s control bar pressed and moved along (NULL:
+	none drags): the row's value where the pointer is along the bar, in
+	thousandths (0 to 999), past its ends too, until the button is let go */
+	void (*drag)(short index, short pick);
 };
 
 /* a chat's line, as its source says it is */

@@ -714,6 +714,11 @@ struct screen_tall
 	unsigned long frame_at;
 	boolean thumb_held, pointer_was_held;
 	short thumb_y0;
+	/* (a control bar pressed (tall_slider_drag): its row (the source's, NONE
+	none), the column, the pointer's x at the press, whether it has moved
+	past the slop, and whether the pointer was held last frame) */
+	short drag_index, drag_column, drag_x0;
+	boolean drag_moved, drag_was_held;
 	real thumb_top0;
 	/* (how wide its thumb is grown: 0 its own width, 1 TALL_THUMB_WIDE) */
 	real thumb_wide;
@@ -1690,6 +1695,8 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 	tall->frame_at = 0;
 	tall->thumb_held = FALSE;
 	tall->thumb_wide = 0.0f;
+	tall->drag_index = NONE;
+	tall->drag_was_held = FALSE;
 	if (tall->scrolls)
 		tall->row_count = (short)MIN(TALL_MAXIMUM_ROWS, tall->row_count + 1);
 	/* (a pop-up's: its most rows, in the middle; tall_list_frame moves them
@@ -3041,7 +3048,8 @@ static void tall_folders_layout(struct screen_tall *tall, short keep)
 	{
 		unsigned long now = ui_widget_port_milliseconds();
 
-		tall->tab_glide = tall_tabs_glide(tall->tab_glide, (real)start, tall->tab_glide_at ?
+		tall->tab_glide = tall_tabs_glide(tall->tab_glide, (real)start,
+			tall->tab_glide_at && config_boolean("display.menu_smooth_scroll") ?
 			(long)MIN(now - tall->tab_glide_at, 1000UL) : -1);
 		tall->tab_glide_at = now;
 		offset = tall->tab_glide;
@@ -3609,6 +3617,17 @@ static short tall_control_at(struct screen_row_widgets const *row, short column_
 	return tall_control_thousandths(x, left, width);
 }
 
+/* where along a control bar (left, width: between its arrows) a press
+from x0 now at x drags its value, in thousandths: NONE until it has moved
+MENU_SLIDER_DOUBLE_SLOP from x0 (moved: it has), then held to the bar's ends
+past them (a click that wavers a little is the click's, not a drag) */
+static short tall_drag_along(short x, short x0, boolean moved, short left, short width)
+{
+	if (width <= 0 || (!moved && (real)ABS(x - x0) < MENU_SLIDER_DOUBLE_SLOP))
+		return NONE;
+	return (short)PIN((long)(x - left) * 1000 / width, 0, 999);
+}
+
 /* whether a click on a row with a control cell only focuses the row, its
 action not run: a bar's (a slider's, or a choice's of numbers) off the bar
 and its arrows (side 0, pick NONE), as on its label */
@@ -4010,6 +4029,67 @@ static void tall_thumb_frame(struct screen_tall *tall, struct menu_table_view co
 			(view->content - view->window));
 }
 
+/* a table of scroll="pixel"'s control bar (a slider's, a choice's of
+numbers) pressed on the bar and held: its value follows the pointer along
+the bar, past its ends too, until the button is let go (its source's drag);
+a press anywhere else, or on the thumb, drags nothing */
+static void tall_slider_drag(struct screen_tall *tall, struct menu_table_view const *view)
+{
+	short x, y, slot, left, width, pick;
+	boolean held = FALSE;
+	boolean read = ui_widget_port_pointer_place(&x, &y, &held);
+	boolean pressed = read && held && !tall->drag_was_held;
+
+	tall->drag_was_held = read && held;
+	if (!read || !held || tall->thumb_held)
+	{
+		tall->drag_index = NONE;
+		return;
+	}
+	if (pressed)
+	{
+		tall->drag_index = NONE;
+		tall->drag_x0 = x;
+		tall->drag_moved = FALSE;
+		for (slot = 0; tall_rows_over(tall, x, y) && slot < tall->row_count; slot++)
+		{
+			struct screen_row_widgets const *row = &tall->rows[slot];
+			struct screen_box *box = row->row ? tall_box_of(tall, row->row) : NULL;
+			short column_index;
+
+			if (!box || !row->row->visible || y < box->at_y - tall->shift ||
+				y >= box->at_y - tall->shift + tall->row_height)
+			{
+				continue;
+			}
+			for (column_index = 0; column_index < tall->column_count; column_index++)
+			{
+				if (row->control[column_index] == MENU_TABLE_CONTROL_BAR &&
+					tall_control_at(row, column_index, x) != NONE)
+				{
+					tall->drag_index = (short)(view->first + slot);
+					tall->drag_column = column_index;
+				}
+			}
+			break;
+		}
+	}
+	slot = (short)(tall->drag_index - view->first);
+	if (tall->drag_index == NONE || slot < 0 || slot >= tall->row_count)
+		return;
+	{
+		struct screen_row_widgets const *row = &tall->rows[slot];
+		short room = (short)(row->control_spin[tall->drag_column] ? TALL_ARROWS_ROOM : TALL_CONTROL_ARROW);
+
+		tall_control_span(row, tall->drag_column, &left, &width);
+		pick = tall_drag_along(x, tall->drag_x0, tall->drag_moved, (short)(left + room), (short)(width - 2 * room));
+	}
+	if (pick == NONE)
+		return;
+	tall->drag_moved = TRUE;
+	tall->source->drag(tall->drag_index, pick);
+}
+
 /* a table of scroll="pixel"'s thumb, drawn with its body, under its rows */
 static void tall_thumb_draw(struct screen_tall *tall, struct widget_instance const *body, point2d offset)
 {
@@ -4212,6 +4292,8 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		tall->source->update(view);
 	if (tall->scrolls && tall->source->scroll_to)
 		tall_thumb_frame(tall, view);
+	if (tall->scrolls && tall->source->drag)
+		tall_slider_drag(tall, view);
 	if (view->focus != NONE && view->focus >= 0 && view->focus < tall->row_count && tall->rows[view->focus].row)
 	{
 		tall->rows[view->focus].row->visible = TRUE;

@@ -147,6 +147,7 @@ their handlers open opens.
 #include "menu_search.h"
 #include "menu_table.h"
 #include "menu_scroll.h"
+#include "menu_readout.h" /* port: port/linux/game/menu_readout.c */
 /* (internet play's server browser: the platform layer's) */
 #include "../src/p2p.h"
 #include "../src/browser_favorites.h"
