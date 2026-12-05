@@ -316,6 +316,16 @@ once a frame */
 void world_rt_frame(unsigned long frame);
 /* the map unloaded (or the setting turned off): every mesh let go of */
 void world_rt_map_unloaded(void);
+/* the material pass: whether it is on (the ray-traced lighting's, where
+the scene has evaluated materials); a draw's shader (its definition's
+address) as its tag's index (NONE none); and the draw's material by that
+index, its permutation and whether it is an environment shader drawn on a
+model: its index among the scene's plus one, 0 none (and 0 with the pass
+off), its evaluation sent first (d3d8_device.c's
+halo_world_rt_material_draw, and a record's playback) */
+int world_rt_material_pass_on(void);
+long world_rt_material_shader(void const *shader);
+unsigned long world_rt_material_named(long shader, short permutation, int as_model);
 /* whether the last frame's scene held the object (a datum handle) with
 meshes of its own (not the structure's, not an item's box): a ray meets its
 shape, so the light-transport pass's sun shadow is cast by it */

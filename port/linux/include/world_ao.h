@@ -375,13 +375,15 @@ struct world_rt_material_eval;
 struct world_rt_material_frame;
 void halo_world_rt_material_evals(struct world_rt_material_eval const *evals, unsigned long count);
 void halo_world_rt_material_frame(struct world_rt_material_frame const *frames, unsigned long count);
-/* the next draws' material for the material pass, its index among the
-ray-traced scene's plus one (0: none; ~/dev/rt2-material-pass.md, M1b),
-the view's axis (the camera's forward, three floats; NULL as it was), and
+/* the next draws' material for the material pass (~/dev/rt2-material-
+pass.md, M1b), named whatever the setting: its shader (NULL none), its
+permutation and whether it is an environment shader drawn on a model (the
+material world_rt_material_of or _of_model finds, with the pass on), the
+view's axis (the camera's forward, three floats; NULL as it was), and
 whether the draw is the pre-pass's twin too, a model's own draw (1, the
-first-person weapon's 2) or the material pass's alone (0, the structure's
-texture pass drawn again) */
-void halo_world_rt_material_draw(unsigned long material, float const *view_axis, int twin);
+first-person weapon's 2), a structure's lightmap pass (3) or the material
+pass's alone (0, the structure's texture pass drawn again) */
+void halo_world_rt_material_draw(void const *shader, short permutation, int as_model, float const *view_axis, int twin);
 void halo_world_ao_instances(struct world_ao_instance const *instances, unsigned long count);
 /* ... the instances that moved since the last instances or moves handed
 (xgpu_stream.h's WORLD_AO_MESH _INSTANCE_MOVES: as its struct
