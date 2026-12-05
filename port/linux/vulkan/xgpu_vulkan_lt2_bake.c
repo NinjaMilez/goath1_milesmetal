@@ -16,12 +16,22 @@ a tree that sways), counted in the set where they first stood
 bake sees the world the lightmaps saw and its ratio to its own low-pass
 (lt2_still.comp's anchor) holds no light the lightmap lacks. Their set
 (the placements and those objects, xgpu_vulkan_rt_store_still) is kept
-with the bake. A
+with the bake (file_set: what the bake shown holds). A
 bake begins at once, with the set as it is; once the set has stayed the
 same a second (the scene's lists filling in as the map loads), what
-differs from the one it began with is baked again in its boxes, and one
+differs from the one it holds is baked again in its boxes, and one
 that comes or goes later (a demoted object's place too) is baked again
-where it stands, as bake_changed's boxes.
+where it stands, as bake_changed's boxes (lt2_bake_against). A placed
+object the bake holds (its signature's lowest bit, xgpu_vulkan_rt.c's) is
+kept in it while it is not there, as rt_held keeps one that moved: a
+level's script may make its placed objects some ticks after the loading
+screen lets go (a10's 98 instances of doors, devices and emitters at tick
+3, after its BSP switch at tick 2), or take them away; the bake read from
+its file at the next load, made with them, is the bake to show, not one
+to make again as they come. (Each load of a10 baked twice: once without
+them behind the loading screen, 16 s, once with them as it played, each
+file the other's to undo.) A file of an older set (no such bit) differs
+once, and is made again.
 
 THE BAKE. The light store's lattice (xgpu_vulkan_rt.c's rt_store_*: each
 triangle of the level's structure a lattice of texels as fine as its
@@ -380,6 +390,8 @@ a file read was baked with */
 static struct lt2_bake_file_still baked_set[LT2_BAKE_STILL_MOST], file_set[LT2_BAKE_STILL_MOST],
 	read_set[LT2_BAKE_STILL_MOST];
 static uint32_t baked_set_count, file_set_count, read_set_count;
+/* (the lattice file_set is of: its making's number) */
+static uint64_t file_set_made;
 
 /* the file's texels read on a thread of their own (the render thread
 uploads them once it is done): the open file, the words (the pack image's
@@ -989,39 +1001,118 @@ static uint32_t lt2_bake_set_now(struct lt2_bake_file_still *set)
 	return (uint32_t)count;
 }
 
-/* what of the still set differs from the one the bake shown was made with
-(file_set: a whole bake's at its start, a file's), both sorted by
-signature, baked again in its boxes */
-static void lt2_bake_differ(void)
+/* the scene's still set into set, with the placed objects the bake holds of
+the same lattice that are not there now (lt2_bake_against's, kept across a
+whole bake made again: a placed object is judged once a lattice, its going
+no bake to make, so a10's taken away as its play begins are not missed at
+its next load) */
+static uint32_t lt2_bake_set_held(struct lt2_bake_file_still *set)
 {
 	static struct lt2_bake_file_still now[LT2_BAKE_STILL_MOST];
-	static float boxes[LT2_BAKE_BOXES + 1][2][3];
-	uint32_t count = lt2_bake_set_now(now), a = 0, b = 0;
-	int found = 0;
+	uint32_t count = lt2_bake_set_now(now), a = 0, b = 0, made = 0;
 
-	while (found <= LT2_BAKE_BOXES && (a < file_set_count || b < count))
+	if (file_set_made != bake.made)
+		file_set_count = 0;
+	while ((a < file_set_count || b < count) && made < LT2_BAKE_STILL_MOST)
+	{
+		if (b == count || (a < file_set_count && file_set[a].signature < now[b].signature))
+		{
+			if (file_set[a].signature & 1ull)
+				set[made++] = file_set[a];
+			a++;
+		}
+		else
+		{
+			if (a < file_set_count && now[b].signature == file_set[a].signature)
+				a++;
+			set[made++] = now[b++];
+		}
+	}
+	return made;
+}
+
+/* what of the still set differs from what the bake shown holds (file_set:
+a whole bake's at its start, a file's, and the changes since), both sorted
+by signature, baked again in its boxes (bake_changed's), and file_set made
+the scene's: what came, and what went but a placed object's
+(xgpu_vulkan_rt.c's signature's lowest bit), which the bake keeps while
+it is not there, as rt_held keeps one that moved: a script's placed
+objects made some ticks after the loading screen let go (a10's at tick
+3), or taken away, are no bake to make again. The boxes' count; *held
+the placed ones kept */
+static int lt2_bake_against(int *held, int *came)
+{
+	static struct lt2_bake_file_still now[LT2_BAKE_STILL_MOST], kept[LT2_BAKE_STILL_MOST];
+	static float boxes[LT2_BAKE_BOXES + 1][2][3];
+	uint32_t count = lt2_bake_set_now(now), a = 0, b = 0, made = 0;
+	int found = 0, keeping = 0, coming = 0;
+
+	while (a < file_set_count || b < count)
 	{
 		const struct lt2_bake_file_still *one;
 
 		if (b == count || (a < file_set_count && file_set[a].signature < now[b].signature))
+		{
 			one = &file_set[a++];
+			/* (a placed object's, not there now: kept) */
+			if (one->signature & 1ull)
+			{
+				if (made < LT2_BAKE_STILL_MOST)
+					kept[made++] = *one;
+				keeping++;
+				continue;
+			}
+		}
 		else if (a == file_set_count || now[b].signature < file_set[a].signature)
+		{
 			one = &now[b++];
+			if (made < LT2_BAKE_STILL_MOST)
+				kept[made++] = *one;
+			coming++;
+		}
 		else
 		{
+			if (made < LT2_BAKE_STILL_MOST)
+				kept[made++] = now[b];
 			a++;
 			b++;
 			continue;
 		}
-		memcpy(boxes[found++], one->box, sizeof(one->box));
+		if (found <= LT2_BAKE_BOXES)
+			memcpy(boxes[found], one->box, sizeof(one->box));
+		found++;
 	}
+	memcpy(file_set, kept, sizeof(kept[0]) * made);
+	file_set_count = made;
+	file_set_made = bake.made;
+	if (held)
+		*held = keeping;
+	if (came)
+		*came = coming;
+	if (found)
+		xgpu_vulkan_lt2_bake_changed((const float (*)[2][3])boxes, found <= LT2_BAKE_BOXES ? found :
+			LT2_BAKE_BOXES + 1);
+	return found;
+}
+
+/* the still set compared with the bake's own once steady (lt2_bake_against),
+said where it differs */
+static void lt2_bake_differ(void)
+{
+	uint32_t had = file_set_count;
+	int held = 0, came = 0, found = lt2_bake_against(&held, &came);
+
 	bake.differ = 0;
 	if (!found)
+	{
+		if (held)
+			host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: the still set as the bake's, %d placed objects of it not "
+				"there yet held", held);
 		return;
-	host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: %s%d of the still set's %u differ%s from the bake's %u: baked again there",
-		found > LT2_BAKE_BOXES ? "more than " : "", found > LT2_BAKE_BOXES ? LT2_BAKE_BOXES : found, count,
-		found == 1 ? "s" : "", file_set_count);
-	xgpu_vulkan_lt2_bake_changed((const float (*)[2][3])boxes, found);
+	}
+	host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: %d of the still set differ%s from the bake's %u (%d come, %d gone; "
+		"%d placed objects of it not there held): baked again there", found, found == 1 ? "s" : "", had, came,
+		found - came, held);
 }
 
 /* ---------- dispatching */
@@ -1078,9 +1169,10 @@ static void lt2_bake_start(int list_mode)
 	what the scene's is compared with once steady, lt2_bake_differ) */
 	if (!list_mode)
 	{
-		baked_set_count = lt2_bake_set_now(baked_set);
+		baked_set_count = lt2_bake_set_held(baked_set);
 		memcpy(file_set, baked_set, sizeof(baked_set[0]) * baked_set_count);
 		file_set_count = baked_set_count;
+		file_set_made = bake.made;
 		bake.differ = 1;
 	}
 }
@@ -1604,24 +1696,21 @@ void xgpu_vulkan_lt2_bake_begin(struct xgpu_vulkan_lt2_frame *frame)
 	demoted one's place too; a set that changes before the bake begins
 	keeps it waiting) */
 	{
-		float still_boxes[LT2_BAKE_BOXES][2][3];
 		uint64_t before[2];
-		int changes;
 
 		memcpy(before, bake.still_set, sizeof(before));
-		/* (the set compared with the bake's own once steady, lt2_bake_differ,
-		not frame by frame meanwhile: a level's lists filling in as it loads) */
-		changes = xgpu_vulkan_rt_store_still(bake.still_set, still_boxes, LT2_BAKE_BOXES,
-			bake.state == LT2_BAKE_WAITING || bake.differ);
+		/* (the set's changes judged against what the bake holds, not the
+		frame before's (lt2_bake_against); and with the bake's own once
+		steady, lt2_bake_differ, not frame by frame meanwhile: a level's
+		lists filling in as it loads) */
+		(void)xgpu_vulkan_rt_store_still(bake.still_set, NULL, 0, 1);
 		if (memcmp(before, bake.still_set, sizeof(before)))
-			bake.steady = 0.0f;
-		if (changes > LT2_BAKE_BOXES)
 		{
-			if (bake.state == LT2_BAKE_BAKING || bake.state == LT2_BAKE_WHOLE)
-				bake.boxes_all = 1;
+			bake.steady = 0.0f;
+			if (!bake.differ && (bake.state == LT2_BAKE_STARTING || bake.state == LT2_BAKE_BAKING ||
+				bake.state == LT2_BAKE_WHOLE))
+				(void)lt2_bake_against(NULL, NULL);
 		}
-		else if (changes > 0)
-			xgpu_vulkan_lt2_bake_changed((const float (*)[2][3])still_boxes, changes);
 	}
 	/* (a frame's time at most a tenth of a second: a load's long frames
 	are not seconds the scene's lists had to fill in) */
@@ -1766,6 +1855,7 @@ void xgpu_vulkan_lt2_still_draw(struct xgpu_vulkan_lt2_frame *frame)
 				bake.list_mode = 0;
 				memcpy(file_set, read_set, sizeof(read_set[0]) * read_set_count);
 				file_set_count = read_set_count;
+				file_set_made = bake.made;
 				bake.differ = 1;
 			}
 			xgpu_vulkan_lt2_set_image(frame, LT2_IMAGE_OWN_STILL, NULL);

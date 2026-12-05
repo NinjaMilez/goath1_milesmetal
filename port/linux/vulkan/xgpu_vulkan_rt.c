@@ -2840,7 +2840,9 @@ int xgpu_vulkan_rt_store_still(uint64_t hash[2], float (*boxes)[2][3], int most,
 		reach = 3.0f * mesh->radius * scale + 2.0f;
 		if (!isfinite(reach))
 			continue;
-		now[count].signature = signature[0] ^ (signature[1] << 1);
+		/* (its lowest bit 1 for a placed object's held instance: lt2's bake
+		keeps one it has baked whether it stands now or not, lt2_bake_against) */
+		now[count].signature = ((signature[0] ^ (signature[1] << 1)) & ~1ull) | (held ? 1ull : 0ull);
 		for (axis = 0; axis < 3; axis++)
 		{
 			now[count].box[0][axis] = centre[axis] - reach;
