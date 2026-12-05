@@ -285,29 +285,7 @@ struct stream_pipeline
 	and the run of registers from the first of them to the last */
 	uint64_t constants_read[3], constants_run[3];
 	uint8_t constants_first, constants_end;
-	/* its shaders' definition's number among the entries' (0 none yet):
-	the variants it was made in before are kept by it (variant_keep) */
-	uint32_t serial;
 };
-
-/* An entry's shaders are made for one variant. A pipeline drawn in two
-(a world pipeline's draws whose vertices differ in their integer inputs,
-one view with the light-transport pass and one without) made its shaders
-again each time the variant changed: a world pipeline's draws then waited
-for them every frame, its stand-in drawn and the miss logged again and
-again (27 times running in one playtest). The variants an entry was made in
-are kept here, by its address and serial, and taken back as they are drawn
-again, their pipelines being the backend's already. */
-#define VARIANTS_KEPT 4096
-
-struct kept_variant
-{
-	const struct stream_pipeline *owner;
-	struct stream_pipeline entry;
-};
-
-static struct kept_variant *variants_kept;
-static uint32_t variant_serial;
 
 struct program_entry
 {
@@ -1989,8 +1967,6 @@ static void stream_pipeline_define(void *context, const struct xgpu_stream_pipel
 	if (record->id && record->id < XGPU_STREAM_PIPELINES)
 	{
 		stream.pipelines[record->id].state = XGPU_STREAM_PIPELINE_UNKNOWN;
-		/* (its variants kept before are another pipeline's) */
-		stream.pipelines[record->id].serial = 0;
 		stream.stand_ins[record->id] = 0;
 	}
 	if (record->id == stream.pipeline_id)
@@ -2261,67 +2237,6 @@ static void lt_light_report(const struct xgpu_pixel_program *pixel, uint64_t has
 		(unsigned)pixel->hdr, words);
 }
 
-static struct kept_variant *variant_slot(const struct stream_pipeline *owner, const struct variant *variant)
-{
-	uint64_t hash = (uint64_t)(uintptr_t)owner * 0x9e3779b97f4a7c15ull;
-	const unsigned char *bytes = (const unsigned char *)variant;
-	size_t index;
-
-	for (index = 0; index < sizeof(*variant); index++)
-		hash = (hash ^ bytes[index]) * 0x100000001b3ull;
-	if (!variants_kept && !(variants_kept = calloc(VARIANTS_KEPT, sizeof(*variants_kept))))
-		return NULL;
-	return &variants_kept[(hash >> 20) % VARIANTS_KEPT];
-}
-
-/* the entry's shaders, made, kept for its variant */
-static void variant_keep(struct stream_pipeline *entry)
-{
-	struct kept_variant *slot;
-
-	if (entry->state != XGPU_STREAM_PIPELINE_MADE)
-		return;
-	if (!entry->serial)
-		entry->serial = ++variant_serial ? variant_serial : ++variant_serial;
-	slot = variant_slot(entry, &entry->variant);
-	if (!slot)
-		return;
-	slot->owner = entry;
-	slot->entry = *entry;
-}
-
-/* the entry's shaders for variant taken back where they were made before
-for its definition; FALSE where they were not (or were let go of) */
-static int variant_take(struct stream_pipeline *entry, const struct variant *variant)
-{
-	struct kept_variant *slot;
-
-	if (!entry->serial || !(slot = variant_slot(entry, variant)) || slot->owner != entry ||
-		slot->entry.serial != entry->serial || slot->entry.state != XGPU_STREAM_PIPELINE_MADE ||
-		memcmp(&slot->entry.variant, variant, sizeof(*variant)))
-		return 0;
-	*entry = slot->entry;
-	return 1;
-}
-
-/* the entry in variant where it was made in it before (the one it has
-kept); FALSE where it was not */
-static int variant_swap(struct stream_pipeline *entry, const struct variant *variant)
-{
-	if (entry->state != XGPU_STREAM_PIPELINE_MADE || !memcmp(&entry->variant, variant, sizeof(*variant)))
-		return entry->state == XGPU_STREAM_PIPELINE_MADE;
-	if (!entry->serial)
-		return 0;
-	{
-		struct stream_pipeline before = *entry;
-
-		if (!variant_take(entry, variant))
-			return 0;
-		variant_keep(&before);
-	}
-	return 1;
-}
-
 /* a pipeline's shaders for a variant: made if the pipeline has none for it;
 0 if they cannot be */
 static int pipeline_shaders(struct stream_pipeline *entry, const struct xgpu_stream_pipeline_define *definition,
@@ -2347,10 +2262,6 @@ static int pipeline_shaders(struct stream_pipeline *entry, const struct xgpu_str
 	programs looked for only where its shaders are made) */
 	if (entry->state == XGPU_STREAM_PIPELINE_MADE && !memcmp(&entry->variant, variant, sizeof(*variant)))
 		return 1;
-	/* (made in it before: taken back; the variant it has kept) */
-	if (variant_swap(entry, variant))
-		return 1;
-	variant_keep(entry);
 	program_record = program_find(stream.programs, hash);
 	lighting_record = program_find(stream.lightings, hash);
 	if (entry->state == XGPU_STREAM_PIPELINE_FAILED || !program_record)
@@ -3403,10 +3314,6 @@ static int draw_pipeline(const struct draw_input *input, int apart)
 	/* (the material check's classic: the classic renderer's shaders) */
 	if (material.check_drawing)
 		variant.light_transport = 0;
-	/* (a world pipeline's variant made before: taken back, not waited for) */
-	if (apart && !(motion_writes && memcmp(&motion.definitions[stream.pipeline_id], stream.definition,
-		sizeof(*stream.definition))))
-		(void)variant_swap(entry, &variant);
 	if (apart && (entry->state != XGPU_STREAM_PIPELINE_MADE || memcmp(&entry->variant, &variant, sizeof(variant)) ||
 		(motion_writes && memcmp(&motion.definitions[stream.pipeline_id], stream.definition, sizeof(*stream.definition)))))
 		return 0;
@@ -7582,8 +7489,6 @@ static void prepass_draw(const struct draw_input *input)
 	}
 	variant_current(&twin.key, &variant);
 	variant.integer_attributes = twin.key.immediate ? 0 : input->integers;
-	/* (a variant made before: taken back, no miss) */
-	(void)variant_swap(entry, &variant);
 	if (entry->state != XGPU_STREAM_PIPELINE_MADE || memcmp(&entry->variant, &variant, sizeof(variant)))
 	{
 		/* (the replay, the ray-traced lighting: every twin made as it is first drawn,
@@ -7601,6 +7506,8 @@ static void prepass_draw(const struct draw_input *input)
 				shaders_missed("a twin's", &twin);
 			prepass.twins_made++;
 		}
+		if (entry->state == XGPU_STREAM_PIPELINE_MADE)
+			entry->state = XGPU_STREAM_PIPELINE_UNKNOWN;
 		prepass.motion_making = motion;
 		made = pipeline_shaders(entry, &prepass.definitions[id], &variant);
 		prepass.motion_making = 0;
