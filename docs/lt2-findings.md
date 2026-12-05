@@ -1132,3 +1132,21 @@ the water, not the water. With the fog's volume unlit (`HALO_LT2_VOLUME_LIT=0`) 
 band -0.78, so about half of it is the lit fog's light under the surface (lane V: e0 there against e0_sky). With the
 refraction read straight (classic's geometry), the near water is -0.57 and the band -0.93: the bend shows other floor
 than classic does. The rest (about 0.3 to 0.5 stops) is the floor's own light or the fog's linear blend, not traced.
+
+### The rocks' bands (2026-12-05)
+
+b30's beach rocks repeated as horizontal bands into the water behind them, scoped and unscoped (F8 reports
+2026-12-03_23.14.24, 23.15.15, 2026-12-04_23.06.32; reproduced at the report's camera, `debug_camera_set
+"-61.311 -22.567 3.166 260.7 -2.9 0"`). The refraction put its bent point by the straight ray's length or depth and
+read the screen there if the surface drawn at that pixel was under the water's plane at all. b30's floor rises
+toward the beach, so the straight ray toward a deep, far point meets the shallows and the rocks much nearer the eye:
+the far water was read from the shallows (the surf streaked through it), and where the point fell on a rock the bend
+was stepped back to 3/4, 1/2 or 1/4 of itself, the rock's outline drawn again at each step. The bent ray is now
+marched against the depth copy (8 doubling steps, 5 halvings) and the screen read where it first goes behind the
+copy's surface; where that surface stands out of the water, or nothing is behind the pixel, the pixel's own texel.
+The quick set and b30_beach are unchanged to 0.01 stops.
+
+Left: above each rock a faint column where the march meets the rock and reads the pixel's own texel, the far floor,
+beside columns that read the floor just under the surface. With the fog's volume unlit (`HALO_LT2_VOLUME_LIT=0`) the
+two are the same colour and the columns vanish: it is lane V's lit fog under the water, which makes the far floor
+lavender and the near floor teal (classic's is one teal).
