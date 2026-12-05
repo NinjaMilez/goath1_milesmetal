@@ -62,8 +62,8 @@ layout(set = 1, binding = 2) uniform sampler2D specular_albedo;
 layout(set = 1, binding = 3) uniform sampler2D emission;
 layout(set = 1, binding = 4) uniform usampler2D inputs;
 // (binding 5 the models' fog, no longer read as fog: at an environment shader's pixel the specular pass's albedo, a
-// -1 its mark; at a model's its still light, classic's v0, a -2 less the ambient's share; lt/material_draw.frag; read
-// with lt2 alone, sizes.y; the decals' light)
+// -1 its mark; at a model's its still light, classic's v0, a -2; lt/material_draw.frag; read with lt2 alone, sizes.y;
+// the decals' light)
 layout(set = 1, binding = 5) uniform sampler2D specular_pass_albedo;
 layout(set = 1, binding = 6) uniform sampler2D decals;
 // (the occlusion's set: the light grid, xgpu_vulkan.h's XGPU_VULKAN_BINDING_LT_GRID; a 1x1 stand-in where none)
@@ -216,15 +216,15 @@ void main()
         vec3 highlight = lt2_highlight_unpack(diffuse_light.a), albedo_s = max(specular_pass.rgb, vec3(0.0));
         // (a model's pixel: its still light as classic lights it, in Halo's gamma, in the specular pass's albedo's
         // place (lt/material_draw.frag's model_still_light, its a MODEL_STILL_MARK less the ambient's share f of it):
-        // classic's v0 times its texture, g(A) v0. Its ambient, the light from every side, by the share of it the
-        // objects about it leave (lt2_final's, lane G's occlusion by their proxies, in the highlight's place: a model
-        // has no specular pass); its other terms, from a direction, as classic has them: v0 ((1 - f) + f s))
+        // classic's v0 times its texture, g(A) v0, by R, lt2's light at the pixel over lt2's light at the points the
+        // game sampled the object's lighting at (lane G's, the highlight's r, in its place: a model has no specular
+        // pass): what reaches the pixel that did not reach them, a moving object's shadow on it; 1 where nothing
+        // blocks. R taken to Halo's gamma as v0 is: a light R times brighter, R^(1 / 2.2) there. Lane G's occlusion by
+        // the objects' proxies is not taken on top: R holds the objects' sun shadows, and the light from every side
+        // was classic's (by it, b30's marines and a10's crewman 0.4 to 0.8 stops under classic; without it 0.1 to 0.4)
         bool model_still = specular_pass.a < MODEL_STILL_BELOW;
         if (model_still)
-        {
-            float ambient = clamp(-2.0 - specular_pass.a, 0.0, 1.0);
-            halo += halo_gamma(albedo.rgb) * albedo_s * mix(1.0, clamp(highlight.g, 0.0, 1.0), ambient);
-        }
+            halo += halo_gamma(albedo.rgb) * albedo_s * pow(clamp(highlight.r, 0.0, 4.0), 1.0 / 2.2);
         else if (specular_pass.a < 0.0)
             halo += halo_gamma(highlight * albedo_s);
         // (HALO_LT2_HIGHLIGHT_VIEW, sizes.z: 1 the highlight times the specular pass's albedo alone, 2 that albedo
@@ -232,7 +232,8 @@ void main()
         // pass's albedo (not an environment shader's pixel: its a not -1))
         if (pass.sizes.z != 0)
         {
-            vec3 shown = specular_pass.a >= 0.0 || model_still ? vec3(0.0) : pass.sizes.z == 1 ? highlight * albedo_s :
+            vec3 shown = pass.sizes.z == 4 ? (model_still ? vec3(0.5 * highlight.r, highlight.g, 0.0) : vec3(0.0)) :
+                specular_pass.a >= 0.0 || model_still ? vec3(0.0) : pass.sizes.z == 1 ? highlight * albedo_s :
                 pass.sizes.z == 2 ? 10.0 * albedo_s : highlight;
             result = vec4(pow(max(shown, vec3(0.0)), vec3(1.0 / 2.2)), 1.0);
             return;

@@ -11,10 +11,67 @@
 #include "lt2_movers.glsl"
 #include "lt2_movers_occlusion.glsl"
 #include "lt2_lights.glsl"
+#include "lt2_vis.glsl"
 
 layout(local_size_x = 8, local_size_y = 8) in;
 
 #include "lt2_movers_shapes.glsl"
+
+// a point of a surface moved off it along n by its position's floating-point error (Waechter and Binder, Ray Tracing
+// Gems chapter 6: lt/lt2_direct.glsl's lt2_offset_ray, copied)
+vec3 lt2_owner_offset_ray(vec3 p, vec3 n)
+{
+    const float origin = 1.0 / 32.0, float_scale = 1.0 / 65536.0, int_scale = 256.0;
+    ivec3 of_i = ivec3(int_scale * n);
+    vec3 p_i = intBitsToFloat(floatBitsToInt(p) + ivec3(mix(vec3(of_i), vec3(-of_i), lessThan(p, vec3(0.0)))));
+    return vec3(abs(p.x) < origin ? p.x + float_scale * n.x : p_i.x, abs(p.y) < origin ? p.y + float_scale * n.y : p_i.y,
+        abs(p.z) < origin ? p.z + float_scale * n.z : p_i.z);
+}
+
+// a model's pixel's sun rays' start, on the side of its surface toward d: on the ray-traced scene's own triangle (the
+// vis's: the drawn depth's point is not on it, by the raster's and the BLAS's precision), lifted onto the curved surface
+// its corners' normals make (Hanika's shadow terminator: lt/lt2_direct.glsl's lt2_receiver_smooth, the same rule), then
+// off it by its floating-point error (lt2_owner_offset_ray). False where the vis has no triangle there: p then
+bool lt2_owner_ray_start(ivec2 pixel, vec3 p, vec3 d, out vec3 start)
+{
+    start = p;
+    Lt2Vis v = lt2_vis_read(pixel);
+    uvec3 index;
+    uint attributes, positions, skinned;
+    if (v.kind == LT2_VIS_KIND_NONE || !lt2_vis_corners(v, index, attributes, positions, skinned))
+        return false;
+    mat4x3 to_world = lt2_vis_to_world(v.instance);
+    vec3 c[3], vn[3];
+    // (a skinned object's corners and normals as posed, as its structure was refit: lt/hit_skinned.glsl)
+    for (int k = 0; k < 3; k++)
+    {
+        c[k] = to_world * vec4(lt2_vis_position(skinned, positions, index[k]), 1.0);
+        vn[k] = normalize(mat3(to_world) * hit_skinned_normal(skinned, attributes, index[k]));
+    }
+    vec3 e1 = c[1] - c[0], e2 = c[2] - c[0], face = cross(e1, e2);
+    float area = dot(face, face);
+    if (!(area > 1.0e-12))
+        return false;
+    vec3 out_ = (dot(face, d) < 0.0 ? -face : face) * inversesqrt(area);
+    // (p onto the triangle's plane, its barycentrics clamped to it)
+    vec3 on = p - dot(p - c[0], out_) * out_, w = on - c[0];
+    float d11 = dot(e1, e1), d12 = dot(e1, e2), d22 = dot(e2, e2), dw1 = dot(w, e1), dw2 = dot(w, e2);
+    float denominator = d11 * d22 - d12 * d12;
+    if (!(abs(denominator) > 0.0))
+        return false;
+    float b1 = (d22 * dw1 - d12 * dw2) / denominator, b2 = (d11 * dw2 - d12 * dw1) / denominator;
+    vec3 b = clamp(vec3(1.0 - b1 - b2, b1, b2), 0.0, 1.0);
+    b /= max(b.x + b.y + b.z, 1.0e-6);
+    vec3 flat_ = b.x * c[0] + b.y * c[1] + b.z * c[2], smooth_ = vec3(0.0);
+    for (int k = 0; k < 3; k++)
+    {
+        vec3 n = dot(vn[k], out_) < 0.0 ? -vn[k] : vn[k];
+        smooth_ += b[k] * (flat_ - min(dot(flat_ - c[k], n), 0.0) * n);
+    }
+    vec3 at = dot(smooth_ - flat_, out_) > 0.0 && !any(isnan(smooth_)) ? smooth_ : flat_;
+    start = lt2_owner_offset_ray(at, out_);
+    return true;
+}
 
 // a leaf's (a two-sided model shader's card's) light through it against the light it reflects: green leaves let
 // through about 0.7 of what they reflect (reflectance about 0.10, transmittance about 0.07 at 550 nm, the PROSPECT
@@ -388,5 +445,29 @@ void main()
     if (pass.lane[LT2_LANE_MOVERS].z >= 14u && pass.lane[LT2_LANE_MOVERS].z <= 16u && kind == LT2_VIS_KIND_STRUCTURE)
         result.a = pass.lane[LT2_LANE_MOVERS].z == 14u ? open : pass.lane[LT2_LANE_MOVERS].z == 15u ? left : share;
 #endif
+    // (a model's pixel whose draw gave its material, which classic's v0 lights (lt2_final.comp's classic_still): rgb
+    // R, its light over its lighting points' (lt2_movers_shapes.glsl), a as above. Its rays start on the ray-traced
+    // scene's own triangle there (lt2_owner_ray_start). Its own body is left out of them: on b30's beach the drawn
+    // point of a biped or a Warthog lies 0.05 units and more off its instance's triangle under the pixel (the posed
+    // instance is not the pose drawn), and with its own body in, the player and a landed Pelican met their own
+    // instances from their sunlit sides (R 0); so a model does not shade itself here. The weapon in hand: the
+    // player's lighting, 1)
+    if (inside && kind != LT2_VIS_KIND_STRUCTURE && kind != LT2_VIS_KIND_NONE &&
+        (lt2_fetch_uint(LT2_IMAGE_GUIDES, pixel).z & 0x8000u) != 0u)
+    {
+        float there = kind == LT2_VIS_KIND_FIRST_PERSON ? 0.0 : lt2_owner_light(int(own_slot));
+        float ratio = 1.0;
+        if (there > 0.0)
+        {
+            vec3 toward = lt2_sun_count() > 0 ? normalize(lt2_sun(0).axis.xyz) : vec3(0.0, 0.0, 1.0);
+            float distance = length(p - pass.camera[0].xyz);
+            vec3 start;
+            if (!lt2_owner_ray_start(pixel, p, toward, start))
+                start = p + (dot(n, toward) >= 0.0 ? n : -n) * (0.01 + 0.002 * distance);
+            ratio = lt2_owner_light_ratio(lt2_owner_light_measure(p, start - p, LT2_LIGHT_MASK_SUN, owner, 0u, 0.0),
+                there);
+        }
+        result.rgb = vec3(ratio);
+    }
     imageStore(lt2_float_out[LT2_IMAGE_MOVERS], pixel, result);
 }

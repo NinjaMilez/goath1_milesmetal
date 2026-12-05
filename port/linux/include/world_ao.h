@@ -320,6 +320,10 @@ grid (world_ao_grid). count < 0: none (the window draws as without it,
 from here on) */
 void halo_world_ao_window(float const field[2][4], float const parameters[2][4], float const (*proxies)[3][4],
 	int count, float const grid[2][4], unsigned int const (*cells)[4]);
+/* the next window's owner slots' lighting points (by slot, owners of them:
+world_scene_lighting_samples'), which the ray-traced lighting measures its
+own light at (xgpu_stream.h's struct xgpu_world_ao_block's lighting) */
+void halo_world_ao_lighting(float const (*points)[5][4], int owners);
 /* the object drawn next: its slot among the window's proxies' owners
 (WORLD_AO_OWNER_NONE: none, the structure; WORLD_AO_OWNER_UNLIT: drawn
 without the occlusion), its reference, the field's occlusion at its

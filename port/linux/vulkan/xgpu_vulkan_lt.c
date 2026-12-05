@@ -616,7 +616,8 @@ int xgpu_vulkan_lt_compose(struct xgpu_vulkan_image *into, uint8_t format, const
 	specular pass's albedo, lt/compose.frag) */
 	params.sizes[1] = 1;
 	/* (HALO_LT2_HIGHLIGHT_VIEW, checking: 1 the lights' highlight
-	times the specular pass's albedo alone, 2 that albedo, 3 the highlight,
+	times the specular pass's albedo alone, 2 that albedo, 3 the highlight;
+	4 at a model's pixel its R over 2 (red) and the objects' share (green),
 	in the compose's place: lt/compose.frag) */
 	{
 		static unsigned seen;
@@ -627,7 +628,7 @@ int xgpu_vulkan_lt_compose(struct xgpu_vulkan_image *into, uint8_t format, const
 			const char *given = getenv("HALO_LT2_HIGHLIGHT_VIEW");
 
 			view = given ? atoi(given) : 0;
-			if (view < 0 || view > 3)
+			if (view < 0 || view > 4)
 				view = 0;
 		}
 		params.sizes[2] = view;
