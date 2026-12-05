@@ -938,7 +938,8 @@ layouts"). With no controller connected the rows show their words and nothing ca
 
 `screens/goat_settings.xml` takes the place of Settings' first tab (`video_settings_screen`) while
 `display.goat_menus` is on (with `display.menu_engine` "new"; off, Settings keeps its own tabs and pages). It is
-one screen of seven tabs (DISPLAY, GRAPHICS, AUDIO, CONTROLS, GAMEPLAY, ACCESS, SYSTEM), and HELP, each the rows of some of
+one screen of seven tabs (DISPLAY, GRAPHICS, AUDIO, CONTROLS, GAMEPLAY, ACCESS, SYSTEM), VR (the VR build's Settings' VR page,
+shown only while the game plays in the headset: `goat.vr`) and HELP, each the rows of some of
 Settings' pages under their sections' headings (the row source `goat.rows`). The tabs are the model's `goat/*`
 screens (`model/goat_settings.xml`, written by `tools/port_settings.py`'s `GOAT_TABS`): each row is a `ref` to a
 row of `model/settings.xml`, so its label, help, choices, slider and conditions are that page's own, and a row

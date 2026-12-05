@@ -742,14 +742,15 @@ def test_goat_help():
 
 def test_goat_access_tab():
     """GOAT Settings' ACCESS tab, between GAMEPLAY and SYSTEM as the tab bar
-    has it: SUBTITLES and VISION, each row once, none of them left on AUDIO
+    has it: SUBTITLES, VISION and MOTION, each row once, none of them left on AUDIO
     (negative control: AUDIO keeps its own SOUND ENGINE)"""
     tabs = {tab: dict(port_settings.goat_tab_rows(sections)) for tab, sections, _ in port_settings.GOAT_TABS}
     order = [tab for tab, _, _ in port_settings.GOAT_TABS]
     assert order.index("ACCESS") == order.index("GAMEPLAY") + 1 == order.index("SYSTEM") - 1
-    assert list(tabs["ACCESS"]) == ["SUBTITLES", "VISION"]
+    assert list(tabs["ACCESS"]) == ["SUBTITLES", "VISION", "MOTION"]
     access = {key for rows in tabs["ACCESS"].values() for _, key, _ in rows}
-    assert access == {"subtitles", "subtitles_language", "subtitles_plate", "color_filter", "color_filter_strength"}
+    assert access == {"subtitles", "subtitles_language", "subtitles_plate", "color_filter", "color_filter_strength",
+                      "menu_fade"}
     audio = {key for rows in tabs["AUDIO"].values() for _, key, _ in rows}
     assert not access & audio and "SOUND ENGINE" in tabs["AUDIO"]
 
@@ -862,8 +863,8 @@ def _goat_group_problems(screen, tab="GRAPHICS"):
 
 
 def test_goat_section_groups():
-    """GRAPHICS's ADVANCED GRAPHICS and PERFORMANCE TOOLS are sub-pages as pre-PR's (DETAIL, LIGHTING, MOTION;
-    TIMINGS, BENCHMARK); no other tab has a section inside; negative controls: the page not a page, a section moved
+    """GRAPHICS's ADVANCED GRAPHICS and PERFORMANCE TOOLS are sub-pages as pre-PR's (DETAIL, LIGHTING, MOTION,
+    LOADING; TIMINGS, BENCHMARK), VR's HANDLING and HUD AND VISOR; no other tab has a section inside; negative controls: the page not a page, a section moved
     out, one not inside, and another section inside"""
     model = ElementTree.fromstring("".join(port_settings._model_goat()[1:]))
     screens = {screen.get("tab"): [(section.get("title"), section.get("page"), section.get("inside"))
@@ -871,7 +872,7 @@ def test_goat_section_groups():
     graphics = screens["GRAPHICS"]
     assert _goat_group_problems(graphics) == []
     assert [title for title, _, _ in graphics] == ["QUALITY", "ADVANCED GRAPHICS", "DETAIL", "LIGHTING", "MOTION",
-                                                   "PERFORMANCE", "PERFORMANCE TOOLS", "TIMINGS", "BENCHMARK"]
+                                                   "LOADING", "PERFORMANCE", "PERFORMANCE TOOLS", "TIMINGS", "BENCHMARK"]
     controls = screens["CONTROLS"]
     assert _goat_group_problems(controls, "CONTROLS") == []
     # (CONTROLS's, P44: pre-PR's KEY BINDINGS, BUTTON MAPPING, STICK TUNING, GYRO AIM and CONTROLLERS sub-pages)
@@ -879,7 +880,10 @@ def test_goat_section_groups():
                                                                        "STICK TUNING", "GYRO AIM", "CONTROLLERS"]
     flat_controls = [(title, None if title == "GYRO AIM" else page, inside) for title, page, inside in controls]
     assert _goat_group_problems(flat_controls, "CONTROLS") == ["GYRO AIM not a page"]
-    assert all(inside is None for tab, sections in screens.items() if tab not in ("GRAPHICS", "CONTROLS")
+    vr = screens["VR"]
+    assert _goat_group_problems(vr, "VR") == []
+    assert [title for title, page, _ in vr if page == "true"] == ["HANDLING", "HUD AND VISOR"]
+    assert all(inside is None for tab, sections in screens.items() if tab not in ("GRAPHICS", "CONTROLS", "VR")
                for _, _, inside in sections)
     flat = [(title, None if title == "ADVANCED GRAPHICS" else page, inside) for title, page, inside in graphics]
     assert _goat_group_problems(flat) == ["ADVANCED GRAPHICS not a page"]
@@ -911,6 +915,100 @@ def test_goat_tabs():
         assert all(row.get("open") in names for row in tab.iter("row")), tab.get("tab")
     committed = Path(__file__).resolve().parent.parent / "port/assets/menus" / port_settings.GOAT_MODEL_FILE
     assert committed.read_text().splitlines() == files[port_settings.GOAT_MODEL_FILE][:-1]
+
+# (#1731 C4: the rows pre-PR Settings placed that GOAT Settings' tabs lacked: each on its tab's section, once)
+GOAT_PLACED = {
+    "alpha_coverage": ("GRAPHICS", "DETAIL"), "smooth_lightmaps": ("GRAPHICS", "LIGHTING"),
+    "prepare_shaders": ("GRAPHICS", "LOADING"), "doppler": ("AUDIO", "SOUND ENGINE"),
+    "buffer_frames": ("AUDIO", "SOUND ENGINE"), "touch_controls": ("CONTROLS", "TOUCH"),
+    "touch_captions": ("CONTROLS", "TOUCH"), "touch_aim_assist": ("CONTROLS", "TOUCH"),
+    "playstation_kernel_driver": ("CONTROLS", "DEVICES"), "hide_hud": ("GAMEPLAY", "HUD"),
+    "unlock_all_levels": ("GAMEPLAY", "LEVELS"), "demo_record": ("GAMEPLAY", "REPLAYS"),
+    "keep_count": ("GAMEPLAY", "REPLAYS"), "keep_megabytes": ("GAMEPLAY", "REPLAYS"),
+    "clip_seconds": ("GAMEPLAY", "REPLAYS"), "menu_fade": ("ACCESS", "MOTION"),
+    "game_language": ("SYSTEM", "LANGUAGE"), "menus": ("SYSTEM", "MENUS"), "menu_pictures": ("SYSTEM", "MENUS"),
+    "custom_edition": ("SYSTEM", "MAPS AND MODS"), "console_log": ("SYSTEM", "CONSOLE"),
+}
+
+
+def _goat_placed_problems(goat_tabs, placed):
+    """what keeps each placed row from its tab's section, once across the tabs, and GOAT-only (the stock pages
+    as they were: goat_only)"""
+    where = {}
+    for tab, sections, _ in goat_tabs:
+        for title, rows in port_settings.goat_tab_rows(sections):
+            for _, key, _ in rows:
+                where.setdefault(key, []).append((tab, title))
+    problems = [f"{key} on {where.get(key)}, not {[spot]}" for key, spot in placed.items()
+                if where.get(key) != [spot]]
+    return problems + [f"{key} not GOAT-only" for key in placed if not port_settings.goat_only(key)]
+
+
+def test_goat_placed_rows():
+    """#1731 C4: each row placed is on its GOAT tab's section once and GOAT-only; negative controls: a row left
+    off its tab, one on two tabs, and one shown on the stock pages are each caught"""
+    assert _goat_placed_problems(port_settings.GOAT_TABS, GOAT_PLACED) == []
+    dropped = [(tab, [(title, [row for row in rows if row[1] != "doppler"] if isinstance(rows, list) else rows)
+                      for title, rows in sections], links) for tab, sections, links in port_settings.GOAT_TABS]
+    assert _goat_placed_problems(dropped, GOAT_PLACED) == ["doppler on None, not [('AUDIO', 'SOUND ENGINE')]"]
+    twice = port_settings.GOAT_TABS + [("EXTRA", [("REPLAYS", [("interface_settings/streaming", "clip_seconds")])], [])]
+    assert len(_goat_placed_problems(twice, GOAT_PLACED)) == 1
+    assert _goat_placed_problems(port_settings.GOAT_TABS, {"sensitivity": ("CONTROLS", "MOUSE")})[-1] == \
+        "sensitivity not GOAT-only"
+
+
+def _goat_vr_problems(goat_tabs, pages, row_when):
+    """what keeps GOAT Settings' VR tab (#1731 C1) from being the VR page's rows alone, after SYSTEM: each of
+    them the VR build's (platform "vr": shown only in the headset) and GOAT-only"""
+    order = [tab for tab, _, _ in goat_tabs]
+    problems = [] if "VR" in order and order.index("VR") == order.index("SYSTEM") + 1 else ["VR not after SYSTEM"]
+    tab = dict((name, sections) for name, sections, _ in goat_tabs).get("VR", [])
+    shown = {key for _, rows in port_settings.goat_tab_rows(tab) for _, key, _ in rows}
+    rows = [entry for entry in pages[port_settings.VR_SETTINGS[0]]["rows"] if entry[0] != SECTION]
+    if shown != {_key(entry) for entry in rows}:
+        problems.append("the VR tab is not the VR page's rows")
+    problems += [f"{entry[0]} not the VR build's" for entry in rows if entry[4] != "vr"]
+    problems += [f"{entry[0]} not GOAT-only" for entry in rows
+                 if not all("goat_menus" in term.split("+") for term in (row_when.get(_key(entry)) or "-").split())]
+    return problems
+
+
+def test_goat_vr_tab():
+    """#1731 C1: the VR tab after SYSTEM, the VR page's rows, each the VR build's and GOAT-only (the tab bar's
+    if="goat.vr" hides it out of the headset: tools/harness/tests/test_goat_vr_tab.py); negative controls: a row
+    on every build, one on the classic engine's pages, and the tab moved are each caught"""
+    pages, when = port_settings.PAGES, port_settings.SETTINGS_ROW_WHEN
+    assert _goat_vr_problems(port_settings.GOAT_TABS, pages, when) == []
+    vr = port_settings.VR_SETTINGS[0]
+    rows = list(pages[vr]["rows"])
+    at = next(index for index, entry in enumerate(rows) if entry[0] != SECTION)
+    rows[at] = rows[at][:4] + (None,) + rows[at][5:]
+    assert _goat_vr_problems(port_settings.GOAT_TABS, {**pages, vr: {**pages[vr], "rows": rows}}, when) == \
+        [f"{rows[at][0]} not the VR build's"]
+    loose = {**when, _key(rows[at]): "!vr"}
+    assert _goat_vr_problems(port_settings.GOAT_TABS, pages, loose) == [f"{rows[at][0]} not GOAT-only"]
+    moved = [entry for entry in port_settings.GOAT_TABS if entry[0] != "VR"]
+    moved.insert(1, next(entry for entry in port_settings.GOAT_TABS if entry[0] == "VR"))
+    assert _goat_vr_problems(moved, pages, when) == ["VR not after SYSTEM"]
+
+
+def _linux_term(functions):
+    """the "linux" condition term's body in settings_condition_term"""
+    body = function_body(functions, "settings_condition_term")
+    at = body.index('!strcmp(name, "linux")')
+    return body[at:body.index("}", at)]
+
+
+def test_linux_term():
+    """the "linux" term (input.playstation_kernel_driver's row: the kernel driver is Linux's) is true on a Linux
+    build alone, Android's not; negative control: a term with no Android guard is caught"""
+    functions = (Path(__file__).resolve().parent.parent / "port/linux/game/menu_functions.c").read_text()
+    term = _linux_term(functions)
+    assert "defined(__linux__)" in term and "!defined(HALO_ANDROID)" in term and "TRUE" in term and "FALSE" in term
+    loose = functions.replace(" && !defined(HALO_ANDROID) && !defined(__ANDROID__)", "", 1)
+    assert "!defined(HALO_ANDROID)" not in _linux_term(loose)
+    assert port_settings.SETTINGS_ROW_WHEN["playstation_kernel_driver"] == "linux+goat_menus"
+
 
 def test_restart_rows_say_so():
     """SETTINGS_RESTART is every setting a row's help says takes effect when

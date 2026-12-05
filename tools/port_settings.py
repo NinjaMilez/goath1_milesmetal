@@ -535,7 +535,7 @@ SEGMENTED_MOST = 3
 SEGMENT_PAD, SEGMENT_LEAST, SEGMENT_GAP, SEGMENT_HEIGHT = 8, 48, 4, 18
 SEGMENT_NOT = {"display.vrr", "display.resolution", "display.window_size", "display.refresh_rate",
                "audio.output_device", "audio.input_device", "display.benchmark_map", "display.gpu",
-               "display.monitor"}
+               "display.monitor", "vr.death_view", "vr.hands"}
 
 # ---------- the tall layout (the menu engine's: docs/menu_engine.md, "Deliberate differences")
 #
@@ -970,6 +970,150 @@ CREATE_PROFILE = ("CREATE PROFILE ›", None, None,
                   "Your name, color and controller layout are kept in a player profile. Make one to set them; the "
                   "rest of Settings works without one.", None, "create_profile", "port settings new profile")
 
+# (#1731's C4: the rows pre-PR Settings had for settings config.toml alone set before; each GOAT H1's menus' alone,
+# SETTINGS_ROW_WHEN) audio.buffer_frames's: automatic, or the frames the sound device takes at a time (48 kHz)
+AUDIO_BUFFERS = [("AUTO", "0")] + [(f"{frames} ({frames / 48:.0f} MS)", str(frames))
+                                   for frames in (128, 256, 512, 1024, 2048, 4096, 8192)]
+# demo.keep_count's, demo.keep_megabytes's and demo.clip_seconds's
+DEMO_COUNTS = [(str(count), str(count)) for count in (5, 10, 20, 50, 100)]
+DEMO_MEGABYTES = [("512 MB", "512")] + [(f"{size} GB", str(size * 1024)) for size in (1, 2, 4, 8, 16)]
+DEMO_CLIPS = [(f"{seconds} SECONDS", str(seconds)) for seconds in (10, 15, 30, 60, 120)]
+# game.language's: the language the game asks the Xbox for ("" English)
+GAME_LANGUAGES = [("ENGLISH", ""), ("JAPANESE", "ja"), ("GERMAN", "de"), ("FRENCH", "fr"), ("SPANISH", "es"),
+                  ("ITALIAN", "it")]
+
+# GOAT Settings' VR tab's page (#1731's C1, as pre-PR Settings' VR tab): every VR setting on one page, VR Setup's
+# rows by their settings and those config.toml alone set before, in pre-PR's sections; GOAT H1's menus' alone
+# (SETTINGS_ROW_WHEN) and in the headset alone (platform "vr"), the tab itself shown only there (goat_settings.inc's
+# goat.vr). A row's key is "vr_" and its setting's name, as one key may be another page's (audio.enabled's
+# "enabled"). vr.shoulders and vr.weapon_offset (three numbers each) and vr.vehicle_zoom (a list) stay
+# config.toml's.
+VR_SETTINGS = ("vr_settings", "vr_settings_screen")
+_VR_SETUP_ROWS = {row[1]: row for screen in VR_SCREENS.values() for row in screen["rows"] if row[1]}
+
+
+def _vr_row(label: str, setting: str, choices=None, help_text: str = None) -> tuple:
+    """a VR page's row: VR Setup's choices and help for its setting where it has a row, the help's line breaks
+    gone"""
+    stock = _VR_SETUP_ROWS.get(setting)
+    return (label, setting, stock[2] if choices is None else choices, " ".join((help_text or stock[3]).split()),
+            "vr", "vr_" + setting.split(".", 1)[1])
+
+
+VR_HUD_DEPTHS = Slider(-1, 2, 0.05, -1, 2, unit="m")
+VR_SETTINGS_ROWS = [
+    (SECTION, "HEADSET"),
+    _vr_row("VR MODE", "vr.enabled", ON_OFF, "Plays in the headset. Off plays flat, in the window. From the next "
+            "start."),
+    _vr_row("HEADSET RESOLUTION", "vr.resolution_scale"),
+    _vr_row("HEADSET REFRESH", "vr.refresh_rate"),
+    _vr_row("FOVEATION", "vr.foveation", [("EYE", "eye"), ("FIXED", "fixed"), ("OFF", "off")],
+            "Full detail where you look and less around it, which is faster. Eye follows your eyes where the headset "
+            "tracks them; Fixed keeps it in the middle of each eye's view. From the next start."),
+    _vr_row("FOVEATION INSET", "vr.foveation_inset", Slider(0.3, 0.8, 0.05, 0.3, 0.8),
+            "How much of each eye's view is drawn at full detail: smaller is faster. From the next start."),
+    (SECTION, "COMFORT"),
+    _vr_row("TURNING", "vr.turn"),
+    _vr_row("SNAP TURN ANGLE", "vr.snap_turn_angle"),
+    _vr_row("SMOOTH TURN SPEED", "vr.smooth_turn_speed"),
+    _vr_row("COMFORT VIGNETTE", "vr.comfort_vignette"),
+    _vr_row("PHYSICAL CROUCH", "vr.physical_crouch"),
+    _vr_row("VEHICLE VIEW", "vr.vehicle_view"),
+    _vr_row("DEATH VIEW", "vr.death_view"),
+    _vr_row("SEAT MOTION", "vr.seat_motion", [("STILL", "still"), ("BLINK", "blink"), ("FOLLOW HEAD", "head")],
+            "Getting in and out of a vehicle's seat in the first person: Still smooths the climb and keeps your eye "
+            "put in the seat; Blink jumps between places; Follow Head follows the seated body's head."),
+    _vr_row("HEAD IN WALL", "vr.head_in_wall", [("OFF", "off"), ("FADE", "fade")],
+            "Your head leaned into a wall or a pillar: Fade darkens the view until you step back; Off lets you see "
+            "through it."),
+    (SECTION, "BODY AND FIT"),
+    _vr_row("DOMINANT HAND", "vr.dominant_hand"),
+    _vr_row("PLAY POSITION", "vr.height"),
+    _vr_row("EYE HEIGHT", "vr.player_height"),
+    _vr_row("WORLD SCALE", "vr.world_scale"),
+    (SECTION, "HANDS AND AIM"),
+    _vr_row("HANDS", "vr.hands"),
+    _vr_row("AIM", "vr.aim"),
+    _vr_row("TWO-HANDED AIM", "vr.two_handed"),
+    _vr_row("AIM ASSIST", "vr.aim_assist"),
+    _vr_row("GAMEPAD VIEW", "vr.gamepad_view"),
+    _vr_row("SWAP STICKS", "vr.swap_sticks"),
+    (SECTION, "WEAPONS"),
+    _vr_row("SWING TO MELEE", "vr.melee_gesture"),
+    _vr_row("HOLSTERS", "vr.holsters"),
+    _vr_row("SCOPE VIEW", "vr.scope_view"),
+    _vr_row("SCOPES", "vr.scopes", ON_OFF,
+            "Aiming with the controller, zooming magnifies a view of its own and leaves the rest as it was. Off "
+            "uses the game's zoom, which magnifies nothing in the headset."),
+    _vr_row("SCOPE GUN", "vr.scope_gun", [("HIDDEN", "hidden"), ("GHOST", "ghost"), ("VISIBLE", "visible")],
+            "With the smart-link scope, how your weapon shows where it crosses the zoom's window: behind it, "
+            "faintly through it, or in front of it."),
+    _vr_row("RELOAD BY HAND", "vr.manual_reload"),
+    _vr_row("GRENADE THROW", "vr.grenade_throw", [("GESTURE", "gesture"), ("BOTH", "both"), ("BUTTON", "button")],
+            "Gesture: hold the left grip, draw your hand back, swing and let go. Button: the left trigger. Both: "
+            "either."),
+    _vr_row("RECOIL", "vr.recoil", Slider(0, 1, 0.05, 0, 1),
+            "How far the weapon in your hand kicks as it fires. Your aim and the shots stay where you point."),
+    _vr_row("WEAPON HAPTICS", "vr.weapon_haptics", Slider(0, 1, 0.05, 0, 1),
+            "How strongly the controllers feel each weapon firing, and the hits on you."),
+    _vr_row("GRAB WORLD", "vr.grab_world", ON_OFF,
+            "Reach down and grip to pick up a weapon; push a hand into a door's panel or a switch to press it. X "
+            "works either way."),
+    _vr_row("SMARTLINK SIZE", "vr.smartlink_size", Slider(30, 100, 5, 30, 100, whole=True, unit="°"),
+            "How wide the smart-link zoom's window is, in degrees of your view."),
+    _vr_row("SMARTLINK PLACE", "vr.smartlink_place", [("RETICLE", "reticle"), ("VISOR", "visor")],
+            "Where the smart-link zoom's window is: around the reticle, moving with your hand, or on your visor "
+            "where the HUD is."),
+    (SECTION, "VEHICLES"),
+    _vr_row("VEHICLE CLIMB", "vr.vehicle_climb", ON_OFF,
+            "Climb into and out of vehicles with your hands: grip a hold and pull. X works as ever."),
+    _vr_row("VEHICLE FLIP", "vr.vehicle_flip", [("LIFT", "lift"), ("BUTTON", "button"), ("BOTH", "both")],
+            "How an overturned vehicle is flipped: gripping low beside it with both hands and lifting, by X, or "
+            "either."),
+    _vr_row("GHOST STEERING", "vr.ghost_steering", [("HANDLEBARS", "handlebars"), ("LOOK", "look")],
+            "Handlebars: grip both handles and turn them, the guns aiming where they point. Look: it steers where "
+            "the right controller points."),
+    _vr_row("WARTHOG STEERING", "vr.warthog_steering", [("WHEEL", "wheel"), ("LOOK", "look")],
+            "Wheel: grip the wheel with both hands and turn it. Look: it steers where the right controller points."),
+    _vr_row("SCORPION VIEW", "vr.scorpion_view", [("FEED", "feed"), ("HATCH", "hatch"), ("INSIDE", "inside")],
+            "Driving a Scorpion in the first person: a cockpit with the world on a display all around you, standing "
+            "in the turret's hatch, or inside the hull at its vision blocks."),
+    (SECTION, "HUD"),
+    _vr_row("HUD", "vr.hud"),
+    _vr_row("HUD DISTANCE", "vr.hud_distance"),
+    _vr_row("HUD SIZE", "vr.hud_size"),
+    _vr_row("HUD DEPTH", "vr.hud_depth"),
+    _vr_row("HUD WRAP", "vr.hud_wrap"),
+    _vr_row("HUD LAG", "vr.hud_lag"),
+    _vr_row("HUD GLOW", "vr.hud_glow"),
+    _vr_row("HUD ON GLASS", "vr.hud_glass"),
+    _vr_row("HUD REACTS", "vr.hud_react"),
+    _vr_row("HUD DEPTH TRACKER", "vr.hud_depth_tracker", VR_HUD_DEPTHS,
+            "With the visor HUD, how far the motion tracker is from the HUD at depth 1X, in meters: less than 0 is "
+            "nearer."),
+    _vr_row("HUD DEPTH STATUS", "vr.hud_depth_status", VR_HUD_DEPTHS,
+            "With the visor HUD, how far the shields and health are from the HUD at depth 1X, in meters."),
+    _vr_row("HUD DEPTH WEAPON", "vr.hud_depth_weapon", VR_HUD_DEPTHS,
+            "With the visor HUD, how far the weapon, its ammunition and the grenades are from the HUD at depth 1X, "
+            "in meters."),
+    _vr_row("HUD DEPTH WORLD", "vr.hud_depth_world", VR_HUD_DEPTHS,
+            "With the visor HUD, how far the waypoints and the players' names are from the HUD at depth 1X, in "
+            "meters."),
+    _vr_row("HUD TRACKER TILT", "vr.hud_tracker_tilt", Slider(-45, 45, 5, -45, 45, whole=True, unit="°"),
+            "With the visor HUD in depth, how far the motion tracker tilts back."),
+    (SECTION, "VISOR"),
+    _vr_row("HELMET RIM", "vr.helmet_rim"),
+    _vr_row("RIM DEPTH", "vr.helmet_rim_depth"),
+    _vr_row("HELMET RIM REACH", "vr.helmet_rim_reach", Slider(0, 0.2, 0.01, 0, 0.2),
+            "How far in from the edges of your view the helmet's rim begins, a fraction of them."),
+    _vr_row("VISOR SHADE", "vr.visor_frame"),
+    _vr_row("SHIELD EFFECTS", "vr.visor_effects"),
+    _vr_row("SHIELD ENERGY", "vr.visor_energy"),
+    (SECTION, "MENUS"),
+    _vr_row("MENU DISTANCE", "vr.menu_distance"),
+    _vr_row("MENU WIDTH", "vr.menu_width"),
+]
+
 PAGES = {
     # ---- the tabs
     "video_settings": {
@@ -1138,6 +1282,14 @@ PAGES = {
             ("RESAMPLER", "audio.resampler", [("XBOX", "xbox"), ("CLEAN", "sinc"), ("CLASSIC", "linear")],
              "How sounds are converted to your speakers' rate. Xbox sounds as the Xbox did; Clean is clearer; "
              "Classic is brighter but harsher. Xbox and Classic cost a little less.", None),
+            # (audio.doppler and audio.buffer_frames: port/linux/src/dsound_sdl.c's; GOAT H1's menus' alone:
+            # SETTINGS_ROW_WHEN)
+            ("DOPPLER", "audio.doppler", ON_OFF,
+             "Shifts the pitch of sounds moving toward or away from you, as the Xbox did (a Banshee passing "
+             "by).|Off keeps their pitch.", None),
+            ("AUDIO BUFFER", "audio.buffer_frames", AUDIO_BUFFERS,
+             "How much sound the device takes at a time. Smaller is heard sooner; larger rides out stalls that "
+             "would cut the sound out.|Auto starts small and grows each time the sound runs dry.", "desktop"),
             # (audio.menu_sounds: source/interface/ui_widget.c's ui_play_audio_feedback_sound; the VOLUME
             # page has no room left)
             ("MENU SOUNDS", "audio.menu_sounds", ON_OFF,
@@ -1228,6 +1380,16 @@ PAGES = {
             # (display.menu_smooth_scroll: GOAT H1's menus' lists and tabs glide; theirs alone: SETTINGS_ROW_WHEN)
             ("SMOOTH SCROLLING", "display.menu_smooth_scroll", [("ON", "true"), ("OFF", "false")],
              "The lists and tabs glide as they scroll.|Off moves them at once, for less motion.", "computer"),
+            # (display.menus, display.menu_pictures and display.menu_fade: GOAT H1's menus' alone:
+            # SETTINGS_ROW_WHEN)
+            ("MENU STYLE", "display.menus", [("PC", "pc"), ("XBOX", "xbox")],
+             "The main menu: the PC version's, or the Xbox's.", None),
+            ("MENU PICTURES", "display.menu_pictures", ON_OFF,
+             "Draws the menus' pictures of the missions and multiplayer maps again, sharp, from your own maps, once "
+             "as the main menu first shows.|Off keeps the originals.", "desktop"),
+            ("MENU ANIMATIONS", "display.menu_fade", [("OFF", "false"), ("ON", "true")],
+             "Choosing a level fades the menus to black over a second before it loads, as on the Xbox.|Off loads "
+             "it at once.", None),
             ("KEY BINDINGS ›", None, _page_screen(*KEY_BINDINGS),
              "The keys and mouse buttons for each action, two for each.", None),
             ("BUTTON PROMPTS", "input.button_prompts",
@@ -1241,6 +1403,11 @@ PAGES = {
             # (VR Setup, the VR build's, while it plays in the headset)
             ("VR SETUP ›", None, VR_CONTROLS,
              "Your hands, aiming, turning, your height, the HUD and the menus in VR.", "vr"),
+            # (every VR setting on one page, GOAT Settings' VR tab's: VR_SETTINGS; GOAT H1's menus' alone:
+            # SETTINGS_ROW_WHEN)
+            ("VR SETTINGS ›", None, _page_screen(*VR_SETTINGS),
+             "The headset, comfort, your body and hands, weapons, vehicles, the HUD, the visor and the menus in VR.",
+             "vr", "vr_settings"),
             # (input.crouch: the controller's and the keys'; input.touch_crouch: the touch controls')
             ("CROUCH", "input.crouch", [("HOLD", "hold"), ("TOGGLE", "toggle")],
              "Hold crouches while the button is held, as Halo did. Toggle crouches at a tap until you press it "
@@ -1251,6 +1418,16 @@ PAGES = {
             ("TOUCH CROUCH", "input.touch_crouch", [("TOGGLE", "toggle"), ("HOLD", "hold")],
              "The touch controls' Crouch. Toggle crouches at a tap until the next tap, a jump, a seat or death; "
              "Hold crouches while your finger is on it.", "touch"),
+            # (the touch controls' own: GOAT H1's menus' alone, SETTINGS_ROW_WHEN)
+            ("TOUCH CONTROLS", "input.touch_controls", [("AUTO", "auto"), ("ON", "on"), ("OFF", "off")],
+             "The on-screen controls in a game. Auto shows them while no controller is connected, On with one too, "
+             "Off never.|The menus take taps in any case.", "touch"),
+            ("TOUCH CAPTIONS", "input.touch_captions", ON_OFF,
+             "Writes what each touch button does (JUMP, MELEE, FIRE) under it.|Off shows the buttons alone.",
+             "touch"),
+            ("TOUCH AIM ASSIST", "input.touch_aim_assist", ON_OFF,
+             "Swipe aiming gets a controller's aim assist: the aim slows over a target and follows a moving "
+             "one.|Off aims as a mouse does.", "touch"),
         ],
     },
     "network_setup": {
@@ -1313,6 +1490,11 @@ PAGES = {
              [("CLASSIC", "classic"), ("GEMS", "gems"), ("DARK GEMS", "menu_gems")],
              "The buttons the HUD draws. Classic: plain Xbox buttons. Gems: shaded Xbox buttons. Dark Gems: the "
              "menus' button artwork.", None),
+            # (display.hide_hud: the HUD's state as the game starts, which the Hide HUD key switches; GOAT H1's
+            # menus' alone: SETTINGS_ROW_WHEN)
+            ("HIDE HUD", "display.hide_hud", [("OFF", "false"), ("ON", "true")],
+             "Hides the HUD, the reticle, the clock and the names over the players, for clean footage and "
+             "screenshots. The Hide HUD key switches it in a game.|Scripts still hide the HUD in cutscenes.", None),
             # (port/linux/game/spartan_link.c: co-op and team games; HIGH-RES
             # TEXT moved to Video's GRAPHICS to make room; its rows a page of
             # their own once it had two)
@@ -1372,6 +1554,10 @@ PAGES = {
             ("MENU LANGUAGE", "display.menu_language", MENU_LANGUAGES,
              "The language of the menus' text: your Custom Edition's, from its loc.map, or English. The port's "
              "own words are English.|Shows after a restart.", None),
+            # (game.language: the language the game asks the Xbox for, its data deciding what is translated;
+            # GOAT H1's menus' alone: SETTINGS_ROW_WHEN)
+            ("GAME LANGUAGE", "game.language", GAME_LANGUAGES,
+             "The language the game asks for. The game's data decides what is translated.", None, "game_language"),
             # (input.keyboard_layout: the on-screen keyboard's letters, keyboard_core.c's layouts)
             ("ON-SCREEN KEYBOARD", "input.keyboard_layout", KEYBOARD_LAYOUTS,
              "The letters of the on-screen keyboard that names and chat are typed with. Auto follows your system's "
@@ -1381,6 +1567,11 @@ PAGES = {
             # nearer: port/linux/src/map_cache.c, port/linux/game/map_cache_prefill.c)
             (SECTION, "STORAGE"),
             ("MAP STORAGE", "game.map_cache_megabytes", MAP_STORAGE, MAP_STORAGE_HELP, None),
+            # (game.custom_edition: Custom Edition's maps in custom_maps; GOAT H1's menus' alone:
+            # SETTINGS_ROW_WHEN)
+            ("CUSTOM EDITION MAPS", "game.custom_edition", ON_OFF,
+             "Loads Halo Custom Edition maps from the custom_maps folder, checked as the game's own are. The map "
+             "lists show them as Custom Singleplayer and Custom Multiplayer.|Off refuses them.", None),
             # (the caches cleared at the next start: their size its value,
             # menu_functions.c's clear_caches_show; port/linux/src/game_caches.c)
             ("CLEAR CACHES", None, None,
@@ -1401,6 +1592,11 @@ PAGES = {
              "After a graphics driver crash, the next session plays windowed at native "
              "resolution, with HDR, upscaling and anti-aliasing off at 60 FPS; the start after it asks whether to "
              "keep them.|Off never changes your graphics.", "computer"),
+            # (game.console_log: what the console shows of the log; GOAT H1's menus' alone: SETTINGS_ROW_WHEN)
+            ("CONSOLE LOG", "game.console_log", [("IMPORTANT", "important"), ("ALL", "all"), ("NONE", "none")],
+             "What the game's console shows on screen of what it logs. Important: bans, refused commands and the "
+             "errors that stop the game. All: every line. None: only the errors that stop the game.|debug.txt has "
+             "every line.", None),
             (SECTION, "ABOUT"),
             ("GOAT H1", None, None,
              "Halo: Combat Evolved, the Xbox game, on this computer, played from your own copy of its maps. GOAT H1 "
@@ -1511,6 +1707,11 @@ PAGES = {
             ("HD EFFECTS", "display.hd_effects", ON_OFF,
              "Draws the Assault Rifle's muzzle flash and the blood sharper, redrawn from your own maps. Off draws the game's "
              "own.", None),
+            # (display.alpha_coverage: a cut-out texture's smaller versions keep their density, made as it is
+            # read; GOAT H1's menus' alone: SETTINGS_ROW_WHEN)
+            ("FOLIAGE SMOOTHING", "display.alpha_coverage", ON_OFF,
+             "Distant fences, grates and leaves keep their density instead of thinning out and shimmering.|Off draws "
+             "them as the Xbox did.", None),
             ("MODEL DETAIL", "display.model_detail",
              [("AUTO", "auto"), ("XBOX", "stock"), ("FULL", "native"), ("HIGHEST", "highest")],
              "How detailed characters and vehicles stay in the distance. Xbox simplifies them as on a TV; Full keeps "
@@ -1518,6 +1719,11 @@ PAGES = {
             ("SMOOTH MOTION", "display.interpolation", ON_OFF,
              "Draws movement smoothly between the game's 30 updates a second, so that it looks fluid at any frame "
              "rate. Off shows each update as it is.", None),
+            # (display.prepare_shaders: a map's shaders and pipelines made as it loads; GOAT H1's menus' alone:
+            # SETTINGS_ROW_WHEN)
+            ("PREPARE SHADERS", "display.prepare_shaders", ON_OFF,
+             "Makes a map's shaders while it loads, so that none is made in play and the game never stops to make "
+             "one.|Off makes each the first time it is drawn, which that frame waits for.", None),
             (SECTION, "LIGHTING"),
             # (here, not on Video's tab: Refresh Rate took its row there)
             ("SHADOW QUALITY", "display.shadow_resolution",
@@ -1533,6 +1739,10 @@ PAGES = {
             ("SMOOTH LIGHTING", "display.per_pixel_lighting", ON_OFF,
              "Lights characters and weapons smoothly, without the flat facets of the Xbox's lighting, at a small "
              "cost.", None),
+            # (display.smooth_lightmaps: GOAT H1's menus' alone: SETTINGS_ROW_WHEN)
+            ("SMOOTH LIGHTMAPS", "display.smooth_lightmaps", ON_OFF,
+             "Filters the level's baked lighting smoothly, so that its coarse texels don't show as stair steps on "
+             "walls and floors at high resolutions.|Off filters it as the Xbox did.", None),
             ("DYNAMIC LIGHTS", "display.dynamic_lights", [("CLASSIC", "classic"), ("ENHANCED", "enhanced")],
              "Enhanced: plasma bolts, muzzle flashes and blasts light their surroundings smoothly, with a glow. "
              "Classic lights them as the Xbox did.|Classic for everyone in a Pro 2v2 game; yours again after it.",
@@ -2239,6 +2449,12 @@ PAGES = {
     CAMPAIGN_PAGE[0]: {
         "screen": CAMPAIGN_PAGE[1], "title": "CAMPAIGN",
         "rows": [
+            # (game.unlock_all_levels: a profile made from now on; GOAT H1's menus' alone: SETTINGS_ROW_WHEN)
+            (SECTION, "LEVELS"),
+            ("UNLOCK ALL LEVELS", "game.unlock_all_levels", [("OFF", "false"), ("ON", "true")],
+             "A profile made from now on starts with every level finished on every difficulty, so any level can be "
+             "played. Off opens each level as the one before it is finished, as on the Xbox.|Profiles already made "
+             "keep their progress.", None),
             # (port/linux/game/coop_enemies.c: solo, split screen and a co-op
             # game this computer hosts (the lobby's BATTLE too), read as a
             # level begins; a saved game keeps its own)
@@ -2309,7 +2525,24 @@ PAGES = {
              "Keys that save and load a state and restart the level (game.practice_save_key, _load_key and "
              "_restart_key in config.toml). They, a cheat or game_speed show PRACTICE until a fresh start.",
              None),
+            # (demo.*: every game recorded as a demo in the data folder's demos; GOAT H1's menus' alone:
+            # SETTINGS_ROW_WHEN)
+            (SECTION, "REPLAYS"),
+            ("RECORD REPLAYS", "demo.record", [("OFF", "false"), ("ON", "true")],
+             "Records every game this computer plays or hosts as a demo in the demos folder, which plays back "
+             "exactly.", None, "demo_record"),
+            ("REPLAYS KEPT", "demo.keep_count", DEMO_COUNTS,
+             "The most replays kept: the oldest is deleted as a new one begins.|Pinned replays (demos/kept) are "
+             "never deleted.", None),
+            ("REPLAY SPACE", "demo.keep_megabytes", DEMO_MEGABYTES,
+             "The most disk space the replays kept may take: the oldest are deleted as a new one begins.", None),
+            ("CLIP LENGTH", "demo.clip_seconds", DEMO_CLIPS,
+             "How much of the replay before it the clip key marks.", None),
         ],
+    },
+    VR_SETTINGS[0]: {
+        "screen": VR_SETTINGS[1], "title": "VR SETTINGS",
+        "rows": VR_SETTINGS_ROWS,
     },
     STREAMER[0]: {
         "screen": STREAMER[1], "title": "STREAMER MODE",
@@ -2361,6 +2594,11 @@ PAGES = {
             ("AUTO DETECTION", "input.auto_button_detection", ON_OFF,
              "Draws the HUD's buttons as the controller you play with has them: Xbox, PlayStation or Switch, in "
              "the styles below. Off: Interface's BUTTON STYLE for every controller.|Needs HIGH-RES HUD.", None),
+            # (input.playstation_kernel_driver: Linux's, read as the game starts; GOAT H1's menus' alone:
+            # SETTINGS_ROW_WHEN's linux+goat_menus)
+            ("PLAYSTATION DRIVER", "input.playstation_kernel_driver", [("SDL", "false"), ("KERNEL", "true")],
+             "How a DualSense or DualShock 4 is read. SDL needs Steam's udev rules to open it; Kernel uses Linux's "
+             "own driver, which needs no setup. From the next start.", "desktop"),
             (SECTION, "STYLES"),
             ("XBOX", "display.hud_button_style_xbox",
              [("CLASSIC", "classic"), ("GEMS", "gems"), ("DARK GEMS", "menu_gems"), ("MODERN", "xbox_modern")],
@@ -3076,7 +3314,9 @@ SETTINGS_NOT_IN_VR = {"menu_cursor", "gamma"}
 # one has restart="true", and GOAT Settings shows RESTART by a change waiting
 # to it (goat_settings.inc). By setting, as one key may be two settings'.
 # (The headset's screens are not model rows: their labels say RESTART.)
-SETTINGS_RESTART = {"audio.speaker_render", "audio.crossover_hz", "audio.channels", "display.gpu"}
+SETTINGS_RESTART = {"audio.speaker_render", "audio.crossover_hz", "audio.channels", "display.gpu",
+                    "input.playstation_kernel_driver", "vr.enabled", "vr.height", "vr.resolution_scale",
+                    "vr.refresh_rate", "vr.foveation", "vr.foveation_inset"}
 
 
 def restart_said(help_text) -> bool:
@@ -3093,7 +3333,7 @@ def restart_said(help_text) -> bool:
 # and when it is enabled (else dimmed, its value held where it was, its panel
 # still saying why). Their terms: "<key>=<value>", another row's value shown
 # (its spinner's); in_game, profile (one being edited), vr (the game in the
-# headset), vr_build, refresh_rates (fullscreen can set the display's rate),
+# headset), vr_build, linux (a Linux build, not Android's), refresh_rates (fullscreen can set the display's rate),
 # displays (more than one display connected),
 # vrr_found and vrr_system (platform_vrr_detected's), gyro (a controller's
 # gyroscope connected), weapon_held (in a game, a weapon held: Weapon
@@ -3122,6 +3362,17 @@ SETTINGS_ROW_WHEN = {
     # (a row a GOAT feature adds to a stock page: shown only with the GOAT
     # menus, settings_condition_term's goat_menus)
     "subtitles_plate": "goat_menus",
+    # (#1731's C4: rows pre-PR Settings had for settings config.toml alone set before, GOAT features' on stock
+    # pages, shown only with the GOAT menus; the PlayStation driver's on Linux alone, settings_condition_term's linux)
+    **{key: "goat_menus" for key in ("alpha_coverage", "smooth_lightmaps", "prepare_shaders", "doppler",
+                                     "buffer_frames", "touch_controls", "touch_captions", "touch_aim_assist",
+                                     "hide_hud", "unlock_all_levels", "demo_record", "keep_count", "keep_megabytes",
+                                     "clip_seconds", "menus", "menu_pictures", "menu_fade", "game_language",
+                                     "custom_edition", "console_log")},
+    "playstation_kernel_driver": "linux+goat_menus",
+    # (#1731's C1: VR's page, GOAT Settings' VR tab's, its link and its rows, the GOAT menus' alone)
+    "vr_settings": "goat_menus",
+    **{entry[5]: "goat_menus" for entry in VR_SETTINGS_ROWS if entry[0] != SECTION},
     # (Window Size the window's, Resolution fullscreen's and borderless's, in
     # one place; Refresh Rate fullscreen's. GOAT Settings shows all three,
     # those the mode does not use dimmed: GOAT_ROW_ENABLED)
@@ -10194,17 +10445,20 @@ GOAT_TABS = [
                               ("video_settings/advanced", "model_detail"),
                               ("video_settings/first_person", "draw_distance"),
                               ("video_settings/brightness", "soft_particles"),
-                              ("video_settings/advanced", "hd_effects")]),
+                              ("video_settings/advanced", "hd_effects"),
+                              ("video_settings/advanced", "alpha_coverage")]),
                   ("LIGHTING", [("video_settings/advanced", "shadow_resolution"),
                                 ("video_settings/frame_rate", "shadows"),
                                 ("video_settings/advanced", "contact_shadows"),
                                 ("video_settings/advanced", "per_pixel_lighting", "PER-PIXEL LIGHTING"),
+                                ("video_settings/advanced", "smooth_lightmaps"),
                                 ("video_settings/advanced", "dynamic_lights"),
                                 ("video_settings/advanced", "ambient_occlusion")]),
                   ("MOTION", [("video_settings/advanced", "interpolation"),
                               ("network_setup/gameplay", "sim_rate", "GAME TICK RATE"),
                               ("network_setup/gameplay", "enhanced_animations", "ENHANCED ANIMATIONS"),
                               ("network_setup/gameplay", "ragdolls")]),
+                  ("LOADING", [("video_settings/advanced", "prepare_shaders")]),
                   ("PERFORMANCE", [("video_settings/frame_rate/performance_tools", "perf_overlay"),
                                    ("video_settings/frame_rate/performance_tools", "perf_overlay_corner")]),
                   ("TIMINGS", [("video_settings/frame_rate/performance_tools", "timings"),
@@ -10229,7 +10483,9 @@ GOAT_TABS = [
                            ("audio_settings", "spatial"),
                            ("audio_settings", "reverb")]),
                ("SOUND ENGINE", [("audio_settings/advanced_audio", "stereo_spread"),
-                                 ("audio_settings/advanced_audio", "resampler")]),
+                                 ("audio_settings/advanced_audio", "resampler"),
+                                 ("audio_settings/advanced_audio", "doppler"),
+                                 ("audio_settings/advanced_audio", "buffer_frames")]),
                ("MULTIPLAYER", [("audio_settings/voice_chat", "voice_chat"),
                                 ("audio_settings/voice_chat", "input_device", "MICROPHONE"),
                                 ("audio_settings/voice_chat", "hit_sounds"),
@@ -10248,7 +10504,8 @@ GOAT_TABS = [
                                   ("gamepad_setup/gyro", "trigger_resistance")]),
                   ("MOVEMENT", [("mouse_settings", "crouch"), ("mouse_settings", "crouch_walk"),
                                 ("controls_setup", "walk"), ("controls_setup", "walk_speed")]),
-                  ("TOUCH", [("mouse_settings", "touch_crouch")]),
+                  ("TOUCH", [("mouse_settings", "touch_crouch"), ("mouse_settings", "touch_controls"),
+                             ("mouse_settings", "touch_captions"), ("mouse_settings", "touch_aim_assist")]),
                   ("KEYS", [("mouse_settings", "key_bindings")]),
                   ("PRESETS", [("gamepad_setup", "button_preset"), ("gamepad_setup", "joystick_preset")]),
                   ("ACTIONS", [("gamepad_setup", "button_remapping")]),
@@ -10287,6 +10544,7 @@ GOAT_TABS = [
                                      "SWITCH ICONS"),
                                     ("gamepad_setup/button_remapping/controller_buttons", "hud_bumper_style",
                                      "BUMPER ICONS")]),
+                  ("DEVICES", [("gamepad_setup/button_remapping/controller_buttons", "playstation_kernel_driver")]),
                   ("mouse_settings", None), ("gamepad_setup", None), ("gamepad_setup/dead_zones", None),
                   ("gamepad_setup/button_remapping/controller_layouts", "SHARE")], []),
     ("GAMEPLAY", [("VIEW", [("video_settings", "fov"),
@@ -10316,7 +10574,7 @@ GOAT_TABS = [
                            ("video_settings/first_person", "lowered_reticle_amount", "RETICLE HEIGHT"),
                            ("video_settings/first_person", "headshot_indicator"),
                            ("video_settings/first_person", "allow_headshot_indicator"),
-                           ("gamepad_setup", "ingame_help")]),
+                           ("gamepad_setup", "ingame_help"), ("interface_settings", "hide_hud")]),
                   ("RULES", [("network_setup/gameplay", "auto_pickup"), ("network_setup/gameplay", "vehicle_hijack"),
                              ("network_setup/gameplay", "spartan_link"),
                              ("network_setup/gameplay", "spectate_on_death", "DEATH CAMERA")]),
@@ -10334,27 +10592,36 @@ GOAT_TABS = [
                                      ("enabled", "slurs", "swearing", "insults")]),
                   ("SPEEDRUN", [("interface_settings/streaming", key) for key in
                                 ("match_timer", "practice_keys", "state_file", "input_display")]),
+                  ("REPLAYS", [("interface_settings/streaming", key) for key in
+                               ("demo_record", "keep_count", "keep_megabytes", "clip_seconds")]),
                   ("video_settings/first_person", None), ("interface_settings", None),
                   ("interface_settings/campaign", None)], []),
     ("ACCESS", [("SUBTITLES", [("audio_settings/advanced_audio", "subtitles"),
                                ("audio_settings/advanced_audio", "subtitles_language"),
                                ("audio_settings/advanced_audio", "subtitles_plate")]),
                 ("VISION", [("audio_settings/advanced_audio", "color_filter"),
-                            ("audio_settings/advanced_audio", "color_filter_strength")])], []),
-    ("SYSTEM", [("LANGUAGE", [("profile_settings", "menu_language"), ("profile_settings", "keyboard_layout")]),
+                            ("audio_settings/advanced_audio", "color_filter_strength")]),
+                ("MOTION", [("mouse_settings", "menu_fade")])], []),
+    ("SYSTEM", [("LANGUAGE", [("profile_settings", "menu_language"), ("profile_settings", "keyboard_layout"),
+                              ("profile_settings", "game_language")]),
                 ("MENUS", [("mouse_settings", "menu_cursor"), ("mouse_settings", "menu_scroll_speed"),
-                           ("mouse_settings", "menu_smooth_scroll"),
+                           ("mouse_settings", "menu_smooth_scroll"), ("mouse_settings", "menus", "MENU STYLE"),
+                           ("mouse_settings", "menu_pictures"),
                            ("video_settings/frame_rate", "movies")]),
                 ("MAPS AND MODS", [("network_setup/mcc_packages", "workshop_maps", "STEAM WORKSHOP MAPS"),
                                    ("network_setup/mcc_packages", "mcc_campaigns", "MCC CAMPAIGNS"),
                                    ("network_setup/mcc_packages", "mcc_collections"),
+                                   ("profile_settings", "custom_edition"),
                                    ("profile_settings", "map_cache_megabytes", "MAP CACHE SIZE"),
                                    ("profile_settings", "clear_caches")]),
                 ("ABOUT", [("profile_settings", "about"), ("profile_settings", "licenses"),
                            ("profile_settings", "report"),
                            ("profile_settings", "safe_graphics_offer", "SAFE GRAPHICS OFFER")]),
+                ("CONSOLE", [("profile_settings", "console_log")]),
                 ("profile_settings", None), ("network_setup/mcc_packages", None), ("mods_settings", None)],
      [("ONLINE", "network_setup")]),
+    # (#1731's C1: pre-PR Settings' VR tab, VR's page whole; goat_settings.inc shows it only in the headset)
+    ("VR", [("vr_settings", None)], []),
 ]
 # (a tab's bind rows, after a section's rows (by its title): every action of Key Bindings' page, or of Button
 # Remapping's, a row of its own under its group's heading, beside the row that opens that page, which stays. Each
@@ -10388,13 +10655,14 @@ GOAT_SECTION_PAGES = {"HDR CALIBRATION"}
 # (sections a GOAT tab shows on one page, opened from one row, as pre-PR Settings' sub-pages (its settings_spec rows'
 # submenu): by tab, the page's title and its sections, which must follow each other; the page a section of its own
 # (page="true") before them, each of them inside="true", which menu_model.c's model_row must know)
-GOAT_SECTION_GROUPS = {"GRAPHICS": {"ADVANCED GRAPHICS": ("DETAIL", "LIGHTING", "MOTION"),
+GOAT_SECTION_GROUPS = {"GRAPHICS": {"ADVANCED GRAPHICS": ("DETAIL", "LIGHTING", "MOTION", "LOADING"),
                                     "PERFORMANCE TOOLS": ("TIMINGS", "BENCHMARK")},
                        "CONTROLS": {"KEY BINDINGS": ("KEYS",),
                                     "BUTTON MAPPING": ("PRESETS", "ACTIONS", "SHARE", "BUTTON PICTURES"),
                                     "STICK TUNING": ("DEAD ZONES", "LOOK RESPONSE"),
                                     "GYRO AIM": ("GYRO",),
-                                    "CONTROLLERS": ("BUTTON ICONS",)}}
+                                    "CONTROLLERS": ("BUTTON ICONS", "DEVICES")},
+                       "VR": {"HANDLING": ("WEAPONS", "VEHICLES"), "HUD AND VISOR": ("HUD", "VISOR", "MENUS")}}
 
 
 def goat_help(folder: str, key: str):

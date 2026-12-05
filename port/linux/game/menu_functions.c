@@ -3274,6 +3274,15 @@ static boolean settings_condition_term(struct widget_instance *list, char const 
 		return FALSE;
 #endif
 	}
+	/* (a Linux build, not Android's: input.playstation_kernel_driver's row) */
+	if (!strcmp(name, "linux"))
+	{
+#if defined(__linux__) && !defined(HALO_ANDROID) && !defined(__ANDROID__)
+		return TRUE;
+#else
+		return FALSE;
+#endif
+	}
 	if (!strcmp(name, "refresh_rates"))
 		return platform_refresh_rates_settable() != 0;
 	/* (more displays than one: Frame Rate & Sync's Display row, display.monitor's) */

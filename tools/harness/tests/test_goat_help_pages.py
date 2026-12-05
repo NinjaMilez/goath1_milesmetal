@@ -79,7 +79,7 @@ def test_tab_actions_negative_control(where):
     if where == "actions":
         code = mutated(code, '{ "goat tab help",', '{ "goat tab helped",')
     else:
-        code = mutated(code, '"goat tab system", "goat tab help",', '"goat tab system",')
+        code = mutated(code, '"goat tab vr", "goat tab help",', '"goat tab vr",')
     assert missing_tab_actions(code, read(XML)) == ["goat tab help"], "a tab's missing action passed"
 
 
