@@ -1178,3 +1178,53 @@ The structure moved by 0.02 stops at most in every scene.
 
 So most of the objects' drift is their diffuse light, not their reflection: a10's objects +1 to +2.7 stops, b30's
 -0.2 to -1.8. That is the next change: the objects' still light as classic's v0.
+
+## Models lit as classic lights them (2026-12-05)
+
+lt2 lit a model from lane G's probes (the bake's still light about it, each probe held to the lightmap under it) and
+lane F's traced suns: a physical irradiance. Classic lights a model with its own formula, its vertex programs' v0.
+object_lights.c's `build_distant_lights` gives it from the lightmap L and the ground's diffuse texel under the
+object, averaged over its samples and eased:
+- the ambient, 0.4 L + 0.03;
+- L along the radiosity normal (its back lit by the translucency);
+- the ground's colour from below;
+- at most two point lights.
+
+All of it is in Halo's gamma: about 1.4 L on the lit side and 0.4 L on the dark side.
+
+Now a model's pixel takes classic's v0:
+- The material pass evaluates it per pixel from the draw's own lighting constants (material_draw.frag's
+  `model_still_light`) and writes it into the models' fog target, which lt2 does not read as fog.
+- lt2_final gives the pixel no probe light, suns or changing lights. The sun is in the lightmap under the object, and
+  the lamps and changing lights the game chose for it are its point lights.
+- The compose adds g(A) v0 in Halo's gamma, as classic's combiners do.
+- The ambient's share of v0 is multiplied by lane G's share of the light from every side that the objects about the
+  model leave (movers' a, carried in the highlight's place: a model has no specular pass).
+
+Raw light at exposure 1 against classic, on master c5cad51a66. Each cell gives stops, contrast and chroma. "Reflections"
+is the change above; "v0" adds this one; "share 1" is an experiment with lane G's share held at 1:
+
+| Scene | Class | before | reflections | v0 | share 1 |
+|---|---|---|---|---|---|
+| b30_obj_fp | first-person rifle | -1.08, -0.02, x1.20 | -1.72, -0.37, x0.75 | -0.06, +0.11, x0.75 | -0.06, +0.11, x0.75 |
+| b30_obj_fp | marines | -0.23, +0.05, x2.04 | -0.24, +0.06, x2.00 | -0.60, +0.10, x0.74 | -0.20, +0.09, x0.84 |
+| b30_obj_beach | the player's model | -1.81, +0.23, x0.77 | -1.59, +0.43, x0.72 | -0.63, +0.32, x0.89 | -0.53, +0.32, x0.92 |
+| b30_obj_beach | vehicles | -0.86, +0.45, x1.63 | -0.67, +0.54, x1.27 | -0.23, +0.10, x0.80 | -0.20, +0.10, x0.80 |
+| b30_obj_warthog | vehicles | -0.51, -0.02, x1.61 | -0.46, +0.07, x1.53 | -0.46, +0.09, x1.06 | -0.35, +0.07, x1.09 |
+| a10_obj_crew | crewman | +1.06, +0.37, x1.58 | +1.06, +0.38, x1.58 | -1.12, +0.07, x0.70 | -0.35, +0.13, x0.94 |
+| a10_obj_crew | consoles, doors | +2.73, +0.79, x2.17 | +2.72, +0.81, x2.18 | -0.27, +0.06, x0.91 | -0.10, +0.14, x0.96 |
+| a10_obj_pod | the player's model, crewman | +0.41, +0.36, x1.36 | +0.41, +0.36, x1.36 | -0.55, +0.12, x0.91 | -0.41, +0.12, x0.96 |
+| a10_obj_pod | pods | +1.53, +0.35, x1.34 | +1.53, +0.36, x1.35 | -0.25, +0.08, x0.88 | -0.06, +0.05, x0.90 |
+
+The structure is unchanged: 0.04 stops at most in raw light (a50_lamps_night). The picture moves where the auto
+exposure follows the objects: a10_obj_pod -0.33 to +0.02.
+
+- **The rifle is classic's silver.** It is -0.06 stops, with no mirror streak (`b30_obj_fp_first_person.png` in
+  `~/dev/lt2-baselines/2026-12-04-objects-diffuse3/`).
+- **The objects' contrast is classic's** (+0.06 to +0.12 for most). Their chroma moved from x1.3 to x2.2 over classic
+  to x0.7 to x1.1.
+- **What is left is lane G's share.** It darkens a model in the open by 0.1 to 0.8 stops: the crewman standing in
+  the bay, from -0.35 with the share at 1 to -1.12 with it. That holds even taken on v0's ambient alone, which is most
+  of v0 on a side away from the radiosity normal. It is more occlusion than the objects about him can make, so
+  lane G's proxies are the next thing to trace: the model's own shapes left out by the owner slot, its neighbours'
+  reach.
