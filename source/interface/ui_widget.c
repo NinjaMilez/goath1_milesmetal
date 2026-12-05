@@ -10168,6 +10168,7 @@ void ui_widget_port_pointer_forget(
 	ui_mouse_focused_last = FALSE;
 	ui_mouse_hovered_last = FALSE;
 	ui_mouse_hover_pending = FALSE;
+	ui_mouse_hover_entered = NULL;
 }
 
 /* port: the screen of a tag's name opened alone (the others closed, a
@@ -10811,8 +10812,10 @@ static void widget_instance_process_one_event_recursive(
 		event->data.button.index <= _widget_event_dpad_right)
 	{
 		ui_mouse_focused_last = FALSE;
-		/* port: (ui_mouse_hovered_last) */
+		/* port: (ui_mouse_hovered_last; the pointer's next item sounds
+		again, ui_mouse_hover_entered) */
 		ui_mouse_hovered_last = FALSE;
+		ui_mouse_hover_entered = NULL;
 	}
 	/* port: (a fresh press: its held repeats counted again; ui_widget_port_dpad_wait) */
 	if (event->type == _event_type_button &&
@@ -11424,6 +11427,7 @@ void ui_widget_port_pointer_not_last(
 {
 	ui_mouse_focused_last = FALSE;
 	ui_mouse_hovered_last = FALSE;
+	ui_mouse_hover_entered = NULL;
 }
 
 /* port: whether no screen is open for any player (the return to the main
