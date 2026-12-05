@@ -3,8 +3,8 @@
 // lt2, lane F (xgpu_vulkan_lt2.h, docs/lt2.md): the direct image's shared parts, for lt/lt2_tiles.comp,
 // lt/lt2_direct_sun.comp and lt/lt2_direct.comp. Included after lt2_common.glsl and lt2_lights.glsl.
 //
-// The direct image (LT2_IMAGE_DIRECT, RGBA16F): rgb the suns' and the changing lights' direct light as E / pi at the
-// shaded normal (the old pass's units: lt/e1.frag's sun_real and light_sample), shadowed by everything; a the suns'
+// The direct image (LT2_IMAGE_DIRECT, RGBA16F): rgb the suns' and the lightmap's live fixtures' direct light as E / pi
+// at the shaded normal (the changing lights' apart, in Halo's gamma: LT2_IMAGE_DIRECT_CHANGING, below) (the old pass's units: lt/e1.frag's sun_real and light_sample), shadowed by everything; a the suns'
 // visibility. Deterministic: no history, no reservoirs, a still pixel's rays the same every frame.
 //
 // The frame: lt2_tiles.comp, a work group a 16 x 16 tile, finds the tile's surface points' box, gathers the changing
@@ -895,6 +895,26 @@ float lt2_shine_alpha(ivec2 pixel, Lt2Receiver r, out vec3 normal, out vec3 v)
 // the still light (lane G's movers' a) off it as it does off the still light: RGBA16F at the lighting's size, rgb the
 // still lamps' highlight in LT2_IMAGE_SHINE's units, a 1; zeros where none)
 #define LT2_IMAGE_DIRECT_STILL_SHINE (LT2_IMAGE_OWN_DIRECT + 1)
+
+// The changing lights apart (the lane's own slot LT2_IMAGE_DIRECT_CHANGING, RGBA16F at the lighting's size): rgb their
+// light in Halo's gamma, the sum of each light's x^(1 / 2.2), not in the direct image. Classic draws its dynamic lights
+// as a pass of their own between the lightmap pass and the texture pass, a draw each light, each added to the
+// framebuffer's light in its gamma (rasterizer_xbox_environment.c's _diffuse_lights_begin: D3DBLEND_ONE by ONE into the
+// 8-bit framebuffer, which the texture pass then multiplies by the texture: DESTCOLOR by ZERO), so a pixel shows
+//   (g(lightmap) + sum of g(light i)) x T,   g(x) = x^(1 / 2.2)
+// where light i is the light's term at the pixel; lt2_final.comp adds this to the rest of the pixel's light (the still
+// light, its suns, the objects' bounce: light the lightmap stands for, linear, added as light adds) in that gamma. Each
+// light's share of it is its own light by its visibility, g(e v) = g(e) g(v): a traced light's g(e) t g(seen), the rest
+// g(e) (1 - t) g(the traced lights' mean visibility) (exact where t is 0 or 1, and with shadows off; between, the two
+// visibilities' gamma mixed by t). The lights the lightmap holds (LT2_LIGHT_FLAG_LIGHTMAP, the fixtures the tool baked,
+// lit live where the still light is not anchored) are the lightmap's light, not classic's dynamic lights: they stay in
+// the direct image, linear. Zeros where no changing light reaches
+#define LT2_IMAGE_DIRECT_CHANGING (LT2_IMAGE_OWN_DIRECT + 2)
+
+vec3 lt2_direct_gamma(vec3 x)
+{
+    return pow(max(x, vec3(0.0)), vec3(1.0 / 2.2));
+}
 
 bool lt2_still_lamps_at(ivec2 pixel, out vec3 lamps, out vec3 d)
 {

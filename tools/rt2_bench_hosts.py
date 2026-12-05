@@ -218,8 +218,13 @@ def builder_of(host):
 
 
 def tree_of(host, ref):
-    # (goat-rig's worktree name, rt2_scorecard.build_folder: not imported, it needs numpy)
-    return ref.replace("/", "-") + (".win" if rt2_clips.windows(host) else "")
+    # (goat-rig's worktree name, rt2_scorecard.build_folder: not imported, it needs numpy): a commit's "sha-" and its
+    # first 10 hex digits, a branch's name with each run of other characters a "-"
+    if re.fullmatch(r"[0-9a-f]{10,40}", ref):
+        name = "sha-" + ref[:10]
+    else:
+        name = re.sub(r"[^A-Za-z0-9._-]+", "-", ref).strip("-") or "unnamed"
+    return name + (".win" if rt2_clips.windows(host) else "")
 
 
 KEY_SCRIPT = """

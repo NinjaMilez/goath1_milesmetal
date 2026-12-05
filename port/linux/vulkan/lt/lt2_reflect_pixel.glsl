@@ -293,7 +293,7 @@ vec3 lt2_reflect_pixel(Lt2ReflectPixel r, out float scale, out float shine)
     if (object && (material >= LT2_SCALE_MATERIALS || (bits & 15u) == LT2_EVAL_CLASS_MODEL))
     {
         // (an object's: none, the traced light as it is. Its specular albedo is classic's reflectance exactly (the
-        // multipurpose map's red by lerp(parallel, perpendicular, (N.V)^4)'s tint and brightness: material_draw.frag),
+        // multipurpose map's red by lerp(parallel, perpendicular, N.V)'s tint and brightness: material_draw.frag),
         // and the traced radiance the light that truly reaches it. Classic's cube was the stand-in for that light, a
         // generic map no level's light: a scale toward its brightness lifted the traced light 8.8 times on a50 at
         // night, the sniper rifle a mirror of the lit rock, where classic's cube shows a dark ground)
