@@ -3366,6 +3366,28 @@ void xgpu_backend_loading(int active)
 		synchronous();
 }
 
+int xgpu_backend_lt2_bake_hold(int screen, float *progress, unsigned long *seconds_left)
+{
+	struct xgpu_stream_reply_record *record_body;
+	uint32_t hold;
+
+	*progress = 0.0f;
+	*seconds_left = 0;
+	if (!stream.open)
+		return 0;
+	record_body = record(screen ? XGPU_STREAM_BAKE_HOLD : XGPU_STREAM_BAKE_ASK, sizeof(*record_body));
+	record_body->reply = STREAM_ADDRESS(&stream.replies->value);
+	stream.replies->value = 0;
+	synchronous();
+	hold = stream.replies->value;
+	if (!(hold & XGPU_STREAM_BAKE_HOLD_HELD))
+		return 0;
+	*progress = (float)(hold & 0x3ffu) / 1000.0f;
+	*seconds_left = (unsigned long)((hold >> XGPU_STREAM_BAKE_HOLD_SECONDS_SHIFT) & 0xffffu);
+	return XGPU_BAKE_WAIT | (hold & XGPU_STREAM_BAKE_HOLD_WHOLE ? XGPU_BAKE_WHOLE : 0) |
+		(hold & XGPU_STREAM_BAKE_HOLD_FRESH ? XGPU_BAKE_FRESH : 0);
+}
+
 int xgpu_backend_loading_owned(void)
 {
 	struct xgpu_stream_reply_record *record_body;

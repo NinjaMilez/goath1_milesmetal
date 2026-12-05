@@ -1135,6 +1135,9 @@ picture of a map ready, the ray-traced scene settled before play */
 void xgpu_vulkan_rt_loading(int active, int ready);
 int xgpu_vulkan_rt_build(void);
 VkAccelerationStructureKHR xgpu_vulkan_rt_scene(void);
+/* a structure's device address, as a descriptor set written with it holds
+it (0: none) */
+VkDeviceAddress xgpu_vulkan_rt_structure_address(VkAccelerationStructureKHR structure);
 /* the scene (its binding once its twin's: one scene now) */
 VkAccelerationStructureKHR xgpu_vulkan_rt_scene_candidates(void);
 int xgpu_vulkan_rt_ready(void);

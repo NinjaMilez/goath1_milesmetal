@@ -437,6 +437,12 @@ int xgpu_vulkan_lt2_bake_ready(void);
 and nothing of it is under way: no bake begun again (other lamps, the
 sky), no boxes baked again, no file being read */
 int xgpu_vulkan_lt2_bake_settled(void);
+/* the loading screen's hold for the bake (xgpu_vulkan_lt2_bake.c's header):
+the XGPU_STREAM_BAKE_HOLD reply, 0 where none is wanted */
+uint32_t xgpu_vulkan_lt2_bake_hold(int screen);
+/* whether the loading screen holds for the bake now (its frames unseen):
+lt2's frame draws only what the bake reads */
+int xgpu_vulkan_lt2_bake_holding(void);
 /* lt2's clock in seconds (the wall clock's, or with HALO_LT2_FRAME_SECONDS
 one that steps that much each lt2 frame), and whether it steps: the auto
 exposure adapts by it */
@@ -587,9 +593,14 @@ whether an lt2 frame was drawn in this submission; and a glass draw's layer
 (RGBA32_UINT, xgpu_spirv.c's glass layer words, the window's size) traced over
 rectangle (the window's corners) with that frame's slots and uniforms into the
 lane's own light (RGBA16F, the layer's size: rgb the radiance, a 1 where the
-ray met the scene or a sky not black), returned; NULL where it cannot be */
+ray met the scene or a sky not black), returned; NULL where it cannot be.
+anchored (a glass's or a model's blended pass's, whose cube map is classic's
+reflection: not a mirror's): its ratio to classic's cube texel at each pixel
+instead (rgb, a 2: lt/lt2_reflect_glass_anchor.comp), which the draw
+multiplies its cube texel by (xgpu_spirv.c's lt_reflection_texel) */
 int xgpu_vulkan_lt2_reflect_glass_ready(void);
-struct xgpu_vulkan_image *xgpu_vulkan_lt2_reflect_glass(struct xgpu_vulkan_image *layer, const int32_t rectangle[4]);
+struct xgpu_vulkan_image *xgpu_vulkan_lt2_reflect_glass(struct xgpu_vulkan_image *layer, const int32_t rectangle[4],
+	int anchored);
 /* water: the same layer, one reflection ray a block of the lighting's pixel's
 side, the block's ripples' spread as the lobe, no reflection scale (its cube
 map is the game's sky as it is) */

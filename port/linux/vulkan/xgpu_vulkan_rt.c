@@ -224,6 +224,9 @@ _Static_assert(XGPU_VULKAN_RT_FOG_SCREEN_SLOT == XGPU_WORLD_RT_TEXTURES, "the fo
 #define RT_LOGGED_TRIANGLES 2048u
 /* an acceleration structure's offset in its buffer (the specification's) */
 #define RT_STRUCTURE_ALIGNMENT 256u
+/* the submissions a structure the current scene may name is kept past its
+own at most (rt_garbage_collect) */
+#define RT_NAMED_HELD 64u
 
 /* ---------- structures */
 
@@ -378,6 +381,10 @@ struct rt_garbage
 	struct rt_buffer buffer;
 	VkAccelerationStructureKHR structure;
 	VkMicromapEXT micromap;
+	/* (a mesh's or skinned object's structure: the scene current as it was
+	let go of (its index plus one, 0 none) and its generation then) */
+	uint32_t scene;
+	uint64_t generation;
 };
 
 /* ---------- globals */
@@ -677,6 +684,17 @@ static struct
 	uint64_t instances_serial, instances_seen, meshes_seen, colours_version;
 	struct rt_garbage *garbage;
 	uint32_t garbage_count, garbage_capacity;
+	/* (the current scene's changes counted: a mesh's or skinned object's
+	structure let go of is kept while the scene current then is, which may
+	name it, rt_garbage_add_named) */
+	uint64_t scene_generation;
+	/* (#1765's stress, debug only: HALO_RT_STRICT_MEMORY=1 gives every
+	buffer memory of its own, never a block's range, so a buffer let go of is
+	unmapped at once and any later read of it faults; HALO_RT_SCENE_REMAKE=N
+	makes every Nth scene's structure again as one the instances outgrew is,
+	rt_scene_room) */
+	int strict_memory;
+	uint32_t remake_every, remakes;
 	/* the blocks the smaller buffers are bound into (rt_buffer_make) */
 	struct rt_block *blocks;
 	int failed_said;
@@ -930,8 +948,9 @@ static int rt_buffer_make(VkDeviceSize size, VkBufferUsageFlags usage, int host,
 	allocate.pNext = &flags;
 	allocate.allocationSize = requirements.size;
 	/* (a smaller one in a block: RT_HOST_NEAR's in a bar block with room,
-	or a new one the heap's budget has room for, else in one of the type's) */
-	if (requirements.size <= RT_BLOCK_BYTES / 4)
+	or a new one the heap's budget has room for, else in one of the type's;
+	never with HALO_RT_STRICT_MEMORY) */
+	if (requirements.size <= RT_BLOCK_BYTES / 4 && !rt.strict_memory)
 	{
 		bar = host == RT_HOST_NEAR ? xgpu_vulkan_bar_type(0) : -1;
 		if (bar >= 0 && (requirements.memoryTypeBits & (1u << bar)) &&
@@ -1017,7 +1036,21 @@ static void rt_garbage_collect(void)
 	{
 		struct rt_garbage *item = &rt.garbage[index];
 
-		if (item->serial > done)
+		/* (a structure the scene current as it was let go of may name: kept
+		while that scene is still the current one, which the passes read
+		until the next build, and then until the GPU is past its last
+		reader (#1765). A scene not built again for RT_NAMED_HELD
+		submissions (no pass that traces drawn) is no longer handed out, the
+		empty one in its place until the next build, so nothing is held for
+		long) */
+		if (item->scene && item->generation == rt.scene_generation && done >= item->serial + RT_NAMED_HELD)
+		{
+			rt.current = -1;
+			rt.scene_generation++;
+			rt.given_new = 1;
+		}
+		if (item->serial > done || (item->scene && (item->generation == rt.scene_generation ||
+			rt.scenes[item->scene - 1].used > done)))
 		{
 			index++;
 			continue;
@@ -1063,6 +1096,24 @@ static void rt_garbage_add(const struct rt_buffer *buffer, VkAccelerationStructu
 	if (buffer)
 		item->buffer = *buffer;
 	item->structure = structure;
+}
+
+/* a mesh's or skinned object's structure let go of: as rt_garbage_add, and
+kept past its submission while the current scene, which may name it, is
+current (the scene is built again only at the next xgpu_vulkan_rt_build,
+and is handed out until then, in later submissions too), then until the
+GPU is past that scene's last reader. Let go of by the serial alone, a
+structure the current scene names was read freed: a page fault (#1765) */
+static void rt_garbage_add_named(const struct rt_buffer *buffer, VkAccelerationStructureKHR structure)
+{
+	uint32_t at = rt.garbage_count;
+
+	rt_garbage_add(buffer, structure);
+	if (rt.garbage_count == at + 1 && rt.current >= 0)
+	{
+		rt.garbage[at].scene = (uint32_t)rt.current + 1u;
+		rt.garbage[at].generation = rt.scene_generation;
+	}
 }
 
 /* ---------- the meshes */
@@ -1125,7 +1176,7 @@ static void rt_meshes_release(void)
 		if (!mesh)
 			continue;
 		if (mesh->structure)
-			rt_garbage_add(mesh->own.buffer ? &mesh->own : NULL, mesh->structure);
+			rt_garbage_add_named(mesh->own.buffer ? &mesh->own : NULL, mesh->structure);
 		if (mesh->corners.buffer)
 			rt_garbage_add(&mesh->corners, VK_NULL_HANDLE);
 		rt_omm_free(mesh);
@@ -1223,7 +1274,7 @@ void xgpu_vulkan_rt_mesh_release(uint32_t id)
 	mesh = rt.meshes[id];
 	if (mesh->structure)
 	{
-		rt_garbage_add(mesh->own.buffer ? &mesh->own : NULL, mesh->structure);
+		rt_garbage_add_named(mesh->own.buffer ? &mesh->own : NULL, mesh->structure);
 		rt_live_bytes(0, mesh->bytes);
 		/* (the scene built again: the instances may still name it) */
 		rt.given_new = 1;
@@ -1932,7 +1983,8 @@ they come */
 
 /* the lattice's header in the hit table: mesh 0's record (no mesh has id 0,
 xgpu_vulkan_rt_mesh_indexed): the triangles' table's word, the mesh, its
-triangles, its texels (lt/lt2_bake.glsl's) */
+triangles, its texels (lt/lt2_bake.glsl's); the table a word a triangle,
+then the edges' table, three words a triangle (rt_store_edges) */
 #define RT_STORE_HEADER (RT_HIT_MESH + 0u)
 /* the most subdivisions a triangle's side takes (its table word's low 10
 bits; its first texel the 22 above, so 4M texels at most) */
@@ -2106,15 +2158,216 @@ static int rt_store_sizes_known(uint32_t id)
 	return 1;
 }
 
+/* ---------- the lattice's edges (lt/lt2_bake_stitch.comp)
+
+Each triangle's lattice is sampled on its own, its texels' samples
+drawn within it (a point on an edge from the half of its hat inside its
+triangle), so two triangles sharing an edge each held their own estimate
+of the light along it and the bake stepped there by a few percent. The
+stitch makes them one: each edge texel the mean of its own and the
+neighbour's light at the same point, each corner the mean of the fan's.
+Its table: three words a triangle, after the triangles' table in the same
+room (the edge from corner k to corner k + 1, k = 0, 1, 2), each the
+triangle across that edge (<< 3), whether its edge runs the same way
+(bit 2) and which of its edges it is (bits 0-1); RT_STORE_EDGE_NONE where
+the edge is the surface's border, is shared by more than two triangles,
+or is a crease: the faces turned more than RT_STORE_STITCH_FACE_COS's
+angle apart, or their vertex normals at either end apart (a hard edge
+the shading keeps), where the light rightly differs. The corners are
+welded by position (RT_STORE_WELD), not by vertex: a vertex split for its
+texture or lightmap coordinates is still one point of the surface. */
+#define RT_STORE_EDGE_NONE 0xFFFFFFFFu
+/* (world units: well under any edge of the structure, well over its
+positions' float error) */
+#define RT_STORE_WELD (1.0 / 1024.0)
+/* (30 degrees between the faces; 10 between the vertex normals at an end) */
+#define RT_STORE_STITCH_FACE_COS 0.866f
+#define RT_STORE_STITCH_NORMAL_COS 0.985f
+
+struct rt_store_weld
+{
+	int32_t at[3];
+	uint32_t vertex;
+};
+
+struct rt_store_edge
+{
+	uint32_t low, high, which;
+};
+
+static int rt_store_weld_order(const void *a, const void *b)
+{
+	const struct rt_store_weld *x = a, *y = b;
+	int k;
+
+	for (k = 0; k < 3; k++)
+		if (x->at[k] != y->at[k])
+			return x->at[k] < y->at[k] ? -1 : 1;
+	return x->vertex < y->vertex ? -1 : x->vertex > y->vertex;
+}
+
+static int rt_store_edge_order(const void *a, const void *b)
+{
+	const struct rt_store_edge *x = a, *y = b;
+
+	if (x->low != y->low)
+		return x->low < y->low ? -1 : 1;
+	if (x->high != y->high)
+		return x->high < y->high ? -1 : 1;
+	return x->which < y->which ? -1 : x->which > y->which;
+}
+
+/* a triangle's face normal (unit; 0 where it has no area) */
+static void rt_store_face(const uint32_t *corners, const uint32_t *positions, uint32_t t, float n[3])
+{
+	float p0[3], p1[3], p2[3], e1[3], e2[3], length;
+	int k;
+
+	memcpy(p0, positions + corners[t * 3u] * 3u, sizeof(p0));
+	memcpy(p1, positions + corners[t * 3u + 1u] * 3u, sizeof(p1));
+	memcpy(p2, positions + corners[t * 3u + 2u] * 3u, sizeof(p2));
+	for (k = 0; k < 3; k++)
+	{
+		e1[k] = p1[k] - p0[k];
+		e2[k] = p2[k] - p0[k];
+	}
+	n[0] = e1[1] * e2[2] - e1[2] * e2[1];
+	n[1] = e1[2] * e2[0] - e1[0] * e2[2];
+	n[2] = e1[0] * e2[1] - e1[1] * e2[0];
+	length = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+	for (k = 0; k < 3; k++)
+		n[k] = length > 0.0f && isfinite(length) ? n[k] / length : 0.0f;
+}
+
+static void rt_store_unfold(uint32_t packed, float n[3]);
+
+/* the edges' table (3 words a triangle) of count triangles: corners (3 a
+triangle, vertex indices), positions (3 floats' bits a vertex), attributes (6
+words a vertex, its normal packed in word 2). The edges stitched; -1 out
+of memory */
+static int64_t rt_store_edges(const uint32_t *corners, const uint32_t *positions, const uint32_t *attributes,
+	uint32_t count, uint32_t *edges)
+{
+	struct rt_store_weld *welds;
+	struct rt_store_edge *list;
+	uint32_t *weld_of, vertices = 0, t, k, distinct = 0, listed = 0;
+	int64_t stitched = 0;
+
+	for (k = 0; k < count * 3u; k++)
+	{
+		edges[k] = RT_STORE_EDGE_NONE;
+		vertices = corners[k] + 1u > vertices ? corners[k] + 1u : vertices;
+	}
+	welds = malloc(sizeof(*welds) * (vertices ? vertices : 1u));
+	weld_of = malloc(sizeof(*weld_of) * (vertices ? vertices : 1u));
+	list = malloc(sizeof(*list) * (count ? count * 3u : 1u));
+	if (!welds || !weld_of || !list)
+	{
+		free(welds);
+		free(weld_of);
+		free(list);
+		return -1;
+	}
+	/* (the vertices welded: sorted by their place on the grid, each run one
+	point) */
+	for (k = 0; k < vertices; k++)
+	{
+		float p[3];
+		int c;
+
+		memcpy(p, positions + k * 3u, sizeof(p));
+		for (c = 0; c < 3; c++)
+		{
+			double q = isfinite(p[c]) ? floor((double)p[c] / RT_STORE_WELD + 0.5) : 0.0;
+
+			welds[k].at[c] = q > 2.0e9 ? 2000000000 : q < -2.0e9 ? -2000000000 : (int32_t)q;
+		}
+		welds[k].vertex = k;
+	}
+	qsort(welds, vertices, sizeof(*welds), rt_store_weld_order);
+	for (k = 0; k < vertices; k++)
+	{
+		if (k && memcmp(welds[k].at, welds[k - 1u].at, sizeof(welds[k].at)))
+			distinct++;
+		weld_of[welds[k].vertex] = distinct;
+	}
+	/* (each edge by its two welded ends, the lower first) */
+	for (t = 0; t < count; t++)
+	{
+		for (k = 0; k < 3u; k++)
+		{
+			uint32_t a = weld_of[corners[t * 3u + k]], b = weld_of[corners[t * 3u + (k + 1u) % 3u]];
+
+			if (a == b)
+				continue;
+			list[listed].low = a < b ? a : b;
+			list[listed].high = a < b ? b : a;
+			list[listed].which = t * 3u + k;
+			listed++;
+		}
+	}
+	qsort(list, listed, sizeof(*list), rt_store_edge_order);
+	for (k = 0; k < listed;)
+	{
+		uint32_t run = 1;
+
+		while (k + run < listed && list[k + run].low == list[k].low && list[k + run].high == list[k].high)
+			run++;
+		/* (an edge of two triangles alone, not a crease) */
+		if (run == 2)
+		{
+			uint32_t x = list[k].which, y = list[k + 1u].which, tx = x / 3u, ty = y / 3u, ex = x % 3u, ey = y % 3u;
+			uint32_t x0 = corners[tx * 3u + ex], x1 = corners[tx * 3u + (ex + 1u) % 3u];
+			uint32_t y0 = corners[ty * 3u + ey], y1 = corners[ty * 3u + (ey + 1u) % 3u];
+			int same = weld_of[x0] == weld_of[y0];
+			float fx[3], fy[3], nx[2][3], ny[2][3], turn[2];
+			int smooth = tx != ty, c;
+
+			rt_store_unfold(attributes[x0 * 6u + 2u], nx[0]);
+			rt_store_unfold(attributes[x1 * 6u + 2u], nx[1]);
+			rt_store_unfold(attributes[(same ? y0 : y1) * 6u + 2u], ny[0]);
+			rt_store_unfold(attributes[(same ? y1 : y0) * 6u + 2u], ny[1]);
+			/* (each face's normal on its vertex normals' side, as the bake
+			takes it: a triangle wound the other way is the same surface) */
+			rt_store_face(corners, positions, tx, fx);
+			rt_store_face(corners, positions, ty, fy);
+			turn[0] = fx[0] * nx[0][0] + fx[1] * nx[0][1] + fx[2] * nx[0][2] < 0.0f ? -1.0f : 1.0f;
+			turn[1] = fy[0] * ny[0][0] + fy[1] * ny[0][1] + fy[2] * ny[0][2] < 0.0f ? -1.0f : 1.0f;
+			for (c = 0; c < 3; c++)
+			{
+				fx[c] *= turn[0];
+				fy[c] *= turn[1];
+			}
+			smooth = smooth && fx[0] * fy[0] + fx[1] * fy[1] + fx[2] * fy[2] >= RT_STORE_STITCH_FACE_COS;
+			smooth = smooth && nx[0][0] * ny[0][0] + nx[0][1] * ny[0][1] + nx[0][2] * ny[0][2] >=
+				RT_STORE_STITCH_NORMAL_COS;
+			smooth = smooth && nx[1][0] * ny[1][0] + nx[1][1] * ny[1][1] + nx[1][2] * ny[1][2] >=
+				RT_STORE_STITCH_NORMAL_COS;
+			if (smooth && ty < (1u << 29) && tx < (1u << 29))
+			{
+				edges[x] = ty << 3 | (uint32_t)same << 2 | ey;
+				edges[y] = tx << 3 | (uint32_t)same << 2 | ex;
+				stitched++;
+			}
+		}
+		k += run;
+	}
+	free(welds);
+	free(weld_of);
+	free(list);
+	return stitched;
+}
+
 /* the lattice made for at most most texels (xgpu_vulkan_rt_store_lattice:
 lt2's bake, whose texels are its own buffer's) */
 static uint32_t rt_store_make(uint32_t most, uint64_t *made)
 {
 	static uint64_t making;
-	uint32_t id, count, t, *words, header[4];
+	uint32_t id, count, t, *words, *edges, header[4];
 	float *longest, *texel;
 	double low = 1.0e-4, high = 1.0e5;
 	uint64_t total = 0, first = 0;
+	int64_t stitched = -1;
 	int step, by_lightmap = 0;
 
 	*made = making;
@@ -2183,14 +2436,26 @@ static uint32_t rt_store_make(uint32_t most, uint64_t *made)
 	}
 	free(longest);
 	free(texel);
-	header[0] = first && first <= most ? rt_hit_room(count) : 0u;
+	/* (the edges' table after the triangles' own, in one room) */
+	edges = malloc(sizeof(uint32_t) * 3u * count);
+	if (edges)
+	{
+		const uint32_t *record = rt.hit_words + RT_HIT_MESH + id * 4u;
+
+		stitched = rt_store_edges(rt.hit_words + record[0],
+			rt.hit_words + record[2] + (count + 1u) / 2u, rt.hit_words + record[1], count, edges);
+	}
+	header[0] = first && first <= most && edges && stitched >= 0 ? rt_hit_room(count * 4u) : 0u;
 	if (!header[0])
 	{
 		free(words);
+		free(edges);
 		return 0;
 	}
 	rt_hit_write(header[0], words, count);
+	rt_hit_write(header[0] + count, edges, count * 3u);
 	free(words);
+	free(edges);
 	header[1] = id;
 	header[2] = count;
 	header[3] = (uint32_t)first;
@@ -2201,9 +2466,9 @@ static uint32_t rt_store_make(uint32_t most, uint64_t *made)
 	rt.store_by_lightmap = by_lightmap;
 	rt.hit_version++;
 	*made = ++making;
-	host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: lattice of mesh %u, %u triangles, %u texels, %.4f %s", id, count,
-		rt.store_texels, high, by_lightmap ? "of each triangle's lightmap texel's side" :
-		"world units a texel (the lightmap's sizes not known)");
+	host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: lattice of mesh %u, %u triangles, %u texels, %.4f %s, %lld edges "
+		"stitched", id, count, rt.store_texels, high, by_lightmap ? "of each triangle's lightmap texel's side" :
+		"world units a texel (the lightmap's sizes not known)", (long long)stitched);
 	return rt.store_texels;
 }
 
@@ -4491,7 +4756,7 @@ static void rt_skinned_release(uint32_t index)
 	rt.instances_serial++;
 
 	if (object->structure)
-		rt_garbage_add(&object->own, object->structure);
+		rt_garbage_add_named(&object->own, object->structure);
 	else if (object->own.buffer)
 		rt_garbage_add(&object->own, VK_NULL_HANDLE);
 	rt_live_bytes(0, object->bytes);
@@ -5252,7 +5517,7 @@ static void rt_meshes_compact(VkCommandBuffer commands)
 		copy.dst = compact;
 		copy.mode = VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR;
 		rt.copy(commands, &copy);
-		rt_garbage_add(&mesh->own, mesh->structure);
+		rt_garbage_add_named(&mesh->own, mesh->structure);
 		mesh->own = buffer;
 		mesh->structure = compact;
 		memset(&address, 0, sizeof(address));
@@ -6587,8 +6852,9 @@ objects' poses changed (rt_scene_refits) */
 	(VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR | VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR)
 
 /* a scene's structure, with room for count instances (made again where it
-has not: the old let go of once its work is done); 0 if it cannot be */
-static int rt_scene_room(struct rt_scene *scene, uint32_t count)
+has not, or where again: the old let go of once its work is done); 0 if it
+cannot be */
+static int rt_scene_room(struct rt_scene *scene, uint32_t count, int again)
 {
 	VkAccelerationStructureGeometryKHR geometry;
 	VkAccelerationStructureBuildGeometryInfoKHR info;
@@ -6597,8 +6863,12 @@ static int rt_scene_room(struct rt_scene *scene, uint32_t count)
 	VkDeviceSize scratch_bytes;
 	uint32_t capacity;
 
-	if (scene->structure && count <= scene->capacity)
+	if (scene->structure && count <= scene->capacity && !again)
 		return 1;
+	/* (a scene made again in play is rare: said, as #1765's fault followed one) */
+	if (scene->structure && !again)
+		host_logf(HOST_LOG_INFO, "vulkan: the ray-traced scene's top level %d made again for %u instances (it had room "
+			"for %u)", (int)(scene - rt.scenes), count, scene->capacity);
 	if (scene->structure)
 		rt_garbage_add(&scene->storage, scene->structure);
 	if (scene->instances.buffer)
@@ -7152,7 +7422,7 @@ static int rt_empty_scene(void)
 {
 	if (rt.empty.built)
 		return 1;
-	if (!rt.empty.structure && !rt_scene_room(&rt.empty, 0))
+	if (!rt.empty.structure && !rt_scene_room(&rt.empty, 0, 0))
 		return 0;
 	rt_scene_build(xgpu_vulkan_early_commands(), &rt.empty, 0, NULL);
 	return 1;
@@ -7267,7 +7537,7 @@ static int rt_scene_make(VkCommandBuffer commands, uint64_t serial, uint32_t cou
 		xgpu_vulkan_wait(oldest->used);
 		scene = oldest;
 	}
-	if (!rt_scene_room(scene, rt.given_count))
+	if (!rt_scene_room(scene, rt.given_count, rt.remake_every && ++rt.remakes % rt.remake_every == 0))
 	{
 		if (!rt.failed_said)
 			host_logf(HOST_LOG_WARN, "vulkan: display.ambient_occlusion \"ray_traced\"'s scene cannot be made: drawn as \"world\"");
@@ -7319,6 +7589,7 @@ static int rt_scene_make(VkCommandBuffer commands, uint64_t serial, uint32_t cou
 	}
 	rt.refit_scene = rt.current + 1;
 	rt.instances_at = RT_HIT_INSTANCES + (uint32_t)rt.current * RT_INSTANCE_WORDS;
+	rt.scene_generation++;
 	return 1;
 }
 
@@ -7478,6 +7749,7 @@ int xgpu_vulkan_rt_build(void)
 	xgpu_vulkan_work_timed(commands, NULL, 1);
 	rt.given_new = 0;
 	rt.current = -1;
+	rt.scene_generation++;
 	xgpu_vulkan_world_ao_touch();
 	if (!rt.given_count)
 	{
@@ -7574,6 +7846,18 @@ VkAccelerationStructureKHR xgpu_vulkan_rt_scene(void)
 	return scene->structure;
 }
 
+VkDeviceAddress xgpu_vulkan_rt_structure_address(VkAccelerationStructureKHR structure)
+{
+	VkAccelerationStructureDeviceAddressInfoKHR address;
+
+	if (!rt.ready || !structure)
+		return 0;
+	memset(&address, 0, sizeof(address));
+	address.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR;
+	address.accelerationStructure = structure;
+	return rt.structure_address(rt.device, &address);
+}
+
 VkAccelerationStructureKHR xgpu_vulkan_rt_scene_candidates(void)
 {
 	/* (one scene: the walks leave an object out with gl_RayFlagsNoOpaqueEXT
@@ -7597,6 +7881,13 @@ int xgpu_vulkan_rt_create(const struct xgpu_vulkan_rt_device *device)
 	rt.scratch_alignment = device->scratch_alignment ? device->scratch_alignment : 256u;
 	rt.current = -1;
 	rt.flip = getenv("HALO_VULKAN_RT_FLIP") && atoi(getenv("HALO_VULKAN_RT_FLIP")) != 0;
+	rt.strict_memory = getenv("HALO_RT_STRICT_MEMORY") && atoi(getenv("HALO_RT_STRICT_MEMORY")) != 0;
+	rt.remake_every = getenv("HALO_RT_SCENE_REMAKE") && atoi(getenv("HALO_RT_SCENE_REMAKE")) > 0 ?
+		(uint32_t)atoi(getenv("HALO_RT_SCENE_REMAKE")) : 0u;
+	if (rt.strict_memory || rt.remake_every)
+		host_logf(HOST_LOG_WARN, "vulkan: the ray-traced scene's stress (#1765): %s, %s",
+			rt.strict_memory ? "every buffer's memory its own (HALO_RT_STRICT_MEMORY)" : "buffers in blocks",
+			rt.remake_every ? "scenes made again (HALO_RT_SCENE_REMAKE)" : "scenes made again as they grow");
 #define LOAD(name, field) rt.field = (PFN_##name)device->get_device_proc_addr(device->device, #name);
 	LOAD(vkCreateAccelerationStructureKHR, create)
 	LOAD(vkDestroyAccelerationStructureKHR, destroy)

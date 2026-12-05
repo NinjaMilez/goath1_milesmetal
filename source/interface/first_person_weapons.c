@@ -1110,7 +1110,12 @@ boolean first_person_weapon_center_flashlight(
 cast from its lamp on the weapon in hand, where its barrel is (its primary
 trigger marker, else its flashlight marker): the game shines it from the
 view's own axis, from which no shadow is ever seen beside what casts it;
-FALSE where the unit's first-person weapon is not drawn */
+FALSE where the unit's first-person weapon is not drawn. The lamp is the
+marker's offset below and beside the view's axis, at the eye's depth: the
+first-person model's scale puts its barrel about half a world unit ahead
+of the eye (a50's assault rifle: 0.52), half way to a marine at arm's
+length, whose shadow, cast from there, stood off him on the wall behind
+twice as far as from beside the eye */
 boolean first_person_weapon_flashlight_lamp(
 	long unit_index,
 	real_point3d *position)
@@ -1118,6 +1123,7 @@ boolean first_person_weapon_flashlight_lamp(
 	short local_player_index= first_person_weapon_index_from_unit_index(unit_index);
 	struct object_marker marker;
 	struct first_person_weapon *first_person_weapon;
+	real ahead;
 
 	if (local_player_index==NONE)
 		return FALSE;
@@ -1128,7 +1134,13 @@ boolean first_person_weapon_flashlight_lamp(
 	{
 		return FALSE;
 	}
-	*position= marker.matrix.position;
+	/* (along the view's axis, the eye's depth) */
+	ahead= (marker.matrix.position.x - first_person_weapon->render_position.x) * first_person_weapon->render_forward.i +
+		(marker.matrix.position.y - first_person_weapon->render_position.y) * first_person_weapon->render_forward.j +
+		(marker.matrix.position.z - first_person_weapon->render_position.z) * first_person_weapon->render_forward.k;
+	position->x= marker.matrix.position.x - ahead * first_person_weapon->render_forward.i;
+	position->y= marker.matrix.position.y - ahead * first_person_weapon->render_forward.j;
+	position->z= marker.matrix.position.z - ahead * first_person_weapon->render_forward.k;
 	return TRUE;
 }
 

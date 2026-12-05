@@ -154,32 +154,12 @@ loading_presentation_active 3 while it is shown */
 
 static char loading_screen_caption[256];
 
-void halo_loading_screen_begin(int follow_progress)
-{
-	if (loading_presentation_active || !platform_window)
-		return;
-	halo_loading_scene();
-	loading_presentation_active = 3;
-	loading_screen_caption[0] = 0;
-	halo_load_trace("loading.request", follow_progress ? "screen follow=1" : "screen follow=0");
-	xgpu_backend_loading_mode(follow_progress ? 1 : 0);
-	xgpu_backend_loading_caption(NULL, 0, 0);
-	xgpu_backend_loading_progress(0.0f);
-	xgpu_backend_loading(1);
-	platform_loading_chant(1, 0.0f);
-}
-
-void halo_loading_screen_progress(float progress, char const *caption)
+/* the loading screen's line under its words, lettered and sent where it
+changed (TRUE then) */
+static int loading_caption_send(char const *caption)
 {
 	int changed = 0;
 
-	if (loading_presentation_active != 3)
-		return;
-	if (!(progress == progress))
-		progress = 0.0f;
-	progress = progress < 0.0f ? 0.0f : progress > 1.0f ? 1.0f : progress;
-	xgpu_backend_loading_progress(progress);
-	platform_loading_chant(1, progress);
 	if (!caption)
 		caption = "";
 	if (strncmp(caption, loading_screen_caption, sizeof(loading_screen_caption) - 1))
@@ -207,6 +187,36 @@ void halo_loading_screen_progress(float progress, char const *caption)
 		/* (a new caption goes out at once) */
 		changed = 1;
 	}
+	return changed;
+}
+
+void halo_loading_screen_begin(int follow_progress)
+{
+	if (loading_presentation_active || !platform_window)
+		return;
+	halo_loading_scene();
+	loading_presentation_active = 3;
+	loading_screen_caption[0] = 0;
+	halo_load_trace("loading.request", follow_progress ? "screen follow=1" : "screen follow=0");
+	xgpu_backend_loading_mode(follow_progress ? 1 : 0);
+	xgpu_backend_loading_caption(NULL, 0, 0);
+	xgpu_backend_loading_progress(0.0f);
+	xgpu_backend_loading(1);
+	platform_loading_chant(1, 0.0f);
+}
+
+void halo_loading_screen_progress(float progress, char const *caption)
+{
+	int changed = 0;
+
+	if (loading_presentation_active != 3)
+		return;
+	if (!(progress == progress))
+		progress = 0.0f;
+	progress = progress < 0.0f ? 0.0f : progress > 1.0f ? 1.0f : progress;
+	xgpu_backend_loading_progress(progress);
+	platform_loading_chant(1, progress);
+	changed = loading_caption_send(caption);
 	/* (sent now: the game may draw nothing meanwhile, whose frames would
 	carry them; at most 30 times a second) */
 	{
@@ -293,8 +303,15 @@ void halo_loading_end(void)
 	}
 }
 
+/* (port/linux/game/lt2_bake_hold.c) */
+int lt2_bake_hold_deferring(void);
+
 void halo_loading_ready(void)
 {
+	/* (not while the ray-traced lighting's bake may hold the screen: its
+	first picture asks the renderer, main.c's lt2_bake_hold_frame) */
+	if (loading_presentation_active == 1 && lt2_bake_hold_deferring())
+		return;
 	if (loading_presentation_active == 1)
 	{
 		/* (the chant fades as the level comes up) */
@@ -304,6 +321,38 @@ void halo_loading_ready(void)
 		xgpu_backend_loading(2);
 		loading_presentation_active = 2;
 	}
+}
+
+/* ---------- the ray-traced lighting's bake behind a map load's loading
+screen (port/linux/game/lt2_bake_hold.c) */
+
+/* whether a map load's loading screen is up and not yet given back */
+int halo_loading_map_shown(void)
+{
+	return loading_presentation_active == 1;
+}
+
+/* its line while it holds for the bake: "BAKING LIGHT n%", and the seconds
+left where they are known */
+void halo_loading_bake(float progress, unsigned long seconds_left)
+{
+	char caption[96];
+	int percent = (int)(progress * 100.0f);
+
+	if (loading_presentation_active != 1)
+		return;
+	percent = percent < 0 ? 0 : percent > 100 ? 100 : percent;
+	if (seconds_left > 0)
+		snprintf(caption, sizeof(caption), "BAKING LIGHT %d%%, ABOUT %lu SECONDS LEFT", percent, seconds_left);
+	else
+		snprintf(caption, sizeof(caption), "BAKING LIGHT %d%%", percent);
+	(void)loading_caption_send(caption);
+}
+
+/* the line taken away as the hold lets go */
+void halo_loading_bake_end(void)
+{
+	(void)loading_caption_send(NULL);
 }
 
 static struct platform_input_state input_state;

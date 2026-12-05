@@ -2533,6 +2533,7 @@ static void test_script_parse(const char *script)
 		{ "crouch", -1, XINPUT_GAMEPAD_LEFT_THUMB },
 		{ "zoom", -1, XINPUT_GAMEPAD_RIGHT_THUMB },
 		{ "flashlight", XINPUT_GAMEPAD_WHITE, 0 },
+		{ "grenades", XINPUT_GAMEPAD_BLACK, 0 },
 		{ "back", -1, XINPUT_GAMEPAD_BACK },
 		{ "start", -1, XINPUT_GAMEPAD_START },
 		{ "up", -1, XINPUT_GAMEPAD_DPAD_UP },

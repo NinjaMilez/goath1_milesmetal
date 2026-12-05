@@ -7,7 +7,8 @@
 // Where the bake lives (xgpu_vulkan_lt2_bake.c): the light store's lattice (lt/store.glsl, xgpu_vulkan_rt.c's
 // rt_store_*: each triangle of the structure's mesh a lattice of R + 1 points a side, its points at barycentrics
 // (i / R, j / R), R by its lightmap texel's side; the triangles' table in the hit table, its header at word 0, mesh
-// 0's record: the table's word, the mesh, its triangles, its texels; a triangle's word its first texel << 10 | R),
+// 0's record: the table's word, the mesh, its triangles, its texels; a triangle's word its first texel << 10 | R, the
+// triangles' words followed by their edges' three words each, xgpu_vulkan_rt.c's rt_store_edges),
 // its texels in lt2's own buffer (LT2_BUFFER_OWN_STILL), 24 words a texel, six vec4s:
 //   0  the still lamps' direct light (E / pi at the triangle's interpolated normal, shadowed by the still world):
 //      rgb its sum, w the samples' count
