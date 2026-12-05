@@ -55,6 +55,7 @@ host tells its OpenH1 clients which players are OpenCE's
 #include "halo_port_limits.h"
 #include "demo.h"
 #include "network_hijack.h"
+#include "mcc_campaign.h"
 
 #include <stdlib.h>
 
@@ -908,6 +909,7 @@ unsigned long network_standard_demo_rules(
 	SET_FLAG(rules, _demo_rule_simulation_fixes_bit, network_standard_simulation_fixes());
 	SET_FLAG(rules, _demo_rule_vehicle_hijack_bit, network_standard_vehicle_hijack());
 	SET_FLAG(rules, _demo_rule_ally_weapon_swap_bit, network_standard_ally_weapon_swap());
+	SET_FLAG(rules, _demo_rule_mcc_breadcrumbs_bit, mcc_campaign_breadcrumbs_setting());
 	return rules;
 }
 

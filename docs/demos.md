@@ -252,7 +252,8 @@ settings of the machine it plays on: the players' animation enhancements
 turning with the aim, and their way of picking up a second weapon
 (`game.auto_pickup`), whether it played OpenH1's fixes of the
 original's simulation (a Legacy game plays the original's), and whether its
-players hijacked vehicles (`game.vehicle_hijack`), as the recorded
+players hijacked vehicles (`game.vehicle_hijack`), and what an MCC map's
+scripts were told of MCC's breadcrumbs nav points (`game.mcc_breadcrumbs`), as the recorded
 game had them (`network_standard.c`'s `network_standard_demo_rules`). A
 host's recording plays the hijack rule as its record had it each tick (the
 G records' network game), so that Host Controls' change of it during the
