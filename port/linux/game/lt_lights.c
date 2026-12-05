@@ -702,6 +702,7 @@ static void lt_gather_lights(struct lt_inputs *in, struct lt_input_light *out_li
 				out->cutoff_cosine = definition->runtime_cosine_cutoff_angle;
 				out->definition_flags = (unsigned int)definition->flags;
 				out->gel_index = (int)definition->gel_map.index;
+				out->specular_radius_multiplier = definition->specular_radius_multiplier;
 				out->gel_texture_slot = world_rt_gel_slot(out->gel_index);
 			}
 		}
@@ -786,9 +787,10 @@ static void lt_dump(int count, int window)
 		lt_dump_vector(lt.dump, "color", light->color);
 		lt_dump_vector(lt.dump, "power", light->power);
 		fprintf(lt.dump, ",\"power_scale\":%.6g,\"emitter_radius\":%.6g,\"radius\":%.6g,\"cone_cosines\":[%.6g,%.6g],"
-			"\"angular_diameter\":%.6g,\"gel_slot\":%d,\"gel_tag\":%d,\"gel\":\"", (double)light->power_scale,
-			(double)light->emitter_radius, (double)light->range, (double)light->cone_inner, (double)light->cone_outer,
-			(double)light->angular_diameter, light->gel_slot, light->gel_tag);
+			"\"angular_diameter\":%.6g,\"spot_specular_radius\":%.6g,\"gel_slot\":%d,\"gel_tag\":%d,\"gel\":\"",
+			(double)light->power_scale, (double)light->emitter_radius, (double)light->range, (double)light->cone_inner,
+			(double)light->cone_outer, (double)light->angular_diameter, (double)light->spot_specular_radius,
+			light->gel_slot, light->gel_tag);
 		for (; tag && *tag; tag++)
 			fprintf(lt.dump, *tag == '\\' || *tag == '"' ? "\\%c" : "%c", *tag);
 		fprintf(lt.dump, "\"}");

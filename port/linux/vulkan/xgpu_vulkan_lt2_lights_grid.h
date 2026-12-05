@@ -39,7 +39,10 @@ Lt2Light), the rest lt2_lights.glsl's Lt2LightMore:
      or spot's whose power is that colour's, c^2.2, by lt_lights_build.c's
      lt_power_scale: 1 over that scale, so c = (power z)^(1 / 2.2); -1 a
      block row's, whose power is c itself; 0 none: a panel, a fixture, an
-     object's glow, a sun; lt/lt2_direct_classic.glsl reads it), w 0
+     object's glow, a sun; lt/lt2_direct_classic.glsl reads it), w the
+     radius of the spot specular pass the game draws it with, where z is a
+     scale (the record's spot_specular_radius: its highlight that pass's
+     term, lt/lt2_direct_classic.glsl's lt2_light_spot_shine), 0 none
 The rows: the suns (LT2_LIGHTS_SUNS), then the changing lights' slots
 (LT2_LIGHTS_MOST: a light keeps its slot while it is listed, by its id), then
 the still lights (LT2_LIGHTS_STILL_MOST: the bake's, for lane C's kernels).
