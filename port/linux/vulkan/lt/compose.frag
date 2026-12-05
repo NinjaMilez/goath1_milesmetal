@@ -5,7 +5,8 @@
 // surface sends back; its right half, where it is wide, the reflections' radiance) times the surface's own material,
 // plus the light the surface gives of itself:
 //   linear = diffuse * diffuse_albedo + reflected * specular_albedo + emission
-// (with lt2, + highlight * specular_pass_albedo: the lights' highlight, rgb, at classic's specular pass's own albedo)
+// (with lt2, + highlight * specular_pass_albedo: the lights' highlight, rgb, at classic's specular pass's own albedo;
+// and with lt2 the four terms are added in Halo's gamma, as classic's passes add them: halo_gamma, below)
 // then seen through the fog (lt/fog.glsl: the medium Halo's fog data describes, lit by the pass's light): the
 // transmittance T from the eye to the pixel's point, exact at its point, and the light the medium scatters toward the
 // eye in front of it, S (the light grid's fog layout, the old light pass's indirect_grid, read at the pixel's place and view
@@ -163,6 +164,23 @@ vec3 fogged(ivec2 pixel, uvec4 words, vec3 linear)
     return (1.0 - noise * fog_screen_ramp(screen_ramp, z)) * seen + noise * fog_cells(z, 3).gba;
 }
 
+// a term's light in Halo's gamma (its framebuffer's, x^(1 / 2.2); signed: a model's emission may be): classic adds its
+// passes there, not in linear light. Its lightmap pass adds the self-illumination to the lightmap's light in its
+// combiners and the texture pass multiplies the sum by the texture; the specular passes and the reflection pass add
+// their colour to the framebuffer (D3DBLEND_ONE, D3DBLEND_DESTALPHA by ONE: rasterizer_xbox_environment.c's
+// _specular_light_draw, _specular_lightmap_draw, _reflection_draw); a model's one pass adds its reflection to its lit
+// texture in its combiners. So with lt2 each term (the lit surface, its emission, the lights' highlight, the
+// reflection) is taken to Halo's gamma, the terms added there and the sum taken back to linear light:
+//   linear = (g(diffuse * diffuse_albedo) + g(emission) + g(highlight * specular_pass_albedo)
+//             + g(reflected * specular_albedo))^2.2,  g(x) = x^(1 / 2.2)
+// which is classic's pixel where lt2's terms are classic's. Added in linear light instead, a term as bright as the lit
+// surface under it added 2^(1 / 2.2) - 1 = 37% of it where classic adds 100% (a50's Covenant metal: its pink and
+// purple, the cube term's, all but lost; docs/lt2-findings.md, "Classic adds its passes in its gamma")
+vec3 halo_gamma(vec3 x)
+{
+    return sign(x) * pow(abs(x), vec3(1.0 / 2.2));
+}
+
 void main()
 {
     ivec2 pixel = ivec2(gl_FragCoord.xy);
@@ -180,7 +198,12 @@ void main()
         lt2_light_both(pixel, diffuse_light, reflected_light);
     else
         diffuse_light = texelFetch(light, pixel, 0);
-    vec3 linear = max(diffuse_light.rgb + decal.rgb, vec3(0.0)) * albedo.rgb + texelFetch(emission, pixel, 0).rgb;
+    vec3 lit = max(diffuse_light.rgb + decal.rgb, vec3(0.0)) * albedo.rgb, emitted = texelFetch(emission, pixel, 0).rgb;
+    vec3 linear = lit + emitted;
+    // (lt2, sizes.y 1: each of classic's terms in Halo's gamma, added there: halo_gamma)
+    vec3 halo = vec3(0.0);
+    if (pass.sizes.y == 1)
+        halo = halo_gamma(lit) + halo_gamma(emitted);
     // (lt2, sizes.y 1: the lights' highlight, the light image's left half's alpha (lt2_final: rgb radiance per unit of
     // the specular pass's albedo in the light's own hue, packed: lt/lt2_highlight.glsl), times that albedo: classic's
     // dynamic-light and sun specular, at its own albedo, not the reflection's)
@@ -189,7 +212,7 @@ void main()
         vec4 specular_pass = texelFetch(specular_pass_albedo, pixel, 0);
         vec3 highlight = lt2_highlight_unpack(diffuse_light.a), albedo_s = max(specular_pass.rgb, vec3(0.0));
         if (specular_pass.a < 0.0)
-            linear += highlight * albedo_s;
+            halo += halo_gamma(highlight * albedo_s);
         // (HALO_LT2_HIGHLIGHT_VIEW, sizes.z: 1 the highlight times the specular pass's albedo alone, 2 that albedo
         // alone (by 10), 3 the highlight alone (its radiance per unit albedo); black where the pixel has no specular
         // pass's albedo (not an environment shader's pixel: its a not -1))
@@ -204,7 +227,10 @@ void main()
     // (wide: twice the window's width, the reflections' radiance in its right half; lt2's always, read with its left)
     int half_width = textureSize(diffuse_albedo, 0).x;
     if (pass.sizes.y == 1)
-        linear += max(reflected_light.rgb, vec3(0.0)) * texelFetch(specular_albedo, pixel, 0).rgb;
+    {
+        halo += halo_gamma(max(reflected_light.rgb, vec3(0.0)) * texelFetch(specular_albedo, pixel, 0).rgb);
+        linear = pow(max(halo, vec3(0.0)), vec3(2.2));
+    }
     else if (textureSize(light, 0).x >= 2 * half_width)
         linear += max(texelFetch(light, pixel + ivec2(half_width, 0), 0).rgb, vec3(0.0)) *
             texelFetch(specular_albedo, pixel, 0).rgb;
