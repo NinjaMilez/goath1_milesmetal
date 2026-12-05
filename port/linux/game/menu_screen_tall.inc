@@ -2960,9 +2960,13 @@ static void tall_utf16(char const *utf8, unsigned short *text, long size)
 }
 
 /* a panel's heading's or text's paragraph marks ('|', as the settings'
-help has them) as line breaks, for the wrapping to keep */
-static void tall_text_breaks(unsigned short *text)
+help has them) as line breaks, for the wrapping to keep: only in the
+screen's own words (label, with no binding), never in what a binding gives,
+which can be another player's name or a map's */
+static void tall_text_breaks(char const *label, unsigned short *text)
 {
+	if (!label || strchr(label, 0x7B)) /* (a binding's opening brace) */
+		return;
 	for (; *text; text++)
 	{
 		if (*text == '|')
@@ -4986,7 +4990,7 @@ static short tall_panel_spare(struct screen_tall *tall, short shown_panel)
 			continue;
 		}
 		tall_utf16(text, wide_text, NUMBEROF(wide_text));
-		tall_text_breaks(wide_text);
+		tall_text_breaks(block->label, wide_text);
 		width = tall_width(tall, line->widget);
 		/* (a <panel> of scale's text: its lines at that size, tall_panel_frame) */
 		scale = tall_panel_text_scale(tall, line);
@@ -5183,7 +5187,7 @@ static void tall_panel_frame(struct screen_tall *tall, struct screen_open *open)
 				tall->panel_scale = scale;
 				tall->panel_text_tag = line->widget->definition_tag_index;
 			}
-			tall_text_breaks(wide_text);
+			tall_text_breaks(block->label, wide_text);
 			pc_menu_text_wrap(line->widget, wide_text, width, lines);
 			lift = (short)(lift + line->spare);
 			break;
@@ -5798,7 +5802,7 @@ the d-pad the View key's cap stays the link's cue (tall_detail_key_frame),
 also under what a click on it opens */
 static boolean tall_pointer_keeps_cue(void const *widget, void const *detail, void const *bar)
 {
-	return widget != NULL && (widget == detail || widget == bar);
+	return widget != NULL && bar != NULL && (widget == detail || widget == bar);
 }
 
 /* <header detail-do>'s View key's cap, while the pointer does not have

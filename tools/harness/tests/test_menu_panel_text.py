@@ -26,6 +26,8 @@ NEGATIVE_CONTROLS = {
     "break-uncounted": ("\t\t\tlines++;\n\t\t\ttext++;", "\t\t\ttext++;", "breaks"),
     # a help's '|' left as it is
     "bar-kept": ("if (*text == '|')", "if (0)", "bars"),
+    # a binding's '|' a line break too
+    "binding-broken": ("if (!label || strchr(label, 0x7B))", "if (!label)", "bars"),
 }
 
 

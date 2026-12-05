@@ -78,8 +78,13 @@ int main(int argc, char **argv)
 	{
 		unsigned short text[] = { 'd', 'i', 'd', '.', '|', 'C', 0 };
 
-		tall_text_breaks(text);
+		unsigned short bound[] = { 'a', '|', 'b', 0 };
+
+		tall_text_breaks("did.|C", text);
 		CHECK(text[4] == '\n' && text[3] == '.' && text[5] == 'C', "the help's '|' not a line break");
+		/* (a binding's words, another player's name, keep their '|') */
+		tall_text_breaks("{lobby.card.name}", bound);
+		CHECK(bound[1] == '|', "a binding's '|' made a line break");
 		return 0;
 	}
 	return 2;
