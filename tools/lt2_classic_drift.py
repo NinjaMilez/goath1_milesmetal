@@ -728,12 +728,18 @@ def chosen_scenes(args):
 
 
 def build_replay(host, ref, game=False):
-    """the replay built on the rig (goat-rig build <ref> linux_replay), and the game first with game"""
+    """the replay built on the rig (goat-rig build <ref> linux_replay), and the game first with game; the ref its
+    build is found by (a short sha's 10 digits)"""
     for extra in ([[]] if game else []) + [["linux_replay"]]:
         result = subprocess.run([sys.executable, str(RIG), f"@{host}", "build", ref, *extra], capture_output=True,
                                 text=True)
         if result.returncode:
             raise SystemExit(f"lt2_classic_drift: building {ref} failed:\n{(result.stdout + result.stderr)[-2000:]}")
+    if 7 <= len(ref) < 10 and all(c in "0123456789abcdef" for c in ref):
+        # (goat-rig names a commit's tree by its first 10 digits, sha-<10>: a shorter sha given is pinned to them)
+        sha = ssh(host, f"git -C ~/goat-rig/repo.git rev-parse --verify -q {ref}^{{commit}}", check=False).strip()
+        ref = sha[:10] or ref
+    return ref
 
 
 def tree_of(ref):
@@ -795,7 +801,7 @@ def record(args):
     home = rig_home(args.host)
     names = chosen_scenes(args)
     levels = sorted({SCENES[n]["level"] for n in names})
-    build_replay(args.host, args.build, game=True)
+    args.build = build_replay(args.host, args.build, game=True)
     key = bake_key(args.host, args.build)
     bake = f"{home}/{REPLAY_REMOTE}/bake/{key}"
     sha = ssh(args.host, f"git -C ~/{tree_of(args.build)} rev-parse --short=10 HEAD").strip()
@@ -1023,7 +1029,7 @@ def measure_replay(args):
     home = rig_home(args.host)
     if args.env:
         say(f"lt2_classic_drift: the replays' environment overridden: {' '.join(args.env)}")
-    build_replay(args.host, args.build)
+    args.build = build_replay(args.host, args.build)
     key = bake_key(args.host, args.build)
     import rt2_scorecard
     work = f"{REPLAY_REMOTE}/measure/{rt2_scorecard.build_folder(args.build)}"
