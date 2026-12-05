@@ -100,7 +100,11 @@ not, the game keeps the loading screen up and draws its frames unseen (the
 host presents none while the loading screen holds), with no tick of its
 simulation in a game of this machine alone (port/linux/game/lt2_bake_hold.c),
 and the bake takes LT2_BAKE_HOLD_MS of GPU time a frame (HALO_LT2_BAKE_HOLD_MS)
-in place of a played frame's least. The hold's answer carries the bake's
+in place of a played frame's least (up to LT2_BAKE_HOLD_SLICE_MOST samples),
+lt2 drawing nothing else meanwhile (xgpu_vulkan_lt2_bake_holding: lane D's
+lights and the bake alone; no other lane, no air, no still image, no light:
+the Deck's lanes are some 20 ms of each unseen frame). Its progress is
+logged every two seconds. The hold's answer carries the bake's
 progress and its seconds left at its pace so far, which the loading screen
 shows ("BAKING LIGHT n%"). It never hangs: a hold past LT2_BAKE_HOLD_SECONDS
 (HALO_LT2_BAKE_HOLD, 0 never holds), or one whose bake has made no progress
@@ -215,6 +219,8 @@ progress */
 #define LT2_BAKE_HOLD_MS 40.0f
 #define LT2_BAKE_HOLD_SECONDS 300.0f
 #define LT2_BAKE_HOLD_IDLE_SECONDS 20.0f
+/* (the most texel samples a frame meanwhile) */
+#define LT2_BAKE_HOLD_SLICE_MOST (1u << 25)
 /* the frames a hold waits for the level's structure in the scene (a
 lattice) before it lets go with none (a level of none, the menus' ring's;
 lt2's kernels still being made: its bake then begins as the level plays) */
@@ -336,7 +342,7 @@ static struct
 	int holding, hold_scene_waits;
 	uint64_t hold_began, hold_moved;
 	double hold_done;
-	uint64_t hold_dropped;
+	uint64_t hold_dropped, hold_said;
 } bake;
 
 static uint32_t lamp_words[LT2_BAKE_LAMP_WORDS];
@@ -1380,8 +1386,14 @@ static void lt2_bake_slice(struct xgpu_vulkan_lt2_frame *frame)
 		}
 		bake.slice = (float)(room / bake.ms_per_million * 1.0e6);
 	}
-	bake.slice = bake.slice < (float)bake.slice_least ? (float)bake.slice_least :
-		bake.slice > (float)bake.slice_most ? (float)bake.slice_most : bake.slice;
+	/* (the most a frame: more while the loading screen holds, where a fast
+	GPU's slice of the hold's time is past a played frame's most) */
+	{
+		float most = xgpu_vulkan_lt2_bake_holding() ? (float)LT2_BAKE_HOLD_SLICE_MOST : (float)bake.slice_most;
+
+		bake.slice = bake.slice < (float)bake.slice_least ? (float)bake.slice_least : bake.slice > most ? most :
+			bake.slice;
+	}
 	budget = (uint32_t)bake.slice;
 	/* (a whole bake from nothing, nothing shown: its first pass in its first
 	frame, whatever it costs, so the still image has every texel at once:
@@ -1758,6 +1770,10 @@ void xgpu_vulkan_lt2_still_draw(struct xgpu_vulkan_lt2_frame *frame)
 			lt2_bake_save(frame);
 	}
 
+	/* (no still image while the loading screen holds for the bake: no
+	picture reads it) */
+	if (xgpu_vulkan_lt2_bake_holding())
+		return;
 	bake.still = xgpu_vulkan_lt2_image(bake.still, XGPU_VULKAN_FORMAT_RGBA16F, frame->width, frame->height);
 	bake.direction = xgpu_vulkan_lt2_image(bake.direction, XGPU_VULKAN_FORMAT_RGBA16F, frame->width, frame->height);
 	bake.anchor = xgpu_vulkan_lt2_image(bake.anchor, XGPU_VULKAN_FORMAT_RGBA16F, frame->width, frame->height);
@@ -1811,6 +1827,11 @@ int xgpu_vulkan_lt2_bake_ready(void)
 int xgpu_vulkan_lt2_bake_settled(void)
 {
 	return bake.state == LT2_BAKE_WHOLE && !bake.list_mode && !bake.loading;
+}
+
+int xgpu_vulkan_lt2_bake_holding(void)
+{
+	return bake.holding && host_render_stream_loading_holds();
 }
 
 static uint64_t lt2_bake_now(void)
@@ -1876,6 +1897,7 @@ uint32_t xgpu_vulkan_lt2_bake_hold(void)
 	if (!bake.holding)
 	{
 		bake.holding = 1;
+		bake.hold_said = 0;
 		bake.hold_began = bake.hold_moved = now;
 		bake.hold_done = done;
 		host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: the loading screen held for the bake (%u texels, %u samples each; "
@@ -1899,6 +1921,14 @@ uint32_t xgpu_vulkan_lt2_bake_hold(void)
 	}
 	/* (the seconds left at the pace so far, once it is known) */
 	left = done > 0.02 && done < 1.0 ? elapsed * (1.0 - done) / done : 0.0;
+	/* (its progress logged every two seconds of it) */
+	if ((uint64_t)(elapsed / 2.0) != bake.hold_said)
+	{
+		bake.hold_said = (uint64_t)(elapsed / 2.0);
+		host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: held %.0f s: %.0f%% made (pass %u of %u%s), %.0f texel samples a "
+			"frame at %.3f ms of GPU time a million, about %.0f s left", elapsed, done * 100.0, bake.pass, bake.samples,
+			bake.state == LT2_BAKE_BAKING ? "" : ", not baking", (double)bake.slice, bake.ms_per_million, left);
+	}
 	permille = (uint32_t)(done * 1000.0);
 	seconds = left < 65535.0 ? (uint32_t)(left + 0.5) : 65535u;
 	return XGPU_STREAM_BAKE_HOLD_HELD | (permille > 1000u ? 1000u : permille) |
