@@ -1001,6 +1001,8 @@ static struct xgpu_vulkan_image *image_get(const struct xgpu_stream_texture_stag
 	/* (XGPU_IMAGE_RGBA, xgpu_images.h: 4 bytes a pixel) */
 	uint32_t texel = 4;
 	uint64_t bytes;
+	struct xgpu_stream_image_texels texels;
+	struct xgpu_texture_description texels_description;
 
 	if (stage->resource_format == XGPU_GALAXY_IMAGE_FORMAT)
 	{
@@ -1023,9 +1025,20 @@ static struct xgpu_vulkan_image *image_get(const struct xgpu_stream_texture_stag
 	}
 
 	/* (an XGPU_STREAM_IMAGE_RGBA_LEVELS image's levels as stored, each after
-	the one before; another's first, its others made from it here) */
+	the one before; an XGPU_STREAM_IMAGE_TEXELS image's decoded from its
+	texels; another's first, its others made from it here) */
 	bytes = xgpu_stream_image_bytes(stage);
-	if (!pixels || !bytes || bytes > 0xffffffffu || !readable(stage->data, (uint32_t)bytes))
+	if (stage->resource_format == XGPU_STREAM_IMAGE_TEXELS)
+	{
+		if (!pixels || !bytes || !readable(stage->data, sizeof(texels)))
+			return NULL;
+		memcpy(&texels, pixels, sizeof(texels));
+		if (texels.magic != XGPU_STREAM_IMAGE_TEXELS_MAGIC || texels.width != width || texels.height != height ||
+			xgpu_texture_texels_describe(texels.format, texels.width, texels.height, texels.pitch, texels.levels,
+				texels.bytes, &texels_description) != stage->levels || !readable(texels.texels, texels.bytes))
+			return NULL;
+	}
+	else if (!pixels || !bytes || bytes > 0xffffffffu || !readable(stage->data, (uint32_t)bytes))
 		return NULL;
 	for (entry = *bucket; entry; entry = entry->next)
 	{
@@ -1071,15 +1084,43 @@ static struct xgpu_vulkan_image *image_get(const struct xgpu_stream_texture_stag
 			return NULL;
 	}
 	entry->format_word = stage->resource_size;
-	if (host_render_record_active)
-		host_render_record_note(stage->data, (uint32_t)bytes);
-	if (stage->resource_format == XGPU_STREAM_IMAGE_RGBA_LEVELS)
+	if (stage->resource_format == XGPU_STREAM_IMAGE_TEXELS)
+	{
+		const unsigned char *source = host_pointer(texels.texels);
+		uint32_t level, most = levels_most(width, height, 1);
+		/* (the image's, as it was made above) */
+		uint32_t levels = stage->levels > 1 ? (stage->levels < most ? stage->levels : most) : 1;
+
+		if (host_render_record_active)
+		{
+			host_render_record_note(stage->data, sizeof(texels));
+			host_render_record_note(texels.texels, texels.bytes);
+		}
+		for (level = 0; level < levels; level++)
+		{
+			uint32_t level_width = width >> level ? width >> level : 1;
+			uint32_t level_height = height >> level ? height >> level : 1;
+			DWORD *converted = converted_get((size_t)level_width * level_height);
+
+			/* (drawn again as it is next used) */
+			if (!converted || !xgpu_texture_decode_rgba(&texels_description, level, source, converted))
+			{
+				entry->format_word = 0;
+				return NULL;
+			}
+			xgpu_vulkan_image_upload(entry->image, level, 0, 0, 0, 0, level_width, level_height, 1, converted,
+				level_width * texel, 0);
+		}
+	}
+	else if (stage->resource_format == XGPU_STREAM_IMAGE_RGBA_LEVELS)
 	{
 		const unsigned char *level_pixels = pixels;
 		uint32_t level, most = levels_most(width, height, 1);
 		/* (the image's, as it was made above) */
 		uint32_t levels = stage->levels > 1 ? (stage->levels < most ? stage->levels : most) : 1;
 
+		if (host_render_record_active)
+			host_render_record_note(stage->data, (uint32_t)bytes);
 		for (level = 0; level < levels; level++)
 		{
 			uint32_t level_width = width >> level ? width >> level : 1;
@@ -1092,6 +1133,8 @@ static struct xgpu_vulkan_image *image_get(const struct xgpu_stream_texture_stag
 	}
 	else
 	{
+		if (host_render_record_active)
+			host_render_record_note(stage->data, (uint32_t)bytes);
 		xgpu_vulkan_image_upload(entry->image, 0, 0, 0, 0, 0, width, height, 1, pixels, width * texel, 0);
 		if (stage->levels > 1)
 			xgpu_vulkan_image_make_levels(entry->image, 1);

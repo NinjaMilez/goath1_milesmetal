@@ -1044,19 +1044,40 @@ resource_size a serial that
 changes with its pixels (no two images have the same), data its first
 level's pixels, width by height, rows from the first; the host makes its
 levels (levels of them) from the first. An image of kind
-XGPU_STREAM_IMAGE_RGBA_LEVELS (an MCC map's texture, xbox_textures.c) has
-its levels stored instead, each after the one before (each half the one
-before's width and height, at least 1: xgpu_stream_image_bytes), which the
-host draws as they are: a map's detail maps fade to grey down their levels,
-which levels made from the first do not. A stage's source on the wire:
+XGPU_STREAM_IMAGE_RGBA_LEVELS has its levels stored instead, each after the
+one before (each half the one before's width and height, at least 1:
+xgpu_stream_image_bytes), which the host draws as they are (the game makes
+none now; the render streams recorded with them still play). An image of
+kind XGPU_STREAM_IMAGE_TEXELS (an MCC map's texture, xbox_textures.c) is
+the texture's texels as the map's were converted, in the game's memory,
+which data's xgpu_stream_image_texels describes: the host decodes its
+stored levels (levels of them) and draws them as they are, as
+XGPU_STREAM_IMAGE_RGBA_LEVELS's (a map's detail maps fade to grey down
+their levels, which levels made from the first do not), and the game keeps
+no decoded copy (a mod's bitmaps.map of a thousand textures has hundreds
+of megabytes of them). A stage's source on the wire:
 none, an Xbox texture, a render target (xgpu_backend.h's XGPU_SOURCE_*, the
 same values: xgpu_stream_encode.c checks them) or an image */
 #define XGPU_STREAM_SOURCE_NONE 0
 #define XGPU_STREAM_SOURCE_TEXTURE 1
 #define XGPU_STREAM_SOURCE_TARGET 2
 #define XGPU_STREAM_SOURCE_IMAGE 3
-/* (xgpu_images.h's XGPU_IMAGE_RGBA_LEVELS) */
+/* (xgpu_images.h's XGPU_IMAGE_RGBA_LEVELS and XGPU_IMAGE_TEXELS) */
 #define XGPU_STREAM_IMAGE_RGBA_LEVELS 2u
+#define XGPU_STREAM_IMAGE_TEXELS 3u
+#define XGPU_STREAM_IMAGE_TEXELS_MAGIC 0x4c584554u /* TEXL, little endian */
+
+/* an XGPU_STREAM_IMAGE_TEXELS image's texels: an MCC texture's, converted
+to an Xbox format (format: its D3DFMT_* number, never P8), width by height,
+pitch a linear one's bytes from a row to the next, levels its stored levels
+whose texels are all in bytes (xgpu.h's xgpu_texture_texels_describe), at
+texels in the game's memory, which keeps them until the image is deleted */
+struct xgpu_stream_image_texels
+{
+	uint32_t magic;
+	uint32_t format, width, height, pitch, levels;
+	uint32_t texels, bytes;
+};
 
 struct xgpu_stream_texture_stage
 {
@@ -1078,11 +1099,13 @@ struct xgpu_stream_texture_level
 
 /* the bytes of an image's pixels (4 a texel) the host reads at its stage's
 data: the first level's, or each level's of one of kind
-XGPU_STREAM_IMAGE_RGBA_LEVELS; 0 for a size no image has */
+XGPU_STREAM_IMAGE_RGBA_LEVELS (and the RGBA an XGPU_STREAM_IMAGE_TEXELS
+image's levels decode to); 0 for a size no image has */
 static inline uint64_t xgpu_stream_image_bytes(const struct xgpu_stream_texture_stage *stage)
 {
 	uint64_t bytes = 0;
-	uint32_t level, levels = stage->resource_format == XGPU_STREAM_IMAGE_RGBA_LEVELS ? stage->levels : 1;
+	uint32_t level, levels = stage->resource_format == XGPU_STREAM_IMAGE_RGBA_LEVELS ||
+		stage->resource_format == XGPU_STREAM_IMAGE_TEXELS ? stage->levels : 1;
 
 	if (!stage->width || !stage->height || stage->width > 16384 || stage->height > 16384 || !levels || levels > 15)
 		return 0;
