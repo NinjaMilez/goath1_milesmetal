@@ -26,19 +26,24 @@ enum
 	XGPU_IMAGE_GALAXY,
 	/* RGBA as XGPU_IMAGE_RGBA, with every level stored, each after the one
 	before (each half the one before's width and height, at least 1): the
-	host makes none (an MCC map's texture, whose stored levels are the
-	map's: xbox_textures.c) */
+	host makes none (none made now: the hosts draw it for the render
+	streams recorded with it) */
 	XGPU_IMAGE_RGBA_LEVELS,
+	/* an MCC map's texture: pixels names an xgpu_stream_image_texels, whose
+	texels the host decodes, every stored level (levels of them), and draws
+	as they are (xbox_textures.c) */
+	XGPU_IMAGE_TEXELS,
 };
 _Static_assert(XGPU_IMAGE_GALAXY == XGPU_GALAXY_IMAGE_FORMAT, "the host's number for it (xgpu_galaxy.h)");
 _Static_assert(XGPU_IMAGE_RGBA_LEVELS == XGPU_STREAM_IMAGE_RGBA_LEVELS, "the host's number for it (xgpu_stream.h)");
+_Static_assert(XGPU_IMAGE_TEXELS == XGPU_STREAM_IMAGE_TEXELS, "the host's number for it (xgpu_stream.h)");
 
 struct xgpu_image
 {
 	void *pixels;
 	unsigned long width, height;
 	/* the mip levels drawn from it (the host makes those past the first,
-	but an XGPU_IMAGE_RGBA_LEVELS image's) */
+	but an XGPU_IMAGE_RGBA_LEVELS or XGPU_IMAGE_TEXELS image's) */
 	unsigned long levels;
 	int format;
 	/* changes whenever its pixels do (unique among all images') */
