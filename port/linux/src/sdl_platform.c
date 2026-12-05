@@ -2124,8 +2124,10 @@ in pixels or display.menu_cursor changes (menu_cursor_fit, from
 platform_pump_events). The guest reaches no SDL surfaces: the host makes the
 cursor from the embedded picture (host_sdl_menu_cursor). */
 
-/* the arrow's tip in the picture, past its soft edge: the click point */
-#define MENU_CURSOR_TIP 2
+/* the arrow's tip in the picture: the click point (Halo PC's arrow has its
+tip at its picture's corner; this picture has a unit of room above and to
+the left of that corner for the soft edge) */
+#define MENU_CURSOR_TIP 32
 
 /* port/linux/host/host_desktop.c: the window's cursor made from the PNG,
 height pixels tall (where the desktop counts in points, that size in points
@@ -2138,9 +2140,9 @@ for this window yet) */
 static int menu_cursor_height = -1;
 
 /* Custom Edition's cursor at its own size: the picture's height, in the 480
-lines, that draws its arrow as tall as Halo PC's (29.73 of its 32 texels,
-a texel to a line; the picture's arrow is 111 of its 116 pixels) */
-#define MENU_CURSOR_PC_LINES (29.73 * 116.0 / 111.0)
+lines. Halo PC's cursor is 32 texels square, a texel to a line; the picture
+is that square and one more unit of room, 33 units of 32 pixels */
+#define MENU_CURSOR_PC_LINES 33.0
 /* the tallest cursor made, in pixels, whatever the scale */
 #define MENU_CURSOR_MOST_PIXELS 2048
 
