@@ -127,6 +127,8 @@ enum
 	LT2_LIGHT_STILL = 32,        /* a still light (the bake's row) */
 	LT2_LIGHT_BLOCK_ONLY = 64,   /* the block's light alone, the list has no record of it */
 	LT2_LIGHT_SKY = 128,         /* a sun of a level lit live */
+	LT2_LIGHT_GLOWING = 512,     /* its emitter glows whole: a sphere of its radius (texel 3's x), the list's
+	                                XGPU_LT_LIGHT_GLOWING_EMITTER (lt/lt2_direct_classic.glsl) */
 	LT2_LIGHT_LIGHTMAP = 256     /* the lightmap holds its light (a fixture's the tool baked, lit live; a glow
 	                                standing where the lightmap lights): none where the still light is anchored */
 };

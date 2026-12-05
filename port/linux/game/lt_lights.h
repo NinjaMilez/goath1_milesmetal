@@ -95,6 +95,9 @@ enum
 	XGPU_LT_LIGHT_EMITTER_SOLVED = 1 << 17,
 	/* (xgpu_stream.h's: it can never change, from its tags, #1699) */
 	XGPU_LT_LIGHT_STILL = 1 << 18,
+	/* (xgpu_stream.h's: its emitter is the glowing thing itself, a sphere of
+	emitter_radius: a projectile's, a powerup's) */
+	XGPU_LT_LIGHT_GLOWING_EMITTER = 1 << 19,
 };
 
 /* an id's source (its high word's top byte; dynamic_lights.c's keys, as

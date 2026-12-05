@@ -783,7 +783,9 @@ bool lt2_light_misses(Lt2Light light, Lt2Receiver r)
         return false;
     vec3 to = light.position.xyz - r.p;
     float d2 = dot(to, to);
-    return (light.position.w > 0.0 && d2 >= light.position.w * light.position.w) || dot(r.n, to) <= 0.0 ||
+    // (wholly behind the surface: its emitter's sphere below the horizon, lt/lt2_direct_classic.glsl's sphere lights)
+    return (light.position.w > 0.0 && d2 >= light.position.w * light.position.w) ||
+        dot(r.n, to) <= -max(light.extent.x, 0.0) ||
         ((shape == LT2_LIGHT_SPOT || shape == LT2_LIGHT_PANEL) && dot(light.axis.xyz, to) >= 0.0);
 }
 
