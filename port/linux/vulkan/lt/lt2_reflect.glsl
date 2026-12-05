@@ -664,9 +664,12 @@ vec3 lt2_reflect_sun_hue()
 // ---------- a pixel's reflection lobe
 
 // the pixel's reflection roughness (linear; GGX alpha its square; guide the pixel's guides' words), from what the surface is, as lt/material.glsl's
-// environment_roughness and model_roughness have it, not from the guides alone: the guides carry a roughness only where
-// a material has an ORM map (lt_e1_guides; 255 elsewhere, every stock map), which wins where it is there. Else the
-// vis's triangle's material: an environment shader a dynamic mirror 0; with a specular highlight (word 24 above 0)
+// environment_roughness and model_roughness have it, not from the guides alone: the guides' roughness wins only where
+// it is authored (a model's ORM map: lt/material_draw.frag's GUIDES_MATERIAL_AUTHORED). The material draws write the
+// shader data's roughness there for every other surface (a reflecting model's 0, an environment's without the cube's
+// blur), which is the derivation below short of the cube's blur, so it is not taken where the material is known: a
+// drawn model's from its draw (lt2_guide_material), the structure's from the vis's triangle. Its material: an
+// environment shader a dynamic mirror 0; with a specular highlight (word 24 above 0)
 // classic's Phong exponent (8, 32 extra shiny) as GGX's (phong_alpha), widened by its bump map's variance within the
 // pixel (the guides' low byte, Toksvig's; none where the bump map is the specular mask); with a reflection alone, its
 // cube map's mirror lookup widened by that variance alone; a model's a mirror where it reflects (model_roughness); a
@@ -688,14 +691,35 @@ float lt2_reflect_cube_alpha(uint at)
     return roughness > 0.0 && roughness <= 1.0 ? roughness * roughness : 0.0;
 }
 
+// a model's draw's material in its guides (lt/material_draw.frag's GUIDES_MATERIAL_*): the material, or LT2_SCALE_NONE
+// where the draw wrote none (the structure's, whose low byte is its bump map's variance)
+#define LT2_GUIDE_MATERIAL_MARK 0x8000u
+#define LT2_GUIDE_MATERIAL_AUTHORED 0x4000u
+
+uint lt2_guide_material(uvec4 guide)
+{
+    uint index = guide.z & (LT2_GUIDE_MATERIAL_AUTHORED - 1u);
+    return (guide.z & LT2_GUIDE_MATERIAL_MARK) != 0u && index != 0u ? index - 1u : LT2_SCALE_NONE;
+}
+
+// the pixel's material for its reflection: a model's draw's own (the vis finds a moving object's instance as last
+// drawn, and the first-person weapon's not at all), else the vis's triangle's; LT2_SCALE_NONE none known
+uint lt2_reflect_material(uvec4 guide, Lt2Vis v)
+{
+    uint material = lt2_guide_material(guide);
+    if (material < LT2_SCALE_MATERIALS)
+        return material;
+    return v.kind == LT2_VIS_KIND_NONE ? LT2_SCALE_NONE : lt2_scale_material(v.mesh, v.triangle);
+}
+
 float lt2_reflect_roughness_derived(uvec4 guide, Lt2Vis v)
 {
     uint byte = (guide.z >> 16) & 255u;
-    if (byte != 255u)
+    uint material = lt2_reflect_material(guide, v);
+    // (authored, or no material to derive it from: the guides' as they are)
+    if (byte != 255u && ((guide.z & (LT2_GUIDE_MATERIAL_MARK | LT2_GUIDE_MATERIAL_AUTHORED)) ==
+        (LT2_GUIDE_MATERIAL_MARK | LT2_GUIDE_MATERIAL_AUTHORED) || material >= LT2_SCALE_MATERIALS))
         return float(byte) / 255.0;
-    if (v.kind == LT2_VIS_KIND_NONE)
-        return 0.0;
-    uint material = lt2_scale_material(v.mesh, v.triangle);
     if (material >= LT2_SCALE_MATERIALS)
         return 0.0;
     uint at = LT2_EVAL_WORDS(material), bits = table.words[at + 1u];
@@ -705,21 +729,27 @@ float lt2_reflect_roughness_derived(uvec4 guide, Lt2Vis v)
         return 0.0;
     if ((bits & EVAL_DYNAMIC_MIRROR) != 0u)
         return 0.0;
-    float variance = (bits & EVAL_BUMP_IS_SPECULAR_MASK) != 0u ? 0.0 : float(guide.z & 255u) / 255.0;
+    float variance = (bits & EVAL_BUMP_IS_SPECULAR_MASK) != 0u || (guide.z & LT2_GUIDE_MATERIAL_MARK) != 0u ? 0.0 :
+        float(guide.z & 255u) / 255.0;
     float cube = lt2_reflect_cube_alpha(at);
+    // (the structure's draw's own, lt/material.glsl's environment_roughness at the output's pixel: the same rule with
+    // its bump map's spread there, short of the cube's blur; the wider of the two)
+    float drawn = byte != 255u && (guide.z & LT2_GUIDE_MATERIAL_MARK) == 0u ? float(byte) / 255.0 : 0.0;
     if (uintBitsToFloat(table.words[at + 24u]) > 0.0)
-        return roughness_of(max(phong_alpha((bits & EVAL_SPECULAR_EXTRA_SHINY) != 0u ? 32.0 : 8.0), cube), variance);
+        return max(roughness_of(max(phong_alpha((bits & EVAL_SPECULAR_EXTRA_SHINY) != 0u ? 32.0 : 8.0), cube),
+            variance), drawn);
     if ((bits & EVAL_REFLECTION) != 0u)
-        return roughness_of(cube, variance);
+        return max(roughness_of(cube, variance), drawn);
     return 1.0;
 }
 
 float lt2_reflect_roughness(uvec4 guide, Lt2Vis v)
 {
     float derived = lt2_reflect_roughness_derived(guide, v);
-    if (v.kind == LT2_VIS_KIND_NONE)
+    uint material = lt2_reflect_material(guide, v);
+    if (material >= LT2_SCALE_MATERIALS)
         return derived;
-    return lt2_material_roughness(lt2_scale_material(v.mesh, v.triangle), derived);
+    return lt2_material_roughness(material, derived);
 }
 
 // ---------- the lobe (lt/indirect.glsl's, copied)
