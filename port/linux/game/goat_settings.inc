@@ -1185,6 +1185,9 @@ static struct
 {
 	boolean reset_waiting, stepped;
 	short reset_row;
+	/* (the row's setting: a row of another tab, or of the list rebuilt, at
+	that place takes no RESET) */
+	char reset_setting[96];
 } goat_hold;
 
 static boolean goat_x_held(void)
@@ -2069,7 +2072,8 @@ static void goat_hold_frame(void)
 		return;
 	goat_hold.reset_waiting = FALSE;
 	listed = goat_row_at(goat_hold.reset_row);
-	if (!goat_hold.stepped && goat_hold.reset_row == goat.chosen && listed && goat_row_edited(listed))
+	if (!goat_hold.stepped && goat_hold.reset_row == goat.chosen && listed && goat_row_edited(listed) &&
+		listed->row->setting && !strcmp(listed->row->setting, goat_hold.reset_setting))
 	{
 		settings_pending_remove(listed->row->setting);
 		ui_play_audio_feedback_sound(SOUND_CURSOR);
@@ -2954,6 +2958,8 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			goat_hold.reset_waiting = TRUE;
 			goat_hold.stepped = FALSE;
 			goat_hold.reset_row = goat.chosen;
+			snprintf(goat_hold.reset_setting, sizeof(goat_hold.reset_setting), "%s",
+				listed->row->setting ? listed->row->setting : "");
 			return TRUE;
 		}
 		settings_pending_remove(listed->row->setting);
@@ -3326,7 +3332,9 @@ static void goat_help_lit(char *value, unsigned long size)
 	{
 		char const *next = value[index] == '*' ? strchr(value + index + 1, '*') : NULL;
 
-		if (next && value[index + 1] != ' ' && value[index + 1] != '*' && next[-1] != ' ')
+		/* (both marks' room, and a letter's, kept before the first) */
+		if (next && value[index + 1] != ' ' && value[index + 1] != '*' && next[-1] != ' ' &&
+			at + 7 < sizeof(lit))
 		{
 			unsigned long letter;
 
@@ -3341,6 +3349,14 @@ static void goat_help_lit(char *value, unsigned long size)
 		lit[at++] = value[index];
 	}
 	lit[at] = 0;
+	/* (cut to the value's size at a character's start, no mark cut in two) */
+	if (size && at >= size)
+	{
+		at = size - 1;
+		while (at > 0 && ((unsigned char)lit[at] & 0xC0) == 0x80)
+			at--;
+		lit[at] = 0;
+	}
 	snprintf(value, size, "%s", lit);
 }
 
