@@ -2276,6 +2276,13 @@ static int goat_heading_click(short index, int go)
 		return TRUE;
 	if (!goat_section_back(&goat.section, &goat.section_jump))
 		return FALSE;
+	/* (a number being typed let go of, as B lets it go: the page's rows
+	rebuilt, its place could be another slider's) */
+	if (goat.typing)
+	{
+		text_field_end(FALSE);
+		goat.typing = 0;
+	}
 	goat.refocus = TRUE;
 	platform_log("menus: GOAT settings: section page closed");
 	ui_play_audio_feedback_sound(SOUND_BACK);
@@ -2731,11 +2738,17 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			text_field_end(TRUE);
 			break;
 		case GOAT_TYPING_ROW:
+		{
+			/* (the row typed, read before text_field_end: its goat_typed
+			clears goat.typing) */
+			short typed = (short)(goat.typing - 1);
+
 			index = goat_action_index(row, goat.first, goat.chosen);
 			text_field_end(TRUE);
-			if (index == goat.typing - 1 || index < 0)
+			if (index == typed || index < 0)
 				return TRUE;
 			break;
+		}
 		default:
 			return TRUE;
 		}
