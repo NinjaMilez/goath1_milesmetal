@@ -1123,6 +1123,12 @@ unsigned long xgpu_backend_frame_extra_pending(void);
 /* Acknowledged loading ownership change, before map storage is reused. */
 void xgpu_backend_loading(int active);
 int xgpu_backend_loading_owned(void);
+/* Whether the loading screen is to hold for the ray-traced lighting's bake
+of the level just drawn (port/linux/game/lt2_bake_hold.c): TRUE while it
+is, with the bake's progress (0 to 1) and its seconds left (0 not known
+yet); FALSE with no bake under way (the lighting off, no ray queries, the
+bake settled or read from its file, or a hold let go of). Synchronous. */
+int xgpu_backend_lt2_bake_hold(float *progress, unsigned long *seconds_left);
 /* Copy the 640 by 480 RGBA loading picture before returning, and the
 picture at its own size (1600x1200 RGBA) where there is one (NULL: none);
 NULL clears. */

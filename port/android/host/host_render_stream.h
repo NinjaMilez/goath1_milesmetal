@@ -225,6 +225,9 @@ struct host_render_backend
 	uint64_t (*loading)(void *context, const struct loading_presentation_frame *frame);
 	/* Current ownership, independent of the callback's retry interval. */
 	int (*loading_owned)(void *context);
+	/* whether the loading screen is to hold for the ray-traced lighting's
+	bake: XGPU_STREAM_BAKE_HOLD's reply (NULL, or 0: none) */
+	uint32_t (*bake_hold)(void *context);
 	/* Copy 640x480 RGBA before returning; NULL clears the owned picture. */
 	void (*loading_art)(void *context, const unsigned char *rgba);
 	/* after it, the picture at its own size (1600x1200 RGBA), copied before

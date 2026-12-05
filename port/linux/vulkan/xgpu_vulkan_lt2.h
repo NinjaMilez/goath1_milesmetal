@@ -433,6 +433,9 @@ int xgpu_vulkan_lt2_bake_ready(void);
 and nothing of it is under way: no bake begun again (other lamps, the
 sky), no boxes baked again, no file being read */
 int xgpu_vulkan_lt2_bake_settled(void);
+/* the loading screen's hold for the bake (xgpu_vulkan_lt2_bake.c's header):
+the XGPU_STREAM_BAKE_HOLD reply, 0 where none is wanted */
+uint32_t xgpu_vulkan_lt2_bake_hold(void);
 /* lt2's clock in seconds (the wall clock's, or with HALO_LT2_FRAME_SECONDS
 one that steps that much each lt2 frame), and whether it steps: the auto
 exposure adapts by it */

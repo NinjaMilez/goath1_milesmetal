@@ -416,8 +416,16 @@ enum
 	SHADERS n OF m" from them while a map's preparation compiles
 	(host_render_stream.c's preparation caption) */
 	XGPU_STREAM_LOADING_GLYPH,
+	/* synchronous: whether the loading screen is to hold for the ray-traced
+	lighting's bake (xgpu_backend_lt2_bake_hold): the reply a word,
+	XGPU_STREAM_BAKE_HOLD_HELD where it is, the bake's progress in
+	thousandths in its low 10 bits, and its seconds left (0 not known yet)
+	from XGPU_STREAM_BAKE_HOLD_SECONDS_SHIFT; 0 none */
+	XGPU_STREAM_BAKE_HOLD,
 	XGPU_STREAM_RECORD_TYPES,
 };
+#define XGPU_STREAM_BAKE_HOLD_HELD 0x80000000u
+#define XGPU_STREAM_BAKE_HOLD_SECONDS_SHIFT 10
 /* the pieces: the words, the ten digits, "OF", and the line under it */
 enum
 {
