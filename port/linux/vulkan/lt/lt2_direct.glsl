@@ -553,17 +553,15 @@ void lt2_receiver_smooth(ivec2 texel, inout Lt2Receiver r)
         return;
     Lt2Vis v = lt2_vis_read(texel);
     uvec3 index;
-    uint attributes, positions;
-    if (!lt2_vis_corners(v, index, attributes, positions))
+    uint attributes, positions, skinned;
+    if (!lt2_vis_corners(v, index, attributes, positions, skinned))
         return;
     mat4x3 to_world = lt2_vis_to_world(v.instance);
     vec3 c[3], vn[3];
     for (int k = 0; k < 3; k++)
     {
-        uint where = positions + index[k] * 3u;
-        c[k] = to_world * vec4(uintBitsToFloat(uvec3(table.words[where], table.words[where + 1u],
-            table.words[where + 2u])), 1.0);
-        vn[k] = normalize(mat3(to_world) * lt2_unfold(unpackSnorm2x16(table.words[attributes + index[k] * 6u + 2u])));
+        c[k] = to_world * vec4(lt2_vis_position(skinned, positions, index[k]), 1.0);
+        vn[k] = normalize(mat3(to_world) * hit_skinned_normal(skinned, attributes, index[k]));
     }
     vec3 e1 = c[1] - c[0], e2 = c[2] - c[0], w = r.p - c[0], face = cross(e1, e2);
     float area = dot(face, face);
