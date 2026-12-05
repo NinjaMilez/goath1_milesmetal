@@ -33,9 +33,9 @@ int main(int argc, char **argv)
 
 	if (!strcmp(test, "sarge2"))
 	{
-		check("sound\\dialog\\b30\\b30_250_sarge2", L"SERGEANT");
-		check("SOUND\\DIALOG\\B30\\B30_250_SARGE2", L"SERGEANT");
-		check("sound\\dialog\\a30\\a30_521_sarge2", L"SERGEANT");
+		check("sound\\dialog\\b30\\b30_250_sarge2", L"MARINE SERGEANT");
+		check("SOUND\\DIALOG\\B30\\B30_250_SARGE2", L"MARINE SERGEANT");
+		check("sound\\dialog\\a30\\a30_521_sarge2", L"MARINE SERGEANT");
 	}
 	else if (!strcmp(test, "johnson"))
 	{

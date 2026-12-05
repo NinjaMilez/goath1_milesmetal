@@ -102,14 +102,14 @@ static struct
 } const subtitles_speakers[] =
 {
 	/* (#1771: two sergeants' voices. sarge is Johnson's (a30, a50, and the
-	cutscenes' sgt); sarge2 (b30's beach assault, MCC's a30 too) is not, and
-	who he is is not yet settled, so a sergeant, not Johnson. b40's
+	cutscenes' sgt); sarge2 (b30's beach assault, MCC's a30 too) is not:
+	the games' credits name him only "Marine Sergeant", so that. b40's
 	sergeant, Fire Team Zulu's, is named by no one, and either sergeant's
 	model may play him) */
 	{ "b40", "sarge", L"SERGEANT" },
 	/* (the Monitor's own lines: player dead1) */
 	{ "monitor", "player", L"343 GUILTY SPARK" },
-	{ NULL, "sarge2", L"SERGEANT" },
+	{ NULL, "sarge2", L"MARINE SERGEANT" },
 	{ NULL, "cortana", L"CORTANA" }, { NULL, "cor", L"CORTANA" },
 	{ NULL, "che", L"MASTER CHIEF" }, { NULL, "mon", L"343 GUILTY SPARK" }, { NULL, "lif", L"PILOT" },
 	{ NULL, "captkeyes", L"CAPTAIN KEYES" }, { NULL, "keyes", L"CAPTAIN KEYES" }, { NULL, "key", L"CAPTAIN KEYES" },
