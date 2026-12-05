@@ -172,6 +172,10 @@ focus on a screen with a table of scroll="pixel": a screen come on top
 until the pointer moved 4 units, and while the keys moved the focus last
 a move under 4 units from where it rested (TRUE: no hover) */
 boolean menu_screen_pointer_rests(struct widget_instance *screen, short x, short y, boolean moved);
+/* whether a place on a screen is over the rows of a table of scroll="pixel"
+(ui_widget.c's hover): they sound the row the pointer enters themselves, so
+the engine's hover sounds none there */
+boolean menu_screen_rows_sound_hover(struct widget_instance *screen, short x, short y);
 /* B or Back on the screen: its back action run (TRUE), else FALSE for the
 engine to take the event */
 boolean menu_screen_back(struct widget_instance *screen, struct event_record *event, boolean *deleted);
