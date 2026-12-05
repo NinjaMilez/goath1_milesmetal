@@ -679,3 +679,93 @@ What is left:
     pixel's.
   - The unmasked anchor (+0.87) covered a shortfall in that rest. The fix is not fitted to it. Where it is (the still
     light at the pillars or their albedo) is not traced yet.
+
+## Classic adds its passes in its gamma (2026-12-04)
+
+Why a50's Covenant pillars were -1.38 stops under classic and its floor -0.36 and browner, once #1746 anchored the
+reflections. Traced on a50_base_in (frame 3262 of the lt2 recording, 3271 of classic's) with a debug build that
+splits lt2's anchored still light at each pixel (the lightmap's texel, the incident shading, the bake's ratio, the
+albedo, the sun's share) and a replay that draws classic's frame with one pass's draws left out (its reflection pass,
+the reflection lightmap masks, the dynamic lights, the specular lightmaps, the fog), so that each of classic's passes is
+measured on its own. Values are region means, in Halo's gamma (the framebuffer's values) unless said otherwise.
+
+- **The still light is right.** The lightmap texel times the incident shading times the albedo (lt2's D, the
+  lightmap pass times the texture pass) is classic's picture without its reflection pass to within 5% on the
+  pillars: 0.127/0.089/0.057 against 0.134/0.094/0.064 (left pillar), and 10% over on the floor. The incident
+  shading is 0.94, the bake's ratio 1.0 (but on the left pillar's left half, below), the albedo the material pass's.
+- **Classic's reflection is not small.** Its reflection pass adds 0.033/0.014/0.073 on the left pillar, 0.042/0.018/
+  0.088 on the right and 0.074/0.011/0.109 on the floor: the pink and purple of both. The dynamic lights' pass adds
+  0.003 in red on the pillars, the specular lightmaps nothing, the fog nothing.
+- **lt2 added it in linear light.** Classic's passes blend into an 8-bit framebuffer that holds Halo's gamma: the
+  lightmap pass adds the self-illumination to the light in its combiners, and the specular and reflection passes add
+  their colour to the framebuffer (`D3DBLEND_ONE`; `D3DBLEND_DESTALPHA` by `ONE`, rasterizer_xbox_environment.c's
+  _reflection_draw, line 3018 of the blend states). lt2's compose (lt/compose.frag) added the same terms as linear
+  light, `diffuse * albedo + reflected * specular_albedo + emission`. For a term R added to a surface D in gamma,
+  classic shows (D + R)^2.2; lt2 showed D^2.2 + R^2.2. With R about half of D (the pillars), lt2 kept a third of the
+  reflection's light; on the floor the cube term's blue and red were all but lost, which is the brown.
+- **The fix:** with lt2 the compose takes each term to Halo's gamma (x^(1/2.2)), adds them there and takes the sum
+  back to linear light: (g(diffuse x albedo) + g(emission) + g(highlight x specular pass albedo) + g(reflected x
+  specular albedo))^2.2. That is classic's pixel where the terms are classic's. Inside the diffuse light, the still
+  light, lane F's suns and changing lights and the objects' bounce still add in linear light (they come to the compose
+  as one sum); classic adds its dynamic lights to the lightmap in gamma too.
+
+Measured with `lt2_classic_drift.py measure` replays, the raw light at exposure 1 against classic (lt2/pillars-base,
+the base 6de63e248, against the fix):
+
+| Region (a50_base_in) | before: stops, hue, chroma | after | classic hue |
+|---|---|---|---|
+| left pillar | -1.22, -36, x0.76 | -0.89, -31, x0.91 | -16 |
+| its left half | -2.02, -62, x1.10 | -1.63, -56, x1.09 | -29 |
+| its right half | -0.40, +28, x0.66 | -0.13, +12, x0.88 | +10 |
+| right pillar | -0.64, -11, x0.76 | -0.12, -8, x0.97 | -8 |
+| floor | -0.32, +12, x0.62 | +0.15, +4, x1.02 | -1 |
+
+(stops: the luminance of the region's mean colour against classic's; hue: Oklab's, degrees; chroma: against
+classic's. Regions at 1280x720: the left pillar 350-500 x 230-430, its halves 360-400 and 440-490, the right pillar
+790-930 x 230-430, the floor 250-1050 x 500-700.)
+
+The quick set:
+
+| Scene | picture before | after | bake before | after | bake rms before | after | chroma before | after |
+|---|---|---|---|---|---|---|---|---|
+| b30_gate_out | -0.68 | -0.63 | +0.07 | +0.20 | 0.54 | 0.53 | x0.86 | x0.99 |
+| a50_base_in | +0.14 | +0.26 | -0.44 | -0.07 | 0.78 | 0.67 | x0.89 | x1.09 |
+| c10_facility | +0.70 | +0.68 | +0.31 | +0.25 | 0.42 | 0.37 | x1.27 | x1.26 |
+| a50_lamps_night | +0.97 | +0.97 | +0.05 | +0.05 | 0.40 | 0.40 | x1.30 | x1.28 |
+
+With the gamma sum alone c10's facility went from +0.31 to +0.76 (rms 0.84): its still lamps' highlight, small in
+linear light, is not small added in gamma. Classic's frame there draws no specular pass at all
+(the replay's draws: lightmaps, dynamic lights, textures, reflection masks, reflections, fog, no specular light or
+specular lightmap pass). The still lamps' highlight is classic's specular lightmap pass's counterpart (lt/
+lt2_direct.glsl's lt2_still_lamps_at), and classic draws that pass only on a shader with a specular brightness and
+its specular lightmap flag (rasterizer_xbox_environment.c's _specular_lightmap_draw, lines 2368 to 2372: `specular.brightness
+> 0` and `_shader_environment_specular_lightmap_bit`); lt2 drew it on every shader with a specular brightness. lt2_final
+now takes it only where the pixel's material has the flag (the evaluation record's
+`XGPU_WORLD_RT_EVAL_BIT_SPECULAR_LIGHTMAP`), which brought c10 to +0.25. b30_gate_out's raw light is 0.13 stops
+brighter, its chroma and contrast classic's (x0.86 to x0.99, -0.12 to -0.00): the reflections on its concrete, added
+as classic adds them; the picture, after the exposure, is 0.05 stops nearer classic.
+
+What is left:
+
+- **The left pillar's left half** (-1.63 stops): the bake's ratio there is 0.15. 84% of the bake's flat light at those
+  pixels is its sun (a50's moon) by the bake's visibility, which the anchor's low-pass holds (lt/lt2_still.comp:
+  `centre` holds `lt2_still_sun_light`, `own` does not), so the still light keeps 16% of the lightmap, and lane F's
+  traced moon, which the anchor counts on to bring the rest back, is 0 there. The bake's rays meet the structure and
+  the still scenery (lt/lt2_bake.glsl, `LT2_BAKE_MASK_STILL` 0x41), lane F's every object (`LT2_MASK_SUN` 0x0B):
+  traced against the still world alone, lane F's moon lights those pixels (0.0003 to 0.0097 linear), so an object
+  that is not still (the antechamber's door, by its place) shadows it. The lightmap holds no moon there either (its
+  texels are as orange as the rest; the bake's moon there is a sharp white patch on the left wall, the pillar's side
+  and the floor by the door). So the anchor's assumption that the lightmap holds the bake's sun share fails where the
+  bake's world and the lightmap's differ; lt_sun_k.c found the tool's sun shadows cast by the structure alone, which
+  does not explain this either. Not fixed here.
+- **The anchored reflection is about a quarter over classic's** in gamma (the floor's 0.097/0.027/0.135 against
+  0.074/0.011/0.109). The reflection lightmap mask is 5 to 10% over classic's (0.38 against 0.35 on the pillars,
+  0.72 against 0.68 on the floor, measured by leaving classic's mask pass out); the rest is the cube term: against
+  classic's own (its unmasked reflection over lt2's specular albedo), lt2's cube texel (the atlas,
+  lt2_reflect_cube_atlas.comp) is 0.06 to 0.12 higher in each channel with a slope of 1 (the right pillar, r 0.92).
+- **The reflection's view factor**: classic's reflection pass squares N.V once (combiner 0 the dot, combiner 1 its
+  square; combiner 2 squares only the cube term, to C^8), so its tint and brightness are lerped by (N.V)^2. lt/
+  material.glsl's specular albedo and lt2_reflect_scale.glsl's classic term take (N.V)^4. On the pillars (N.V 0.7)
+  classic's tint is half perpendicular, lt2's a quarter. Not changed here (it moves every reflecting surface and
+  rebakes: the bake kernels include material.glsl); on these Covenant shaders the perpendicular brightness is the
+  greater (0.65 against 0.46), so it would brighten lt2's reflection a little.

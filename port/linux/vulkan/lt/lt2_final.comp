@@ -48,7 +48,8 @@ vec3 lt2_still_shine(vec3 c)
 // specular brightness and its specular lightmap flag (rasterizer_xbox_environment.c's _specular_lightmap_draw:
 // specular.brightness > 0 and _shader_environment_specular_lightmap_bit; the evaluation record's
 // XGPU_WORLD_RT_EVAL_BIT_SPECULAR_LIGHTMAP). Elsewhere classic shows no highlight of the still light, so neither does
-// lt2 (c10's facility: no specular lightmap pass in classic's frame, a quarter of its light in lt2's still highlight)
+// lt2 (c10's facility: no specular lightmap pass in classic's frame; docs/lt2-findings.md, "Classic adds its passes
+// in its gamma")
 #define LT2_FINAL_HIT_EVALS (4096u * 4u + 4096u * 16u)
 #define LT2_FINAL_EVAL_SPECULAR_LIGHTMAP (1u << 18)
 bool lt2_specular_lightmap_at(Lt2Vis v)
