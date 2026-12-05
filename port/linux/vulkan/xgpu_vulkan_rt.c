@@ -6962,6 +6962,9 @@ static int rt_instance_of(const struct xgpu_world_ao_instance *given, VkAccelera
 	if (given->kind == XGPU_WORLD_AO_INSTANCE_OBJECT && given >= rt.given && given < rt.given + rt.given_count &&
 		rt_instance_flags((uint32_t)(given - rt.given)) == SCENE_INSTANCE_STILL_BIT)
 		instance->mask |= XGPU_VULKAN_INSTANCE_STILL;
+	/* (any other object's: one that can move, XGPU_VULKAN_INSTANCE_MOVING) */
+	else if (given->kind == XGPU_WORLD_AO_INSTANCE_OBJECT)
+		instance->mask |= XGPU_VULKAN_INSTANCE_MOVING;
 	/* (its mesh, for the hit table: ray queries have no other use for it) */
 	instance->instanceShaderBindingTableRecordOffset = given->mesh;
 	/* (the structure's opaque geometry stops a ray at once, its

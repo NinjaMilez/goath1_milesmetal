@@ -35,7 +35,8 @@ computes what is still once and traces only what changes):
                      light), at every pixel
   movers   (lane G)  the objects in the still light: a probe grid filled
                      from the bake as the map loads; the objects' shadows
-                     on the still light, from the world AO's proxies
+                     on the still light, traced against the objects
+                     that can move where the world AO's proxies are near
   reflect  (lane H)  one reflection ray at the pixels that shine (a list
                      the GPU compacts), its hit lit from the bake
   final    (frame)   the light image as the old pass's FINAL writes it, so
@@ -548,9 +549,11 @@ struct xgpu_vulkan_image *xgpu_vulkan_lt2_direct_suns_full(struct xgpu_vulkan_lt
 
 movers: RGBA16F at the frame's size: at an object's pixel rgb its still
 light (E / pi at its shaded normal, from the probe grid), a the share of it
-the other objects leave (their proxies; the pixel's own object left out); at a structure
-pixel rgb 0, a the share of the still light the objects leave (1 none
-blocked: the world AO's proxies against the bake's dominant direction).
+the other objects leave (rays against the objects that can move; the
+pixel's own object left out); at a structure pixel rgb 0, a the share of
+the still light the objects leave (1 none blocked: rays against the objects
+that can move, about the bake's dominant direction and from every side,
+where the world AO's proxies say one is near).
 The probe grid (LT2_IMAGE_PROBES and lane G's buffers) is read by others only
 through lt/lt2_movers.glsl's lt2_probe_at (the reflections' hits on objects). */
 void xgpu_vulkan_lt2_movers_begin(struct xgpu_vulkan_lt2_frame *frame);
