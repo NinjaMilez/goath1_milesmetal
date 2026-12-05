@@ -51,8 +51,16 @@ values in a list pop-up as A, or a click, chooses its row
 #include "goat_help.inc"
 struct goat_row;
 static void goat_notice_clear(void);
+static void goat_notice_set(char const *text);
+boolean shield_color_named(char const *name, real_rgb_color *color); /* port: port/linux/game/shield_color.c */
+static void goat_leave(struct widget_instance *settings, struct event_record *event, int *deleted);
 static void goat_notice_migrated(void);
 static boolean goat_not_saved_stay(void);
+static short goat_restart_pending(void);
+static boolean goat_restart_stay(short restart);
+static boolean goat_restart_value(char *value, unsigned long size);
+static boolean goat_restart_now(void);
+static void goat_pending_words(short count, short restart, char *value, unsigned long size);
 static boolean goat_notice_value(char const *name, char *value, unsigned long size);
 static void goat_notice_help_first(char *value, unsigned long size);
 static void goat_help_more(struct goat_row const *listed, boolean on_default, char *value, unsigned long size);
@@ -2434,8 +2442,19 @@ static void goat_choices_update(struct menu_table_view *view)
 	view->chosen = count ? goat.choices_chosen : NONE;
 }
 
+/* a choice pop-up's pill on its default value (pre-PR af62ba7bd's) */
+#define GOAT_DEFAULT_BADGE "DEFAULT"
+
+/* a shield color's swatch, 0xRRGGBBAA, from its 0 to 1 channels */
+static unsigned long goat_swatch(real red, real green, real blue)
+{
+	return (unsigned long)PIN(red * 255.0f + 0.5f, 0.0f, 255.0f) << 24 |
+		(unsigned long)PIN(green * 255.0f + 0.5f, 0.0f, 255.0f) << 16 |
+		(unsigned long)PIN(blue * 255.0f + 0.5f, 0.0f, 255.0f) << 8 | 0xFFUL;
+}
+
 /* a value's cell: its word, as the row shows it; one that cannot be
-chosen dimmed */
+chosen dimmed; the default's pill, and a shield color's swatch */
 static void goat_choices_cell(short index, char const *column, int focused, struct menu_table_cell *cell)
 {
 	struct pc_menu_setting *setting;
@@ -2449,6 +2468,14 @@ static void goat_choices_cell(short index, char const *column, int focused, stru
 	goat_choice_word(&goat.choices_row, setting, index, text, sizeof(text));
 	halo_menus_utf16(text, cell->text, MENU_TABLE_TEXT_LENGTH);
 	cell->disabled = (short)!goat_choices_takes(setting, index);
+	if (index == goat_choice_default(setting))
+		halo_menus_utf16(GOAT_DEFAULT_BADGE, cell->badge, MENU_TABLE_BADGE_LENGTH);
+	{
+		real_rgb_color color;
+
+		if (!strcmp(setting->setting, "display.shield_color") && shield_color_named(setting->values[index], &color))
+			cell->swatch = goat_swatch(color.red, color.green, color.blue);
+	}
 }
 
 struct menu_table_source const pc_menu_goat_choices_source =
@@ -2457,19 +2484,30 @@ struct menu_table_source const pc_menu_goat_choices_source =
 };
 
 /* the changes waiting written, as APPLY writes them (the profile edited
-still): TRUE if a display change asks KEEP or REVERT over the screen */
-static boolean goat_save(struct widget_instance *settings, struct event_record *event, int *deleted)
+still): TRUE if Settings stays up, as pre-PR af62ba7bd's OK did: a display
+change asks KEEP or REVERT over it, a setting not written is still
+waiting, or a change saved applies at restart (the band saying so) */
+static boolean goat_save(struct widget_instance *settings, struct event_record *event, int *deleted, boolean leaving)
 {
+	short restart = goat_restart_pending();
+	boolean stays;
+
 	*deleted = FALSE;
+	/* (B's SAVE: KEEP leaves Settings after, as pre-PR af62ba7bd's did) */
+	goat_keep.leave = leaving;
 	/* (a display change: set for this run alone, config.toml's written only
 	on KEEP, and the question asked over this screen, KEEP or REVERT; the
 	other changes written as ever) */
 	if (goat_keep_take())
 		goat_keep_hold();
 	settings_pending_write(FALSE);
-	if (!goat_not_saved_stay())
+	stays = goat_not_saved_stay();
+	if (!stays)
+	{
+		stays = goat_restart_stay(restart);
 		ui_play_audio_feedback_sound(SOUND_FORWARD);
-	return goat_keep.count && goat_keep_open(settings, event, deleted);
+	}
+	return (goat_keep.count && goat_keep_open(settings, event, deleted)) || stays;
 }
 
 /* back from Settings (as Settings' Cancel goes), the profile let go of */
@@ -2546,6 +2584,17 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 	value[0] = 0;
 	if (!strncmp(name, "goat.keep_", 10))
 		return goat_keep_value(name, value, size);
+	if (!strcmp(name, "goat.can_restart"))
+		return goat_restart_value(value, size);
+	/* (PIN's: the chosen row has a pin id, so R3 can pin it) */
+	if (!strcmp(name, "goat.can_pin"))
+	{
+		char id[GOAT_PIN_LENGTH];
+
+		if (goat_pin_id(listed, id, sizeof(id)))
+			snprintf(value, size, "1");
+		return value[0] != 0;
+	}
 	if (goat_expand_value(name, value, size))
 		return value[0] != 0;
 	if (goat_notice_value(name, value, size))
@@ -2606,12 +2655,7 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 			snprintf(value, size, "1");
 	}
 	else if (!strcmp(name, "goat.pending"))
-	{
-		if (settings_pending.count == 1)
-			snprintf(value, size, "1 CHANGE");
-		else if (settings_pending.count > 1)
-			snprintf(value, size, "%d CHANGES", (int)settings_pending.count);
-	}
+		goat_pending_words(settings_pending.count, goat_restart_pending(), value, size);
 	else if (!strcmp(name, "goat.empty"))
 	{
 		if (!goat.count)
@@ -2723,11 +2767,16 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		goat_leave(widget, event, deleted);
 		return TRUE;
 	}
+	if (!strcmp(name, "goat restart"))
+		return goat_restart_now();
+	/* (Y with none waiting: nothing, the key held, as pre-PR af62ba7bd's
+	key-only APPLY: a second press neither leaves nor reaches another key's
+	use) */
 	if (!strcmp(name, "goat apply"))
 	{
 		if (!settings_pending.count)
-			return FALSE;
-		goat_save(widget, event, deleted);
+			return TRUE;
+		goat_save(widget, event, deleted, FALSE);
 		return TRUE;
 	}
 	/* (the question as B leaves with changes waiting, screens/goat_leave.xml:
@@ -2745,7 +2794,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		if (!strcmp(name, "goat leave save"))
 		{
 			platform_log("menus: GOAT settings: leaving, %d changes saved", (int)settings_pending.count);
-			if (goat_save(settings, event, &settings_deleted))
+			if (goat_save(settings, event, &settings_deleted, TRUE))
 				return TRUE;
 		}
 		else
@@ -2832,7 +2881,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			ui_play_audio_feedback_sound(SOUND_CURSOR);
 		}
 		if (save)
-			goat_save(settings, event, &settings_deleted);
+			goat_save(settings, event, &settings_deleted, FALSE);
 		return TRUE;
 	}
 	/* (A, or a click, on a HELP row with a link: its page) */
@@ -3032,6 +3081,111 @@ static void goat_notice_set(char const *text)
 	snprintf(goat_notice, sizeof(goat_notice), "%s", text);
 	goat_notice_help[0] = 0;
 	goat_notice_changes = settings_pending.count;
+}
+
+/* ---- restart (pre-PR af62ba7bd's BACKLOG B2). The band counts the changes
+waiting that apply at restart; APPLY that saved one stays and says so, and
+RESTART NOW (RT) starts the game again where dlss_addon.c's may (at the
+menus, no game played nor hosted). ---- */
+
+int pc_menu_restart_allowed(void);
+
+/* a change that applies at restart was saved this run */
+static boolean goat_restart_owed;
+
+/* the band's words for the changes waiting: their count, then those of
+them that apply at restart (empty: none waiting) */
+static void goat_pending_words(short count, short restart, char *value, unsigned long size)
+{
+	value[0] = 0;
+	if (count <= 0)
+		return;
+	snprintf(value, size, "%d CHANGE%s", (int)count, count == 1 ? "" : "S");
+	if (restart > 0)
+		snprintf(value + strlen(value), size - strlen(value), " \302\267 %d AT RESTART", (int)restart);
+}
+
+/* the band's notice after APPLY saved restart changes (NULL: none saved):
+whether the game may start again now */
+static char const *goat_restart_notice(short restart, boolean allowed)
+{
+	if (restart <= 0)
+		return NULL;
+	return allowed ? "SAVED: RESTART TO APPLY" : "SAVED: APPLIES AT NEXT START";
+}
+
+/* the changes waiting that apply at restart: the settings of the model's
+rows marked so, each once (two rows of one setting one change) */
+static short goat_restart_pending(void)
+{
+	struct halo_menu_model const *model = menu_engine_model();
+	short count = 0, seen[16];
+	long index;
+
+	for (index = 0; model && settings_pending.count && index < model->row_count; index++)
+	{
+		struct halo_menu_model_row const *row = &model->rows[index];
+		short pending, earlier;
+
+		if (!row->restart || !row->setting)
+			continue;
+		pending = settings_pending_find(row->setting);
+		for (earlier = 0; pending != NONE && earlier < count; earlier++)
+		{
+			if (seen[earlier] == pending)
+				pending = NONE;
+		}
+		if (pending != NONE && count < (short)NUMBEROF(seen))
+			seen[count++] = pending;
+	}
+	return count;
+}
+
+/* after APPLY's writes (all written): restart's changes among them keep
+Settings up, the band saying so (FALSE: none) */
+static boolean goat_restart_stay(short restart)
+{
+	char const *notice = goat_restart_notice(restart, pc_menu_restart_allowed() != 0);
+
+	if (!notice)
+		return FALSE;
+	goat_restart_owed = TRUE;
+	goat_notice_set(notice);
+	platform_log("menus: GOAT settings APPLY: %d at restart", (int)restart);
+	return TRUE;
+}
+
+/* goat.can_restart: RESTART NOW's, while a saved change waits for it and
+the game may start again */
+static boolean goat_restart_value(char *value, unsigned long size)
+{
+	if (goat_restart_owed && pc_menu_restart_allowed())
+		snprintf(value, size, "1");
+	return value[0] != 0;
+}
+
+/* RESTART NOW: the game started again (as dlss_addon_restart does); returns
+only if it could not be, the band saying so */
+static boolean goat_restart_now(void)
+{
+	if (!goat_restart_owed || !pc_menu_restart_allowed())
+		return FALSE;
+#if !defined(HALO_ANDROID) && !defined(HALO_IOS)
+	{
+		int update_relaunch(void);
+		void report_session_handover(int leaving);
+
+		platform_log("menus: GOAT settings: restarting the game");
+		report_session_handover(1);
+		if (update_relaunch())
+			exit(EXIT_SUCCESS);
+		report_session_handover(0);
+	}
+#endif
+	platform_log("menus: GOAT settings: the game could not be restarted");
+	goat_notice_set("COULD NOT RESTART: QUIT AND START AGAIN");
+	ui_play_audio_feedback_sound(SOUND_ERROR);
+	return TRUE;
 }
 
 /* a setting's row's label, the first of the model's rows that sets it

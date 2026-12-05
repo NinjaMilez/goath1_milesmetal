@@ -13,7 +13,9 @@ on that page; a click along a bar sets it there; X (RESET, a key alone) lets go 
 R3 (a key alone) or a click on the plate's pin mark pins the row or unpins it (display.menu_pins, written at
 once), PINNED, the first tab, listing the rows pinned, shown only while one is;
 Y (APPLY) writes the changes, B goes back and lets go of them (asking first while
-changes wait: screens/goat_leave.xml), View (CHANGES) shows them as rows (screens/goat_changes.xml). The rows and what each key does are
+changes wait: screens/goat_leave.xml), View (CHANGES) shows them as rows (screens/goat_changes.xml). The band counts
+the changes that apply at restart; once APPLY saved one, RESTART NOW (RT) starts the game again. PIN is offered
+only for a row that can be pinned; Y with nothing waiting does nothing, held by a key-only APPLY. The rows and what each key does are
 menu_functions.c's goat_settings.inc (the row source goat.rows, the goat.* bindings, the goat actions).
 The keyboard (keys="extended"): Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+Page Up and Down and Ctrl+1 to 9 pick the
 tabs (9 the last); Tab and Shift+Tab move to the next or previous heading's rows; Page Up and Down move a
@@ -50,8 +52,10 @@ band's link shows it); the values' column as wide as CE's, its arrows from its l
 	</panel>
 	<buttons style="frame">
 		<button key="x" label="RESET" if="goat.edited" do="goat reset" key-only="true"/>
-		<button key="r3" label="PIN" do="goat pin" key-only="true"/>
+		<button key="r3" label="PIN" if="goat.can_pin" do="goat pin" key-only="true"/>
+		<button key="rt" label="RESTART NOW" side="right" if="goat.can_restart" do="goat restart" when="computer"/>
 		<button key="y" label="APPLY" side="right" if="goat.changed" do="goat apply"/>
+		<button key="y" label="APPLY" side="right" do="goat apply" key-only="true"/>
 		<button key="view" label="CHANGES" side="right" if="goat.changed" do="goat changes" key-only="true"/>
 		<button key="back" label="BACK" side="right" do="goat cancel"/>
 	</buttons>

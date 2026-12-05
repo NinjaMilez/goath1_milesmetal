@@ -19,7 +19,7 @@ NEGATIVE_CONTROLS = {
     # every column's words moved, not only the labels
     "all-columns": ("block->cell != MENU_SCREEN_CELL_STRONG", "block->cell < 0", "rows-indent"),
     # the rows not under a heading moved too
-    "not-moved": (" || !row->in)", " || 1)", "rows-indent"),
+    "not-moved": ("if (!row->in)", "if (1)", "rows-indent"),
     # a label's pill left where it was
     "pill-left": ("tall_indent_by(row->badge[column_index], row->in);", "", "rows-indent"),
     # a heading moved past the pins' room with the labels

@@ -114,6 +114,12 @@ which is from this far below the row's top to this far) */
 #define TALL_SYMBOL_INSET 6
 #define TALL_SYMBOL_TOP 3
 #define TALL_SYMBOL_BOTTOM 21
+/* a cell's swatch (menu_table_cell's swatch): a rounded square before its
+words, a little shorter than a symbol's cap, the words in past it by its
+width and a gap (pre-PR af62ba7bd's) */
+#define TALL_SWATCH_SIZE (TALL_SYMBOL_BOTTOM - TALL_SYMBOL_TOP - 4)
+#define TALL_SWATCH_RADIUS 4.0f
+#define TALL_SWATCH_ROOM (TALL_SWATCH_SIZE + 6)
 #define TALL_ROWS_BOTTOM 436
 /* a group's heading among the rows (the server browser's, the co-op list's):
 the blocks' dim blue (blocks.xml's card subtitle's), 0xRRGGBBAA */
@@ -540,6 +546,8 @@ struct screen_row_widgets
 	0 for none; its shape; its words' width, this frame's) */
 	unsigned long symbol_fill[TALL_MAXIMUM_COLUMNS];
 	short symbol_shape[TALL_MAXIMUM_COLUMNS];
+	/* (its cell's swatch before its words, 0 for none; this frame's) */
+	unsigned long swatch[TALL_MAXIMUM_COLUMNS];
 	short symbol_width[TALL_MAXIMUM_COLUMNS];
 	/* (a plate's marks, this frame's: a change waiting, its pin mark as
 	tall_plate_pin_mark gives it, and whether it is a heading, no plate) */
@@ -4264,7 +4272,7 @@ static short tall_pin_in(short in)
 
 /* a table's rows moved from where tall_place put them this frame, each by
 its in (tall_row_in): a heading's words, and a label's (a strong cell's
-words, its pill and its lock) */
+words, its pill and its lock); and any cell's words with a swatch past it */
 static void tall_rows_indent(struct screen_tall *tall)
 {
 	long index, column_index;
@@ -4273,7 +4281,14 @@ static void tall_rows_indent(struct screen_tall *tall)
 	{
 		struct screen_row_widgets *row = &tall->rows[index];
 
-		if (!row->row || !row->row->visible || !row->in)
+		if (!row->row || !row->row->visible)
+			continue;
+		for (column_index = 0; column_index < tall->column_count; column_index++)
+		{
+			if (row->swatch[column_index])
+				tall_indent_by(row->text[column_index], TALL_SWATCH_ROOM);
+		}
+		if (!row->in)
 			continue;
 		/* (a heading's words stay at the cells' left, its in none) */
 		if (row->headed)
@@ -4515,6 +4530,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 			struct screen_box *box;
 
 			row->symbol_fill[column_index] = 0;
+			row->swatch[column_index] = 0;
 			row->control[column_index] = MENU_TABLE_CONTROL_NONE;
 			row->control_spin[column_index] = FALSE;
 			row->control_opens[column_index] = MENU_TABLE_OPENS_NONE;
@@ -4576,6 +4592,10 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 			/* (a label under a heading: in by its row's in) */
 			if (row->in > 0 && column->block->cell == MENU_SCREEN_CELL_STRONG)
 				width = (short)(width - row->in);
+			/* (a swatch's room before the words: tall_rows_indent) */
+			row->swatch[column_index] = cell.swatch;
+			if (cell.swatch)
+				width = (short)(width - TALL_SWATCH_ROOM);
 			/* (room after the words for its pill and its lock) */
 			if (row->badge[column_index] && cell.badge[0])
 			{
@@ -6197,7 +6217,8 @@ static void tall_tabs_draw(struct screen_tall *tall, struct widget_instance cons
 
 /* a symbol cell's cap (Controller Layout's), drawn as its words' widget is,
 under them: about its legend, as wide as it is tall or wider, round or
-square, filled and edged in its fill */
+square, filled and edged in its fill; and a cell's swatch, before its words,
+ringed a shade lighter so a dark one shows on the dark plate */
 static void tall_symbol_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
 {
 	short row_index, column_index;
@@ -6214,6 +6235,17 @@ static void tall_symbol_draw(struct screen_tall *tall, struct widget_instance co
 			real x, y, width, height;
 			pixel32 argb;
 
+			if (row->text[column_index] == widget && row->swatch[column_index] && widget->visible)
+			{
+				unsigned long swatch = row->swatch[column_index];
+
+				x = (real)(offset.x + widget->horizontal_offset - TALL_SWATCH_ROOM);
+				y = (real)(offset.y + widget->vertical_offset) + 0.5f * (real)(TALL_SYMBOL_TOP + TALL_SYMBOL_BOTTOM -
+					TALL_SWATCH_SIZE);
+				argb = (pixel32)((swatch & 0xFFUL) << 24 | swatch >> 8);
+				tall_rounded(x, y, x + (real)TALL_SWATCH_SIZE, y + (real)TALL_SWATCH_SIZE, TALL_SWATCH_RADIUS, 1.0f,
+					argb, (pixel32)0xB0FFFFFFUL);
+			}
 			if (row->text[column_index] != widget || !fill || !widget->visible)
 				continue;
 			x = (real)(offset.x + widget->horizontal_offset);
