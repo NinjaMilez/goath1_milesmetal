@@ -134,6 +134,7 @@ LEVELS = {
     "b30": {"opening": 40.0, "start_bsp": 0},
     "a50": {"opening": 40.0, "start_bsp": 0, "bake_wait": 10.0},
     "a10": {"opening": 14.0, "start_bsp": 0},
+    "a30": {"opening": 20.0, "start_bsp": 1},
     "c10": {"opening": 40.0, "start_bsp": 0},
     "d40": {"opening": 7.0, "start_bsp": 0},
     # the objects' runs (OBJECT_SCENES): a level played again with its AI kept, a run of its own (its recording is
@@ -196,6 +197,12 @@ SCENES = {
     "c10_facility": {"level": "c10", "bsp": 1, "camera": (-53.16, -6.05, 2.86, 0, -9), "place": "indoor",
                      "what": "the facility's first room below the swamp"},
     # d40: a dark lamp-lit interior (bsp 4, rt2_clips' d40_bsp4)
+    "a30_f8_square": {"level": "a30", "bsp": 0, "camera": (51.061, 18.235, 69.609, 60.2, -7.2), "place": "outdoor",
+                      "what": "F8 11.26.16"},
+    "a30_f8_top": {"level": "a30", "bsp": 0, "camera": (55.0, 24.0, 95.0, 60.2, -89.0), "place": "outdoor",
+                   "what": "F8 11.26.16 from above"},
+    "a30_f8_back": {"level": "a30", "bsp": 0, "camera": (56.0, 25.5, 70.5, 222.0, -10.0), "place": "outdoor",
+                    "what": "F8 11.26.16 toward the sun"},
     "d40_dark": {"level": "d40", "bsp": 4, "camera": (-92.43, -5.21, 8.11, 300, -9), "place": "indoor",
                  "what": "a dark maintenance room lit by yellow ceiling lamps"},
     # the objects' scenes (the objects' runs, LEVELS' "objects"): bipeds, vehicles and weapons in frame, the AI kept,
