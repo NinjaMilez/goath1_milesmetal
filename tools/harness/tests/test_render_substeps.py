@@ -19,7 +19,7 @@ from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 CASES = ["classic", "substeps", "substeps_60", "carried", "camera_slow", "projectile", "projectile_late",
          "projectile_turning", "vr_release", "respawn", "respawn_120", "scripted_camera", "scripted_camera_120",
          "scripted_camera_fast", "scripted_camera_fast_120", "scripted_camera_cut", "spectate", "spectate_120",
-         "steady_part", "still", "still_120",
+         "still_frame", "steady_part", "still", "still_120",
          "lead",
          "lead_60", "lead_glide", "lead_classic"]
 
@@ -93,6 +93,10 @@ NEGATIVE_CONTROLS = {
     "spectate-from-snapshots": (("\t\tif (followed_index != NONE && "
                                  "render_interpolation_object_node_matrices(followed_index))",
                                  "\t\tif (0)"), "spectate_120"),
+    # a vehicle's frame that did not move blended with no basis: the vehicle and what it carries drawn as points,
+    # not seen (a gun turret a client's player drives, on the host)
+    "still-frame-no-basis": (("\tbasis_from_quaternion(rotation_a, &a);\n\tbasis_from_quaternion(rotation_b, &b);",
+                              "\t;"), "still_frame"),
     # a part moving steadily further than a limb moves in a tick taken for a new pose each tick: drawn stepping
     "steady-part-snaps": (("NODE_SNAP_DISTANCE + (steady ? NODE_STEADY_GROWTH * moves_before[node_index] : 0.0f)",
                            "NODE_SNAP_DISTANCE"), "steady_part"),

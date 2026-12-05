@@ -988,6 +988,32 @@ static void spectate_case(short substep_count)
 	}
 }
 
+/* A vehicle's frame that did not move between two of its sub-steps (a gun turret a player drives: it never moves)
+blended (frame_blend): its place and its rotation, a quarter turn, as both were, never a frame with no basis, which drew
+every node of the vehicle and of what it carries at its root's place: nothing drawn */
+static void still_frame_case(void)
+{
+	real_point3d place = { 38.47f, 29.17f, 48.35f };
+	real_matrix4x3 turned, result;
+	struct interpolation_quaternion rotation;
+
+	memset(&turned, 0, sizeof(turned));
+	turned.forward.j = 1.0f;
+	turned.left.i = -1.0f;
+	turned.up.k = 1.0f;
+	turned.scale = 1.0f;
+	quaternion_from_basis(&turned, &rotation);
+	frame_blend(&place, &rotation, &place, &rotation, 0.37f, &result);
+	CHECK(distance(&result.position, &place) < 1e-6f, "the frame moved %f", distance(&result.position, &place));
+	CHECK(fabsf(result.forward.i - turned.forward.i) < 1e-5f && fabsf(result.forward.j - turned.forward.j) < 1e-5f &&
+		fabsf(result.forward.k - turned.forward.k) < 1e-5f && fabsf(result.left.i - turned.left.i) < 1e-5f &&
+		fabsf(result.left.j - turned.left.j) < 1e-5f && fabsf(result.up.k - turned.up.k) < 1e-5f,
+		"the still frame's basis (%f %f %f, %f %f %f, %f %f %f), not its rotation's", result.forward.i,
+		result.forward.j, result.forward.k, result.left.i, result.left.j, result.left.k, result.up.i, result.up.j,
+		result.up.k);
+	CHECK(result.scale == 1.0f, "the still frame's scale %f", result.scale);
+}
+
 /* An object whose part an animation carries away from its root faster each tick (a30's lifepod's body, dropping from
 its root): further in a tick than a limb moves, but steadily, so blended between the ticks as any object, not drawn
 stepping from tick to tick as a new pose each tick (#805); a part that jumps at once from rest is a new pose still,
@@ -1158,6 +1184,8 @@ int main(int argc, char **argv)
 		spectate_case(1);
 	else if (!strcmp(argv[1], "spectate_120"))
 		spectate_case(4);
+	else if (!strcmp(argv[1], "still_frame"))
+		still_frame_case();
 	else if (!strcmp(argv[1], "steady_part"))
 		steady_part_case();
 	else if (!strcmp(argv[1], "still"))
