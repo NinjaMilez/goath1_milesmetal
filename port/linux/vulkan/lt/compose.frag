@@ -10,7 +10,8 @@
 // then seen through the fog (lt/fog.glsl: the medium Halo's fog data describes, lit by the pass's light): the
 // transmittance T from the eye to the pixel's point, exact at its point, and the light the medium scatters toward the
 // eye in front of it, S (the light grid's fog layout, the old light pass's indirect_grid, read at the pixel's place and view
-// distance as the transparents read the grid):
+// distance as the transparents read the grid; with lt2, plus lane V's first sun along the pixel's own ray where the
+// grid's cells are too coarse for its shadow's edge, lt/lt2_volume_sun.comp):
 //   linear' = T linear + S
 // written as the window's colour in Halo's gamma (its framebuffer's 1 / 2.2: what the passes it replaces wrote, the
 // structure's lightmap, diffuse texture, dynamic lights, specular lightmap, reflection mask and reflection passes and
@@ -160,7 +161,12 @@ vec3 fogged(ivec2 pixel, uvec4 words, vec3 linear)
         uintBitsToFloat(words.z);
     float z;
     camera_screen(pass.camera[1].xyz, pass.camera[2].xyz, pass.camera[3].xyz, p - eye, 1.0, z);
-    vec3 seen = fog_present(fog) ? fog_transmittance(fog, eye, p, z) * linear + fog_cells(z, 2).rgb : linear;
+    vec3 scattered = fog_cells(z, 2).rgb;
+    // (lt2, sizes.y 1: lane V's first sun at the pixel's own ray where the grid's cells do not agree on it, the
+    // difference from their blend: lt/lt2_volume_sun.comp)
+    if (pass.sizes.y == 1 && fog_present(fog) && (lt2_read_parameters().flags & LT2_READ_AIR) != 0u)
+        scattered = max(scattered + texelFetch(lt2_read_air, pixel, 0).rgb, vec3(0.0));
+    vec3 seen = fog_present(fog) ? fog_transmittance(fog, eye, p, z) * linear + scattered : linear;
     if (!screened)
         return seen;
     float noise = fog_screen_noise(screen, size);

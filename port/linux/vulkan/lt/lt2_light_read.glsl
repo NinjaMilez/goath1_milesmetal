@@ -43,13 +43,16 @@
 //   20              lt2_read_reflect    sampler2D   lane H's reflect image (the lighting's)
 //   21              lt2_read_mirrors    sampler2D   lane H's mirrors at the output's resolution (a > 0 a mirror's pixel)
 //   22              lt2_read_suns       sampler2D   lane F's suns at the output's resolution
+//   23              lt2_read_air        sampler2D   lane V's sun in the fog at the output's resolution (rgb: what the
+//                                                   compose adds to the grid's fog, lt/lt2_volume_sun.comp)
 // Where a binding has nothing (no mirrors, no output-resolution suns), the parameters' flags say so and it is not
 // read. The host binds them all (xgpu_vulkan_lt2.h's xgpu_vulkan_lt2_light_read, xgpu_vulkan.c's occlusion set).
 //
 // ---------- the parameters (the light image's row H, texels 0 to 8, each four floats, written by lt/lt2_final.comp)
 //   0  the lighting's window corners (the uniforms' corners at the lighting's resolution)
 //   1  the lighting's rectangle (the texels lit)
-//   2  x W (the lighting's width: the right half's offset), y the scale, z flags (LT2_READ_MIRRORS, LT2_READ_SUNS), w 8
+//   2  x W (the lighting's width: the right half's offset), y the scale, z flags (LT2_READ_MIRRORS, LT2_READ_SUNS,
+//      LT2_READ_AIR), w 8
 //      (LT2_VIEW_UPSAMPLE) where each pixel is tinted by how its light was found (LT2_READ_CLASS_*), else 0: the tent's
 //      as it is (red where it is black), the 4 x 4's yellow, the 8 x 8's cyan, the most alike texel's blue, none
 //      magenta
@@ -71,6 +74,7 @@
 
 #define LT2_READ_MIRRORS 1u
 #define LT2_READ_SUNS 2u
+#define LT2_READ_AIR 4u
 #define LT2_READ_PARAMETERS 8
 // (xgpu.h's XGPU_WORLD_AO_INPUT_PRESENT; world_rt.h's WORLD_RT_OWNER_FIRST_PERSON)
 #define LT2_READ_PRESENT 0x400u
@@ -96,6 +100,7 @@ layout(set = LT2_LIGHT_READ_SET, binding = 19) uniform usampler2D lt2_read_full_
 layout(set = LT2_LIGHT_READ_SET, binding = 20) uniform sampler2D lt2_read_reflect;
 layout(set = LT2_LIGHT_READ_SET, binding = 21) uniform sampler2D lt2_read_mirrors;
 layout(set = LT2_LIGHT_READ_SET, binding = 22) uniform sampler2D lt2_read_suns;
+layout(set = LT2_LIGHT_READ_SET, binding = 23) uniform sampler2D lt2_read_air;
 #endif
 
 // ---------- the parameters, read once a pixel

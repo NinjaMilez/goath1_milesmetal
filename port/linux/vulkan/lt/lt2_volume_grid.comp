@@ -6,15 +6,50 @@
 // grid_fog: a step from one cell's middle to the next, the first from the eye, its light the mean of the two cells'),
 // and the fog screen's (grid_fog_screen). A cell lane D left dark (hidden behind the surfaces, or no light at all)
 // carries the light of the one before it (the open air's, 1, before any), so that a seen point's trilinear read at a
-// surface's edge takes the air's light, not black.
+// surface's edge takes the air's light, not black. And each column's sun edges (VOLUME_EDGES): the slices where lane
+// D's first sun's visibility differs between the column's cell and the cells right of it and below it, the four a
+// pixel's read blends (lt/lt2_volume_sun.comp traces the sun along the pixels' own rays there).
 #version 460
 #extension GL_GOOGLE_include_directive : require
-#define LT2_OWN vec4 plane; vec4 atmospheric; vec4 planar; vec4 mode; vec4 screen; ivec4 corners;
+#define LT2_OWN vec4 plane; vec4 atmospheric; vec4 planar; vec4 mode; vec4 screen; ivec4 corners; ivec4 sun; \
+    ivec4 full_rectangle;
 #include "lt2_common.glsl"
 #include "lt2_volume.glsl"
 #include "lt2_lights.glsl"
 
 layout(local_size_x = 8, local_size_y = 8) in;
+
+// the sun edges' mask (RGBA32_UINT, W x H: x, y the slices' bits) and lane D's first sun's visibility
+// (lt/lt2_lights_air.comp's AIR_SUN_NOW: rgb, a the frame's stamp, own.sun.x)
+#define VOLUME_EDGES (LT2_IMAGE_OWN_VOLUME + 1)
+#define VOLUME_AIR_SUN (LT2_IMAGE_OWN_LIGHTS + 3)
+// a visibility's change between cells taken as an edge's
+#define VOLUME_EDGE 0.02
+
+// the slices where the 2 x 2 cells from the column (each clamped to the grid) were all lit by lane D this frame and
+// let different light through: a sun's shadow's edge in the air between or across them
+uvec2 lt2_volume_edges(ivec2 column)
+{
+    uvec2 edges = uvec2(0u);
+    if (own.sun.x <= 0)
+        return edges;
+    float stamp = float(own.sun.x);
+    ivec2 right = ivec2(min(column.x + 1, LT2_VOLUME_W - 1), min(column.y + 1, LT2_VOLUME_H - 1));
+    for (int s = 0; s < LT2_VOLUME_D; s++)
+    {
+        int row = s * LT2_VOLUME_H;
+        vec4 a = texelFetch(lt2_float[VOLUME_AIR_SUN], ivec2(column.x, row + column.y), 0);
+        vec4 b = texelFetch(lt2_float[VOLUME_AIR_SUN], ivec2(right.x, row + column.y), 0);
+        vec4 c = texelFetch(lt2_float[VOLUME_AIR_SUN], ivec2(column.x, row + right.y), 0);
+        vec4 d = texelFetch(lt2_float[VOLUME_AIR_SUN], ivec2(right.x, row + right.y), 0);
+        if (a.a != stamp || b.a != stamp || c.a != stamp || d.a != stamp)
+            continue;
+        vec3 low = min(min(a.rgb, b.rgb), min(c.rgb, d.rgb)), high = max(max(a.rgb, b.rgb), max(c.rgb, d.rgb));
+        if (any(greaterThan(high - low, vec3(VOLUME_EDGE))))
+            edges[s >> 5] |= 1u << uint(s & 31);
+    }
+    return edges;
+}
 
 // the light at a cell over the open air's, toward the eye along v (lt/lt2_volume.glsl), from lane D's e0 and e1;
 // false where D left it dark
@@ -59,6 +94,7 @@ void main()
         }
         return;
     }
+    imageStore(lt2_uint_out[VOLUME_EDGES], column, uvec4(lit ? lt2_volume_edges(column) : uvec2(0u), 0u, 0u));
     vec2 screen = (vec2(column) + 0.5) / vec2(LT2_VOLUME_W, LT2_VOLUME_H) * 2.0 - 1.0;
     // (one unit along the eye's axis a unit of z: the point at view distance z is the eye's plus it by z)
     vec3 eye = pass.camera[0].xyz;

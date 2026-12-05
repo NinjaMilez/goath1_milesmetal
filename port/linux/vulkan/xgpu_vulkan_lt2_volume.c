@@ -18,6 +18,14 @@ fog_pass_take). Unlit (HALO_LT2_VOLUME_LIT=0) it is Halo's fog exactly, the
 comparison. HALO_LT2_VOLUME_G sets the phase function's g (0.25; 0
 isotropic, as the fog tags are). Where the window has no fog, nothing:
 lane D's grid stays bound (its narrow image reads as no fog).
+
+The grid's cells are too coarse for a sun's shadow's edge in the air (a
+shaft's side drawn as stairs a column wide): where the four cells a pixel's
+read blends do not agree on the first sun's visibility (the grid kernel's
+sun edges), lt/lt2_volume_sun.comp traces it along the pixel's own ray, at
+the output's resolution, and the compose adds the difference to the grid's
+fog (lt/lt2_light_read.glsl's lt2_read_air). HALO_LT2_VOLUME_SUN=0 leaves it
+out (the grid's fog alone, the comparison).
 */
 
 #include "xgpu_vulkan_lt2.h"
@@ -31,6 +39,9 @@ lane D's grid stays bound (its narrow image reads as no fog).
 
 /* (lt/lt2_volume.glsl's) */
 #define VOLUME_GRID (LT2_IMAGE_OWN_VOLUME + 0)
+/* (lt/lt2_volume_grid.comp's sun edges, lt/lt2_volume_sun.comp's output) */
+#define VOLUME_EDGES (LT2_IMAGE_OWN_VOLUME + 1)
+#define VOLUME_SUN (LT2_IMAGE_OWN_VOLUME + 2)
 /* the phase function's g: a modest forward lobe (haze's aerosols scatter
 forward; the fog tags give none, and a strong one would brighten the haze
 toward the sun past Halo's look; its first order is used, whose g past 1/3
@@ -49,19 +60,27 @@ struct volume_own
 	/* the fog screen's ramp */
 	float screen[4];
 	int32_t corners[4];
+	/* x lane D's stamp of the first sun's visibility this frame (0
+	none: no sun edges) */
+	int32_t sun[4];
+	/* the output's rectangle (lt/lt2_volume_sun.comp's threads) */
+	int32_t full_rectangle[4];
 };
 
 static struct
 {
-	int read, lit;
+	int read, lit, sun_on;
 	float g;
-	struct xgpu_vulkan_image *grid;
+	struct xgpu_vulkan_image *grid, *edges, *sun;
+	/* the sun's image made this frame */
+	int sun_now;
 	int said;
 } volume;
 
 static void volume_settings(void)
 {
 	const char *lit = getenv("HALO_LT2_VOLUME_LIT"), *g = getenv("HALO_LT2_VOLUME_G");
+	const char *sun = getenv("HALO_LT2_VOLUME_SUN");
 
 	static unsigned seen;
 
@@ -69,6 +88,7 @@ static void volume_settings(void)
 		return;
 	volume.read = 1;
 	volume.lit = !(lit && lit[0] == '0');
+	volume.sun_on = !(sun && sun[0] == '0');
 	volume.g = g ? (float)atof(g) : VOLUME_G;
 	if (!(volume.g >= 0.0f && volume.g <= 1.0f / 3.0f))
 		volume.g = VOLUME_G;
@@ -79,8 +99,9 @@ int xgpu_vulkan_lt2_volume_draw(struct xgpu_vulkan_lt2_frame *frame)
 	struct volume_own own;
 	float fog[4][4];
 	uint32_t groups[3];
-	int written = VOLUME_GRID, fogged;
+	int written[2] = { VOLUME_GRID, VOLUME_EDGES }, fogged;
 
+	volume.sun_now = 0;
 	volume_settings();
 	if (!frame->pass)
 		return 0;
@@ -97,9 +118,12 @@ int xgpu_vulkan_lt2_volume_draw(struct xgpu_vulkan_lt2_frame *frame)
 	}
 	volume.grid = xgpu_vulkan_lt2_image(volume.grid, XGPU_VULKAN_FORMAT_RGBA32F, 4 * XGPU_LT_GRID_WIDTH,
 		XGPU_LT_GRID_ROWS);
-	if (!volume.grid)
+	volume.edges = xgpu_vulkan_lt2_image(volume.edges, XGPU_VULKAN_FORMAT_RGBA32_UINT, XGPU_LT_GRID_WIDTH,
+		XGPU_LT_GRID_HEIGHT);
+	if (!volume.grid || !volume.edges)
 		return 0;
 	xgpu_vulkan_lt2_set_image(frame, VOLUME_GRID, volume.grid);
+	xgpu_vulkan_lt2_set_image(frame, VOLUME_EDGES, volume.edges);
 	if (fogged)
 	{
 		memcpy(own.plane, fog[0], sizeof(own.plane));
@@ -110,14 +134,33 @@ int xgpu_vulkan_lt2_volume_draw(struct xgpu_vulkan_lt2_frame *frame)
 	own.mode[1] = fog[3][0];
 	own.mode[2] = volume.g;
 	memcpy(own.corners, frame->pass->corners, sizeof(own.corners));
+	own.sun[0] = volume.lit && volume.sun_on ? (int32_t)xgpu_vulkan_lt2_lights_air_stamp() : 0;
+	memcpy(own.full_rectangle, frame->full_rectangle, sizeof(own.full_rectangle));
 	groups[0] = (XGPU_LT_GRID_WIDTH + 7) / 8;
 	groups[1] = (XGPU_LT_GRID_HEIGHT + 1 + 7) / 8;
 	groups[2] = 1;
-	if (!xgpu_vulkan_lt2_dispatch(frame, "lt2_volume_grid.comp", groups, &own, sizeof(own), &written, 1))
+	if (!xgpu_vulkan_lt2_dispatch(frame, "lt2_volume_grid.comp", groups, &own, sizeof(own), written, 2))
 	{
 		if (xgpu_vulkan_lt_grid_bound(volume.grid))
 			xgpu_vulkan_lt_grid_set(NULL);
 		return 0;
+	}
+	/* (the first sun at the output's resolution where the cells do not
+	agree: only with fog to light and the sun's visibility lane D wrote) */
+	if (fogged && own.sun[0] > 0)
+	{
+		volume.sun = xgpu_vulkan_lt2_image(volume.sun, XGPU_VULKAN_FORMAT_RGBA16F, frame->full_width,
+			frame->full_height);
+		if (volume.sun)
+		{
+			xgpu_vulkan_lt2_set_image(frame, VOLUME_SUN, volume.sun);
+			written[0] = VOLUME_SUN;
+			groups[0] = (uint32_t)(frame->full_rectangle[2] - frame->full_rectangle[0] + 7) / 8;
+			groups[1] = (uint32_t)(frame->full_rectangle[3] - frame->full_rectangle[1] + 7) / 8;
+			groups[2] = 1;
+			volume.sun_now = xgpu_vulkan_lt2_dispatch(frame, "lt2_volume_sun.comp", groups, &own, sizeof(own),
+				written, 1);
+		}
 	}
 	xgpu_vulkan_lt_grid_set(volume.grid);
 	if (!volume.said)
@@ -130,4 +173,10 @@ int xgpu_vulkan_lt2_volume_draw(struct xgpu_vulkan_lt2_frame *frame)
 void xgpu_vulkan_lt2_volume_prepare(void)
 {
 	xgpu_vulkan_lt2_kernel_prepare("lt2_volume_grid.comp");
+	xgpu_vulkan_lt2_kernel_prepare("lt2_volume_sun.comp");
+}
+
+struct xgpu_vulkan_image *xgpu_vulkan_lt2_volume_sun(void)
+{
+	return volume.sun_now ? volume.sun : NULL;
 }
