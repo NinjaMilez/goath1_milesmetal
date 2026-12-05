@@ -53,9 +53,11 @@ slices: a
 number of texel samples a frame, made from the GPU time the frame may give
 it (LT2_BAKE_BUDGET_MS at least, more where the frame's GPU time leaves
 room under LT2_BAKE_FRAME_MS) at the rate its own timestamps measure, so a
-weaker GPU bakes over more frames, never dropping frames for it; only in
-frames whose sky map is whole (#1716), or after LT2_BAKE_SKY_WAIT_SECONDS
-without the sky. Its passes give every texel one sample each,
+weaker GPU bakes over more frames, never dropping frames for it. It
+reads no sky map: its sky is the sky tag's (lt/lt2_sky_tag.glsl), so a
+bake never waits for the drawn sky (#1716's wait, and an interior's bake
+made without it, went with the drawn sky's light). Its
+passes give every texel one sample each,
 LT2_BAKE_SAMPLES of them, in five rounds, each twice the last (an
 eightieth of them, then two, four and eight), then the rest: the first
 bounce is there after a few passes. Each round ends with each texel's whole
@@ -81,7 +83,7 @@ Meanwhile the still image shows it (lt/lt2_still.glsl's lt2_still_shown,
 the row's w): its means so far, the lamps' light at once and the bounces as
 the rounds add them. A bake from nothing makes its first pass in its first
 frame, every texel sampled before the still image reads them; one begun
-again over a bake shown (other lights, another sky, too much of the still
+again over a bake shown (other lights, too much of the still
 set changed) starts from its means as one sample each (lt/lt2_bake_clear
 .comp's LT2_BAKE_SEED), a list's texels too: a level whose bake has no
 file (a BSP first entered) is never dark a frame while it bakes.
@@ -180,12 +182,17 @@ F's rule (lt/lt2_bake.glsl's lt2_bake_suns_seen: the interpolated normal's
 horizon, the smoothed origin only outward), so the anchor's ratio holds two
 answers to one question. 10: only a ray that leaves below its triangle's
 plane starts on the smoothed origin, lane F's rule (lt/lt2_direct.glsl's
-lt2_receiver_lift); the others from the flat point */
-#define LT2_BAKE_VERSION 10u
+lt2_receiver_lift); the others from the flat point. 11: the sky's light the
+sky tag's, as the lightmap tool lit the level (its dome and its wide fills,
+lt2_bake_list_suns), not the drawn sky map's */
+#define LT2_BAKE_VERSION 11u
 /* (lt/lt2_still.glsl's, lt/lt2_bake.glsl's) */
 #define LT2_BAKE_TEXEL_BYTES 96u
 #define LT2_BAKE_SUNS 8
-#define LT2_BAKE_LAMPS_AT (4u + LT2_BAKE_SUNS * 16u)
+/* (the sky's lights after the suns: 8 words each, lt/lt2_sky_tag.glsl's) */
+#define LT2_BAKE_SKY_AT (4u + LT2_BAKE_SUNS * 16u)
+#define LT2_BAKE_SKY_MOST 8u
+#define LT2_BAKE_LAMPS_AT (LT2_BAKE_SKY_AT + LT2_BAKE_SKY_MOST * 8u)
 #define LT2_BAKE_LAMP_TRIANGLE 0u
 #define LT2_BAKE_LAMP_STILL 3u
 #define LT2_BAKE_ROW_GROUPS 16384u
@@ -227,12 +234,6 @@ slices' time over their samples), the slice made from it */
 /* (and for its lamps to have stayed the same this long: lane D's still
 lights are found over a map's first frames) */
 #define LT2_BAKE_STEADY_SECONDS 1.0f
-/* how long a bake under way waits for a whole sky map before it bakes
-without the sky (a level whose sky is never drawn: an interior, putput's,
-ratrace's, chillout's), and baked again with it if one comes */
-#define LT2_BAKE_SKY_WAIT_SECONDS 4.0f
-/* (the key of a bake made without the sky: the one with it, so marked) */
-#define LT2_BAKE_SKYLESS 0x736b796c6573736bull
 /* the most dispatches of the bake's a frame (a list's few texels take
 many passes a frame; each dispatch a descriptor set of lt2's pool, 64 a
 frame for every lane) */
@@ -335,9 +336,8 @@ static struct
 	int lamps_uploaded, lamp_written;
 	uint64_t inputs;
 	float waited, steady;
-	/* the key (0: none), and the key with the sky (the bake's without it
-	is that, LT2_BAKE_SKYLESS marked) */
-	uint64_t key[2], key_sky[2];
+	/* the key (0: none) */
+	uint64_t key[2];
 	/* its file being read beside the bake (1 its thread reading, 2 its
 	upload to unpack at the draw), the upload; the still set to compare
 	with the scene's once that is steady (file_set: the one the bake shown
@@ -349,10 +349,6 @@ static struct
 	whole bake begun again starts from their means (LT2_BAKE_SEED), never
 	from nothing; the next start's to be seeded */
 	int shown, seed;
-	/* (baked without the sky: none whole when it waited LT2_BAKE_SKY_WAIT
-	_SECONDS; the seconds the bake under way has waited for it) */
-	int skyless;
-	float sky_waited;
 	/* the bake */
 	int state, ready, list_mode, save_pending, present;
 	/* (xgpu_vulkan_lt2_bake_serial: one more each bake made whole) */
@@ -368,7 +364,7 @@ static struct
 	/* bake_changed's boxes kept while a bake is under way (all: too many) */
 	float boxes[LT2_BAKE_BOXES][2][3];
 	int boxes_count, boxes_all;
-	int said_waiting, said_baking;
+	int said_baking;
 	/* the bake's kernels' stamp it was begun with (xgpu_vulkan_lt2_kernels_stamp) */
 	unsigned kernels_stamp;
 	/* the loading screen's hold: its settings (the longest, 0 none; the
@@ -588,15 +584,35 @@ static void lt2_bake_still_lights(void)
 	}
 }
 
+/* a sky light of the tag's that the lightmap tool lit the level with as
+sky, not as a sun: the dome (its outdoor ambient) and the wide fills, lit
+live (lane D's lt2_sky_stand_in, which leaves them out of its suns and so
+out of lane F's direct light: their light is the bake's gather alone) */
+static int lt2_bake_sky_light(const struct xgpu_stream_lt_light *light)
+{
+	return (light->flags & XGPU_LT_LIGHT_REAL_SKY) &&
+		((light->flags & XGPU_LT_LIGHT_SKY_DOME) || light->angular_diameter >= LT_SKY_FILL_NARROWEST);
+}
+
 /* the suns of the light list, as the old pass's sun rows take them
 (xgpu_vulkan_lt.c's lt_table): its directional records the lightmap lit
-directly, but the sky's stand-ins (lt_sky_stand_in: the dome and the wide
-fills, the sky map's light here) */
+directly, for the key alone (the kernels read lane D's suns); and the sky's
+lights (lt2_bake_sky_light), which the kernels read as the sky's radiance
+along a ray that leaves the scene (lt/lt2_sky_tag.glsl; lane G's probes'
+too): each
+its axis toward it and the cosine of its half angle (the dome's -2: the whole
+sphere, the tool's uniform sky, below the horizon the ground in front of
+it), its radiance (its power over its power scale, lt_lights_build.c's
+lt_sky_light_scale: the dome's 1, a fill's sin^2 of its half angle, so its
+disk's radiance is the tag's colour times power) and the chance a fill's
+draw takes it (its share of the fills' light, power's luminance; the dome's
+0: the cosine ray samples it as well as any draw would) */
 static void lt2_bake_list_suns(void)
 {
 	const struct xgpu_stream_lt_light *list;
-	const char *sky = getenv("HALO_LT_SKY_LIGHT");
-	int listed = 0, index, sky_light = !sky || strcmp(sky, "0");
+	int listed = 0, index;
+	uint32_t skies = 0, k;
+	float fills = 0.0f;
 
 	list = xgpu_vulkan_lt_lights(xgpu_vulkan_lt_lights_window(), &listed, NULL);
 	for (index = 0; list && index < listed; index++)
@@ -605,11 +621,41 @@ static void lt2_bake_list_suns(void)
 
 		if (light->kind != XGPU_LT_LIGHT_DIRECTIONAL || !(light->flags & XGPU_LT_LIGHT_LIGHTMAP_DIRECT))
 			continue;
-		if (sky_light && (light->flags & XGPU_LT_LIGHT_REAL_SKY) &&
-			((light->flags & XGPU_LT_LIGHT_SKY_DOME) || light->angular_diameter >= LT_SKY_FILL_NARROWEST))
+		if (lt2_bake_sky_light(light))
+		{
+			uint32_t at = LT2_BAKE_SKY_AT + skies * 8u;
+			int dome = (light->flags & XGPU_LT_LIGHT_SKY_DOME) != 0;
+			float scale = light->power_scale, along = 0.0f;
+
+			if (skies >= LT2_BAKE_SKY_MOST || !(scale > 0.0f) || !(lt2_bake_luminance(light->power) > 0.0f) ||
+				!isfinite(lt2_bake_luminance(light->power) / scale))
+				continue;
+			for (k = 0; k < 3; k++)
+				along += light->forward[k] * light->forward[k];
+			if (!dome && !(along > 0.0f))
+				continue;
+			along = dome ? 1.0f : 1.0f / sqrtf(along);
+			for (k = 0; k < 3; k++)
+			{
+				lt2_bake_put(at + k, light->forward[k] * along);
+				lt2_bake_put(at + 4u + k, light->power[k] / scale);
+			}
+			lt2_bake_put(at + 3u, dome ? -2.0f : cosf(0.5f * light->angular_diameter));
+			lt2_bake_put(at + 7u, dome ? 0.0f : lt2_bake_luminance(light->power));
+			if (!dome)
+				fills += lt2_bake_luminance(light->power);
+			skies++;
 			continue;
+		}
 		lt2_bake_sun(light->forward, light->up, light->left, light->angular_diameter, light->power);
 	}
+	for (k = 0; k < skies; k++)
+	{
+		uint32_t at = LT2_BAKE_SKY_AT + k * 8u + 7u;
+
+		lt2_bake_put(at, fills > 0.0f ? lt2_bake_get(at) / fills : 0.0f);
+	}
+	lamp_words[3] = skies;
 }
 
 /* the lamps' alias table (Walker; Vose's making), after the lamps */
@@ -860,8 +906,7 @@ static float lt2_bake_half(uint16_t h)
 	return value;
 }
 
-/* the key of the bake of this lattice with these lights (and the key with
-the sky): the bake's version and settings, the structure, the lamps and
+/* the key of the bake of this lattice with these lights: the bake's version and settings, the structure, the lamps and
 suns, the kernels' code */
 static void lt2_bake_key(void)
 {
@@ -875,7 +920,6 @@ static void lt2_bake_key(void)
 	lt2_bake_hash(bake.key, bake.geometry, sizeof(bake.geometry));
 	lt2_bake_hash(bake.key, bake.lights, sizeof(bake.lights));
 	lt2_bake_code(bake.key);
-	memcpy(bake.key_sky, bake.key, sizeof(bake.key));
 }
 
 /* the pack image's rows for count texels (two pixels each) */
@@ -1166,7 +1210,6 @@ static void lt2_bake_start(int list_mode)
 	bake.pass = bake.next = 0;
 	bake.frozen = 0;
 	bake.end_step = 0;
-	bake.sky_waited = 0.0f;
 	bake.save_pending = 0;
 	bake.seed = bake.shown;
 	bake.said_baking = 0;
@@ -1197,15 +1240,11 @@ static void lt2_bake_empty(struct xgpu_vulkan_lt2_frame *frame)
 }
 
 /* a whole bake begun with the lights as they are (a new lattice's at its
-first frame, or again: other lights, another sky): its key, made without
-the sky where its map is not whole now (again with it once it is), its
-file read beside it where there is one (the bake shown till it is) */
-static void lt2_bake_full(struct xgpu_vulkan_lt2_frame *frame)
+first frame, or again: other lights): its key, its file read beside it
+where there is one (the bake shown till it is) */
+static void lt2_bake_full(void)
 {
 	lt2_bake_key();
-	bake.skyless = !frame->common->sky[0];
-	if (bake.skyless)
-		bake.key[0] ^= LT2_BAKE_SKYLESS;
 	lt2_bake_read_stop();
 	if (lt2_bake_open())
 		bake.loading = 1;
@@ -1640,6 +1679,8 @@ void xgpu_vulkan_lt2_bake_begin(struct xgpu_vulkan_lt2_frame *frame)
 			bake.anchor_loaded = loaded;
 		}
 	}
+	/* (the drawn sky's map, for lt2's lanes that see the sky as drawn: the
+	reflections, the air; the bake and lane G's probes read the sky tag's) */
 	if (sky)
 		xgpu_vulkan_lt2_set_image(frame, LT2_IMAGE_SKY, sky);
 	/* (no lattice this frame (no structure in its scene: a load's frames):
@@ -1688,7 +1729,6 @@ void xgpu_vulkan_lt2_bake_begin(struct xgpu_vulkan_lt2_frame *frame)
 		bake.inputs = 0;
 		bake.key[0] = bake.key[1] = 0;
 		bake.boxes_count = bake.boxes_all = 0;
-		bake.said_waiting = 0;
 		bake.differ = bake.shown = bake.seed = 0;
 		if (!xgpu_vulkan_rt_store_info(&bake.mesh, &bake.triangles, bake.geometry))
 		{
@@ -1761,15 +1801,6 @@ a buffer a submission has read is renamed by a write, a whole copy) */
 		xgpu_vulkan_buffer_write(bake.lamps, 0, lamp_words, bake.lamp_used * (uint32_t)sizeof(uint32_t), 0);
 		bake.lamps_uploaded = 1;
 	}
-	/* (the sky: a bake made without it (no whole sky map when it began, or
-	none for LT2_BAKE_SKY_WAIT_SECONDS) begun again with it once the map is
-	whole: its file read, else baked from the means shown) */
-	if (bake.skyless && frame->common->sky[0] &&
-		(bake.state == LT2_BAKE_BAKING || bake.state == LT2_BAKE_WHOLE) && !bake.list_mode)
-	{
-		host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: the sky map whole: begun again with the sky");
-		bake.state = LT2_BAKE_WAITING;
-	}
 	/* (a reload's bake kernel drawn from now (the replay's rt_reload,
 	debug.agent_link's reload): the bake begun again with it, its key with
 	the new kernels' code, so its file is the new code's, never the old
@@ -1788,11 +1819,11 @@ a buffer a submission has read is renamed by a write, a whole copy) */
 			}
 		}
 	}
-	/* (a new lattice, or other lights or sky: a whole bake begun at once,
+	/* (a new lattice, or other lights: a whole bake begun at once,
 	the lights as they are now, its file read beside it where there is
 	one; the still set compared with the bake's own once it is steady) */
 	if (bake.state == LT2_BAKE_WAITING)
-		lt2_bake_full(frame);
+		lt2_bake_full();
 	/* (the file's texels read: uploaded, unpacked at the draw, the bake
 	under way shown till then) */
 	if (bake.loading == 1)
@@ -1874,37 +1905,7 @@ void xgpu_vulkan_lt2_still_draw(struct xgpu_vulkan_lt2_frame *frame)
 		if (bake.state == LT2_BAKE_STARTING)
 			lt2_bake_empty(frame);
 		if (bake.state == LT2_BAKE_BAKING)
-		{
-			/* (samples only from frames whose sky map is whole (#1716); a
-			level whose sky never is, an interior's, baked without the sky
-			after LT2_BAKE_SKY_WAIT_SECONDS: its rays that leave the scene
-			read no sky (lt2_sky_made: the frame's whole bit), the light a
-			level with no visible sky has) */
-			if (frame->common->sky[0] || bake.skyless)
-				lt2_bake_slice(frame);
-			else
-			{
-				bake.sky_waited += frame->delta > 0.0f ? frame->delta : 0.0f;
-				if (!bake.said_waiting)
-				{
-					bake.said_waiting = 1;
-					host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: no samples until the sky map is whole (at most %.0f s)",
-						(double)LT2_BAKE_SKY_WAIT_SECONDS);
-				}
-				if (bake.sky_waited >= LT2_BAKE_SKY_WAIT_SECONDS && !bake.list_mode)
-				{
-					/* (begun again without it: its file, else from the
-					means shown) */
-					host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: no whole sky map in %.0f s: baked without the sky",
-						(double)LT2_BAKE_SKY_WAIT_SECONDS);
-					lt2_bake_full(frame);
-					lt2_bake_empty(frame);
-					lt2_bake_slice(frame);
-				}
-				else if (bake.sky_waited >= LT2_BAKE_SKY_WAIT_SECONDS)
-					lt2_bake_slice(frame);
-			}
-		}
+			lt2_bake_slice(frame);
 		if (bake.state == LT2_BAKE_WHOLE && bake.save_pending)
 			lt2_bake_save(frame);
 	}

@@ -18,8 +18,10 @@
 //     theirs) and every bounce, two techniques by the balance heuristic: one cosine ray (at its hit the still world's
 //     light there, albedo times the bake's light at its texels, or at a hit of no texels its
 //     suns' and lamps' direct light and one cosine ray's light more, the sky's or the next surface's: lt2_bake.comp's
-//     lt2_bake_hit_light; the sky's where it leaves the scene) and one ray drawn from the sky map by its
-//     luminance (lt/sky.glsl's tables). The two directions are the sample's R4 point (Roberts' generalized golden
+//     lt2_bake_hit_light; the sky's where it leaves the scene) and one ray drawn from the sky's wide fills
+//     (lt2_sky_tag_sample). The sky is the sky tag's, as the lightmap tool lit the level (lt2_sky_tag.glsl: its dome, the
+//     outdoor ambient, and its wide fills, in the tool's units; their light is the gather's alone, as no sun of lane
+//     D's or F's is theirs), not the sky map of the sky as drawn, which the tool never saw. The two directions are the sample's R4 point (Roberts' generalized golden
 //     ratio, a start of the texel's own): the texel's samples are a low-discrepancy set over its hemisphere, so its
 //     error falls faster than a random set's.
 // Every sample adds to the texel's sums (lt/lt2_still.glsl); the bake's rounds and its smoothing are
@@ -28,14 +30,16 @@
 #ifndef LT2_BAKE_GLSL
 #define LT2_BAKE_GLSL
 
-// the lamps' buffer (xgpu_vulkan_lt2_bake.c's): its header (the lamps' count, the suns', the lamps' total power, 0),
-// LT2_BAKE_SUNS suns of 16 words (the light list's, for the disk cache's key alone: the kernels read lane D's suns,
-// lt2_sun, so their visibilities are of lane F's suns in lane F's order), then the lamps (16
+// the lamps' buffer (xgpu_vulkan_lt2_bake.c's): its header (the lamps' count, the suns', the lamps' total power, the
+// sky's lights'), LT2_BAKE_SUNS suns of 16 words (the light list's, for the disk cache's key alone: the kernels read
+// lane D's suns, lt2_sun, so their visibilities are of lane F's suns in lane F's order), LT2_BAKE_SKY_MOST sky lights
+// of 8 words (lt2_sky_tag.glsl), then the lamps (16
 // words each: lt2_bake_lamp), then their alias table (2 words each: the chance a bucket keeps its own lamp, its alias)
 #define LT2_BAKE_LAMPS_BUFFER (LT2_BUFFER_OWN_STILL + 1)
 #define LT2_BAKE_LIST_BUFFER (LT2_BUFFER_OWN_STILL + 2)
-#define LT2_BAKE_SUNS 8u
-#define LT2_BAKE_LAMPS_AT (4u + LT2_BAKE_SUNS * 16u)
+// (LT2_BAKE_SUNS, LT2_BAKE_SKY_AT, LT2_BAKE_SKY_MOST and the sky's lights: lt2_sky_tag.glsl)
+#include "lt2_sky_tag.glsl"
+#define LT2_BAKE_LAMPS_AT (LT2_BAKE_SKY_AT + LT2_BAKE_SKY_MOST * 8u)
 #define LT2_BAKE_LAMP_TRIANGLE 0u
 // (lane D's still light: its index in lane D's still list, word 4; lt/lt2_lights.glsl evaluates it)
 #define LT2_BAKE_LAMP_STILL 3u
@@ -347,97 +351,7 @@ Lt2BakeHit lt2_bake_trace(vec3 origin, vec3 d, float t_max, vec2 cone)
     return hit;
 }
 
-// ---------- the sky map (lt/sky.glsl's layout, read from LT2_IMAGE_SKY: xgpu_vulkan_lt_sky_image)
-
-#include "sky.glsl"
-
-bool lt2_sky_made()
-{
-    return textureSize(lt2_float[LT2_IMAGE_SKY], 0).x == 2 * SKY_SIZE && pass.sky.x != 0u;
-}
-
-vec4 lt2_sky_fetch(ivec2 t)
-{
-    return texelFetch(lt2_float[LT2_IMAGE_SKY], t, 0);
-}
-
-// the sky's light along d (lt/sky.glsl's sky_light: its radiance where the sky is a light)
-vec3 lt2_sky_light(vec3 d)
-{
-    if (!lt2_sky_made() || !(lt2_sky_fetch(ivec2(SKY_SIZE, SKY_SH_ROW)).a > 0.0))
-        return vec3(0.0);
-    vec2 q = sky_square(normalize(d)) * float(SKY_SIZE) - 0.5;
-    ivec2 i = ivec2(floor(q));
-    vec2 f = q - vec2(i);
-    ivec2 top = ivec2(SKY_SIZE - 1);
-    vec3 a = lt2_sky_fetch(clamp(i, ivec2(0), top)).rgb;
-    vec3 b = lt2_sky_fetch(clamp(i + ivec2(1, 0), ivec2(0), top)).rgb;
-    vec3 c = lt2_sky_fetch(clamp(i + ivec2(0, 1), ivec2(0), top)).rgb;
-    vec3 e = lt2_sky_fetch(clamp(i + ivec2(1, 1), ivec2(0), top)).rgb;
-    return mix(mix(a, b, f.x), mix(c, e, f.x), f.y);
-}
-
-// (lt/sky.glsl's sky_texel_pdf and sky_alias_keeps, which it keeps with its own map's binding)
-float lt2_sky_texel_pdf(float leaf, float root)
-{
-    precise float pdf = leaf / root * (1.0 / (4.0 * SKY_PI));
-    return pdf;
-}
-
-bool lt2_sky_alias_keeps(vec4 e, inout vec2 u)
-{
-    bool keep = u.x < e.x;
-    u.x = keep ? u.x / e.x : (u.x - e.x) / (1.0 - e.x);
-    u = min(u, vec2(0.99999994));
-    return keep;
-}
-
-float lt2_sky_root()
-{
-    return lt2_sky_made() ? lt2_sky_fetch(sky_level_texel(SKY_LEVELS, ivec2(0))).a : 0.0;
-}
-
-// lt/sky.glsl's sky_pdf and sky_sample, on the slot's map
-float lt2_sky_pdf(vec3 d)
-{
-    float root = lt2_sky_root();
-    if (!(root > 0.0))
-        return 0.0;
-    return lt2_sky_texel_pdf(lt2_sky_fetch(sky_level_texel(0, sky_texel(d))).a, root);
-}
-
-vec3 lt2_sky_sample(vec2 u, out float pdf)
-{
-    pdf = 0.0;
-    float root = lt2_sky_root();
-    if (!(root > 0.0))
-        return vec3(0.0, 0.0, 1.0);
-    vec2 q = u * float(SKY_BLOCKS);
-    ivec2 b = min(ivec2(q), ivec2(SKY_BLOCKS - 1));
-    u = min(q - vec2(b), vec2(0.99999994));
-    vec4 e = lt2_sky_fetch(sky_block_entry(b));
-    if (!lt2_sky_alias_keeps(e, u))
-    {
-        int i = int(e.y);
-        b = ivec2(i % SKY_BLOCKS, i / SKY_BLOCKS);
-    }
-    q = u * float(SKY_BLOCK);
-    ivec2 l = min(ivec2(q), ivec2(SKY_BLOCK - 1));
-    u = min(q - vec2(l), vec2(0.99999994));
-    ivec2 t = b * SKY_BLOCK + l;
-    e = lt2_sky_fetch(sky_leaf_entry(t));
-    float leaf = e.z;
-    if (!lt2_sky_alias_keeps(e, u))
-    {
-        int i = int(e.y);
-        t = b * SKY_BLOCK + ivec2(i % SKY_BLOCK, i / SKY_BLOCK);
-        leaf = e.w;
-    }
-    pdf = lt2_sky_texel_pdf(leaf, root);
-    return sky_direction((vec2(t) + u) / float(SKY_SIZE));
-}
-
-// ---------- the lamps
+// ---------- the lamps (the sky's lights: lt2_sky_tag.glsl)
 
 uint lt2_bake_word(uint at)
 {

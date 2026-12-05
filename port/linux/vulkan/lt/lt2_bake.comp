@@ -144,7 +144,7 @@ vec3 lt2_bake_hit_light(Lt2BakeHit hit, vec3 d, float wide, inout uint h, out bo
     Lt2BakeHit next = lt2_bake_trace(from, g, LT2_BAKE_REACH, vec2(wide, spread));
     vec3 arriving;
     if (!next.hit)
-        arriving = next.through * lt2_sky_light(g);
+        arriving = next.through * lt2_sky_tag(g);
     else
     {
         bool next_back;
@@ -226,7 +226,7 @@ void main()
     vec3 lamps = lt2_bake_lamps(p, origin, n, flat_n, cone, h, toward);
     vec4 seen = lt2_bake_suns_seen(origin, lifted - p, flat_n, n, cone, h);
 
-    // the gather: a cosine ray and a sky ray, the balance heuristic between them
+    // the gather: a cosine ray and a ray drawn from the sky's fills, the balance heuristic between them
     vec3 gathered = vec3(0.0), moment = vec3(0.0);
     bool back = false;
     vec3 d = lt2_bake_cosine(n, u.xy);
@@ -237,8 +237,8 @@ void main()
         vec3 c = vec3(0.0);
         if (!hit.hit)
         {
-            float sky = lt2_sky_pdf(d);
-            c = hit.through * lt2_sky_light(d) * (cosine > 0.0 ? cosine / (cosine + sky) : 0.0);
+            float sky = lt2_sky_tag_pdf(d);
+            c = hit.through * lt2_sky_tag(d) * (cosine > 0.0 ? cosine / (cosine + sky) : 0.0);
         }
         else
         {
@@ -249,11 +249,11 @@ void main()
         moment += lt2_luminance(c) * d;
     }
     float sky_density;
-    vec3 s = lt2_sky_sample(u.zw, sky_density);
+    vec3 s = lt2_sky_tag_sample(u.zw, sky_density);
     if (sky_density > 0.0 && dot(s, flat_n) > 0.0 && dot(s, n) > 0.0)
     {
         float cosine = dot(n, s) / LT2_BAKE_PI;
-        vec3 c = lt2_bake_visible(origin, s, LT2_BAKE_REACH, cone) * lt2_sky_light(s) * (cosine / (cosine + sky_density));
+        vec3 c = lt2_bake_visible(origin, s, LT2_BAKE_REACH, cone) * lt2_sky_tag(s) * (cosine / (cosine + sky_density));
         gathered += c;
         moment += lt2_luminance(c) * s;
     }

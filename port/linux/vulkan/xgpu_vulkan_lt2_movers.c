@@ -45,10 +45,6 @@ _Static_assert(sizeof(struct xgpu_world_ao_block) == LT2_MOVERS_SHAPE_LIGHT_AT *
 /* (then each owner slot's light at its lighting points: lt/lt2_movers_shapes.glsl's LT2_OWNER_LIGHT_AT) */
 #define LT2_MOVERS_PROXIES_BYTES ((uint32_t)sizeof(struct xgpu_world_ao_block) + XGPU_WORLD_AO_PROXIES_MAXIMUM * 64u + \
 	XGPU_WORLD_AO_PROXIES_MAXIMUM * 4u)
-/* how long the probes wait for the sky map once the bake is whole (seconds):
-past it they are filled without it (a level whose sky is not in view: few
-of their rays leave the scene), and again once it comes */
-#define LT2_MOVERS_SKY_WAIT 2.0f
 /* a change's reach past its box, for the probes that see it (world units,
 and cells of a cascade's spacing) */
 #define LT2_MOVERS_CHANGE_MARGIN 2.0f
@@ -65,10 +61,8 @@ static struct
 	struct xgpu_vulkan_buffer *proxies, *state;
 	struct lt2_probes_grid grid;
 	int ready, live;
-	/* when the bake was last made whole (the frame's seconds), whether
-	probes were filled without the sky map, and whether it has been whole */
+	/* when the bake was last made whole (the frame's seconds) */
 	float ready_at;
-	int filled_skyless, sky_seen;
 	/* HALO_LT2_MOVERS_DEBUG=1 (read once): the movers view shows the grid's
 	state at objects' pixels (lt/lt2_movers.comp); and what was said */
 	int debug_read, debug, said_live, said_fill, said_whole, said_failed, said_default;
@@ -131,15 +125,8 @@ void xgpu_vulkan_lt2_movers_begin(struct xgpu_vulkan_lt2_frame *frame)
 			host_logf(HOST_LOG_INFO, "vulkan: lt2 movers: the bake whole again: the grid filled again (generation %u)",
 				movers.grid.generation);
 		movers.ready_at = frame->seconds;
-		movers.filled_skyless = movers.sky_seen = 0;
 	}
 	movers.ready = ready;
-	if (frame->common->sky[0] && !movers.sky_seen)
-	{
-		movers.sky_seen = 1;
-		if (movers.filled_skyless)
-			lt2_probes_grid_refill(&movers.grid);
-	}
 	/* (a reload's fill kernel drawn from now: every probe filled again with
 	it, as the bake's whole again does, so its fix is seen without a load) */
 	{
@@ -201,14 +188,11 @@ static uint32_t lt2_movers_upload(struct xgpu_vulkan_lt2_frame *frame)
 	int c, have_block;
 	uint64_t serial;
 
-	if (movers.live && (frame->common->sky[0] || frame->seconds - movers.ready_at > LT2_MOVERS_SKY_WAIT ||
-		frame->seconds < movers.ready_at))
-	{
+	/* (no wait for the sky map: the probes' sky is the sky tag's, as the
+	bake's, lt/lt2_sky_tag.glsl) */
+	if (movers.live)
 		count = lt2_probes_grid_schedule(&movers.grid, movers.fill, LT2_PROBES_FILL_MOST,
 			LT2_PROBES_FILL_FIRST_MOST);
-		if (count && !frame->common->sky[0] && !movers.sky_seen)
-			movers.filled_skyless = 1;
-	}
 	memset(header, 0, sizeof(header));
 	for (c = 0; c < LT2_PROBES_CASCADES; c++)
 	{
@@ -282,8 +266,7 @@ void xgpu_vulkan_lt2_movers_draw(struct xgpu_vulkan_lt2_frame *frame)
 		}
 		else if (!movers.said_fill)
 		{
-			host_logf(HOST_LOG_INFO, "vulkan: lt2 movers: the probes filled, %u in the first frame (sky map %s)",
-				count, frame->common->sky[0] ? "whole" : "not whole");
+			host_logf(HOST_LOG_INFO, "vulkan: lt2 movers: the probes filled, %u in the first frame", count);
 			movers.said_fill = 1;
 		}
 	}
