@@ -1270,3 +1270,40 @@ exposure follows the objects: a10_obj_pod -0.33 to +0.02.
   of v0 on a side away from the radiosity normal. It is more occlusion than the objects about him can make, so
   lane G's proxies are the next thing to trace: the model's own shapes left out by the owner slot, its neighbours'
   reach.
+
+### R measured from every side (2026-12-05)
+
+lt2/objects-rt multiplies a model's v0 by R, lt2's light at the pixel over its light at the points where the game
+samples the object's lighting. R was lane G's held still light less each sun a moving object blocks at the pixel. But
+the probes hold no sun (`lt2_probes_fill.comp` takes the suns' direct light out of the lightmap they are held to), so
+the subtraction took off light that was never there.
+
+On b30_obj_beach the player stands in a landed Pelican's shadow. His sun rays meet it 1.2 to 1.6 units along them;
+his feet, where the sun passes under its belly, are lit. Measured over his pixels (medians, a debug build's terms
+written to the highlight view):
+
+- the blocked sun's power on a level plane was 17 times the still light at his points;
+- his own held still light was about the same as theirs (0.97 times);
+- so R was 0 on 95% of his pixels: a black silhouette, -3.83 stops against classic. In lt2's own picture the shaded
+  sand beside him is 0.20 of the lit sand.
+
+R is now the light from every side at both ends (its mean over every way a surface faces: a model faces every way,
+and v0 turns its surfaces itself). That is lane G's held still light's zeroth band, plus a quarter of each narrow
+sun's power where its ray reaches: from the pixel past everything (the structure, the objects, the objects classed
+still), from the game's points past the still world. In the Pelican's shadow R is about 0.24 for the player. The
+sand beside him is at 0.20; it is tilted toward the sun, so more of its light is the sun's.
+
+Raw light at exposure 1 against classic, stops; before, then after:
+
+| Scene | Class | objects-rt | objects-rt-self |
+|---|---|---|---|
+| b30_obj_beach | the player, in the Pelican's shadow | -3.83 -> -1.38 | -3.83 -> -1.38 |
+| b30_obj_beach | vehicles (the landed Pelicans) | -0.46 -> -0.14 | -1.53 -> -0.46 |
+| b30_obj_fp | marines | -0.15 -> -0.13 | -0.40 -> -0.17 |
+| b30_obj_fp | first-person rifle | -0.06 -> -0.06 | -0.06 -> -0.06 |
+| b30_obj_warthog | Warthog | -0.26 -> -0.32 | -0.25 -> -0.33 |
+| a10_obj_crew | crewman | -0.41 -> -0.41 | -0.41 -> -0.41 |
+| a10_obj_pod | the player, crewman | -0.39 -> -0.42 | -0.39 -> -0.42 |
+
+In the open, the old level-plane measure also left the Pelicans at 0.8 of their points' light (their pixels under
+the sunlit sand's bounce, which a level plane does not see); from every side it is about 1.

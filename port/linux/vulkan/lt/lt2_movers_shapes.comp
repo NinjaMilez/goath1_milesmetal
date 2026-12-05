@@ -41,9 +41,9 @@ void main()
                 sun = max(light.colour.rgb, vec3(0.0));
         }
     }
-    // (the owner slot index's light at its lighting points: the mean of the still light (lt2_owner_still_light) over
-    // the points the game samples, lifted a little off the floor each is on: the lightmap the game reads there holds
-    // no object)
+    // (the owner slot index's light at its lighting points: the mean over the points the game samples, lifted a
+    // little off the floor each is on, of the light from every side, its suns' past the still world alone
+    // (lt2_owner_light_measure): the lightmap the game reads there holds no moving object)
     {
         float sum = 0.0, points = 0.0;
         for (uint k = 0u; k < LT2_LIGHTING_POINTS; k++)
@@ -54,7 +54,8 @@ void main()
                 lt2_buffers[LT2_MOVERS_PROXIES].words[at + 3u]));
             if (point.w > 0.5)
             {
-                sum += lt2_owner_still_light(point.xyz + vec3(0.0, 0.0, 0.05));
+                sum += lt2_owner_light_measure(point.xyz + vec3(0.0, 0.0, 0.05), vec3(0.0), LT2_LIGHT_MASK_STILL, 0u, 0u,
+                    0.0);
                 points += 1.0;
             }
         }
