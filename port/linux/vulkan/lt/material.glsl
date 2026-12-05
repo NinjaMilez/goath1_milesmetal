@@ -508,14 +508,18 @@ Material material_environment(uint material, vec2 uv, vec2 dx, vec2 dy, mat3 tbn
 }
 
 #ifndef MATERIAL_NO_HITS
+#include "hit_skinned.glsl"
+
 // a ray query's committed hit, read out of it (hit_committed): what its triangle's surface is found from. Plain values,
 // so that a hit can be carried where the query cannot (the old light pass's trace: past the reorder of a ray-tracing
-// pipeline's threads, which carries a thread's values, not its ray queries)
+// pipeline's threads, which carries a thread's values, not its ray queries). Its instance: the built one's id in the
+// frame's scene copy, whose record names a skinned object's posed vertices (lt/hit_skinned.glsl;
+// HIT_INSTANCE_UNKNOWN: its mesh's own)
 struct Committed
 {
     float t;
     int custom, geometry;
-    uint sbt, primitive;
+    uint sbt, primitive, instance;
     vec2 barycentrics;
     mat4x3 to_world;
 };
@@ -528,14 +532,15 @@ Committed hit_committed(rayQueryEXT q)
     c.geometry = rayQueryGetIntersectionGeometryIndexEXT(q, true);
     c.sbt = uint(rayQueryGetIntersectionInstanceShaderBindingTableRecordOffsetEXT(q, true));
     c.primitive = uint(rayQueryGetIntersectionPrimitiveIndexEXT(q, true));
+    c.instance = uint(rayQueryGetIntersectionInstanceIdEXT(q, true));
     c.barycentrics = rayQueryGetIntersectionBarycentricsEXT(q, true);
     c.to_world = rayQueryGetIntersectionObjectToWorldEXT(q, true);
     return c;
 }
 
 // a committed hit's triangle: its material, base coordinates st and its corners' (uv), its corners' world positions,
-// its frame (tangent, binormal, normal: world space, the vertices' interpolated). False where its mesh has no
-// attributes
+// its frame (tangent, binormal, normal: world space, the vertices' interpolated), a skinned object's as posed (its
+// instance's record's: lt/hit_skinned.glsl). False where its mesh has no attributes
 bool hit_surface(Committed c, out uint material, out vec2 st, out vec2 uv[3], out vec3 position[3], out mat3 tbn)
 {
     material = 0u;
@@ -552,25 +557,20 @@ bool hit_surface(Committed c, out uint material, out vec2 st, out vec2 uv[3], ou
     mat4x3 to_world = c.to_world;
     vec3 normal[3], tangent[3];
     float flip = 1.0;
+    // (its positions after its triangles' materials: xgpu_vulkan_rt.c's mesh data; its triangles' count from its
+    // corners' and attributes' words. A skinned object's positions, normals and tangents its posed ones)
+    uint triangles = (attributes - table.words[record]) / 3u;
+    uint positions = table.words[record + 2u] + (triangles + 1u) / 2u;
+    uint skinned = hit_skinned_at(c.instance);
     for (int corner = 0; corner < 3; corner++)
     {
         uint index = table.words[corners + uint(corner)];
         uint first = attributes + index * 6u;
         uv[corner] = vec2(uintBitsToFloat(table.words[first]), uintBitsToFloat(table.words[first + 1u]));
-        normal[corner] = unfold(unpackSnorm2x16(table.words[first + 2u]));
-        tangent[corner] = unfold(unpackSnorm2x16(table.words[first + 3u]));
+        hit_skinned_axes(skinned, attributes, index, normal[corner], tangent[corner]);
         if ((table.words[first + 5u] & 1u) != 0u)
             flip = -1.0;
-    }
-    // (its positions after its triangles' materials: xgpu_vulkan_rt.c's mesh data; its triangles' count from its
-    // corners' and attributes' words)
-    uint triangles = (attributes - table.words[record]) / 3u;
-    uint positions = table.words[record + 2u] + (triangles + 1u) / 2u;
-    for (int corner = 0; corner < 3; corner++)
-    {
-        uint first = positions + table.words[corners + uint(corner)] * 3u;
-        position[corner] = to_world * vec4(uintBitsToFloat(table.words[first]), uintBitsToFloat(table.words[first + 1u]),
-            uintBitsToFloat(table.words[first + 2u]), 1.0);
+        position[corner] = to_world * vec4(hit_skinned_position(skinned, positions, index), 1.0);
     }
     vec2 b = c.barycentrics;
     vec3 w = vec3(1.0 - b.x - b.y, b.x, b.y);

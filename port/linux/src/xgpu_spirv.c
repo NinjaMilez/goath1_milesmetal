@@ -8609,15 +8609,21 @@ layout(local_size_x = GROUP) in;
 uint job = gl_GlobalInvocationID.y, i = gl_GlobalInvocationID.x;
 uint rest = frame[job * 4], count = frame[job * 4 + 1], matrices = frame[job * 4 + 2], at = frame[job * 4 + 3];
 if (i < count) {
-  uint v = rest + i * 5; vec3 p = uintBitsToFloat(rests[v ..+2]); uint nodes = rests[v + 3];
+  uint v = rest + i * 8; vec3 p = uintBitsToFloat(rests[v ..+2]); uint nodes = rests[v + 3];
   float w = uintBitsToFloat(rests[v + 4]);
+  vec2 a = unpackHalf2x16(rests[v + 5]), b = unpackHalf2x16(rests[v + 6]), c = unpackHalf2x16(rests[v + 7]);
+  vec3 n = vec3(a, b.x), t = vec3(b.y, c);
   uint m0 = matrices + min(nodes & 0xFF, 63) * 12, m1 = matrices + min((nodes >> 8) & 0xFF, 63) * 12;
-  for each row k: out[at + i * 3 + k] = floatBitsToUint(mix(dot(row(m1, k), vec4(p, 1)), dot(row(m0, k), vec4(p, 1)), w));
+  uint o = at + i * 6;
+  for each row k: out[o + k] = floatBitsToUint(mix(dot(row(m1, k), vec4(p, 1)), dot(row(m0, k), vec4(p, 1)), w));
+  for each row k: n'[k] = mix(dot(row(m1, k).xyz, n), dot(row(m0, k).xyz, n), w); t' the same of t
+  out[o + 3] = packHalf2x16(n'.xy); out[o + 4] = packHalf2x16(vec2(n'.z, t'.x)); out[o + 5] = packHalf2x16(t'.yz);
 }
 
 the game's skinned vertex programs' blend of two nodes (nv2a_vsh.c's
-model programs: the position by each node's matrix, weighted). No loop: one
-vertex an invocation, its job's count bounding it. */
+model programs: the position by each node's matrix, weighted; the normal
+and tangent by its rotation, weighted, left for their reader to normalize).
+No loop: one vertex an invocation, its job's count bounding it. */
 
 /* a storage buffer of words at the skinning set's binding */
 static unsigned int rt_skin_buffer(struct module *m, unsigned int binding, BOOL written, const char *buffer_name)
@@ -8669,8 +8675,8 @@ BOOL xgpu_spirv_rt_skin(struct xgpu_spirv_module *module)
 	struct module m;
 	struct words locals = { 0 };
 	unsigned int rests, frame, out, invocation, main_id, id, job, i, rest, count, matrices, at, merge, v, p[3], nodes, w;
-	unsigned int bases[2];
-	int node, row, k;
+	unsigned int bases[2], o, axes[6], turned[6];
+	int node, row, k, which;
 
 	module_begin(&m, EXECUTION_MODEL_GL_COMPUTE);
 	rests = rt_skin_buffer(&m, XGPU_SPIRV_RT_SKIN_RESTS, FALSE, "rt_skin_rests");
@@ -8687,7 +8693,8 @@ BOOL xgpu_spirv_rt_skin(struct xgpu_spirv_module *module)
 	matrices = rt_skin_word(&m, frame, uadd(&m, job, constant_uint(&m, 2)));
 	at = rt_skin_word(&m, frame, uadd(&m, job, constant_uint(&m, 3)));
 	selection_begin(&m, op2(&m, OP_U_LESS_THAN, m.t_bool, i, count), &merge);
-	v = uadd(&m, rest, op2(&m, OP_I_MUL, m.t_uint, i, constant_uint(&m, 5)));
+	v = uadd(&m, rest, op2(&m, OP_I_MUL, m.t_uint, i, constant_uint(&m, XGPU_SPIRV_RT_SKIN_REST_WORDS)));
+	o = uadd(&m, at, op2(&m, OP_I_MUL, m.t_uint, i, constant_uint(&m, XGPU_SPIRV_RT_SKIN_OUT_WORDS)));
 	for (k = 0; k < 3; k++)
 		p[k] = rt_skin_float(&m, rests, uadd(&m, v, constant_uint(&m, (unsigned int)k)));
 	nodes = rt_skin_word(&m, rests, uadd(&m, v, constant_uint(&m, 3)));
@@ -8715,9 +8722,46 @@ BOOL xgpu_spirv_rt_skin(struct xgpu_spirv_module *module)
 		}
 		/* (the second node's, toward the first's by its weight) */
 		value = fadd(&m, 1, q[1], fmul(&m, 1, fsub(&m, 1, q[0], q[1]), w));
-		operands[0] = rt_skin_pointer(&m, out, uadd(&m, at, uadd(&m, op2(&m, OP_I_MUL, m.t_uint, i, constant_uint(&m, 3)),
-			constant_uint(&m, (unsigned int)row))));
+		operands[0] = rt_skin_pointer(&m, out, uadd(&m, o, constant_uint(&m, (unsigned int)row)));
 		operands[1] = op1(&m, OP_BITCAST, m.t_uint, value);
+		op_void(&m, OP_STORE, 2, operands);
+	}
+	/* its normal and tangent (halves: nx ny, nz tx, ty tz), turned by the
+	nodes' rotations as the position is moved by their matrices */
+	for (k = 0; k < 3; k++)
+	{
+		unsigned int pair = ext1(&m, GLSL_UNPACK_HALF_2X16, m.t_v2, rt_skin_word(&m, rests, uadd(&m, v,
+			constant_uint(&m, 5u + (unsigned int)k))));
+
+		axes[k * 2] = extract(&m, pair, 0);
+		axes[k * 2 + 1] = extract(&m, pair, 1);
+	}
+	for (which = 0; which < 2; which++)
+	{
+		for (row = 0; row < 3; row++)
+		{
+			unsigned int q[2];
+
+			for (node = 0; node < 2; node++)
+			{
+				unsigned int first = uadd(&m, bases[node], constant_uint(&m, (unsigned int)row * 4));
+
+				q[node] = fmul(&m, 1, rt_skin_float(&m, frame, first), axes[which * 3]);
+				for (k = 1; k < 3; k++)
+					q[node] = fadd(&m, 1, q[node], fmul(&m, 1, rt_skin_float(&m, frame, uadd(&m, first,
+						constant_uint(&m, (unsigned int)k))), axes[which * 3 + k]));
+			}
+			turned[which * 3 + row] = fadd(&m, 1, q[1], fmul(&m, 1, fsub(&m, 1, q[0], q[1]), w));
+		}
+	}
+	for (k = 0; k < 3; k++)
+	{
+		unsigned int operands[2], pair[2];
+
+		pair[0] = turned[k * 2];
+		pair[1] = turned[k * 2 + 1];
+		operands[0] = rt_skin_pointer(&m, out, uadd(&m, o, constant_uint(&m, 3u + (unsigned int)k)));
+		operands[1] = ext1(&m, GLSL_PACK_HALF_2X16, m.t_uint, construct(&m, 2, pair));
 		op_void(&m, OP_STORE, 2, operands);
 	}
 	selection_end(&m, merge);
