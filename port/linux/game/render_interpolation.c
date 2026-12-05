@@ -1022,6 +1022,12 @@ static void frame_blend(
 	a.scale = 1.0f;
 	b.position = *position_b;
 	b.scale = 1.0f;
+	/* (each with its basis, not none: a frame that did not move, a gun
+	turret's a player drives, is drawn as it is (matrix_blend_rotations),
+	which with no basis was every node of the vehicle and what it carries at
+	its root's place, nothing drawn) */
+	basis_from_quaternion(rotation_a, &a);
+	basis_from_quaternion(rotation_b, &b);
 	ra.quaternion = *rotation_a;
 	ra.is_rotation = TRUE;
 	rb.quaternion = *rotation_b;
