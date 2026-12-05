@@ -34,7 +34,12 @@ Lt2Light), the rest lt2_lights.glsl's Lt2LightMore:
      view's flashlight, whose emitter is its lamp); w the owner its shadow
      rays leave out (the top parent's instance, the old pass's texel 5 x)
   7  x the instance it is on (0 none: its shadow rays leave it out too, the
-     old pass's texel 7 w), y its id's hash (20 bits), z, w 0
+     old pass's texel 7 w), y its id's hash (20 bits), z the scale that
+     takes its power back to the colour the game draws it with (a point's
+     or spot's whose power is that colour's, c^2.2, by lt_lights_build.c's
+     lt_power_scale: 1 over that scale, so c = (power z)^(1 / 2.2); -1 a
+     block row's, whose power is c itself; 0 none: a panel, a fixture, an
+     object's glow, a sun; lt/lt2_direct_classic.glsl reads it), w 0
 The rows: the suns (LT2_LIGHTS_SUNS), then the changing lights' slots
 (LT2_LIGHTS_MOST: a light keeps its slot while it is listed, by its id), then
 the still lights (LT2_LIGHTS_STILL_MOST: the bake's, for lane C's kernels).
@@ -57,7 +62,12 @@ cone, gel); a change of its power alone keeps its cells (their order past the
 cap a frame old until it moves). The window moves (by a quarter) where the
 camera leaves its middle half: then every light's cells in it are made again.
 After the grid, LT2_COOKIE_ROWS rows hold the flashlight's cookie (80 x 80
-bytes, the dynamic lights' cells' XGPU_DYNAMIC_LIGHTS_FLASHLIGHT_COOKIE).
+bytes, the dynamic lights' cells' XGPU_DYNAMIC_LIGHTS_FLASHLIGHT_COOKIE), and
+after the cookie, from its texel LT2_FALLOFF_TEXEL of those rows, the game's
+distance attenuation (the cells' XGPU_DYNAMIC_LIGHTS_ATTENUATION: 32 floats'
+bits, gamma, from the light to its radius), which every light the game draws
+on the structure is multiplied by (classic's term, lane F's
+lt/lt2_direct_classic.glsl).
 */
 
 #ifndef __HALO_LINUX_XGPU_VULKAN_LT2_LIGHTS_GRID_H
@@ -86,6 +96,10 @@ bytes, the dynamic lights' cells' XGPU_DYNAMIC_LIGHTS_FLASHLIGHT_COOKIE).
 #define LT2_COOKIE_ROW LT2_GRID_ROWS
 #define LT2_COOKIE_ROWS ((LT2_COOKIE_SIZE * LT2_COOKIE_SIZE / 16 + LT2_GRID_WIDTH - 1) / LT2_GRID_WIDTH)
 #define LT2_GRID_HEIGHT (LT2_GRID_ROWS + LT2_COOKIE_ROWS)
+/* the falloff: its first texel (of the cookie's rows, counted from their
+start) and its values */
+#define LT2_FALLOFF_TEXEL (LT2_COOKIE_SIZE * LT2_COOKIE_SIZE / 16)
+#define LT2_FALLOFF_VALUES 32
 /* the cells' coordinates kept to (the key's 11, 11 and 10 bits) */
 #define LT2_CELL_LOW_XY (-1023)
 #define LT2_CELL_HIGH_XY 1022
@@ -156,6 +170,9 @@ struct lt2_lights_input
 	const float (*position)[4], (*color)[4], (*cone)[4];
 	const uint32_t *panels;
 	const unsigned char *cookie;
+	/* the game's distance attenuation (LT2_FALLOFF_VALUES floats, gamma;
+	NULL none) */
+	const float *falloff;
 	float camera[3];
 	int cut, emitters_new;
 	/* a gel cube's scene texture slot found (its cube map made): the light
