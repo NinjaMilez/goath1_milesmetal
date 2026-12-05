@@ -115,15 +115,30 @@ float lt2_pixel_wide(vec3 p)
     return angle * length(p - pass.camera[0].xyz);
 }
 
+// the least distance a ray's start is moved off its surface, in float steps of its largest coordinate
+// (lt2_offset_ray)
+#define LT2_OFFSET_STEPS 32.0
+
 // a point of a surface moved off it along n by its position's floating-point error (Waechter and Binder, Ray Tracing
-// Gems chapter 6; lt/e1.frag's offset_ray)
+// Gems chapter 6; lt/e1.frag's offset_ray), and by at least LT2_OFFSET_STEPS of the step of the largest coordinate
+// (the point's or the eye's). Waechter's offset is each coordinate's own error, right for a point a ray's hit made
+// from that coordinate; a receiver's point is the eye's plus its ray times the depth, on a triangle whose corners are
+// as far from the origin as the eye, so its error off the surface is the largest coordinate's, in every axis. On
+// ground near z = 0 far from the origin (Blood Gulch's floor at z 0 to 1, x and y about 100) the offset along the
+// normal was z's own 256 steps (about 1.5e-5 at z 0.9, half that under 0.5), no more than the point's error (about
+// 1e-5): the sun's ray met its own triangle at t 0, and parts of the ground bounded by the triangles' edges and by
+// where z crosses a power of two were black in the sun (the 2026-12-05 play-test's shadows with no caster)
 vec3 lt2_offset_ray(vec3 p, vec3 n)
 {
     const float origin = 1.0 / 32.0, float_scale = 1.0 / 65536.0, int_scale = 256.0;
     ivec3 of_i = ivec3(int_scale * n);
     vec3 p_i = intBitsToFloat(floatBitsToInt(p) + ivec3(mix(vec3(of_i), vec3(-of_i), lessThan(p, vec3(0.0)))));
-    return vec3(abs(p.x) < origin ? p.x + float_scale * n.x : p_i.x, abs(p.y) < origin ? p.y + float_scale * n.y : p_i.y,
-        abs(p.z) < origin ? p.z + float_scale * n.z : p_i.z);
+    vec3 moved = vec3(abs(p.x) < origin ? p.x + float_scale * n.x : p_i.x,
+        abs(p.y) < origin ? p.y + float_scale * n.y : p_i.y, abs(p.z) < origin ? p.z + float_scale * n.z : p_i.z);
+    vec3 at = abs(p), eye = abs(pass.camera[0].xyz);
+    float largest = max(max(max(at.x, at.y), at.z), max(max(eye.x, eye.y), eye.z));
+    float least = LT2_OFFSET_STEPS * 1.1920929e-7 * largest, along = dot(moved - p, n);
+    return along >= least ? moved : moved + n * (least - along);
 }
 
 // ---------- the shadow rays' walk (lt/e1.frag's visible_through, the alpha tests and the transparent surfaces'
