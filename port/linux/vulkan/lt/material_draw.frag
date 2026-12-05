@@ -360,9 +360,7 @@ void main()
     // ambient, a stand-in for the light the cube map would show), light the traced reflection already carries)
     {
         uint at = HIT_EVALS + (index - 1u) * 32u;
-        float f = reg(dot(interpolated_normal(), normalize(world_block.grid0.xyz - world_position)));
-        f = reg(f * f);
-        f = reg(f * f);
+        float f = clamp(dot(interpolated_normal(), normalize(world_block.grid0.xyz - world_position)), 0.0, 1.0);
         vec4 perpendicular = vec4(eval_color(table.words[at + 22u]).rgb, uintBitsToFloat(table.words[at + 24u]));
         vec4 parallel = vec4(eval_color(table.words[at + 23u]).rgb, uintBitsToFloat(table.words[at + 25u]));
         vec4 unlit, unused_fog;
@@ -376,14 +374,12 @@ void main()
     fog = fogged;
     check = classic;
     // (HALO_LT_MATERIAL_CHECK: the reflection's tint and strength a ray's hit derives from the record, material_model's
-    // v1, lerp(parallel, perpendicular, f) with f = (N.V)^4 by the eye's direction, against the draw's own v1 (its
+    // v1, lerp(parallel, perpendicular, f) with f = N.V by the eye's direction, against the draw's own v1 (its
     // vertex program's): their largest channel's difference in the class's green, xgpu_vulkan_stream.c's report)
     if ((flags & MATERIAL_FLAG_CUBE) != 0u)
     {
         uint at = HIT_EVALS + (index - 1u) * 32u;
-        float f = reg(dot(interpolated_normal(), normalize(world_block.grid0.xyz - world_position)));
-        f = reg(f * f);
-        f = reg(f * f);
+        float f = clamp(dot(interpolated_normal(), normalize(world_block.grid0.xyz - world_position)), 0.0, 1.0);
         vec4 perpendicular = vec4(eval_color(table.words[at + 22u]).rgb, uintBitsToFloat(table.words[at + 24u]));
         vec4 parallel = vec4(eval_color(table.words[at + 23u]).rgb, uintBitsToFloat(table.words[at + 25u]));
         vec4 apart = abs(clamp(mix(parallel, perpendicular, f), 0.0, 1.0) - clamp(d1, 0.0, 1.0));

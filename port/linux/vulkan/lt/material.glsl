@@ -438,8 +438,10 @@ Material material_model_at(uint bits, vec4 t0, vec4 t1, vec4 t2, vec4 cube, vec4
 // (instance_colours). Its light-dependent inputs are the light transport's: v0 (the model lighting) none, the cube's
 // texel none (the reflected light is traced), the fog none (not the material's). v1, the reflection's tint and
 // strength, as the model's vertex program makes it from the same constants: lerp(parallel, perpendicular, f), f the
-// view's cosine to the fourth as the environment's reflection takes it (to be checked against the draws' own v1 by the
-// material check); the camera-distance fade of the cube (reflection_falloff/cutoff) is a level of detail of the
+// view's cosine itself, clamped (the model programs 9, 10 and 17, rasterizer_xbox_vertex_shaders_data.inc: oD1 = c[-80]
+// + c[-81] clamp(N.V), c[-81] perpendicular less parallel, c[-80] parallel, rasterizer_xbox_models.c; no power, where
+// the environment's reflection pass squares it: the material check compares it with the draws' own v1); the
+// camera-distance fade of the cube (reflection_falloff/cutoff) is a level of detail of the
 // cube's, not the material's, and is left out.
 
 // (the hit table's instance colours, xgpu_spirv.h's XGPU_SPIRV_RT_HIT_INSTANCES: at instances_at (the current
@@ -485,9 +487,7 @@ Material material_model(uint material, vec2 st, vec2 dx, vec2 dy, mat3 tbn, vec3
     vec4 t0 = eval_texel(table.words[at + 2u], st * base_scale, dx * base_scale, dy * base_scale, false);
     vec4 t1 = eval_texel(table.words[at + 3u], st * detail_scale, dx * detail_scale, dy * detail_scale, false);
     vec4 t2 = eval_texel(table.words[at + 4u], st * base_scale, dx * base_scale, dy * base_scale, false);
-    float f = reg(dot(normalize(tbn[2]), -view_axis));
-    f = reg(f * f);
-    f = reg(f * f);
+    float f = clamp(dot(normalize(tbn[2]), -view_axis), 0.0, 1.0);
     vec4 perpendicular = vec4(eval_color(table.words[at + 22u]).rgb, uintBitsToFloat(table.words[at + 24u]));
     vec4 parallel = vec4(eval_color(table.words[at + 23u]).rgb, uintBitsToFloat(table.words[at + 25u]));
     vec4 v1 = clamp(mix(parallel, perpendicular, f), 0.0, 1.0);
