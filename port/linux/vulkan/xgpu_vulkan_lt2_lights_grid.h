@@ -39,7 +39,10 @@ Lt2Light), the rest lt2_lights.glsl's Lt2LightMore:
      or spot's whose power is that colour's, c^2.2, by lt_lights_build.c's
      lt_power_scale: 1 over that scale, so c = (power z)^(1 / 2.2); -1 a
      block row's, whose power is c itself; 0 none: a panel, a fixture, an
-     object's glow, a sun; lt/lt2_direct_classic.glsl reads it), w 0
+     object's glow, a sun; lt/lt2_direct_classic.glsl reads it), w the
+     radius of the spot specular pass the game draws it with, where z is a
+     scale (the record's spot_specular_radius: its highlight that pass's
+     term, lt/lt2_direct_classic.glsl's lt2_light_spot_shine), 0 none
 The rows: the suns (LT2_LIGHTS_SUNS), then the changing lights' slots
 (LT2_LIGHTS_MOST: a light keeps its slot while it is listed, by its id), then
 the still lights (LT2_LIGHTS_STILL_MOST: the bake's, for lane C's kernels).
@@ -124,6 +127,8 @@ enum
 	LT2_LIGHT_STILL = 32,        /* a still light (the bake's row) */
 	LT2_LIGHT_BLOCK_ONLY = 64,   /* the block's light alone, the list has no record of it */
 	LT2_LIGHT_SKY = 128,         /* a sun of a level lit live */
+	LT2_LIGHT_GLOWING = 512,     /* its emitter glows whole: a sphere of its radius (texel 3's x), the list's
+	                                XGPU_LT_LIGHT_GLOWING_EMITTER (lt/lt2_direct_classic.glsl) */
 	LT2_LIGHT_LIGHTMAP = 256     /* the lightmap holds its light (a fixture's the tool baked, lit live; a glow
 	                                standing where the lightmap lights): none where the still light is anchored */
 };
@@ -170,6 +175,9 @@ struct lt2_lights_input
 	const float (*position)[4], (*color)[4], (*cone)[4];
 	const uint32_t *panels;
 	const unsigned char *cookie;
+	/* the cookie's half width in the gel's projection (tan; the cells'
+	XGPU_DYNAMIC_LIGHTS_FLASHLIGHT + 1's second word), 0 none */
+	float cookie_width;
 	/* the game's distance attenuation (LT2_FALLOFF_VALUES floats, gamma;
 	NULL none) */
 	const float *falloff;

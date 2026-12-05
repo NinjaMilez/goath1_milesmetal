@@ -4812,7 +4812,10 @@ void main_loop(
 						if (!network_chat_typing())
 							debug_keys_update();
 						cheats_update();
-						player_control_update((real)main_globals.halt_time_scale*main_globals.seconds_elapsed);
+						/* port: none of the frame's time while the loading screen holds for
+						the lighting's bake (port/linux/game/lt2_bake_hold.c) */
+						player_control_update(lt2_bake_hold_seconds((real)main_globals.halt_time_scale*
+							main_globals.seconds_elapsed));
 					}
 
 					connection = main_globals.connection;
@@ -4833,7 +4836,8 @@ void main_loop(
 						unsigned long long step_time;
 
 						profile_scope(main_game_time_update_section,
-							game_time_update((real)main_globals.halt_time_scale*main_globals.seconds_elapsed);)
+							game_time_update(lt2_bake_hold_seconds((real)main_globals.halt_time_scale*
+								main_globals.seconds_elapsed));) /* port: (lt2_bake_hold.c) */
 						step_time = SDL_GetTicksNS() - step_began;
 
 						/* port: (a frame that ran a step, drawn or not: the step's
@@ -4853,6 +4857,10 @@ void main_loop(
 					if (halo_interpolation_enabled())
 						render_frame = main_globals.main_menu_scenario_loaded || main_globals.halt_time_scale;
 					render_frame &= !game_engine_running() || game_time_get()>=3;
+					/* port: every frame drawn while the loading screen holds for the
+					lighting's bake, with no tick (port/linux/game/lt2_bake_hold.c) */
+					if (lt2_bake_hold_active())
+						render_frame = TRUE;
 					/* port: while the menus' pictures are rendered, only the frames
 					kept (menu_pictures_render.c) */
 					if (menu_pictures_preparing())
@@ -4896,8 +4904,13 @@ void main_loop(
 					LATENCY_LOG(latency_log_frame_begin()); /* port: debug.latency_log */
 					main_game_render((double)main_globals.seconds_elapsed);
 					LATENCY_LOG(latency_log_frame_rendered()); /* port: debug.latency_log */
-					halo_loading_ready(); /* port: a picture with no player window has no enumeration handoff */
-					loading_game_frame = TRUE; /* port: preparation is complete for this picture */
+					/* port: the screen given back only once the lighting's bake needs no
+					hold (port/linux/game/lt2_bake_hold.c) */
+					if (!lt2_bake_hold_frame())
+					{
+						halo_loading_ready(); /* port: a picture with no player window has no enumeration handoff */
+						loading_game_frame = TRUE; /* port: preparation is complete for this picture */
+					}
 					render_interpolation_frame_end();
 					profile_render_end();
 				}

@@ -233,6 +233,8 @@ static uint32_t lt2_flags(const struct xgpu_stream_lt_light *light)
 	leaves it out there, and lights the rest, objects among them, with it) */
 	if ((light->id[1] >> 24) == XGPU_LT_LIGHT_SOURCE_FIXTURE || (light->flags & XGPU_LT_LIGHT_BAKED))
 		flags |= LT2_LIGHT_LIGHTMAP;
+	if (light->flags & XGPU_LT_LIGHT_GLOWING_EMITTER)
+		flags |= LT2_LIGHT_GLOWING;
 	return flags;
 }
 
@@ -252,8 +254,10 @@ static float lt2_classic_scale(const struct xgpu_stream_lt_light *light)
 }
 
 /* a point, spot or panel record's texels (gel: its gel cube's entry plus 1,
-0 none); as lt_table's row */
-static void lt2_from_record(const struct xgpu_stream_lt_light *light, int gel, uint32_t extra, float t[8][4])
+0 none; cookie_width: the flashlight's cookie's half width, the dynamic
+lights' cells', 0 none); as lt_table's row */
+static void lt2_from_record(const struct xgpu_stream_lt_light *light, int gel, float cookie_width, uint32_t extra,
+	float t[8][4])
 {
 	int shape = light->kind == XGPU_LT_LIGHT_SPOT ? LT2_SHAPE_SPOT : light->kind == XGPU_LT_LIGHT_PANEL ?
 		LT2_SHAPE_PANEL : LT2_SHAPE_POINT;
@@ -264,11 +268,15 @@ static void lt2_from_record(const struct xgpu_stream_lt_light *light, int gel, u
 		gel_code = (float)gel;
 		gel_width = light->gel_width;
 	}
-	else if (light->gel_slot >= 0 && light->gel_slot < XGPU_LT_GEL_TEXTURE && light->gel_width > 0.0f)
+	else if (light->gel_slot >= 0 && light->gel_slot < XGPU_LT_GEL_TEXTURE &&
+		(light->gel_width > 0.0f || cookie_width > 0.0f))
 	{
-		/* (the flashlight table's slot: the one cookie, di.glsl's t5.y >= 0) */
+		/* (the flashlight table's slot: the one cookie, di.glsl's t5.y >= 0,
+		as wide as the cells' cookie is made (d3d8_device.c's
+		halo_dynamic_lights_gel): the list's records carry no width, so the
+		cookie went unread and the flashlight lit without its gel's rings) */
 		gel_code = -1.0f;
-		gel_width = light->gel_width;
+		gel_width = light->gel_width > 0.0f ? light->gel_width : cookie_width;
 	}
 	memset(t, 0, sizeof(float) * 8 * 4);
 	lt2_set(t[0], light->emitter[0], light->emitter[1], light->emitter[2], light->range > 0.0f ? light->range : 0.0f);
@@ -282,7 +290,8 @@ static void lt2_from_record(const struct xgpu_stream_lt_light *light, int gel, u
 		(float)(light->owner ? light->owner : (light->object & 0xFFFFu) + 1u) : 0.0f);
 	lt2_set(t[6], light->position[0], light->position[1], light->position[2], (float)light->owner);
 	lt2_set(t[7], light->object != 0xffffffffu ? (float)((light->object & 0xFFFFu) + 1u) : 0.0f,
-		(float)((light->id[0] ^ light->id[1] * 0x9e3779b9u) & 0xFFFFFu), lt2_classic_scale(light), 0.0f);
+		(float)((light->id[0] ^ light->id[1] * 0x9e3779b9u) & 0xFFFFFu), lt2_classic_scale(light),
+		lt2_classic_scale(light) > 0.0f && light->spot_specular_radius > 0.0f ? light->spot_specular_radius : 0.0f);
 }
 
 /* a block row without a record: its position and 1 / radius, colour (w a
@@ -396,7 +405,9 @@ static int lt2_reaches(const float t[8][4], const int c[3], float *strength)
 	flashlight's cone from its gel's origin too: the view's flashlight lights
 	the weapon in hand from behind the eye, lt2_lights.glsl's
 	lt2_light_centre, and the weapon is partly behind its lamp) */
-	if (shape == LT2_SHAPE_SPOT || shape == LT2_SHAPE_PANEL)
+	/* (a spot with a gel: the gel's pyramid alone, below, as the game draws it
+	on the structure, its gel the shape and no cone, lt/lt2_direct_classic.glsl) */
+	if ((shape == LT2_SHAPE_SPOT && !(t[3][2] > 0.0f && t[3][1] != 0.0f)) || shape == LT2_SHAPE_PANEL)
 	{
 		float cosine = shape == LT2_SHAPE_SPOT && t[1][3] > 0.0f ? t[1][3] : 0.0f;
 		uint32_t flags;
@@ -652,7 +663,7 @@ static void lt2_still_take(struct lt2_lights *lights, const struct lt2_lights_in
 			without it) */
 			if (gel < 0)
 				continue;
-			lt2_from_record(light, gel, LT2_LIGHT_STILL, t);
+			lt2_from_record(light, gel, input->cookie_width, LT2_LIGHT_STILL, t);
 			memcpy(lights->rows[LT2_LIGHT_ROW_STILL + lights->still_count], t, sizeof(t));
 			memcpy(lights->still_ids[lights->still_count], light->id, sizeof(light->id));
 			lights->still_count++;
@@ -745,7 +756,7 @@ static int lt2_changing(struct lt2_lights *lights, const struct lt2_lights_input
 				gel = lt2_gel(lights, input, (uint32_t)(r->gel_slot - XGPU_LT_GEL_TEXTURE));
 			if (gel < 0)
 				continue;
-			lt2_from_record(r, gel, 0u, light->t);
+			lt2_from_record(r, gel, input->cookie_width, 0u, light->t);
 			light->identified = !(r->flags & XGPU_LT_LIGHT_UNSTABLE_ID);
 			memcpy(light->id, r->id, sizeof(light->id));
 		}

@@ -385,6 +385,10 @@ void xgpu_vulkan_lt2_lights_begin(struct xgpu_vulkan_lt2_frame *frame)
 	{
 		input.panels = (const uint32_t *)(const void *)lt2d_texel(frame->cells, XGPU_DYNAMIC_LIGHTS_PANELS);
 		input.cookie = lt2d_texel(frame->cells, XGPU_DYNAMIC_LIGHTS_FLASHLIGHT_COOKIE);
+		memcpy(&input.cookie_width, lt2d_texel(frame->cells, XGPU_DYNAMIC_LIGHTS_FLASHLIGHT + 1) + 4,
+			sizeof(input.cookie_width));
+		if (!(input.cookie_width > 0.0f && input.cookie_width < 16.0f))
+			input.cookie_width = 0.0f;
 		input.falloff = (const float *)(const void *)lt2d_texel(frame->cells, XGPU_DYNAMIC_LIGHTS_ATTENUATION);
 	}
 	lt2d.cookie = input.cookie != NULL;
@@ -633,12 +637,32 @@ static void lt2d_air(struct xgpu_vulkan_lt2_frame *frame)
 	if (xgpu_vulkan_lt2_settings_fresh(&air_seen))
 	{
 		const char *given = getenv("HALO_LT2_AIR");
+		int on = !given || atoi(given) != 0;
 
+		/* (said as it changes: off, the transparents keep the game's
+		light and lane V's fog is Halo's own, unlit) */
+		if (lt2d.air_read && on != lt2d.air_on)
+			lt2d.air_said = 0;
 		lt2d.air_read = 1;
-		lt2d.air_on = !given || atoi(given) != 0;
+		lt2d.air_on = on;
 	}
 	if (!lt2d.air_on)
+	{
+		if (!lt2d.air_said)
+			host_logf(HOST_LOG_INFO, "vulkan: lt2: the light in the air off (HALO_LT2_AIR=0): the transparents keep "
+				"the game's light, the fog is unlit");
+		lt2d.air_said = 1;
+		/* (turned off while it is drawn, a live setting's: its image let
+		go of, so that the draws do not go on reading the last grid it
+		made where lane V's does not take its place (no fog: the image's
+		destroy unbinds it), and it starts whole again when turned on) */
+		if (lt2d.air)
+		{
+			xgpu_vulkan_lt2_image_free(lt2d.air);
+			lt2d.air = NULL;
+		}
 		return;
+	}
 	was = lt2d.air;
 	lt2d.air = xgpu_vulkan_lt2_image(lt2d.air, XGPU_VULKAN_FORMAT_RGBA32F, 2 * XGPU_LT_GRID_WIDTH, XGPU_LT_GRID_ROWS);
 	fresh = lt2d.air != was;
@@ -766,7 +790,9 @@ void xgpu_vulkan_lt2_lights_draw(struct xgpu_vulkan_lt2_frame *frame)
 	xgpu_vulkan_lt2_set_image(frame, LT2_IMAGE_LIGHTS, lt2d.lights);
 	xgpu_vulkan_lt2_set_image(frame, LT2_IMAGE_OWN_LIGHTS, lt2d.grid);
 	lt2d_glows(frame);
-	lt2d_air(frame);
+	/* (no air while the loading screen holds for the bake: no picture reads it) */
+	if (!xgpu_vulkan_lt2_bake_holding())
+		lt2d_air(frame);
 }
 
 int xgpu_vulkan_lt2_lights_still(const struct xgpu_vulkan_lt2_light **lights)

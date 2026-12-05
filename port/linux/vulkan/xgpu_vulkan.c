@@ -1736,8 +1736,8 @@ static struct
 	encode. */
 	uint32_t window_hdr, window_sdr_white, window_headroom, window_hdr_changed;
 	int hdr_active, hdr_mode, hdr_paper_white_nits, hdr_paper_white, hdr_ui_nits;
-	/* (the camera's) display.rt_auto_exposure, as the front end sends it
-	(XGPU_HDR_MODE_AUTO_EXPOSURE) or HALO_RT_AUTO_EXPOSURE says */
+	/* (the camera's) its auto exposure, a test's alone (HALO_RT_AUTO_EXPOSURE=1:
+	xgpu_vulkan_hdr_state); else its exposure is 1 */
 	int hdr_auto_exposure;
 	/* (display.temporal_aa "fsr" by AMD's FSR 4) the device made with the
 	cooperative matrices' conversions (device_make) */
@@ -10939,15 +10939,19 @@ void xgpu_vulkan_hdr_state(int active, int mode, int paper_white_nits, int paper
 {
 	static int forced = -2;
 
-	/* (HALO_RT_AUTO_EXPOSURE=0 or 1, for an A/B: the setting's value
-	whatever the front end sends, a recording's too) */
+	/* (the camera's exposure is 1, as Classic's: its light is anchored to
+	the lightmaps' (docs/lt2.md), which are the final brightness, with no
+	exposure. The auto exposure, xgpu_vulkan_exposure.c, only where
+	HALO_RT_AUTO_EXPOSURE=1 asks for it, a test's or an A/B's; the mode's
+	XGPU_HDR_MODE_AUTO_EXPOSURE, which the front end sent while
+	display.rt_auto_exposure was a setting (a recording's), ignored) */
 	if (forced == -2)
 	{
 		const char *given = getenv("HALO_RT_AUTO_EXPOSURE");
 
-		forced = given && *given ? atoi(given) != 0 : -1;
+		forced = given && *given && atoi(given) != 0;
 	}
-	vk.hdr_auto_exposure = forced >= 0 ? forced : (mode & XGPU_HDR_MODE_AUTO_EXPOSURE) != 0;
+	vk.hdr_auto_exposure = forced;
 	mode &= ~XGPU_HDR_MODE_AUTO_EXPOSURE;
 	vk.hdr_active = active != 0;
 	vk.hdr_mode = mode == XGPU_HDR_MODE_PUNCHY || mode == XGPU_HDR_MODE_CAMERA ? mode : XGPU_HDR_MODE_FAITHFUL;
@@ -15963,8 +15967,8 @@ int xgpu_vulkan_initialize(const struct xgpu_vulkan_options *options)
 	at the ring's end is read through the descriptor's 384: draw_set_make) */
 	if (!buffer_make(RING_SIZE + RING_TAIL, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
 		VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
-		/* (display.rt_auto_exposure's exposure, copied by the GPU into the
-		tone map's uniforms: xgpu_vulkan_exposure.c) */
+		/* (the auto exposure's exposure, HALO_RT_AUTO_EXPOSURE=1's, copied by
+		the GPU into the tone map's uniforms: xgpu_vulkan_exposure.c) */
 		VK_BUFFER_USAGE_TRANSFER_DST_BIT, BUFFER_RING, &vk.ring, &vk.ring_memory,
 		(void **)&vk.ring_mapped))
 		return 0;
