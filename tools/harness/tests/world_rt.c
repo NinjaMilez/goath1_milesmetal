@@ -151,6 +151,13 @@ short world_rt_source_detail(long definition, long object_index)
 	return 0;
 }
 
+short world_rt_source_detail_most(long definition, long object_index)
+{
+	(void)definition;
+	(void)object_index;
+	return 0;
+}
+
 short world_rt_source_details(long definition, short *details, short maximum)
 {
 	(void)definition;

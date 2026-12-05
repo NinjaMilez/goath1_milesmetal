@@ -418,6 +418,9 @@ count times the index of the object's choice of permutations among its
 definition's (world_rt_source_permutations_gather; the first that draws the
 same; 0 for a definition without a model) */
 short world_rt_source_detail(long definition, long object_index);
+/* an object's detail as world_rt_source_detail gives it, at its most
+detailed, whatever its size on the screen: lt2's still world's (world_rt.c) */
+short world_rt_source_detail_most(long definition, long object_index);
 /* a definition's details that draw geometry of their own (each as
 world_rt_source_detail could give it: the first detail of the same
 geometry), at most maximum; their count */
