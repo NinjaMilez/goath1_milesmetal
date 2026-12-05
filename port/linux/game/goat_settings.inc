@@ -34,7 +34,7 @@ boolean menu_tags_open(struct widget_instance *widget, struct event_record *even
 	boolean *deleted);
 void menu_tags_back(struct widget_instance *widget, struct event_record *event, boolean *deleted);
 
-#define GOAT_TAB_COUNT 9
+#define GOAT_TAB_COUNT 10
 #define GOAT_MAXIMUM_ROWS 224
 /* (a choice drawn as a bar: of this many values at least, numbers) */
 #define GOAT_BAR_LEAST 5
@@ -78,8 +78,18 @@ goat/<id> */
 #define GOAT_TAB_PINNED 0
 static char const *const goat_tab_ids[GOAT_TAB_COUNT] =
 {
-	"pinned", "display", "graphics", "audio", "controls", "gameplay", "access", "system", "help"
+	"pinned", "display", "graphics", "audio", "controls", "gameplay", "access", "system", "vr", "help"
 };
+
+/* port: (#1731: VR, pre-PR Settings' VR tab, VR's page: shown only while
+the game plays in the headset, halo_menus_platform's "vr" (the tab bar's
+if="goat.vr"), its rows that platform's too) */
+#define GOAT_TAB_VR (GOAT_TAB_COUNT - 2)
+
+static boolean goat_tab_shown(short tab)
+{
+	return tab != GOAT_TAB_VR || halo_menus_platform("vr", 2) > 0;
+}
 
 /* a row of the table: a section's heading (row NULL), or a page's row and
 the page's screen it is read from (a link's own, its tab's screen) */
@@ -2230,6 +2240,9 @@ static void goat_opened(void)
 	goat.tab = goat_memory.known ? goat_memory.tab : GOAT_TAB_PINNED;
 	if (goat.tab == GOAT_TAB_PINNED && goat_pins.pinned_count <= 0)
 		goat.tab = GOAT_TAB_PINNED + 1;
+	/* (VR's tab out of the headset: the first) */
+	if (!goat_tab_shown(goat.tab))
+		goat.tab = GOAT_TAB_PINNED + 1;
 	goat_memory.restore = TRUE;
 	goat.refocus = TRUE;
 	goat_help_reset(&goat_help_at);
@@ -2619,6 +2632,12 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 				snprintf(value + at, size - at, "%s%s", at ? " " : "", goat_tab_ids[tab]);
 		}
 	}
+	/* (VR's tab shown: goat_tab_shown) */
+	else if (!strcmp(name, "goat.vr"))
+	{
+		if (goat_tab_shown(GOAT_TAB_VR))
+			snprintf(value, size, "1");
+	}
 	else if (!strcmp(name, "goat.pins"))
 	{
 		if (goat_pins_shown())
@@ -2721,7 +2740,8 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	{
 		for (index = 0; index < GOAT_TAB_COUNT; index++)
 		{
-			if (!strcmp(name + 9, goat_tab_ids[index]))
+			/* (VR's, out of the headset, not: goat_tab_shown) */
+			if (!strcmp(name + 9, goat_tab_ids[index]) && goat_tab_shown(index))
 			{
 				if (goat.tab != index)
 				{

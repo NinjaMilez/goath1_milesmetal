@@ -60,11 +60,13 @@
 		<row key="draw_distance" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/first_person/first_person_screen"/>
 		<row key="soft_particles" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/brightness/brightness_screen"/>
 		<row key="hd_effects" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
+		<row key="alpha_coverage" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
 		<section key="section_2" title="LIGHTING" inside="true"/>
 		<row key="shadow_resolution" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
 		<row key="shadows" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen"/>
 		<row key="contact_shadows" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
 		<row key="per_pixel_lighting" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen" label="PER-PIXEL LIGHTING"/>
+		<row key="smooth_lightmaps" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
 		<row key="dynamic_lights" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
 		<row key="ambient_occlusion" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
 		<section key="section_3" title="MOTION" inside="true"/>
@@ -72,14 +74,16 @@
 		<row key="sim_rate" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/gameplay/gameplay_screen" label="GAME TICK RATE"/>
 		<row key="enhanced_animations" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/gameplay/gameplay_screen" label="ENHANCED ANIMATIONS"/>
 		<row key="ragdolls" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/gameplay/gameplay_screen"/>
-		<section key="section_4" title="PERFORMANCE"/>
+		<section key="section_4" title="LOADING" inside="true"/>
+		<row key="prepare_shaders" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/advanced/advanced_graphics_screen"/>
+		<section key="section_5" title="PERFORMANCE"/>
 		<row key="perf_overlay" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen"/>
 		<row key="perf_overlay_corner" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen"/>
-		<section key="page_5" title="PERFORMANCE TOOLS" page="true"/>
-		<section key="section_5" title="TIMINGS" inside="true"/>
+		<section key="page_6" title="PERFORMANCE TOOLS" page="true"/>
+		<section key="section_6" title="TIMINGS" inside="true"/>
 		<row key="timings" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen"/>
 		<row key="demo_perf_log" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen"/>
-		<section key="section_6" title="BENCHMARK" inside="true"/>
+		<section key="section_7" title="BENCHMARK" inside="true"/>
 		<row key="benchmark_pacing" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen"/>
 		<row key="benchmark_map" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen"/>
 		<row key="benchmark_bots" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/performance_tools/performance_tools_screen"/>
@@ -107,6 +111,8 @@
 		<section key="section_2" title="SOUND ENGINE"/>
 		<row key="stereo_spread" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
 		<row key="resampler" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
+		<row key="doppler" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
+		<row key="buffer_frames" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
 		<section key="section_3" title="MULTIPLAYER"/>
 		<row key="voice_chat" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/voice_chat/voice_chat_screen"/>
 		<row key="input_device" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/voice_chat/voice_chat_screen" label="MICROPHONE"/>
@@ -144,6 +150,9 @@
 		<row key="walk_speed" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/controls_setup/controls_settings_screen"/>
 		<section key="section_3" title="TOUCH"/>
 		<row key="touch_crouch" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
+		<row key="touch_controls" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
+		<row key="touch_captions" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
+		<row key="touch_aim_assist" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
 		<section key="page_4" title="KEY BINDINGS" page="true"/>
 		<section key="section_4" title="KEYS" inside="true"/>
 		<row key="key_bindings" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
@@ -204,7 +213,9 @@
 		<row key="hud_button_style_ps" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/button_remapping/controller_buttons/controller_buttons_screen" label="PLAYSTATION ICONS"/>
 		<row key="hud_button_style_switch" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/button_remapping/controller_buttons/controller_buttons_screen" label="SWITCH ICONS"/>
 		<row key="hud_bumper_style" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/button_remapping/controller_buttons/controller_buttons_screen" label="BUMPER ICONS"/>
-		<section key="section_13" title="PROFILE"/>
+		<section key="section_13" title="DEVICES" inside="true"/>
+		<row key="playstation_kernel_driver" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/button_remapping/controller_buttons/controller_buttons_screen"/>
+		<section key="section_14" title="PROFILE"/>
 		<row key="create_profile" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gamepad_setup_screen"/>
 	</screen>
 	<screen name="goat/gameplay" kind="goat" tab="GAMEPLAY">
@@ -248,6 +259,7 @@
 		<row key="headshot_indicator" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/first_person/first_person_screen"/>
 		<row key="allow_headshot_indicator" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/first_person/first_person_screen"/>
 		<row key="ingame_help" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gamepad_setup_screen"/>
+		<row key="hide_hud" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/interface_settings_screen"/>
 		<section key="section_5" title="RULES"/>
 		<row key="auto_pickup" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/gameplay/gameplay_screen"/>
 		<row key="vehicle_hijack" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/gameplay/gameplay_screen"/>
@@ -275,11 +287,18 @@
 		<row key="practice_keys" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/streaming/streaming_screen"/>
 		<row key="state_file" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/streaming/streaming_screen"/>
 		<row key="input_display" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/streaming/streaming_screen"/>
-		<section key="section_10" title="BATTLES"/>
+		<section key="section_10" title="REPLAYS"/>
+		<row key="demo_record" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/streaming/streaming_screen"/>
+		<row key="keep_count" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/streaming/streaming_screen"/>
+		<row key="keep_megabytes" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/streaming/streaming_screen"/>
+		<row key="clip_seconds" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/streaming/streaming_screen"/>
+		<section key="section_11" title="LEVELS"/>
+		<row key="unlock_all_levels" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/campaign/campaign_screen"/>
+		<section key="section_12" title="BATTLES"/>
 		<row key="bigger_battles" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/campaign/campaign_screen"/>
-		<section key="section_11" title="ALLIES"/>
+		<section key="section_13" title="ALLIES"/>
 		<row key="ally_weapon_swap" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/campaign/campaign_screen"/>
-		<section key="section_12" title="SCORING"/>
+		<section key="section_14" title="SCORING"/>
 		<row key="scoring" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/campaign/campaign_screen"/>
 		<row key="score_popups" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/campaign/campaign_screen"/>
 		<row key="score_corner" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/interface_settings/campaign/campaign_screen"/>
@@ -292,20 +311,26 @@
 		<section key="section_1" title="VISION"/>
 		<row key="color_filter" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
 		<row key="color_filter_strength" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/advanced_audio/advanced_audio_screen"/>
+		<section key="section_2" title="MOTION"/>
+		<row key="menu_fade" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
 	</screen>
 	<screen name="goat/system" kind="goat" tab="SYSTEM">
 		<section key="section_0" title="LANGUAGE"/>
 		<row key="menu_language" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen"/>
 		<row key="keyboard_layout" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen"/>
+		<row key="game_language" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen"/>
 		<section key="section_1" title="MENUS"/>
 		<row key="menu_cursor" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
 		<row key="menu_scroll_speed" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
 		<row key="menu_smooth_scroll" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
+		<row key="menus" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen" label="MENU STYLE"/>
+		<row key="menu_pictures" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
 		<row key="movies" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen"/>
 		<section key="section_2" title="MAPS AND MODS"/>
 		<row key="workshop_maps" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_packages/mcc_packages_screen" label="STEAM WORKSHOP MAPS"/>
 		<row key="mcc_campaigns" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_packages/mcc_packages_screen" label="MCC CAMPAIGNS"/>
 		<row key="mcc_collections" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_packages/mcc_packages_screen"/>
+		<row key="custom_edition" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen"/>
 		<row key="map_cache_megabytes" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen" label="MAP CACHE SIZE"/>
 		<row key="clear_caches" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen"/>
 		<section key="section_3" title="ABOUT"/>
@@ -314,24 +339,102 @@
 		<row key="report" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen"/>
 		<row key="safe_graphics_offer" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen" label="SAFE GRAPHICS OFFER"/>
 		<row key="about_copy" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen"/>
-		<section key="section_4" title="PLAYER"/>
+		<section key="section_4" title="CONSOLE"/>
+		<row key="console_log" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen"/>
+		<section key="section_5" title="PLAYER"/>
 		<row key="name" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen"/>
 		<row key="color" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen"/>
 		<row key="create_profile" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen"/>
 		<row key="profiles" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/profile_settings/profile_settings_screen"/>
-		<section key="section_5" title="DOWNLOADED"/>
+		<section key="section_6" title="DOWNLOADED"/>
 		<row key="mcc_downloads" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_packages/mcc_packages_screen"/>
-		<section key="section_6" title="IMPORT FROM MCC"/>
+		<section key="section_7" title="IMPORT FROM MCC"/>
 		<row key="mcc_import" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_packages/mcc_packages_screen"/>
 		<row key="mcc_import_now" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_packages/mcc_packages_screen"/>
 		<row key="mcc_import_remove" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_packages/mcc_packages_screen"/>
-		<section key="section_7" title="MODS"/>
+		<section key="section_8" title="MODS"/>
 		<row key="mods" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mods_settings/mods_settings_screen"/>
 		<row key="mods_folder" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mods_settings/mods_settings_screen"/>
-		<section key="section_8" title="GAME MAPS"/>
+		<section key="section_9" title="GAME MAPS"/>
 		<row key="game_data" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mods_settings/mods_settings_screen"/>
-		<section key="section_9" title="ADD-ONS"/>
+		<section key="section_10" title="ADD-ONS"/>
 		<row key="dlss_addon" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mods_settings/mods_settings_screen"/>
 		<row key="network_setup" kind="link" label="ONLINE" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/network_settings_screen"/>
+	</screen>
+	<screen name="goat/vr" kind="goat" tab="VR">
+		<section key="section_0" title="HEADSET"/>
+		<row key="vr_enabled" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_resolution_scale" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_refresh_rate" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_foveation" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_foveation_inset" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<section key="section_1" title="COMFORT"/>
+		<row key="vr_turn" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_snap_turn_angle" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_smooth_turn_speed" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_comfort_vignette" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_physical_crouch" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_vehicle_view" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_death_view" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_seat_motion" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_head_in_wall" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<section key="section_2" title="BODY AND FIT"/>
+		<row key="vr_dominant_hand" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_height" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_player_height" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_world_scale" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<section key="section_3" title="HANDS AND AIM"/>
+		<row key="vr_hands" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_aim" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_two_handed" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_aim_assist" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_gamepad_view" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_swap_sticks" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<section key="page_4" title="HANDLING" page="true"/>
+		<section key="section_4" title="WEAPONS" inside="true"/>
+		<row key="vr_melee_gesture" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_holsters" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_scope_view" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_scopes" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_scope_gun" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_manual_reload" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_grenade_throw" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_recoil" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_weapon_haptics" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_grab_world" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_smartlink_size" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_smartlink_place" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<section key="section_5" title="VEHICLES" inside="true"/>
+		<row key="vr_vehicle_climb" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_vehicle_flip" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_ghost_steering" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_warthog_steering" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_scorpion_view" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<section key="page_6" title="HUD AND VISOR" page="true"/>
+		<section key="section_6" title="HUD" inside="true"/>
+		<row key="vr_hud" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_hud_distance" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_hud_size" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_hud_depth" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_hud_wrap" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_hud_lag" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_hud_glow" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_hud_glass" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_hud_react" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_hud_depth_tracker" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_hud_depth_status" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_hud_depth_weapon" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_hud_depth_world" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_hud_tracker_tilt" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<section key="section_7" title="VISOR" inside="true"/>
+		<row key="vr_helmet_rim" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_helmet_rim_depth" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_helmet_rim_reach" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_visor_frame" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_visor_effects" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_visor_energy" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<section key="section_8" title="MENUS" inside="true"/>
+		<row key="vr_menu_distance" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
+		<row key="vr_menu_width" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/vr_settings/vr_settings_screen"/>
 	</screen>
 </model>
