@@ -118,6 +118,8 @@ static void halo_loading_scene(void) { assert(scenes == epochs); scenes++; }
 static int menu_pictures_preparing(void) { return preparing; }
 /* (the speedrun state block's loading flag: speedrun_state.c) */
 static void speedrun_state_loading(void) {}
+/* (the ray-traced lighting's bake holding the loading screen: lt2_bake_hold.c; none here) */
+int lt2_bake_hold_deferring(void) { return 0; }
 static void halo_loading_fade_begin(void) { fades++; }
 static void xgpu_backend_loading_progress(float progress) { (void)progress; }
 static void xgpu_backend_loading(int phase) { if (phase == 1) epochs++; }
@@ -452,11 +454,20 @@ static void service(void)
     serviced++;
 }
 #define HOST_LOG_INFO 0
+#define HOST_LOG_WARN 1
 static void host_logf(int level, const char *format, ...)
 {
     (void)level; (void)format;
 }
 static void pipeline_compiler_thread_lower(void) {}
+static double seconds_now(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (double)now.tv_sec + (double)now.tv_nsec / 1e9;
+}
+/* (said of a pipeline made in play by its caller's distance from it: pipeline_made_in_play) */
+VkPipeline xgpu_vulkan_pipeline(const struct xgpu_vulkan_pipeline_description *description);
 ''' + code + r'''
 static VkPipeline pipeline_build(const struct xgpu_vulkan_pipeline_description *description,
     VkResult *result, double *elapsed)
