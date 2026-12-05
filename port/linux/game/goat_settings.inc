@@ -124,6 +124,18 @@ static struct
 	/* port: (the slider the pointer last set, its place in rows + 1, 0:
 	none; the wheel steps it while the pointer stays on it, goat_wheel_steps) */
 	short engaged;
+	/* port: (a slider's number being typed: its row listed + 1, 0: none; in
+	the text field, or on a controller's on-screen keyboard (up), its words
+	there: goat_type_begin) */
+	short typing;
+	boolean keyboard_up;
+	wchar_t keyboard_text[16];
+	/* port: (a click on a slider's bar, taken at once: its row + 1, 0: none,
+	and the slider's change before it, so that a double click puts that back
+	before its number is typed: goat_undo_click) */
+	short undo_row;
+	boolean undo_had;
+	char undo_value[80];
 } goat;
 
 /* whether the hand-written screen takes Settings' place (menu_screen.c's
@@ -1383,13 +1395,155 @@ static boolean goat_pick(struct goat_row const *listed, short pick)
 }
 
 /* a slider's bar, or a choice's of numbers, pressed and moved along (the
-table's drag): its value where the pointer is along it, at once */
+table's drag): its value where the pointer is along it, at once (a click
+kept to undo no longer one, goat.undo_row) */
 static void goat_drag(short index, short pick)
 {
 	struct goat_row const *listed = goat_row_at(index);
 
-	if (listed && !goat_row_dimmed(listed) && goat_pick(listed, pick))
+	if (!listed || goat.typing || goat_row_dimmed(listed))
+		return;
+	goat.undo_row = 0;
+	if (goat_pick(listed, pick))
 		ui_play_audio_feedback_sound(SOUND_CURSOR);
+}
+
+/* whether a click on a row's bar (pick: menu_table_control_pick) types a
+slider's number: a double click (MENU_TABLE_CONTROL_TYPED), or Ctrl and a
+click on it (fine), as pre-PR af62ba7bd's */
+static boolean goat_click_types(boolean slider, short pick, boolean fine)
+{
+	return slider && (pick == MENU_TABLE_CONTROL_TYPED || (pick != NONE && fine));
+}
+
+/* what an action does while a slider's number is typed in its field: B
+lets go of the number (GOAT_TYPING_BACK); a tab's lets go of it, then goes
+on (GOAT_TYPING_DROP); APPLY keeps it, then goes on (GOAT_TYPING_KEEP); A
+or a click is the row's (GOAT_TYPING_ROW); anything else waits
+(GOAT_TYPING_WAIT) */
+enum
+{
+	GOAT_TYPING_WAIT,
+	GOAT_TYPING_BACK,
+	GOAT_TYPING_DROP,
+	GOAT_TYPING_KEEP,
+	GOAT_TYPING_ROW
+};
+
+static short goat_typing_gate(char const *name)
+{
+	if (!strcmp(name, "goat cancel"))
+		return GOAT_TYPING_BACK;
+	if (!strncmp(name, "goat tab ", 9))
+		return GOAT_TYPING_DROP;
+	if (!strcmp(name, "goat apply") || !strcmp(name, "goat ok"))
+		return GOAT_TYPING_KEEP;
+	if (!strcmp(name, "goat row") || !strcmp(name, "goat pick"))
+		return GOAT_TYPING_ROW;
+	return GOAT_TYPING_WAIT;
+}
+
+/* whether a slider's number is being typed in its field (not on the
+on-screen keyboard) */
+static boolean goat_field_typing(void)
+{
+	return goat.typing && !goat.keyboard_up && text_field_editing(NULL);
+}
+
+/* the number typed for the slider being typed (the text field's, the
+on-screen keyboard's): its value, as Settings' field takes it
+(settings_slider_typed) */
+static void goat_typed(char const *text)
+{
+	struct goat_row const *listed = goat_row_at((short)(goat.typing - 1));
+
+	goat.typing = 0;
+	if (!listed || !(settings_slider.typed = goat_slider(listed)))
+		return;
+	settings_slider_typed(text);
+}
+
+/* a slider's number typed (A on it, a double click or Ctrl and a click on
+its bar): with a controller's prompts on the on-screen keyboard, else (the
+keyboard's, a touchscreen's own) in the row's field, its number chosen; A
+again (Enter) keeps it, B lets go of it, the focus moved keeps it */
+static void goat_type_begin(struct widget_instance *widget, struct goat_row const *listed)
+{
+	struct settings_slider const *slider = goat_slider(listed);
+	char text[32];
+	short index;
+
+	if (!slider)
+		return;
+	if (text_field_editing(NULL))
+		text_field_end(TRUE);
+	settings_slider_field_text(slider, settings_slider_value(slider), text, sizeof(text));
+	goat.typing = (short)(listed - goat.rows + 1);
+	if (!halo_keyboard_prompts() && !ui_widget_port_touch_menus() && !keyboard_active())
+	{
+		for (index = 0; text[index] && index < (short)NUMBEROF(goat.keyboard_text) - 1; index++)
+			goat.keyboard_text[index] = (wchar_t)(unsigned char)text[index];
+		goat.keyboard_text[index] = 0;
+		goat.keyboard_up = keyboard_field_launch(goat.keyboard_text, (word)sizeof(goat.keyboard_text), L"VALUE",
+			L"The number for the setting");
+		if (goat.keyboard_up)
+			return;
+	}
+	text_field_begin_value(widget, text, 7, goat_typed);
+}
+
+/* each frame: the number typed kept as the focus moves off its row, or as
+the on-screen keyboard closes (unless cancelled) */
+static void goat_type_frame(void)
+{
+	char text[32];
+	short index;
+
+	if (!goat.typing)
+		return;
+	if (!goat.keyboard_up)
+	{
+		if (!text_field_editing(NULL))
+			goat.typing = 0;
+		else if (goat.chosen != goat.typing - 1)
+			text_field_end(TRUE);
+		return;
+	}
+	if (keyboard_active())
+		return;
+	goat.keyboard_up = FALSE;
+	if (!keyboard_last_kept())
+	{
+		goat.typing = 0;
+		return;
+	}
+	for (index = 0; goat.keyboard_text[index] && index < (short)sizeof(text) - 1; index++)
+		text[index] = (char)goat.keyboard_text[index];
+	text[index] = 0;
+	goat_typed(text);
+}
+
+/* a slider's click kept to undo (goat.undo_row): its change before */
+static void goat_undo_keep(struct goat_row const *listed)
+{
+	char const *value = settings_pending_value(listed->row->setting);
+
+	goat.undo_row = (short)(listed - goat.rows + 1);
+	goat.undo_had = value != NULL;
+	snprintf(goat.undo_value, sizeof(goat.undo_value), "%s", value ? value : "");
+}
+
+/* a double click's first click on a slider undone (its change before put
+back), as the second types its number */
+static void goat_undo_click(struct goat_row const *listed)
+{
+	if (goat.undo_row != (short)(listed - goat.rows + 1))
+		return;
+	goat.undo_row = 0;
+	if (goat.undo_had)
+		settings_pending_set(listed->row->setting, goat.undo_value);
+	else
+		settings_pending_remove(listed->row->setting);
 }
 
 /* ---- the row source goat.rows */
@@ -1631,6 +1785,41 @@ static boolean goat_wheel_steps(short engaged, short chosen, short hover)
 	return engaged > 0 && chosen == engaged - 1 && hover == engaged - 1;
 }
 
+/* port: the tab and its row chosen last (pre-PR af62ba7bd's B5): Settings
+opened again opens that tab, that row chosen in the middle (restore: just
+opened); its model row, else its heading, else its place */
+static struct
+{
+	boolean known, restore;
+	short tab, index;
+	struct halo_menu_model_row const *row;
+	char const *heading;
+} goat_memory;
+
+/* the row of rows (count) the memory gives back: the one of its model row,
+else of its heading; else the first at its place (index) or past it that
+takes the focus, else the last before it; NONE: none takes it */
+static short goat_memory_row(struct goat_row const *rows, short count, struct halo_menu_model_row const *row,
+	char const *heading, short index, int (*takes)(void *data, short row))
+{
+	short at, before = NONE;
+
+	for (at = 0; at < count; at++)
+	{
+		if (takes(NULL, at) && ((row && rows[at].row == row) || (!row && heading && rows[at].heading == heading)))
+			return at;
+	}
+	for (at = 0; at < count; at++)
+	{
+		if (!takes(NULL, at))
+			continue;
+		if (at >= index)
+			return at;
+		before = at;
+	}
+	return before;
+}
+
 /* each frame of a table of scroll="pixel": the tab opened afresh at its
 top, its first row chosen; a key's row (keys="extended") chosen and
 revealed; a row the engine's focus moved onto (a click, the pointer) chosen;
@@ -1655,6 +1844,20 @@ static void goat_scroll_frame(struct menu_table_view *view)
 
 		goat.refocus = FALSE;
 		goat_scroll.chosen = goat_first_row();
+		/* port: (Settings opened again: the tab's row it had last, in the
+		middle, goat_memory) */
+		if (goat_memory.restore && goat_memory.known && goat_memory.tab == goat.tab && !goat.section)
+		{
+			short at = goat_memory_row(goat.rows, goat.count, goat_memory.row, goat_memory.heading,
+				goat_memory.index, goat_scroll_takes);
+
+			if (at != NONE && at != goat_scroll.chosen)
+			{
+				goat_scroll.chosen = at;
+				back = TRUE;
+			}
+		}
+		goat_memory.restore = FALSE;
 		menu_scroll_to(&goat_scroll, (float)goat_back_first(back, 0, goat_scroll.chosen, fit) * goat_scroll.step);
 		menu_scroll_reveal(&goat_scroll, goat_scroll.chosen);
 		goat_scroll.offset = goat_scroll.target;
@@ -1706,6 +1909,15 @@ static void goat_scroll_frame(struct menu_table_view *view)
 	view->shift = menu_scroll_shift(&goat_scroll);
 	view->offset = goat_scroll.offset;
 	view->content = goat_scroll.content;
+	/* port: (the tab's row chosen, kept for Settings opening again) */
+	if (goat.count && !goat.section && goat_row_at(goat.chosen))
+	{
+		goat_memory.known = TRUE;
+		goat_memory.tab = goat.tab;
+		goat_memory.index = goat.chosen;
+		goat_memory.row = goat.rows[goat.chosen].row;
+		goat_memory.heading = goat.rows[goat.chosen].heading;
+	}
 }
 
 /* a d-pad step of the chosen row (+1 down) on a table of scroll="pixel":
@@ -1728,7 +1940,7 @@ static void goat_scroll_wheel(float notches)
 {
 	struct goat_row const *listed = goat.engaged ? goat_row_at((short)(goat.engaged - 1)) : NULL;
 
-	if (listed && notches != 0.0f && goat_wheel_steps(goat.engaged, goat.chosen, goat_scroll.hover) &&
+	if (listed && !goat.typing && notches != 0.0f && goat_wheel_steps(goat.engaged, goat.chosen, goat_scroll.hover) &&
 		!goat_row_dimmed(listed))
 	{
 		if (goat_slider_step(listed, (short)(notches > 0.0f ? 1 : -1)))
@@ -1773,6 +1985,7 @@ static void goat_update(struct menu_table_view *view)
 	goat_list();
 	goat_bind_frame();
 	goat_hold_frame();
+	goat_type_frame();
 	/* (a table of scroll="pixel"'s: goat_scroll_frame) */
 	if (view->step > 0.0f)
 	{
@@ -1867,6 +2080,7 @@ static void goat_cell(short index, char const *column, int focused, struct menu_
 	{
 		goat_value_text(listed, text, sizeof(text));
 		goat_control(listed, cell);
+		cell->editing = (short)(goat.typing == index + 1 && goat_field_typing());
 		if (goat_row_page(listed))
 			cell->opens = MENU_TABLE_OPENS_PAGE;
 		else if (goat_choice_listed(listed))
@@ -1923,19 +2137,49 @@ static void goat_opened(void)
 	goat_pins.holding = FALSE;
 	goat_expand.count = 0;
 	goat_pins_read();
-	goat.tab = (short)(goat_pins.pinned_count > 0 ? GOAT_TAB_PINNED : GOAT_TAB_PINNED + 1);
+	/* port: (the tab it had last, goat_memory; PINNED only with a pin) */
+	goat.tab = goat_memory.known ? goat_memory.tab : GOAT_TAB_PINNED;
+	if (goat.tab == GOAT_TAB_PINNED && goat_pins.pinned_count <= 0)
+		goat.tab = GOAT_TAB_PINNED + 1;
+	goat_memory.restore = TRUE;
 	goat.refocus = TRUE;
 	goat_help_reset(&goat_help_at);
 	goat.section = goat.section_jump = 0;
+	goat.typing = goat.undo_row = 0;
+	goat.keyboard_up = FALSE;
 	goat_notice_clear();
 	goat_notice_migrated();
 	goat_bind_reset();
 }
 
+/* whether a heading is the way back: a page section's page's first heading,
+its crumb ("< DISPLAY"), while that page is open */
+static boolean goat_heading_backs(short section, char const *heading, char const *crumb)
+{
+	return section && heading && heading == crumb;
+}
+
+/* a click or a tap on a heading's words (the table's heading_click): the
+crumb goes back to its tab, as B does; go FALSE, only whether it would */
+static int goat_heading_click(short index, int go)
+{
+	if (index < 0 || index >= goat.count ||
+		!goat_heading_backs(goat.section, goat.rows[index].heading, goat_section_crumb_text))
+		return FALSE;
+	if (!go)
+		return TRUE;
+	if (!goat_section_back(&goat.section, &goat.section_jump))
+		return FALSE;
+	goat.refocus = TRUE;
+	platform_log("menus: GOAT settings: section page closed");
+	ui_play_audio_feedback_sound(SOUND_BACK);
+	return TRUE;
+}
+
 struct menu_table_source const pc_menu_goat_source =
 {
 	goat_update, goat_heading, goat_cell, goat_opened, NULL, goat_scroll_step, goat_scroll_wheel, goat_scroll_to,
-	goat_drag,
+	goat_drag, goat_heading_click,
 };
 
 #include "goat_keep_revert.inc"
@@ -2319,6 +2563,35 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		return TRUE;
 	if (!strcmp(name, "goat keep") || !strcmp(name, "goat keep revert"))
 		return goat_keep_action(widget, event, name, deleted);
+	/* (while a number is typed in its field: B lets go of it, on the
+	screen still; a tab's lets go of it; APPLY keeps it first; A or a click
+	on its row keeps it, elsewhere keeps it and goes on; the rest waits) */
+	if (goat_field_typing())
+	{
+		switch (goat_typing_gate(name))
+		{
+		case GOAT_TYPING_BACK:
+			text_field_end(FALSE);
+			goat.typing = 0;
+			ui_play_audio_feedback_sound(SOUND_BACK);
+			return TRUE;
+		case GOAT_TYPING_DROP:
+			text_field_end(FALSE);
+			goat.typing = 0;
+			break;
+		case GOAT_TYPING_KEEP:
+			text_field_end(TRUE);
+			break;
+		case GOAT_TYPING_ROW:
+			index = goat_action_index(row, goat.first, goat.chosen);
+			text_field_end(TRUE);
+			if (index == goat.typing - 1 || index < 0)
+				return TRUE;
+			break;
+		default:
+			return TRUE;
+		}
+	}
 	if (!strncmp(name, "goat tab ", 9))
 	{
 		for (index = 0; index < GOAT_TAB_COUNT; index++)
@@ -2498,14 +2771,8 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	/* (a click on a page section's page's first heading, the way back: back,
 	as B) */
 	index = goat_action_index(row, goat.first, goat.chosen);
-	if (!strcmp(name, "goat row") && goat.section && index >= 0 && index < goat.count &&
-		goat.rows[index].heading == goat_section_crumb_text && goat_section_back(&goat.section, &goat.section_jump))
-	{
-		goat.refocus = TRUE;
-		platform_log("menus: GOAT settings: section page closed");
-		ui_play_audio_feedback_sound(SOUND_BACK);
+	if (!strcmp(name, "goat row") && goat_heading_click(index, TRUE))
 		return TRUE;
-	}
 	/* (A, or a click, on a page section's row: its page) */
 	index = goat_action_index(row, goat.first, goat.chosen);
 	if ((!strcmp(name, "goat row") || !strcmp(name, "goat pick")) && goat_section_row(index))
@@ -2562,9 +2829,28 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	}
 	if (!strcmp(name, "goat pick"))
 	{
+		boolean slider = goat_slider(listed) != NULL;
+
 		/* (a click or a tap along the row's bar; elsewhere on it, as A) */
 		if (menu_table_control_pick == NONE)
 			return pc_menu_goat_action(widget, event, "goat row", row, deleted);
+		/* (a double click on a slider's bar, or Ctrl and a click: its number
+		typed, a double click's first click undone; a choice bar's second
+		click nothing more) */
+		if (goat_click_types(slider, menu_table_control_pick, goat_step_scale() == MENU_READOUT_FINE))
+		{
+			if (menu_table_control_pick == MENU_TABLE_CONTROL_TYPED)
+				goat_undo_click(listed);
+			goat.undo_row = 0;
+			goat_type_begin(widget, listed);
+			return TRUE;
+		}
+		if (menu_table_control_pick == MENU_TABLE_CONTROL_TYPED)
+			return TRUE;
+		/* (a click on a slider's bar: the bar moved there at once, its
+		change before kept for a double click) */
+		if (slider)
+			goat_undo_keep(listed);
 		if (goat_pick(listed, menu_table_control_pick))
 			ui_play_audio_feedback_sound(SOUND_CURSOR);
 		return TRUE;
@@ -2603,8 +2889,12 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 				ui_play_audio_feedback_sound(SOUND_CURSOR);
 			return TRUE;
 		}
+		/* (A on a slider: its number typed, A again keeps it) */
 		if (goat_slider(listed))
+		{
+			goat_type_begin(widget, listed);
 			return TRUE;
+		}
 		page = goat_row_page(listed);
 		if (!page)
 		{

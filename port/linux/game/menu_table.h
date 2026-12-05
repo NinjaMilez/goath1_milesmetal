@@ -97,6 +97,9 @@ struct menu_table_cell
 	short edited;
 	short disabled;
 	short pin;
+	/* its words the text field being typed into (pc_menu_text_field_show
+	shows them, its caret blinking), in the place of its control */
+	short editing;
 	/* a control cell's (kind="control") control, drawn in the place of its
 	words (MENU_TABLE_CONTROL_*: none, its words alone); for segments, how
 	many (2 to MENU_TABLE_CHOICES) and the one chosen (NONE: none), each
@@ -148,6 +151,9 @@ enum
 on its control cell's segments or bar: where along them, in thousandths
 (NONE: not on one, or no click) */
 extern short menu_table_control_pick;
+/* (menu_table_control_pick's for a second click on a slider's bar of a
+table scrolling by the pixel, soon and close by: its number typed) */
+#define MENU_TABLE_CONTROL_TYPED (-2)
 /* the width of the value whose row's action opens a list pop-up (its last
 cell of words, its plate's room each side), in the menus' units; 0 none:
 the pop-up is as wide as that, its columns or its least */
@@ -191,6 +197,9 @@ struct menu_table_source
 	none drags): the row's value where the pointer is along the bar, in
 	thousandths (0 to 999), past its ends too, until the button is let go */
 	void (*drag)(short index, short pick);
+	/* a heading that is the way back (NULL: none is): a click or a tap on
+	its words goes back (go nonzero), else only whether it would (nonzero) */
+	int (*heading_click)(short index, int go);
 };
 
 /* a chat's line, as its source says it is */

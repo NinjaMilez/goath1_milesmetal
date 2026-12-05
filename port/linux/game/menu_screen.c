@@ -101,6 +101,7 @@ boolean network_chat_typing(void);
 struct widget_instance *ui_widget_port_active_screen(short local_player_index);
 boolean ui_widget_port_hover_focused(void);
 boolean ui_widget_port_take_click(short *x, short *y);
+boolean ui_widget_port_take_middle(void);
 boolean ui_widget_port_pointer_place(short *x, short *y, boolean *held);
 void menu_shape_caret(real x, real y0, real y1, real width, pixel32 color);
 /* (menu_functions.c: the server browser's actions, for the hand-written

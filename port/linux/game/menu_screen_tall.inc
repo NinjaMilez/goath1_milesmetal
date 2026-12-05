@@ -150,6 +150,13 @@ TALL_THUMB_GROW_MS) */
 #define TALL_THUMB_GRIP 6.0f
 #define TALL_THUMB_WIDE 5.0f
 #define TALL_THUMB_GROW_MS 90.0f
+/* (the middle button's autoscroll: no run within TALL_AUTO_DEAD of its
+anchor, then TALL_AUTO_RATE units a second for each unit past it, up to
+TALL_AUTO_MOST; its mark's radius) */
+#define TALL_AUTO_DEAD 8
+#define TALL_AUTO_RATE 6.0f
+#define TALL_AUTO_MOST 1800.0f
+#define TALL_AUTO_MARK 7.0f
 #define TALL_PLATE_CELLS_X 14
 #define TALL_PLATE_RADIUS 10.0f
 #define TALL_PLATE_FILL 0x99000021UL
@@ -538,6 +545,9 @@ struct screen_row_widgets
 	tall_plate_pin_mark gives it, and whether it is a heading, no plate) */
 	short edited, pin;
 	boolean headed, pinnable;
+	/* (a heading that is the way back, its source's heading_click, this
+	frame's: a click on its words goes back, tall_heading_back_at) */
+	boolean back;
 	/* (a row under a heading, this frame's, and how far its labels (a
 	heading's words) move from their column's place: tall_row_in,
 	tall_rows_indent; its pin mark that far in too) */
@@ -722,6 +732,13 @@ struct screen_tall
 	real thumb_top0;
 	/* (how wide its thumb is grown: 0 its own width, 1 TALL_THUMB_WIDE) */
 	real thumb_wide;
+	/* (its bars' clicks, a second soon and close by its number typed:
+	MENU_TABLE_CONTROL_TYPED) */
+	struct menu_slider_drag slider_clicks;
+	/* (the middle button's autoscroll running, and its anchor, the
+	screen's: tall_autoscroll_frame) */
+	boolean auto_on;
+	short auto_x, auto_y;
 	/* its lanes: how many, the rows each has, and each one's block, panel,
 	title and detail; the panel across them all, while a lane's label has
 	no value (one lane then) */
@@ -1704,6 +1721,7 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 	tall->frame_at = 0;
 	tall->thumb_held = FALSE;
 	tall->thumb_wide = 0.0f;
+	tall->auto_on = FALSE;
 	tall->drag_index = NONE;
 	tall->drag_was_held = FALSE;
 	if (tall->scrolls)
@@ -3910,6 +3928,30 @@ static boolean tall_rows_over(struct screen_tall *tall, short x, short y)
 		y < tall_rows_bottom(tall);
 }
 
+/* whether a place on the screen is over a heading row's words where that
+heading is the way back (its back): its row's height, its words' width and
+the detail's frame's pad either side */
+static boolean tall_heading_back_at(struct screen_tall *tall, struct screen_row_widgets const *row, short x, short y)
+{
+	struct screen_box const *band, *words;
+	real left, top, width;
+
+	if (!row->back || !row->row || !row->row->visible || !row->heading || !row->heading->visible ||
+		!row->heading->parameters.text_box.text)
+		return FALSE;
+	band = tall_box_of(tall, row->row);
+	words = tall_box_of(tall, row->heading);
+	if (!band || !words)
+		return FALSE;
+	if (tall->scrolls && !tall_rows_over(tall, x, y))
+		return FALSE;
+	width = (real)pc_menu_text_width(row->heading, (unsigned short const *)row->heading->parameters.text_box.text);
+	left = (real)words->at_x;
+	top = (real)(band->at_y - tall->shift);
+	return (real)x >= left - TALL_DETAIL_FRAME_PAD && (real)x < left + width + TALL_DETAIL_FRAME_PAD &&
+		(real)y >= top && (real)y < top + (real)tall->row_height;
+}
+
 #define TALL_WHEEL_MOST_ROWS 5
 
 /* a desktop wheel's notches (down positive) over a table of
@@ -4014,6 +4056,63 @@ static real tall_thumb_grow(real wide, boolean wanted, long elapsed)
 	real step = elapsed > 0 ? (real)elapsed / TALL_THUMB_GROW_MS : 1.0f;
 
 	return want > wide ? MIN(want, wide + step) : MAX(want, wide - step);
+}
+
+/* the autoscroll's speed, units a second (+ down), for the pointer from
+units away from its anchor (+ below): none within TALL_AUTO_DEAD */
+static real tall_auto_speed(short from)
+{
+	real past = (real)(from > TALL_AUTO_DEAD ? from - TALL_AUTO_DEAD : from < -TALL_AUTO_DEAD ?
+		from + TALL_AUTO_DEAD : 0);
+
+	return PIN(past * TALL_AUTO_RATE, -TALL_AUTO_MOST, TALL_AUTO_MOST);
+}
+
+/* a table of scroll="pixel"'s autoscroll, as a browser's: the middle button
+pressed over its rows or its thumb starts it, the view running toward the
+pointer's side of the anchor the press left, faster further from it, until
+the middle button or the left is pressed again (that press taken) or the
+rows fit. Before tall_thumb_frame and tall_slider_drag, whose presses a
+left press that stops it is not */
+static void tall_autoscroll_frame(struct screen_tall *tall, struct menu_table_view const *view)
+{
+	short pointer_x, pointer_y, click_x, click_y;
+	boolean held = FALSE;
+	boolean read = ui_widget_port_pointer_place(&pointer_x, &pointer_y, &held);
+	real x, top, height, track;
+
+	if (!tall_thumb_place(tall, &x, &top, &height, &track))
+	{
+		tall->auto_on = FALSE;
+		(void)ui_widget_port_take_middle();
+		return;
+	}
+	if (ui_widget_port_take_middle())
+	{
+		if (tall->auto_on)
+			tall->auto_on = FALSE;
+		else if (read && (tall_rows_over(tall, pointer_x, pointer_y) ||
+			tall_thumb_on(x, track, (real)pointer_x, (real)(pointer_y - tall->rows_y))))
+		{
+			tall->auto_on = TRUE;
+			tall->auto_x = pointer_x;
+			tall->auto_y = pointer_y;
+		}
+	}
+	if (tall->auto_on && (ui_widget_port_take_click(&click_x, &click_y) | (read && held)))
+	{
+		tall->auto_on = FALSE;
+		tall->pointer_was_held = TRUE;
+		tall->drag_was_held = TRUE;
+		return;
+	}
+	if (tall->auto_on && view->elapsed > 0)
+	{
+		real speed = tall_auto_speed((short)(pointer_y - tall->auto_y));
+
+		if (speed != 0.0f)
+			tall->source->scroll_to(view->offset + speed * (real)view->elapsed / 1000.0f);
+	}
 }
 
 /* a table of scroll="pixel"'s thumb taken by a left press on it or on its
@@ -4321,7 +4420,10 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 	if (tall->source)
 		tall->source->update(view);
 	if (tall->scrolls && tall->source->scroll_to)
+	{
+		tall_autoscroll_frame(tall, view);
 		tall_thumb_frame(tall, view);
+	}
 	if (tall->scrolls && tall->source->drag)
 		tall_slider_drag(tall, view);
 	if (view->focus != NONE && view->focus >= 0 && view->focus < tall->row_count && tall->rows[view->focus].row)
@@ -4372,6 +4474,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		heading = tall->lanes < 2 && tall->source && tall->source->heading(row_index, words, MENU_TABLE_TEXT_LENGTH);
 		visible_set_safe(row->heading, heading);
 		row->headed = heading;
+		row->back = heading && tall->source->heading_click && tall->source->heading_click(row_index, 0);
 		row->under = !heading && headed != NONE && row_index > headed;
 		row->in = tall->table ? tall_row_in(tall->table->indent, (short)(tall->plates && tall->table->pin_action ?
 			TALL_PLATE_PIN_ROOM : 0), heading, row->under) : 0;
@@ -4392,6 +4495,17 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 			pc_menu_text_fit(row->heading, words, tall_width(tall, row->heading));
 			/* (dimmer than the rows under it, a section's label, not a row) */
 			tall_color(tall, row->heading, tall->plates ? tall_plate_heading(tall->table->rest) : TALL_HEADING_COLOR);
+			/* (the way back's words white while the pointer is over them:
+			a click there goes back) */
+			if (row->back)
+			{
+				short pointer_x, pointer_y;
+				boolean held;
+
+				if (ui_widget_port_pointer_place(&pointer_x, &pointer_y, &held) && ui_widget_port_pointer_focused() &&
+					tall_heading_back_at(tall, row, pointer_x, pointer_y))
+					tall_color(tall, row->heading, 0xFFFFFFFFUL);
+			}
 		}
 		for (column_index = 0; column_index < tall->column_count; column_index++)
 		{
@@ -4444,6 +4558,17 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 				tall_control_frame(tall, row, column_index, &cell, row_focused,
 					cell.disabled != 0 || (tall->plates && disabled)))
 			{
+				/* (its words a field being typed into: its row's) */
+				if (cell.editing && pc_menu_text_field_editing(NULL))
+				{
+					short choice;
+
+					row->control[column_index] = MENU_TABLE_CONTROL_NONE;
+					for (choice = 0; choice < MENU_TABLE_CHOICES; choice++)
+						visible_set_safe(row->choice[column_index][choice], FALSE);
+					visible_set_safe(row->badge[column_index], FALSE);
+					pc_menu_text_field_show(row->text[column_index], "", TRUE);
+				}
 				continue;
 			}
 			row->text[column_index]->visible = TRUE;
@@ -5443,6 +5568,24 @@ boolean menu_shape_tab_panel(real tab_x0, real tab_y0, real tab_y1, real x0, rea
 	real tab_radius, real panel_radius, real edge, pixel32 fill, pixel32 color, boolean draw);
 void menu_shape_pin(real cx, real cy, real radius, real line, pixel32 fill, pixel32 color);
 
+/* a table of scroll="pixel"'s autoscroll's anchor, while it runs: a ring,
+an arrow above it and one below, the thumb's colour, with its body */
+static void tall_auto_mark_draw(struct screen_tall *tall, struct widget_instance const *body, point2d offset)
+{
+	struct screen_box *box = tall_box_of(tall, body);
+	real ax, ay, r = TALL_AUTO_MARK;
+
+	if (!box || !tall->auto_on)
+		return;
+	ax = (real)(offset.x + body->horizontal_offset - box->at_x + tall->auto_x);
+	ay = (real)(offset.y + body->vertical_offset - box->at_y + tall->auto_y);
+	menu_shape_rounded_box(ax - r, ay - r, ax + r, ay + r, r, 1.5f, (pixel32)0x00000000UL, (pixel32)TALL_THUMB_COLOR);
+	menu_shape_triangle(ax, ay - r - 6.0f, ax - 4.0f, ay - r - 2.0f, ax + 4.0f, ay - r - 2.0f,
+		(pixel32)TALL_THUMB_COLOR);
+	menu_shape_triangle(ax, ay + r + 6.0f, ax + 4.0f, ay + r + 2.0f, ax - 4.0f, ay + r + 2.0f,
+		(pixel32)TALL_THUMB_COLOR);
+}
+
 /* its frame, band= or foot= (tall_frame_pieces): on the widget made for it,
 under everything, across the screen's whole width */
 static void tall_frame_draw(struct screen_tall *tall, struct widget_instance const *widget, point2d offset)
@@ -5878,7 +6021,10 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 		return;
 	/* (a table of scroll="pixel"'s thumb, with its body, under its rows) */
 	if (widget == tall->body && tall->scrolls)
+	{
 		tall_thumb_draw(tall, widget, offset);
+		tall_auto_mark_draw(tall, widget, offset);
+	}
 	if (tall->listing && widget == tall->empty && widget->visible)
 	{
 		real x0 = (real)(offset.x + widget->horizontal_offset), y0 = (real)(offset.y + widget->vertical_offset);
@@ -6530,10 +6676,22 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 			short x, y;
 			boolean clicked = FALSE;
 
+			/* (a click or a tap on a heading's words where it is the way
+			back: gone back, as B, not the chosen row's A) */
+			if (tall->source && tall->source->heading_click && (clicked = ui_widget_port_take_click(&x, &y)) != FALSE)
+			{
+				short slot;
+
+				for (slot = 0; slot < tall->row_count; slot++)
+				{
+					if (tall_heading_back_at(tall, &tall->rows[slot], x, y))
+						return tall->source->heading_click((short)(tall->view.first + slot), 1) != 0;
+				}
+			}
 			/* (a click on a plate's pin mark, where it shows one, from the
 			plate's left to its cells: the table's pin) */
 			if (tall->plates && tall->rows[target->index].pinnable &&
-				ui_widget_port_take_click(&x, &y))
+				(clicked || (clicked = ui_widget_port_take_click(&x, &y)) != FALSE))
 			{
 				short left = tall_box_of(tall, tall->rows[target->index].row)->at_x;
 
@@ -6591,6 +6749,15 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 				else
 				{
 					menu_table_control_pick = tall_control_at(row, (short)column_index, x);
+					/* (a second click on a slider's bar of a table scrolling
+					by the pixel, soon and close by: its number typed) */
+					if (tall->scrolls && menu_table_control_pick != NONE &&
+						row->control[column_index] == MENU_TABLE_CONTROL_BAR &&
+						menu_slider_press(&tall->slider_clicks, (float)x, (float)y, 0.0f, 1.0f,
+							(long)ui_widget_port_milliseconds()) == MENU_SLIDER_DOUBLE)
+					{
+						menu_table_control_pick = MENU_TABLE_CONTROL_TYPED;
+					}
 					if (menu_table_control_pick != NONE && tall->columns[column_index].block->action)
 						action = tall->columns[column_index].block->action;
 				}
