@@ -97,6 +97,10 @@ struct menu_table_cell
 	short edited;
 	short disabled;
 	short pin;
+	/* a swatch before its words, a rounded square filled with it,
+	0xRRGGBBAA (0: none; GOAT Settings' shield colors, as pre-PR
+	af62ba7bd's) */
+	unsigned long swatch;
 	/* its words the text field being typed into (pc_menu_text_field_show
 	shows them, its caret blinking), in the place of its control */
 	short editing;

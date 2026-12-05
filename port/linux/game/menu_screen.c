@@ -574,6 +574,8 @@ static struct screen_action const screen_actions[] =
 	{ "goat left", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat right", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat apply", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	/* (RT: the game started again for a saved change that applies at restart) */
+	{ "goat restart", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat cancel", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	/* (X: the chosen row's change let go of; a click along a row's bar: the
 	value there) */
@@ -654,7 +656,7 @@ static char const *const screen_action_names[] =
 	"goat leave save", "goat leave discard",
 	"goat changes", "goat changes row", "goat changes revert", "goat changes save", "goat changes revert ok",
 	"goat changes save ok", "goat choose",
-	"goat tab pinned", "goat pin",
+	"goat tab pinned", "goat pin", "goat restart",
 };
 
 /* a binding's value: the saved game's mission and difficulty (player 1's
@@ -701,7 +703,7 @@ static char const *const screen_binding_names[] =
 	"dlss.detail", "dlss.heading", "dlss.status", "dlss.credit", "dlss.license.empty", "dlss.can_accept",
 	"dlss.can_remove", "dlss.can_restart", "dlss.panel",
 	"data.detail", "data.heading", "data.status", "data.from", "data.folder", "data.opened", "data.add",
-	"goat.tab", "goat.title", "goat.help", "goat.changed", "goat.pending", "goat.empty",
+	"goat.tab", "goat.title", "goat.help", "goat.changed", "goat.pending", "goat.empty", "goat.can_restart", "goat.can_pin",
 	"goat.keep_text", "goat.keep_revert", "goat.keep_left",
 	"checkpoints.detail", "checkpoints.empty", "checkpoints.level", "checkpoints.chapter", "checkpoints.difficulty",
 	"checkpoints.when", "checkpoints.players", "checkpoints.kind", "checkpoints.unavailable", "checkpoints.available",
@@ -3626,6 +3628,22 @@ boolean menu_screen_text_color(struct widget_instance const *widget, real_argb_c
 boolean menu_screen_picture_stretched(struct widget_instance const *widget)
 {
 	return widget && screens.blocks_found && tall_stretched(widget);
+}
+
+/* whether a widget draws no picture of its own: the one a <dialog>'s screen
+is made in (Quit's, the PC version's quit_screen, whose picture is its alert
+box, alert_bkd), as the dialog draws its box itself, as wide and as tall as
+its words and choices need (dialog_build) */
+boolean menu_screen_picture_hidden(struct widget_instance const *widget)
+{
+	long open_index;
+
+	for (open_index = 0; widget && screens.blocks_found && open_index < SCREEN_MAXIMUM_OPEN; open_index++)
+	{
+		if (screens.open[open_index].widget == widget && screens.open[open_index].dialog_box)
+			return TRUE;
+	}
+	return FALSE;
 }
 
 boolean menu_screen_item_picture(struct widget_instance const *widget, long *bitmap_tag, rectangle2d *bounds)

@@ -19,6 +19,7 @@ enum { MENU_SCREEN_PANEL_HEADING = 1, MENU_SCREEN_PANEL_TEXT, MENU_SCREEN_PAIR }
 
 #define COLUMNS 3
 #define TALL_PLATE_PIN_ROOM 14
+#define TALL_SWATCH_ROOM 18
 #define ROWS 4
 
 struct widget_instance
@@ -38,6 +39,7 @@ struct screen_row_widgets
 	struct widget_instance *text[COLUMNS], *badge[COLUMNS], *lock[COLUMNS];
 	struct widget_instance *heading;
 	boolean under, headed;
+	unsigned long swatch[COLUMNS];
 	short in;
 };
 

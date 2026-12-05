@@ -9529,6 +9529,15 @@ static void widget_instance_render_recursive(
 			pictured.background_bitmap.index = picture_index;
 		definition = &pictured;
 	}
+	/* port: a hand-written screen's widget that draws no picture of its own
+	(a <dialog>'s, whose box the dialog draws: port/linux/game/menu_screen.c) */
+	if (menu_screen_picture_hidden(widget))
+	{
+		if (definition != &pictured)
+			pictured = *definition;
+		pictured.background_bitmap.index = NONE;
+		definition = &pictured;
+	}
 	if (!use_nifty_plasma_fx &&
 		TEST_FLAG(definition->flags, _widget_always_render_with_nifty_fx_bit))
 	{
