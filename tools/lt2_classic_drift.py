@@ -49,6 +49,17 @@ Each of the still, direct and reflect views' share of their sum, per region, say
 is (an indication: the views do not add up to the picture exactly). results.json, table.md, the side-by-sides
 (<scene>.png: classic | lt2 | lt2 at exposure 1 | the difference in stops) and the lanes' views
 (<scene>_terms.jpg: still, direct, movers, reflect) go to --out.
+
+The objects (the replay mode's: record, measure --build): each shot's pixels by the class of the object that drew them
+last in classic's recording (its ID buffer and its draws' marks: ui_masks' classes_<j>.png), each class a region
+measured as the others: bipeds (the player's model too), vehicles, weapons (the first-person view's with them, and
+first_person alone: its weapon and arms), other objects; "objects" all of them and "structure" the surfaces less them.
+table.md's objects' table has each class's numbers, and <scene>_<class>.png its crop (classic | lt2 | lt2 at exposure 1
+| the difference). The objects' scenes (OBJECT_SCENES, --objects) are runs of their own with the AI kept, the world
+slowed to all but still before each shot (OBJECT_SPEED):
+
+    python3 tools/lt2_classic_drift.py record --build <ref> --objects
+    python3 tools/lt2_classic_drift.py measure --build <ref> --quick --objects --out DIR
 """
 
 import os
@@ -120,7 +131,21 @@ LEVELS = {
     "a10": {"opening": 14.0, "start_bsp": 0},
     "c10": {"opening": 40.0, "start_bsp": 0},
     "d40": {"opening": 7.0, "start_bsp": 0},
+    # the objects' runs (OBJECT_SCENES): a level played again with its AI kept, a run of its own (its recording is
+    # not the level's: the level's keys, and lt2's recordings of them, stay as they are); "map" is the level played
+    "b30_objects": {"map": "b30", "start_bsp": 0, "objects": True,
+                    # (a Warthog by the landing zone, where the marines run to from the Pelicans)
+                    "cues": [(27, 'debug_object_place "vehicles\\warthog\\warthog -57.5 34.0 1.6 120"')]},
+    "a10_objects": {"map": "a10", "start_bsp": 0, "objects": True, "cues": []},
 }
+# the objects' scenes: the world all but stopped before each shot (game_speed OBJECT_SPEED from OBJECT_LEAD seconds of
+# the scenario's clock before it, the speed put back after it), so that its moving bipeds stand still for lt2's
+# temporal history (OBJECT_LEAD / OBJECT_SPEED seconds of frames: 300 at 1/60 s). Not game_speed 0: the scenario's
+# clock is the game's ticks (sim_trace_scenario_seconds), so with the time stopped no later cue and no shot would come
+OBJECT_SPEED, OBJECT_LEAD = 0.02, 0.1
+# the frames an objects' scene's replay plays whole before its shot (the slowed frames and 10 s before them: the
+# exposure adapts as in the game)
+OBJECT_WARM = round(OBJECT_LEAD / OBJECT_SPEED / FRAME) + 600
 # a run's cues at most (network_test.c's cues[32]: the rest are left out, "network test: cues past 32 left out", which
 # kept a10's window BSPs from loading before)
 CUES_MOST = 32
@@ -168,7 +193,29 @@ SCENES = {
     # d40: a dark lamp-lit interior (bsp 4, rt2_clips' d40_bsp4)
     "d40_dark": {"level": "d40", "bsp": 4, "camera": (-92.43, -5.21, 8.11, 300, -9), "place": "indoor",
                  "what": "a dark maintenance room lit by yellow ceiling lamps"},
+    # the objects' scenes (the objects' runs, LEVELS' "objects"): bipeds, vehicles and weapons in frame, the AI kept,
+    # each shot at its second "at" of the scenario's clock; camera None is the player's own view (the first-person
+    # weapon). All staged: the scripts' moments and a placed Warthog, so the Xbox's certification of them is to come
+    # b30: the beach in the sun as the marines land (the player stands at (-61.4, 38.8, 0.8) facing -54 from 37 s)
+    "b30_obj_fp": {"level": "b30_objects", "bsp": 0, "camera": None, "at": 40.0, "place": "outdoor", "objects": True,
+                   "what": "the player's view on the sunlit beach: the rifle, a marine beside, marines ahead",
+                   "xbox_staged": True},
+    "b30_obj_beach": {"level": "b30_objects", "bsp": 0, "camera": (-57.4, 41.8, 1.8, -111, -8), "at": 43.0,
+                      "place": "outdoor", "objects": True, "xbox_staged": True,
+                      "what": "the sunlit beach from the landed Pelicans: the player's model, marines, a Ghost"},
+    "b30_obj_warthog": {"level": "b30_objects", "bsp": 0, "camera": (-59.0, 30.0, 1.9, 100, -6), "at": 44.0,
+                        "place": "outdoor", "objects": True, "xbox_staged": True,
+                        "what": "the Pelicans on the beach from the south, marines, a Warthog close"},
+    # a10: the cryo bay as the player wakes (lamp-lit, indoors): the crewman by the pod, the player in it
+    "a10_obj_crew": {"level": "a10_objects", "bsp": 0, "camera": (-55.6, 0.2, 0.62, -5, -10), "at": 13.0,
+                     "place": "indoor", "objects": True, "xbox_staged": True,
+                     "what": "the cryo bay's crewman, close, under the bay's lamps"},
+    "a10_obj_pod": {"level": "a10_objects", "bsp": 0, "camera": (-55.0, -1.0, 0.7, 120, -6), "at": 15.0,
+                    "place": "indoor", "objects": True, "xbox_staged": True,
+                    "what": "the player's model in the opened cryo pod, the crewman at its console"},
 }
+# --objects' scenes
+OBJECT_SCENES = tuple(name for name, scene in SCENES.items() if scene.get("objects"))
 
 
 def say(*words):
@@ -310,7 +357,48 @@ def plan(level, cams, bake_wait=BAKE_WAIT, hold=HOLD, shot=SHOT):
     return cues, main, views
 
 
+def objects_plan(level, scenes):
+    """an objects' run's cues and shots (its scenes [(name, scene)] in order): the AI kept, each scene's camera set half
+    a second before its shot (the player's own view: the camera let go), the world slowed OBJECT_LEAD before the shot
+    and put back after it; returns the cues and the shots' seconds"""
+    info = LEVELS[level]
+    cues = [(1, "object_cannot_take_damage (players)"), (1, "show_hud 0"), (1, "cinematic_show_letterbox 0"),
+            *info.get("cues", [])]
+    main, camera_set = [], False
+    for _, scene in scenes:
+        at = scene["at"]
+        if scene["camera"] is not None:
+            cues.append((at - 0.5, camera_line((scene["bsp"], *scene["camera"]))))
+            camera_set = True
+        elif camera_set:
+            cues.append((at - 0.5, "debug_camera_set off"))
+            camera_set = False
+        cues += [(at - OBJECT_LEAD, f"game_speed {OBJECT_SPEED:g}"), (at + 0.1, "game_speed 1")]
+        main.append(moment(at))
+    if len(cues) > CUES_MOST:
+        raise SystemExit(f"lt2_classic_drift: {level}: {len(cues)} cues, the game takes {CUES_MOST}")
+    return sorted(cues, key=lambda c: c[0]), main
+
+
+def level_plan(level):
+    """a level's (or an objects' run's) cameras, cues and shots, as record and its recordings' keys take them: cams
+    [(bsp, x, y, z, yaw, pitch)], (bsp,) alone for the player's own view"""
+    scenes = level_cams(level)
+    cams = [tuple([s["bsp"], *(s["camera"] or ())]) for _, s in scenes]
+    if LEVELS.get(level, {}).get("objects"):
+        cues, main = objects_plan(level, scenes)
+    else:
+        cues, main, _ = plan(level, cams)
+    return cams, cues, main
+
+
+def map_of(level):
+    """the level a run plays (an objects' run's is its "map")"""
+    return LEVELS.get(level, {}).get("map", level)
+
+
 def env_common(level, cues, shots):
+    level = map_of(level)
     return ["HALO_SKIP_CINEMATICS=1", "HALO_NETWORK_TEST_START=2", "HALO_HIDE_HUD=1", "HALO_SPARTAN_LINK_HINT=true",
             rt2_clips.MCC_IMPORT, f"HALO_NETWORK_TEST=campaign:levels\\{level}\\{level}",
             f"HALO_FRAME_TIME={FRAME:.10f}",
@@ -356,6 +444,13 @@ def shoot(args):
         # (a scene's level is played whole, every camera of it, so that each shot is at the moment it always is: a
         # classic run's frames from before (--classic-from) are then the same game moment)
         levels = sorted({SCENES[name]["level"] for name in args.scenes.split(",")})
+    if args.scenes or args.levels:
+        objects = [level for level in levels if LEVELS.get(level, {}).get("objects")]
+        if objects:
+            raise SystemExit(f"lt2_classic_drift: {', '.join(objects)}: the objects' runs are the replay mode's alone "
+                             "(record, measure --build)")
+    else:
+        levels = [level for level in levels if not LEVELS.get(level, {}).get("objects")]
     classic_from = Path(args.classic_from).expanduser() if args.classic_from else None
     ssh(args.host, f"mkdir -p ~/{REMOTE}/bake")
 
@@ -639,9 +734,13 @@ def measure_level(folder):
     return results
 
 
-def scene_numbers(name, classic_png, lt2_png, view_paths, out, views_check, ui_png=None):
+def scene_numbers(name, classic_png, lt2_png, view_paths, out, views_check, ui_png=None, classes_png=None,
+                  objects_json=None):
     """a scene's numbers and pictures: classic's and lt2's pictures (PNG files) and lt2's views at exposure 1 with no
-    tone map ({view: a debug.screenshot_halves file}: none, vis and TERMS' at least); the side-by-sides into out"""
+    tone map ({view: a debug.screenshot_halves file}: none, vis and TERMS' at least); the side-by-sides into out. With
+    classes_png (the replay mode's: ui_masks' classes_<j>.png) each object class's pixels are a region too (the
+    weapons with the first-person view's; "objects" all of them, "structure" the rest less them) and each class's
+    crop (classic | lt2 | lt2 at exposure 1 | the difference) is <name>_<class>.png"""
     import numpy as np
     from PIL import Image
     scene = SCENES.get(name, {})
@@ -662,6 +761,13 @@ def scene_numbers(name, classic_png, lt2_png, view_paths, out, views_check, ui_p
     sky = (spread < 1e-3 * np.maximum(luminance(terms[0]), 1e-3) + 1e-5) & (luminance(light) > 0.002) & ~overlay
     valid = ~overlay
     regions = {"frame": valid, "sky": sky & valid, "rest": ~sky & valid}
+    classes = None
+    if classes_png is not None and Path(classes_png).exists():
+        classes = np.asarray(Image.open(classes_png))
+        for cls, values in CLASS_REGIONS.items():
+            regions[cls] = np.isin(classes, values) & valid
+        regions["objects"] = (classes > 0) & valid
+        regions["structure"] = ~sky & (classes == 0) & valid
     for row in range(3):
         for col in range(4):
             cell = np.zeros((h, w), bool)
@@ -674,8 +780,11 @@ def scene_numbers(name, classic_png, lt2_png, view_paths, out, views_check, ui_p
         if numbers[region]["lt2"] is None:
             continue
         # (each lane's share of the lanes' light: the still, direct and reflect views' luminance over their sum;
-        # the movers view is a share itself at the structure's pixels, not light, so it is left out)
-        parts = {t: float(luminance(views[t])[mask].mean()) for t in ("still", "direct", "reflect")}
+        # the movers view is a share itself at the structure's pixels, not light, so it is left out. At an object's
+        # it is the object's still light (lt2_final's movers' rgb), and the still view the structure's, not the
+        # object's: there the movers view stands in the still's place)
+        diffuse = "movers" if region in CLASS_REGIONS or region == "objects" else "still"
+        parts = {t: float(luminance(views[t])[mask].mean()) for t in (diffuse, "direct", "reflect")}
         total = sum(parts.values())
         numbers[region]["terms"] = {t: round(v / total, 3) if total > 1e-6 else None for t, v in parts.items()}
     # the exposure the lt2 run showed: lt2 over lt2 at exposure 1 where both are mid-tones (no shoulder)
@@ -686,6 +795,8 @@ def scene_numbers(name, classic_png, lt2_png, view_paths, out, views_check, ui_p
     result = {"scene": scene, "regions": numbers, "exposure_stops": exposure, "views_check": views_check,
               "past_shoulder": round(shoulder, 4), "classic_clipped":
               round(float((c.max(axis=-1)[valid] >= 0.99).mean()), 4)}
+    if objects_json is not None and Path(objects_json).exists():
+        result["objects"] = json.loads(Path(objects_json).read_text())
     # the side-by-side: classic | lt2 | lt2 at exposure 1 | the difference in stops (lt2 against classic)
     stops = np.log2(luminance(l2) + EPS) - np.log2(luminance(c) + EPS)
     t = np.clip(stops / 3.0, -1, 1)
@@ -705,6 +816,8 @@ def scene_numbers(name, classic_png, lt2_png, view_paths, out, views_check, ui_p
     frame = numbers["frame"]["lt2"]
     draw.text((8, h + 4 - 20), f"{name}: lt2 {frame['stops']:+.2f} stops", fill=(255, 255, 0))
     side.save(out / f"{name}.png")
+    if classes is not None:
+        class_crops(name, out, tiles, diff, regions, numbers)
     terms_side = Image.new("RGB", (w * 4, h))
     for k, term in enumerate(TERMS):
         terms_side.paste(Image.fromarray((255 * np.clip(srgb_encoded(views[term]), 0, 1)).astype(np.uint8)),
@@ -713,12 +826,54 @@ def scene_numbers(name, classic_png, lt2_png, view_paths, out, views_check, ui_p
     return result
 
 
+def class_crops(name, out, tiles, diff, regions, numbers, pad=24, least=280):
+    """each object class's crop, <name>_<class>.png: the box about its largest object (its pixels' largest connected
+    run, pad more; where scipy is not there, about all its pixels), classic | lt2 | lt2 at exposure 1 | the difference
+    in stops (outside the class dimmed), enlarged to least pixels high at least"""
+    import numpy as np
+    from PIL import Image, ImageDraw
+    try:
+        from scipy import ndimage
+    except ImportError:
+        ndimage = None
+    for cls in CLASS_REGIONS:
+        mask = regions[cls]
+        if numbers.get(cls, {}).get("lt2") is None:
+            continue
+        largest = mask
+        if ndimage is not None:
+            # (a figure's parts a few pixels apart, its rifle across its arm, joined first)
+            runs, count = ndimage.label(ndimage.binary_dilation(mask, iterations=4))
+            if count > 1:
+                sizes = np.bincount(runs[mask], minlength=count + 1)
+                largest = mask & (runs == int(np.argmax(sizes[1:]) + 1))
+        rows, cols = np.nonzero(largest)
+        h, w = mask.shape
+        y0, y1 = max(int(rows.min()) - pad, 0), min(int(rows.max()) + pad + 1, h)
+        x0, x1 = max(int(cols.min()) - pad, 0), min(int(cols.max()) + pad + 1, w)
+        shown = diff.copy()
+        shown[~mask] *= 0.25
+        parts = [t.crop((x0, y0, x1, y1)) for t in tiles[:3]] + \
+            [Image.fromarray((255 * np.clip(shown, 0, 1)).astype(np.uint8)).crop((x0, y0, x1, y1))]
+        scale = max(1, -(-least // (y1 - y0)))
+        cw, ch = (x1 - x0) * scale, (y1 - y0) * scale
+        sheet = Image.new("RGB", (cw * 4, ch + 22))
+        draw = ImageDraw.Draw(sheet)
+        for k, part in enumerate(parts):
+            sheet.paste(part.resize((cw, ch), Image.NEAREST), (k * cw, 22))
+        n = numbers[cls]
+        draw.text((6, 5), f"{name} {cls}: lt2 {n['lt2']['stops']:+.2f}, at exposure 1 {n['lt2_raw']['stops']:+.2f} "
+                  f"stops (classic | lt2 | lt2 exposure 1 | difference, x{scale})", fill=(255, 255, 0))
+        sheet.save(out / f"{name}_{cls}.png")
+
+
 # ---------- the replay mode: each level recorded once, lt2 drawn again by any build's replay
 
 def chosen_scenes(args):
     """the scenes a command takes: --quick's, --levels' or every one"""
-    if getattr(args, "quick", False):
-        return list(QUICK)
+    if getattr(args, "quick", False) or getattr(args, "objects", False):
+        return (list(QUICK) if getattr(args, "quick", False) else []) + \
+            (list(OBJECT_SCENES) if getattr(args, "objects", False) else [])
     if getattr(args, "scenes", None):
         return args.scenes.split(",")
     if getattr(args, "levels", None):
@@ -776,13 +931,15 @@ def recording_keys(host, ref, levels):
     settings): {level: key}"""
     import hashlib
     import rt2_bench_hosts
-    line = ssh(host, rt2_bench_hosts.key_command(host, ref)).strip()
+    import rt2_scorecard
+    # (the build's worktree by goat-rig's name for it: a commit's is sha-<10 digits>, which rt2_bench_hosts' own
+    # tree_of, a branch's name, does not give)
+    line = ssh(host, rt2_bench_hosts.key_command(host, rt2_scorecard.build_folder(ref))).strip()
     if not line:
         raise SystemExit(f"lt2_classic_drift: {ref} is not built on {host}")
     keys = {}
     for level in levels:
-        cams = [tuple([s["bsp"], *s["camera"]]) for _, s in level_cams(level)]
-        cues, main, _ = plan(level, cams)
+        cams, cues, main = level_plan(level)
         staging = json.dumps([cams, cues, main, SIZE, rt2_clips.true_classic_env(), variant_env("lt2", "~", "bake"),
                               env_common(level, [], [])], sort_keys=True, default=str)
         keys[level] = line.split()[1] + hashlib.sha256(staging.encode()).hexdigest()[:6]
@@ -813,8 +970,7 @@ def record(args):
     def one_level(level):
         # (every scene of the level recorded, whichever were asked for: the recording serves the full measure too)
         scenes = level_cams(level)
-        cams = [tuple([s["bsp"], *s["camera"]]) for _, s in scenes]
-        cues, main, _ = plan(level, cams)
+        cams, cues, main = level_plan(level)
         rkey = rkeys[level]
         folder = f"{REPLAY_REMOTE}/rec/{level}@{rkey}"
         ssh(args.host, f"rm -rf ~/{folder} && mkdir -p ~/{folder}")
@@ -868,18 +1024,45 @@ def record(args):
 
 # the draws of the interface (the replay's marks' kinds): the text, the HUD, the letterbox, debug drawing
 UI_KINDS = ("hud", "text", "menu_widget", "cinematic_letterbox", "debug")
+# the objects' classes (classes_<j>.png's values, 1 up): a draw's owner's object tag by its folder (the stock tags':
+# characters\ the bipeds, the player's too; vehicles\; weapons\), the first-person view's draws (the weapon and the
+# arms) apart, every other object (scenery, machines, equipment) the last
+CLASSES = ("biped", "vehicle", "weapon", "first_person", "object")
+# the classes' regions (their values in classes_<j>.png): the weapons with the first-person view's, which is also a
+# region of its own
+CLASS_REGIONS = {"biped": (1,), "vehicle": (2,), "weapon": (3, 4), "first_person": (4,), "object": (5,)}
+
+
+def draw_class(draw):
+    """a draw's object class (CLASSES' number, 1 up), 0 for a draw no object owns"""
+    kind = draw.get("kind")
+    if kind == "first_person":
+        return 4
+    if kind != "world_object":
+        return 0
+    path = ((draw.get("tags") or {}).get("object") or "").lower()
+    for k, folder in enumerate(("characters\\", "vehicles\\", "weapons\\")):
+        if path.startswith(folder):
+            return k + 1
+    return 5
 
 
 def ui_masks(host, ref, folder, frames):
     """each shot's interface (the PRACTICE mark, a tutorial hint's translucent text) as a mask, ui_<j>.png in the
     recording's folder: the pixels whose last draw was the interface's, from the classic recording's ID buffer and
-    its draws' marks (HALO_RENDER_MARKS); classic and lt2 draw the same interface"""
+    its draws' marks (HALO_RENDER_MARKS); classic and lt2 draw the same interface. And its objects' classes, from the
+    same: classes_<j>.png, each pixel its topmost draw's class (draw_class), and objects_<j>.json, each class's owners
+    and their pixels"""
     import base64
     import io
     import zlib
     import numpy as np
     from PIL import Image
     svc = service(host, ref, f"{folder}/classic.hrpl")
+
+    def put(name, data):
+        subprocess.run(["ssh", "-o", "BatchMode=yes", target(host), f"cat > ~/{folder}/{name}"], input=data,
+                       check=True)
     try:
         for j, n in enumerate(frames):
             reply = svc.ask({"cmd": "frame", "n": n, "ids": True, "inline": True, "compress": True})
@@ -892,9 +1075,26 @@ def ui_masks(host, ref, folder, frames):
             mask = np.isin(ids, ui) & (ids > 0)
             picture = io.BytesIO()
             Image.fromarray((mask * 255).astype(np.uint8)).save(picture, "PNG")
-            subprocess.run(["ssh", "-o", "BatchMode=yes", target(host), f"cat > ~/{folder}/ui_{j}.png"],
-                           input=picture.getvalue(), check=True)
-            say(f"lt2_classic_drift: {folder}: shot {j}'s interface, {mask.mean():.2%} of the frame")
+            put(f"ui_{j}.png", picture.getvalue())
+            # (the ID buffer holds a draw's number plus one: each number's class, and each owner's pixels)
+            table = np.zeros(len(draws) + 2, np.uint8)
+            for d in draws:
+                table[d["i"] + 1] = draw_class(d)
+            classes = table[np.minimum(ids, len(draws) + 1)]
+            counts = np.bincount(ids.ravel(), minlength=len(draws) + 2)
+            owners = {}
+            for d in draws:
+                k = int(table[d["i"] + 1])
+                if k and counts[d["i"] + 1]:
+                    by = owners.setdefault(CLASSES[k - 1], {})
+                    label = d.get("label") or "?"
+                    by[label] = by.get(label, 0) + int(counts[d["i"] + 1])
+            picture = io.BytesIO()
+            Image.fromarray(classes).save(picture, "PNG")
+            put(f"classes_{j}.png", picture.getvalue())
+            put(f"objects_{j}.json", json.dumps(owners, indent=1).encode())
+            say(f"lt2_classic_drift: {folder}: shot {j}'s interface, {mask.mean():.2%} of the frame; its objects "
+                + ", ".join(f"{c} {(classes == k + 1).mean():.2%}" for k, c in enumerate(CLASSES)))
     finally:
         svc.close()
 
@@ -918,6 +1118,13 @@ def game_bakes_whole(log, cams, main):
     return out
 
 
+def warm_frames(level, planned, j):
+    """the frames played whole before camera j's shot: from its BSP's switch (an objects' run's: OBJECT_WARM)"""
+    if LEVELS.get(level, {}).get("objects"):
+        return OBJECT_WARM
+    return round((planned["main"][j] - bsp_start(level, planned, j)) / FRAME)
+
+
 def bsp_start(level, planned, j):
     """the scenario's second at which camera j's BSP was switched to (its first camera's cue less the bake's wait)"""
     cams, main = planned["cams"], planned["main"]
@@ -939,9 +1146,6 @@ def bake_level(args, level, home, key, folder):
     bake = f"{home}/{REPLAY_REMOTE}/bake/{key}"
     env = [f"HALO_LT2_BAKE_CACHE={bake}", "HALO_LT2_BAKE_MS=60", LT2_CLOCK]
     frames = planned["frames"]["lt2"]
-
-    def frame_at(j, second):
-        return frames[j] - round((planned["main"][j] - second) / FRAME)
     status = {}
     marker = f"{bake}/{Path(folder).name}.whole"  # (<level>@<recording key>: its cameras)
     if ssh(args.host, f"test -e {marker} && echo yes || true").strip() != "yes":
@@ -951,7 +1155,7 @@ def bake_level(args, level, home, key, folder):
             for j, cam in enumerate(planned["cams"]):
                 # (played from the BSP's switch, as the measure plays it, then held)
                 reply = svc.ask({"cmd": "rt_frames", "n": frames[j], "hold": args.bake_plays, "last": 1,
-                                 "warm": frames[j] - frame_at(j, bsp_start(level, planned, j)),
+                                 "warm": warm_frames(level, planned, j),
                                  "until_baked": True})
                 if "baked" not in reply:
                     raise SystemExit(f"lt2_classic_drift: {args.build}'s replay has no until_baked (a build before "
@@ -984,7 +1188,7 @@ def replay_scene(args, level, planned, name, home, key, work, slot):
     frames = planned["frames"]["lt2"]
     j = planned["scenes"].index(name)
     n = frames[j]
-    whole = round((planned["main"][j] - bsp_start(level, planned, j)) / FRAME)
+    whole = warm_frames(level, planned, j)
     out = f"{home}/{work}/{level}/{name}"
     env = [f"HALO_LT2_BAKE_CACHE={home}/{REPLAY_REMOTE}/bake/{key}", "HALO_LT2_BAKE_MS=60", LT2_CLOCK, *args.env]
     svc = service(args.host, args.build, f"{folder}/lt2.hrpl", env, slot)
@@ -1051,6 +1255,9 @@ def measure_replay(args):
     plans, states = {}, {}
     for level in sorted(by_level):
         plans[level], states[level] = bake_level(args, level, home, key, folders[level])
+        # (the objects' classes, for a recording made before them: from its classic recording, once)
+        if ssh(args.host, f"test -e ~/{folders[level]}/classes_0.png && echo yes || true").strip() != "yes":
+            ui_masks(args.host, args.build, folders[level], plans[level]["frames"]["classic"])
     say(f"lt2_classic_drift: the bakes ready ({time.monotonic() - started:.0f} s)")
     # (the kept classic pictures and the game's own lt2 ones first: small)
     local = out / "replay"
@@ -1059,7 +1266,8 @@ def measure_replay(args):
     subprocess.run(f"ssh -o BatchMode=yes {target(args.host)} 'cd ~/{REPLAY_REMOTE}/rec && tar cf - "
                    + " ".join(f"--transform s,^{level}@{rkeys[level]},{level}, {level}@{rkeys[level]}/classic/shots "
                               f"{level}@{rkeys[level]}/lt2/shots {level}@{rkeys[level]}/plan.json "
-                              f"$(command ls -d {level}@{rkeys[level]}/ui_*.png 2>/dev/null)" for level in by_level)
+                              f"$(command ls -d {level}@{rkeys[level]}/ui_*.png {level}@{rkeys[level]}/classes_*.png "
+                              f"{level}@{rkeys[level]}/objects_*.json 2>/dev/null)" for level in by_level)
                    + f"' | tar xf - -C {shlex.quote(str(local))}", shell=True, check=True)
 
     def measured(name, play):
@@ -1089,7 +1297,8 @@ def measure_replay(args):
                 say(f"lt2_classic_drift: {name}: the game's bake was not whole at its shot (the recording run baked "
                     "it as it played): its own picture is no reference for the replay's; record the level again now "
                     "that the measure has baked it")
-        result = scene_numbers(name, classic_png, lt2_png, found, out, check, local / level / f"ui_{j}.png")
+        result = scene_numbers(name, classic_png, lt2_png, found, out, check, local / level / f"ui_{j}.png",
+                               local / level / f"classes_{j}.png", local / level / f"objects_{j}.json")
         if not args.keep_halves:
             for path in found.values():
                 path.unlink()
@@ -1180,7 +1389,31 @@ def table_md(results):
                         "  |  " + " ".join(f"{c['lt2_raw']['stops']:+5.2f}" if c["lt2_raw"] else "   - "
                                            for c in cells))
         grids.append("\n".join(grid))
-    return "\n".join(lines) + "\n\n```\n" + "\n\n".join(grids) + "\n```\n"
+    return "\n".join(lines) + "\n\n" + objects_md(results) + "```\n" + "\n\n".join(grids) + "\n```\n"
+
+
+def objects_md(results):
+    """the objects' table: each scene's object classes (the replay mode's ID buffer), their pixels, lt2 against
+    classic and what makes it, as the surfaces' table has them, with the objects together and the structure (the
+    surfaces less the objects) beside them"""
+    lines = ["| Scene | Class | pixels | lt2 (stops) | exposure | bake | bake rms | contrast | chroma | hue | "
+             "p95 c/l2 | still (movers)/direct/reflect |", "|" + "---|" * 12]
+    for name, r in results.items():
+        regions = r.get("regions") or {}
+        for cls in (*CLASS_REGIONS, "objects", "structure"):
+            f = regions.get(cls)
+            if not f or not f.get("lt2"):
+                continue
+            l2, e1, raw = f["lt2"], f["lt2_e1"], f["lt2_raw"]
+            hue = "" if l2["hue"] is None else f"{l2['hue']:+.0f}"
+            terms = f.get("terms") or {}
+            diffuse = "movers" if "movers" in terms else "still"
+            share = "/".join(f"{100 * (terms.get(t) or 0):.0f}" for t in (diffuse, "direct", "reflect"))
+            lines.append(f"| {name} | {cls} | {l2['pixels']} | {l2['stops']:+.2f} | "
+                         f"{l2['stops'] - e1['stops']:+.2f} | {raw['stops']:+.2f} | {raw['rms']:.2f} | "
+                         f"{l2['contrast']:+.2f} | x{l2['chroma']:.2f} | {hue} | "
+                         f"{l2['p95'][0]:.0f}/{l2['p95'][1]:.0f} | {share} |")
+    return "\n".join(lines) + "\n\n" if len(lines) > 2 else ""
 
 
 def main():
@@ -1209,6 +1442,7 @@ def main():
     p.add_argument("--build", required=True)
     p.add_argument("--levels")
     p.add_argument("--quick", action="store_true", help="only the levels of " + ", ".join(QUICK))
+    p.add_argument("--objects", action="store_true", help="the objects' runs (" + ", ".join(OBJECT_SCENES) + ")")
     p.add_argument("--scenes", help="only these scenes' levels (each recorded whole)")
     p.add_argument("--host", default=HOST)
     p.add_argument("--seconds", type=float, default=115)
@@ -1221,6 +1455,8 @@ def main():
     p.add_argument("--build", help="the replay mode: this build's replay draws lt2 from the recordings (record)")
     p.add_argument("--levels")
     p.add_argument("--quick", action="store_true", help="only " + ", ".join(QUICK))
+    p.add_argument("--objects", action="store_true", help="the objects' scenes (" + ", ".join(OBJECT_SCENES) +
+                   "), with --quick's if given too")
     p.add_argument("--host", default=HOST)
     p.add_argument("--services", type=int, default=3, help="replays at once (goat-rig's 3 picture slots)")
     p.add_argument("--bake-plays", type=int, default=3000, help="a camera's hold, at most, when its bake is not "
