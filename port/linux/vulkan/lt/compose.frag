@@ -5,7 +5,8 @@
 // surface sends back; its right half, where it is wide, the reflections' radiance) times the surface's own material,
 // plus the light the surface gives of itself:
 //   linear = diffuse * diffuse_albedo + reflected * specular_albedo + emission
-// (with lt2, + highlight * specular_pass_albedo: the lights' highlight, rgb, at classic's specular pass's own albedo)
+// (with lt2, + highlight * specular_pass_albedo: the lights' highlight, rgb, at classic's specular pass's own albedo;
+// and with lt2 the four terms are added in Halo's gamma, as classic's passes add them: halo_gamma, below)
 // then seen through the fog (lt/fog.glsl: the medium Halo's fog data describes, lit by the pass's light): the
 // transmittance T from the eye to the pixel's point, exact at its point, and the light the medium scatters toward the
 // eye in front of it, S (the light grid's fog layout, the old light pass's indirect_grid, read at the pixel's place and view
