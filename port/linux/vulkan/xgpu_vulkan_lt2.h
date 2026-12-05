@@ -440,9 +440,24 @@ int xgpu_vulkan_lt2_bake_settled(void);
 /* the loading screen's hold for the bake (xgpu_vulkan_lt2_bake.c's header):
 the XGPU_STREAM_BAKE_HOLD reply, 0 where none is wanted */
 uint32_t xgpu_vulkan_lt2_bake_hold(int screen);
-/* whether the loading screen holds for the bake now (its frames unseen):
-lt2's frame draws only what the bake reads */
+/* whether the loading screen holds for the bake now and the bake is not
+whole (its frames unseen): lt2's frame draws only what the bake reads */
 int xgpu_vulkan_lt2_bake_holding(void);
+/* whether this window's lt2 frame was one of the hold's, its lanes left out
+and no light drawn: a frame never shown (the hold lets go only after lt2's
+frames are whole again), whose light the material pass does not compose */
+int xgpu_vulkan_lt2_held(void);
+/* lt2's frames drawn whole (every lane, the light; a window's each) in a row
+since the last the hold left its lanes out of; LT2_WHOLE_NONE_HELD while
+none has been */
+#define LT2_WHOLE_NONE_HELD 0x40000000u
+uint32_t xgpu_vulkan_lt2_whole_frames(void);
+/* lt2's frames drawn whole in all (counted as each begins its lanes) */
+uint64_t xgpu_vulkan_lt2_drawn_frames(void);
+/* lane H's reflection scales of the bake shown still being made (the
+lane drawn in lt2's last whole frame): the hold waits for them
+(xgpu_vulkan_lt2_reflect_scale.c) */
+int xgpu_vulkan_lt2_reflect_scale_pending(void);
 /* lt2's clock in seconds (the wall clock's, or with HALO_LT2_FRAME_SECONDS
 one that steps that much each lt2 frame), and whether it steps: the auto
 exposure adapts by it */

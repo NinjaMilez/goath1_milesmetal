@@ -108,8 +108,14 @@ and the bake takes LT2_BAKE_HOLD_MS of GPU time a frame (HALO_LT2_BAKE_HOLD_MS)
 in place of a played frame's least (up to LT2_BAKE_HOLD_SLICE_MOST samples),
 lt2 drawing nothing else meanwhile (xgpu_vulkan_lt2_bake_holding: lane D's
 lights and the bake alone; no other lane, no air, no still image, no light:
-the Deck's lanes are some 20 ms of each unseen frame). Its progress is
-logged every two seconds. The hold's answer carries the bake's
+the Deck's lanes are some 20 ms of each unseen frame), until the bake is
+whole. Its progress is logged every two seconds. A hold lets go (settled,
+or by its escapes below) only once lt2 has drawn LT2_BAKE_HOLD_WHOLE_FRAMES
+frames whole since the last it left its lanes out of, lane H's reflection
+scales made for the bake (lt2_bake_hold_light): the game shows the frame
+it drew before it asked, and a frame of the hold has no light, its
+structure left out (#1767's first frames after a fresh bake: the sky over
+an empty world). The hold's answer carries the bake's
 progress and its seconds left at its pace so far, which the loading screen
 shows ("BAKING LIGHT n%"). It never hangs: a hold past LT2_BAKE_HOLD_SECONDS
 (HALO_LT2_BAKE_HOLD, 0 never holds), or one whose bake has made no progress
@@ -231,6 +237,13 @@ progress */
 #define LT2_BAKE_HOLD_IDLE_SECONDS 20.0f
 /* (the most texel samples a frame meanwhile) */
 #define LT2_BAKE_HOLD_SLICE_MOST (1u << 25)
+/* lt2's frames drawn whole (every lane, the light) a hold waits for before
+it lets go, once its lanes were left out (lt2_bake_hold_light: the light's
+readers a frame behind the bake, lane D's lights' visibility, the air's
+history); and the longest it waits for them (lt2 drawing none: let go, the
+compose's failure then said) */
+#define LT2_BAKE_HOLD_WHOLE_FRAMES 4u
+#define LT2_BAKE_HOLD_LIGHT_SECONDS 5.0
 /* the frames a hold waits for the level's structure in the scene (a
 lattice) before it lets go with none (a level of none, the menus' ring's;
 lt2's kernels still being made: its bake then begins as the level plays) */
@@ -353,6 +366,11 @@ static struct
 	uint64_t hold_began, hold_moved;
 	double hold_done;
 	uint64_t hold_dropped, hold_said, hold_asked;
+	/* (letting go: the hold's end decided, its answer held until lt2's light
+	is whole again (lt2_bake_hold_light); when it was last asked; since when
+	the light has been waited for (0 not)) */
+	int letting;
+	uint64_t letting_asked, light_waited;
 } bake;
 
 static uint32_t lamp_words[LT2_BAKE_LAMP_WORDS];
@@ -1869,7 +1887,10 @@ asks, so one not asked after for a quarter of a second has ended, whatever
 the loading screen; the frames of a hold are never shown) */
 int xgpu_vulkan_lt2_bake_holding(void)
 {
-	return bake.holding && bake.hold_asked && lt2_bake_now() - bake.hold_asked < 250000000ull;
+	/* (and only until the bake is whole: then every lane again, so that the
+	light is whole before the hold lets go, lt2_bake_hold_light) */
+	return bake.holding && bake.hold_asked && lt2_bake_now() - bake.hold_asked < 250000000ull &&
+		!xgpu_vulkan_lt2_bake_settled();
 }
 
 /* the share of the bake under way made (0 to 1; 1 whole, though it may not
@@ -1885,6 +1906,43 @@ static double lt2_bake_done(void)
 	return ((double)bake.pass * work + bake.next) / ((double)bake.samples * work);
 }
 
+/* whether lt2's light is whole again for a hold to let go: drawn whole
+LT2_BAKE_HOLD_WHOLE_FRAMES frames in a row since the last frame it left
+its lanes out of (none: at once), and lane H's reflection scales made for
+the bake shown, so that the level comes up with its light and its
+reflections' scales, not the sky over an empty world for a frame (a hold's
+frame, whose light lt2 left out: the game shows the frame it drew before
+asking) or a reflections' change a few frames in. Waited for at most
+LT2_BAKE_HOLD_LIGHT_SECONDS, said in the log (lt2 drawing nothing) */
+static int lt2_bake_hold_light(uint64_t now)
+{
+	if (xgpu_vulkan_lt2_whole_frames() >= LT2_BAKE_HOLD_WHOLE_FRAMES && !xgpu_vulkan_lt2_reflect_scale_pending())
+	{
+		bake.light_waited = 0;
+		return 1;
+	}
+	if (!bake.light_waited)
+		bake.light_waited = now;
+	if ((double)(now - bake.light_waited) * 1.0e-9 < LT2_BAKE_HOLD_LIGHT_SECONDS)
+		return 0;
+	host_logf(HOST_LOG_WARN, "vulkan: lt2 bake: the light not whole after %.0f s of letting the hold go (%u frames "
+		"drawn whole, the reflections' scales %s): let go", LT2_BAKE_HOLD_LIGHT_SECONDS,
+		xgpu_vulkan_lt2_whole_frames(), xgpu_vulkan_lt2_reflect_scale_pending() ? "still being made" : "made");
+	bake.light_waited = 0;
+	return 1;
+}
+
+/* the hold's answer while it lets go (lt2_bake_hold_light): held, the bake's
+progress (no kind: a BSP switched to waits on, lt2_bake_hold.c) */
+static uint32_t lt2_bake_hold_letting(uint64_t now)
+{
+	double done = lt2_bake_done();
+
+	bake.letting = 1;
+	bake.letting_asked = now;
+	return XGPU_STREAM_BAKE_HOLD_HELD | (uint32_t)((done < 1.0 ? done : 1.0) * 1000.0);
+}
+
 uint32_t xgpu_vulkan_lt2_bake_hold(int screen)
 {
 	uint64_t now;
@@ -1894,6 +1952,22 @@ uint32_t xgpu_vulkan_lt2_bake_hold(int screen)
 	lt2_bake_settings();
 	if (!(bake.hold_most > 0.0f))
 		return 0u;
+	now = lt2_bake_now();
+	/* (no wait for the light while the bake is not whole, nor letting go:
+	lt2_bake_hold_light's wait from when it is) */
+	if (!xgpu_vulkan_lt2_bake_settled() && !bake.letting)
+		bake.light_waited = 0;
+	/* (letting go, decided below: held until lt2's light is whole again;
+	one not asked after for a quarter of a second is over) */
+	if (bake.letting && now - bake.letting_asked > 250000000ull)
+		bake.letting = 0;
+	if (bake.letting)
+	{
+		if (!lt2_bake_hold_light(now))
+			return lt2_bake_hold_letting(now);
+		bake.letting = 0;
+		return 0u;
+	}
 	/* (no lattice drawn yet: the level's structure may come into the scene
 	a frame or two after its first picture; none in LT2_BAKE_HOLD_SCENE_FRAMES
 	(lt2 off, no ray queries, its kernels not made yet, a level of no
@@ -1918,25 +1992,29 @@ uint32_t xgpu_vulkan_lt2_bake_hold(int screen)
 	if (xgpu_vulkan_lt2_bake_settled() && !bake.differ && bake.steady >= LT2_BAKE_STEADY_SECONDS &&
 		!bake.save_pending && lt2_bake_writer_free())
 	{
+		int light = lt2_bake_hold_light(now);
+
 		if (bake.holding && screen)
-			host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: settled after %.1f s of the loading screen: let go",
-				(double)(lt2_bake_now() - bake.hold_began) * 1.0e-9);
+			host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: settled after %.1f s of the loading screen: let go%s",
+				(double)(now - bake.hold_began) * 1.0e-9, light ? "" : " once lt2's light is whole again");
 		if (screen)
 			bake.holding = 0;
 		bake.hold_scene_waits = 0;
-		return 0u;
+		return light ? 0u : lt2_bake_hold_letting(now);
 	}
 	/* (what kind of wait: whole, its steady second left (its file read);
 	or a bake made from nothing, past the lattice's first second (no file
 	of its key once its lights came in): a hold of seconds) */
-	kind = bake.state == LT2_BAKE_WHOLE && !bake.list_mode && !bake.loading && !bake.save_pending ?
-		XGPU_STREAM_BAKE_HOLD_WHOLE : (bake.state == LT2_BAKE_STARTING || bake.state == LT2_BAKE_BAKING) &&
-		!bake.list_mode && !bake.loading && bake.waited >= LT2_BAKE_STEADY_SECONDS ? XGPU_STREAM_BAKE_HOLD_FRESH : 0u;
+	/* (whole only once lt2's light is too: a BSP switched to ends its wait
+	then, lt2_bake_hold.c) */
+	kind = bake.state == LT2_BAKE_WHOLE && !bake.list_mode && !bake.loading && !bake.save_pending &&
+		lt2_bake_hold_light(now) ? XGPU_STREAM_BAKE_HOLD_WHOLE : (bake.state == LT2_BAKE_STARTING ||
+		bake.state == LT2_BAKE_BAKING) && !bake.list_mode && !bake.loading && bake.waited >= LT2_BAKE_STEADY_SECONDS ?
+		XGPU_STREAM_BAKE_HOLD_FRESH : 0u;
 	done = lt2_bake_done();
 	/* (asked with no loading screen up: what it is, no hold counted) */
 	if (!screen)
 		return XGPU_STREAM_BAKE_HOLD_HELD | kind | (uint32_t)(done * 1000.0);
-	now = lt2_bake_now();
 	/* (a hold not asked after since it was let go of by the game (a BSP
 	switched to, whole before settled): a new one) */
 	if (bake.holding && now - bake.hold_asked > 250000000ull)
@@ -1965,7 +2043,7 @@ uint32_t xgpu_vulkan_lt2_bake_hold(int screen)
 		bake.hold_dropped = bake.made;
 		bake.holding = 0;
 		bake.hold_scene_waits = 0;
-		return 0u;
+		return lt2_bake_hold_light(now) ? 0u : lt2_bake_hold_letting(now);
 	}
 	/* (the seconds left at the pace so far, once it is known) */
 	left = done > 0.02 && done < 1.0 ? elapsed * (1.0 - done) / done : 0.0;

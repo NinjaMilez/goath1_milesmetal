@@ -80,6 +80,9 @@ static struct
 	struct xgpu_vulkan_image *cubes[LT2_SCALE_MATERIALS];
 	uint32_t cube_material[LT2_SCALE_MATERIALS];
 	uint32_t cube_count, cube_next, missing;
+	/* lt2's whole frame the lane last ran in (xgpu_vulkan_lt2_drawn_frames;
+	0 none) */
+	uint64_t frame;
 } scale;
 
 /* the trace's (xgpu_vulkan_lt2_reflect.c): the buffer in its slot, the
@@ -279,6 +282,7 @@ void xgpu_vulkan_lt2_reflect_scale_frame(struct xgpu_vulkan_lt2_frame *frame)
 	uint32_t groups[3];
 	int written[2], k;
 
+	scale.frame = xgpu_vulkan_lt2_drawn_frames();
 	if (!scale_buffer(frame))
 		return;
 	written[0] = LT2_WRITES_BUFFER(LT2_SCALE_BUFFER);
@@ -352,6 +356,17 @@ void xgpu_vulkan_lt2_reflect_scale_frame(struct xgpu_vulkan_lt2_frame *frame)
 		scale.state = SCALE_IDLE;
 		return;
 	}
+}
+
+/* (the bake's hold lets go once they are made, xgpu_vulkan_lt2_bake.c's
+lt2_bake_hold_light: the level comes up with its reflections' scales, not
+1 and then theirs a few frames in) */
+int xgpu_vulkan_lt2_reflect_scale_pending(void)
+{
+	if (!scale.frame || scale.frame != xgpu_vulkan_lt2_drawn_frames() || !xgpu_vulkan_lt2_bake_ready())
+		return 0;
+	return scale.state != SCALE_IDLE || xgpu_vulkan_lt2_bake_serial() != scale.done ||
+		xgpu_vulkan_lt_kernels_generation() != scale.kernels_done || scale_stamp() != scale.stamp_done;
 }
 
 void xgpu_vulkan_lt2_reflect_scale_prepare(void);

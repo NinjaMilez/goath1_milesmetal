@@ -15,7 +15,9 @@ from its file then, the loading screen stays up until the bake is whole:
   lighting is drawn); while it says so, the screen stays and the game goes
   on drawing its frames, which the host draws and does not show, the bake
   taking most of their GPU time; then the screen is given back as before,
-  a frame later than with the lighting off;
+  once the renderer has drawn the light whole again for a few frames (the
+  frame given back is the one drawn before the question, and a frame of the
+  hold has no light: xgpu_vulkan_lt2_bake.c's lt2_bake_hold_light);
 - in a game of this machine alone (or a film's playback) the game's clock
   does not run meanwhile, from the level's first tick (its scripts' start,
   which may place lights or switch its BSP, run first) (lt2_bake_hold_seconds: no tick, no script, no AI;
