@@ -422,9 +422,18 @@ enum
 	thousandths in its low 10 bits, and its seconds left (0 not known yet)
 	from XGPU_STREAM_BAKE_HOLD_SECONDS_SHIFT; 0 none */
 	XGPU_STREAM_BAKE_HOLD,
+	/* synchronous: BAKE_HOLD's question asked with no loading screen up
+	(a BSP switched to mid-level: port/linux/game/lt2_bake_hold.c), its
+	reply the same; the renderer counts no hold of it, and draws its lanes */
+	XGPU_STREAM_BAKE_ASK,
 	XGPU_STREAM_RECORD_TYPES,
 };
+/* (BAKE_HOLD's reply: the bake not settled; and of it, whole (made, or its
+file read: only its steady second left), or made from nothing (no file of
+its key: a hold of seconds)) */
 #define XGPU_STREAM_BAKE_HOLD_HELD 0x80000000u
+#define XGPU_STREAM_BAKE_HOLD_WHOLE 0x40000000u
+#define XGPU_STREAM_BAKE_HOLD_FRESH 0x20000000u
 #define XGPU_STREAM_BAKE_HOLD_SECONDS_SHIFT 10
 /* the pieces: the words, the ten digits, "OF", and the line under it */
 enum

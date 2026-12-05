@@ -435,7 +435,7 @@ sky), no boxes baked again, no file being read */
 int xgpu_vulkan_lt2_bake_settled(void);
 /* the loading screen's hold for the bake (xgpu_vulkan_lt2_bake.c's header):
 the XGPU_STREAM_BAKE_HOLD reply, 0 where none is wanted */
-uint32_t xgpu_vulkan_lt2_bake_hold(void);
+uint32_t xgpu_vulkan_lt2_bake_hold(int screen);
 /* whether the loading screen holds for the bake now (its frames unseen):
 lt2's frame draws only what the bake reads */
 int xgpu_vulkan_lt2_bake_holding(void);

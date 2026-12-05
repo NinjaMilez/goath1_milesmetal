@@ -556,6 +556,8 @@ machine alone); whether it holds */
 int lt2_bake_hold_frame(void);
 float lt2_bake_hold_seconds(float seconds);
 int lt2_bake_hold_active(void);
+/* (scenario.c: a BSP switched to mid-level, which waits for its bake) */
+void lt2_bake_hold_bsp_switched(void);
 void server_mode_start(void);
 void server_mode_pace_frame(void);
 void server_mode_pace_frame_receiving(int (*receive)(long milliseconds));

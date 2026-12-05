@@ -1857,11 +1857,11 @@ static double lt2_bake_done(void)
 	return ((double)bake.pass * work + bake.next) / ((double)bake.samples * work);
 }
 
-uint32_t xgpu_vulkan_lt2_bake_hold(void)
+uint32_t xgpu_vulkan_lt2_bake_hold(int screen)
 {
 	uint64_t now;
 	double done, elapsed, left;
-	uint32_t permille, seconds;
+	uint32_t permille, seconds, kind;
 
 	lt2_bake_settings();
 	if (!(bake.hold_most > 0.0f))
@@ -1874,7 +1874,7 @@ uint32_t xgpu_vulkan_lt2_bake_hold(void)
 	{
 		if (++bake.hold_scene_waits <= LT2_BAKE_HOLD_SCENE_FRAMES)
 			return XGPU_STREAM_BAKE_HOLD_HELD;
-		if (bake.holding)
+		if (bake.holding && screen)
 			host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: no structure to bake in %d frames: the loading screen let go",
 				LT2_BAKE_HOLD_SCENE_FRAMES);
 		bake.hold_scene_waits = 0;
@@ -1890,16 +1890,30 @@ uint32_t xgpu_vulkan_lt2_bake_hold(void)
 	if (xgpu_vulkan_lt2_bake_settled() && !bake.differ && bake.steady >= LT2_BAKE_STEADY_SECONDS &&
 		!bake.save_pending && lt2_bake_writer_free())
 	{
-		if (bake.holding)
+		if (bake.holding && screen)
 			host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: settled after %.1f s of the loading screen: let go",
 				(double)(lt2_bake_now() - bake.hold_began) * 1.0e-9);
-		bake.holding = 0;
+		if (screen)
+			bake.holding = 0;
 		bake.hold_scene_waits = 0;
 		return 0u;
 	}
-	now = lt2_bake_now();
-	bake.hold_asked = now;
+	/* (what kind of wait: whole, its steady second left (its file read);
+	or a bake made from nothing, past the lattice's first second (no file
+	of its key once its lights came in): a hold of seconds) */
+	kind = bake.state == LT2_BAKE_WHOLE && !bake.list_mode && !bake.loading && !bake.save_pending ?
+		XGPU_STREAM_BAKE_HOLD_WHOLE : (bake.state == LT2_BAKE_STARTING || bake.state == LT2_BAKE_BAKING) &&
+		!bake.list_mode && !bake.loading && bake.waited >= LT2_BAKE_STEADY_SECONDS ? XGPU_STREAM_BAKE_HOLD_FRESH : 0u;
 	done = lt2_bake_done();
+	/* (asked with no loading screen up: what it is, no hold counted) */
+	if (!screen)
+		return XGPU_STREAM_BAKE_HOLD_HELD | kind | (uint32_t)(done * 1000.0);
+	now = lt2_bake_now();
+	/* (a hold not asked after since it was let go of by the game (a BSP
+	switched to, whole before settled): a new one) */
+	if (bake.holding && now - bake.hold_asked > 250000000ull)
+		bake.holding = 0;
+	bake.hold_asked = now;
 	if (!bake.holding)
 	{
 		bake.holding = 1;
@@ -1937,7 +1951,7 @@ uint32_t xgpu_vulkan_lt2_bake_hold(void)
 	}
 	permille = (uint32_t)(done * 1000.0);
 	seconds = left < 65535.0 ? (uint32_t)(left + 0.5) : 65535u;
-	return XGPU_STREAM_BAKE_HOLD_HELD | (permille > 1000u ? 1000u : permille) |
+	return XGPU_STREAM_BAKE_HOLD_HELD | kind | (permille > 1000u ? 1000u : permille) |
 		(seconds << XGPU_STREAM_BAKE_HOLD_SECONDS_SHIFT);
 }
 

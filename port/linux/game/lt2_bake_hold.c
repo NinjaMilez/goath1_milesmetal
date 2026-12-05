@@ -17,7 +17,8 @@ from its file then, the loading screen stays up until the bake is whole:
   taking most of their GPU time; then the screen is given back as before,
   a frame later than with the lighting off;
 - in a game of this machine alone (or a film's playback) the game's clock
-  does not run meanwhile (lt2_bake_hold_seconds: no tick, no script, no AI;
+  does not run meanwhile, from the level's first tick (its scripts' start,
+  which may place lights or switch its BSP, run first) (lt2_bake_hold_seconds: no tick, no script, no AI;
   the players' controls read no time): the first tick after the hold is the
   one that came next, so a demo and the determinism gates play the same
   ticks as a run whose bake was read from its file;
@@ -32,6 +33,14 @@ from its file then, the loading screen stays up until the bake is whole:
   seconds (300) or 20 s with no progress, and says so, the bake then going
   on as the level plays.
 
+A BSP switched to mid-level (scenario.c's scenario_switch_structure_bsp,
+a load zone: no loading screen of its own) waits the same way, with the
+same clock rules (lt2_bake_hold_bsp_switched): from its third picture the
+renderer is asked (with no screen: BAKE_ASK); a bake read from its file
+is waited for with the last picture up (a moment), one made from nothing
+(or a wait past LT2_BAKE_HOLD_SWITCH_SECONDS) puts the loading screen up
+with its line, until the bake is whole.
+
 None where nothing is drawn or the lighting is off, no ray queries, the
 bake read from its file (the renderer says no hold), a dedicated server,
 or runs whose frames run fixed times (debug.frame_time, debug.fixed_step:
@@ -42,19 +51,37 @@ play, as before).
 #include "cseries.h"
 #include "game/game.h"
 #include "main/main.h"
+#include "scenario/scenario.h"
+
+#include <stdio.h>
 
 /* the platform layer's (port/linux/src/sdl_platform.c, xgpu_backend.h,
 port_config.h) */
 int halo_loading_map_shown(void);
 void halo_loading_bake(float progress, unsigned long seconds_left);
 void halo_loading_bake_end(void);
-int xgpu_backend_lt2_bake_hold(float *progress, unsigned long *seconds_left);
+int xgpu_backend_lt2_bake_hold(int screen, float *progress, unsigned long *seconds_left);
+/* (xgpu_backend.h's) */
+#define XGPU_BAKE_WAIT 1
+#define XGPU_BAKE_WHOLE 2
+#define XGPU_BAKE_FRESH 4
 double config_real(const char *name);
 void platform_log(const char *format, ...);
 int halo_server_mode(void);
+void halo_loading_screen_begin(int follow_progress);
+void halo_loading_screen_progress(float progress, char const *caption);
+void halo_loading_screen_end(void);
 int lt_lights_pass_on(void);
 int halo_fixed_step(void);
 unsigned long long SDL_GetTicksNS(void);
+
+/* (the pictures after a BSP switch before the renderer is asked: its
+structure comes into the scene a frame or two after; and how long it waits
+with the last picture up before the loading screen comes up) */
+#define LT2_BAKE_HOLD_SWITCH_FRAMES 3
+#define LT2_BAKE_HOLD_SWITCH_SECONDS 1.5
+/* (the tick the clock stops at, at the latest: the first runs) */
+#define LT2_BAKE_HOLD_FIRST_TICK 1
 
 static struct
 {
@@ -62,6 +89,10 @@ static struct
 	boolean decided, held;
 	unsigned long long began;
 	short connection;
+	/* (a BSP switched to mid-level: waited for; its pictures since; the
+	loading screen up for it) */
+	boolean switched, switch_screen;
+	int switch_frames;
 } lt2_bake_hold;
 
 /* whether this frame's picture may hold the screen: a level's load (not
@@ -88,11 +119,100 @@ int lt2_bake_hold_deferring(
 	return lt2_bake_hold.held || !lt2_bake_hold.decided;
 }
 
+/* whether a BSP switched to mid-level may wait for its bake */
+static boolean lt2_bake_hold_switch_possible(
+	void)
+{
+	static int fixed = -1;
+
+	if (fixed < 0)
+		fixed = config_real("debug.frame_time") > 0.0 || halo_fixed_step();
+	return !fixed && !halo_server_mode() && !halo_loading_map_shown() && lt_lights_pass_on() &&
+		!main_menu_is_loaded() && game_in_progress();
+}
+
+void lt2_bake_hold_bsp_switched(
+	void)
+{
+	if (!lt2_bake_hold_switch_possible())
+		return;
+	lt2_bake_hold.switched = TRUE;
+	lt2_bake_hold.switch_screen = FALSE;
+	lt2_bake_hold.switch_frames = 0;
+	lt2_bake_hold.began = SDL_GetTicksNS();
+	lt2_bake_hold.connection = game_connection();
+}
+
+static void lt2_bake_hold_switch_end(
+	char const *why)
+{
+	if (lt2_bake_hold.switch_screen)
+	{
+		halo_loading_screen_progress(1.0f, NULL);
+		halo_loading_screen_end();
+	}
+	platform_log("lt2 bake hold: a BSP switched to (%d): its bake %s after %.1f s%s, at tick %ld",
+		global_structure_bsp_index, why, (double)(SDL_GetTicksNS() - lt2_bake_hold.began) * 1.0e-9,
+		lt2_bake_hold.switch_screen ? " of the loading screen" : "", game_time_get());
+	lt2_bake_hold.switched = lt2_bake_hold.switch_screen = FALSE;
+}
+
+/* a picture drawn while a BSP switched to waits for its bake */
+static void lt2_bake_hold_switch_frame(
+	void)
+{
+	float progress;
+	unsigned long seconds_left;
+	int wait;
+
+	if (!lt2_bake_hold_switch_possible())
+	{
+		lt2_bake_hold_switch_end("not waited for");
+		return;
+	}
+	if (++lt2_bake_hold.switch_frames < LT2_BAKE_HOLD_SWITCH_FRAMES)
+		return;
+	wait = xgpu_backend_lt2_bake_hold(lt2_bake_hold.switch_screen, &progress, &seconds_left);
+	if (!wait || (wait & XGPU_BAKE_WHOLE))
+	{
+		lt2_bake_hold_switch_end(wait ? "whole (made, or read from its file)" : "settled");
+		return;
+	}
+	if (!lt2_bake_hold.switch_screen && ((wait & XGPU_BAKE_FRESH) ||
+		(double)(SDL_GetTicksNS() - lt2_bake_hold.began) * 1.0e-9 > LT2_BAKE_HOLD_SWITCH_SECONDS))
+	{
+		lt2_bake_hold.switch_screen = TRUE;
+		halo_loading_screen_begin(TRUE);
+		platform_log("lt2 bake hold: a BSP switched to (%d) has no bake: the loading screen held for it at tick %ld "
+			"(%s)", global_structure_bsp_index, game_time_get(), lt2_bake_hold.connection == _game_connection_local ||
+			lt2_bake_hold.connection == _game_connection_film_playback ? "the game's clock stopped meanwhile" :
+			"a network game: its clock runs on");
+	}
+	if (lt2_bake_hold.switch_screen)
+	{
+		char caption[96];
+		int percent = (int)(progress * 100.0f);
+
+		percent = percent < 0 ? 0 : percent > 100 ? 100 : percent;
+		if (seconds_left > 0)
+			snprintf(caption, sizeof(caption), "BAKING LIGHT %d%%, ABOUT %lu SECONDS LEFT", percent, seconds_left);
+		else
+			snprintf(caption, sizeof(caption), "BAKING LIGHT %d%%", percent);
+		halo_loading_screen_progress(progress < 0.99f ? progress : 0.99f, caption);
+	}
+}
+
 int lt2_bake_hold_frame(
 	void)
 {
 	float progress;
 	unsigned long seconds_left;
+
+	if (lt2_bake_hold.switched)
+	{
+		lt2_bake_hold_switch_frame();
+		return FALSE;
+	}
 
 	/* (the map's screen gone meanwhile: a new load, the game left) */
 	if (!lt2_bake_hold_possible())
@@ -101,7 +221,7 @@ int lt2_bake_hold_frame(
 		return FALSE;
 	}
 	lt2_bake_hold.decided = TRUE;
-	if (xgpu_backend_lt2_bake_hold(&progress, &seconds_left))
+	if (xgpu_backend_lt2_bake_hold(TRUE, &progress, &seconds_left))
 	{
 		if (!lt2_bake_hold.held)
 		{
@@ -129,8 +249,12 @@ int lt2_bake_hold_frame(
 float lt2_bake_hold_seconds(
 	float seconds)
 {
-	if (lt2_bake_hold.held && (game_connection() == _game_connection_local ||
-		game_connection() == _game_connection_film_playback))
+	/* (from the level's first tick on: a campaign level's first tick runs
+	its scripts' start, which may place lights and switch its BSP, and the
+	bake is the level's as it plays; a multiplayer map's first picture comes
+	at its third) */
+	if ((lt2_bake_hold.held || lt2_bake_hold.switched) && game_time_get() >= LT2_BAKE_HOLD_FIRST_TICK &&
+		(game_connection() == _game_connection_local || game_connection() == _game_connection_film_playback))
 	{
 		return 0.0f;
 	}
@@ -140,5 +264,5 @@ float lt2_bake_hold_seconds(
 int lt2_bake_hold_active(
 	void)
 {
-	return lt2_bake_hold.held;
+	return lt2_bake_hold.held || lt2_bake_hold.switched;
 }

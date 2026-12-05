@@ -8408,10 +8408,10 @@ static void stream_lt_effects(void *context, const struct xgpu_stream_lt_effects
 }
 
 /* the loading screen's hold for lt2's bake (xgpu_vulkan_lt2_bake.c) */
-static uint32_t stream_bake_hold(void *context)
+static uint32_t stream_bake_hold(void *context, int screen)
 {
 	(void)context;
-	return xgpu_vulkan_lt2_bake_hold();
+	return xgpu_vulkan_lt2_bake_hold(screen);
 }
 
 static void stream_present(void *context, uint32_t back_buffer)

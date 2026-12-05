@@ -415,6 +415,7 @@ static const uint32_t record_minimum[XGPU_STREAM_RECORD_TYPES] =
 	[XGPU_STREAM_LOADING_CAPTION] = sizeof(struct xgpu_stream_value),
 	[XGPU_STREAM_LOADING_GLYPH] = sizeof(struct xgpu_stream_value),
 	[XGPU_STREAM_BAKE_HOLD] = sizeof(struct xgpu_stream_reply_record),
+	[XGPU_STREAM_BAKE_ASK] = sizeof(struct xgpu_stream_reply_record),
 	[XGPU_STREAM_SKIP] = sizeof(struct xgpu_stream_record),
 	[XGPU_STREAM_INITIALIZE] = sizeof(struct xgpu_stream_reply_record),
 	[XGPU_STREAM_INVALIDATE] = sizeof(struct xgpu_stream_record),
@@ -906,8 +907,9 @@ static int decode_record(struct host_render_decoder *decoder, const unsigned cha
 		break;
 	}
 	case XGPU_STREAM_BAKE_HOLD:
+	case XGPU_STREAM_BAKE_ASK:
 	{
-		uint32_t hold = backend->bake_hold ? backend->bake_hold(context) : 0u;
+		uint32_t hold = backend->bake_hold ? backend->bake_hold(context, type == XGPU_STREAM_BAKE_HOLD) : 0u;
 
 		answer(((const struct xgpu_stream_reply_record *)start)->reply, &hold, sizeof(hold));
 		break;
