@@ -4642,6 +4642,10 @@ void platform_pump_events(void)
 				{
 					ui_pointer.right_clicks++;
 				}
+				else if (event.button.down && event.button.button == SDL_BUTTON_MIDDLE)
+				{
+					ui_pointer.middle_clicks++;
+				}
 				/* (the Back button: the menus' B, held as long as it is, as
 				Escape's; let go of, or the menus closing, it lets B go) */
 				else if (platform_mouse_button_backs(event.button.button))
@@ -5081,6 +5085,7 @@ BOOL platform_ui_pointer_read(struct platform_ui_pointer *pointer)
 	ui_pointer.moved = FALSE;
 	ui_pointer.left_clicks = 0;
 	ui_pointer.right_clicks = 0;
+	ui_pointer.middle_clicks = 0;
 	ui_pointer.wheel_steps = 0;
 	pthread_mutex_unlock(&input_lock);
 	/* (a scripted run of the menus, debug.test_input = "menu:...", takes its
@@ -5091,18 +5096,34 @@ BOOL platform_ui_pointer_read(struct platform_ui_pointer *pointer)
 		platform_test_menu_click;
 		and its own mouse's wheel, the others' events left out:
 		test_menu_mouse_ignored) */
+		static float placed_x = -1.0f, placed_y = -1.0f;
 		float x, y;
 		int width, height;
 		int wheel_steps = pointer->wheel_steps;
+		/* (and its middle clicks, "mouse:2": where it last clicked or
+		pointed) */
+		int middle_clicks = pointer->middle_clicks;
 		int clicked = active ? platform_test_menu_click(&x, &y) : 0;
 
-		if (!active || (!clicked && !wheel_steps))
+		if (!active || (!clicked && !wheel_steps && !middle_clicks))
 			return FALSE;
 		memset(pointer, 0, sizeof(*pointer));
 		pointer->wheel_steps = wheel_steps;
-		if (!clicked)
-			return TRUE;
+		pointer->middle_clicks = middle_clicks;
 		SDL_GetWindowSize(platform_window, &width, &height);
+		/* (its wheel where its last click or move left the pointer, as a
+		mouse's: not at the window's corner) */
+		if (!clicked)
+		{
+			if (placed_x >= 0.0f)
+			{
+				pointer->x = placed_x * width;
+				pointer->y = placed_y * height;
+			}
+			return TRUE;
+		}
+		placed_x = x;
+		placed_y = y;
 		pointer->x = pointer->click_x = x * width;
 		pointer->y = pointer->click_y = y * height;
 		pointer->moved = TRUE;

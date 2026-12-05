@@ -234,6 +234,9 @@ struct platform_ui_pointer
 	/* the mouse's left button is held (a slider dragged); never the
 	touchscreen's, whose drags scroll */
 	BOOL left_held;
+	/* the mouse's middle button's presses since the last read (a table's
+	autoscroll: menu_screen_tall.inc) */
+	int middle_clicks;
 	/* the touchscreen's: a finger is down and went sideways first, x and y
 	where it is now (when no tap moved the pointer): a slider it went down
 	on follows it */

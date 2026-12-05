@@ -3,12 +3,14 @@ GOAT_STATE_REASON.C (test)
 
 A greyed-out GOAT Settings row's reason (goat_settings.inc): a term of the
 game's state gives what it needs, or with "!" what it cannot be with; a term
-of none (another row's value) gives none. The generated under_test.inc is
+of none (another row's value) gives none. A term of another row's value
+gives that row's label and the value's word (goat_value_reason). The generated under_test.inc is
 the rule's function.
 */
 
 #include "harness.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "under_test.inc"
@@ -44,6 +46,30 @@ static void none(void)
 	CHECK(!goat_state_reason("displays_extra", 14, 0), "a longer term gives displays' reason");
 }
 
+static char const *value_reason(char const *label, char const *word, int not)
+{
+	static char text[96];
+
+	goat_value_reason(label, word, not, text, sizeof(text));
+	return text;
+}
+
+/* a term of another row's value: that row's label and the value's word,
+true and false as ON and OFF, "!" as "Not with" */
+static void value(void)
+{
+	CHECK(!strcmp(value_reason("VSYNC", "ON", 0), "Only with VSYNC ON."), "VSYNC ON gives %s",
+		value_reason("VSYNC", "ON", 0));
+	CHECK(!strcmp(value_reason("VSYNC", "true", 0), "Only with VSYNC ON."), "vsync=true gives %s",
+		value_reason("VSYNC", "true", 0));
+	CHECK(!strcmp(value_reason("COLOR FILTER", "false", 1), "Not with COLOR FILTER OFF."), "!filter=false gives %s",
+		value_reason("COLOR FILTER", "false", 1));
+	CHECK(!strcmp(value_reason("VRR", "AUTO", 0), "Only with VRR AUTO."), "VRR AUTO gives %s",
+		value_reason("VRR", "AUTO", 0));
+	CHECK(!strcmp(value_reason("X", "trueish", 0), "Only with X trueish."), "a word starting true gives %s",
+		value_reason("X", "trueish", 0));
+}
+
 int main(int argc, char **argv)
 {
 	char const *name = argc > 1 ? argv[1] : "";
@@ -54,6 +80,8 @@ int main(int argc, char **argv)
 		without();
 	else if (!strcmp(name, "none"))
 		none();
+	else if (!strcmp(name, "value"))
+		value();
 	else
 		return 2;
 	return 0;
