@@ -2137,49 +2137,64 @@ int host_sdl_menu_cursor(unsigned int window, const void *png, unsigned int size
 for this window yet) */
 static int menu_cursor_height = -1;
 
-/* display.menu_cursor: the arrow's height in the menus' 480 lines (medium:
-54 pixels at 1080p), or 0 for the system's pointer; read again when a
-setting changes */
-static int menu_cursor_size(void)
+/* Custom Edition's cursor at its own size: the picture's height, in the 480
+lines, that draws its arrow as tall as Halo PC's (29.73 of its 32 texels,
+a texel to a line; the picture's arrow is 111 of its 116 pixels) */
+#define MENU_CURSOR_PC_LINES (29.73 * 116.0 / 111.0)
+/* the tallest cursor made, in pixels, whatever the scale */
+#define MENU_CURSOR_MOST_PIXELS 2048
+
+/* display.menu_cursor and display.menu_cursor_scale: the picture's height in
+the menus' 480 lines (Halo PC's size times the scale: 31.07, 70 pixels at
+1080p), or 0 for the system's pointer; read again when a setting changes.
+The sizes the setting had before the scale ("small", "large" and
+"extra_large", 18, 32 and 40 lines) keep their height while the scale is
+left at 1; "medium" (24 lines), the old default, is Halo PC's size now */
+static double menu_cursor_size(void)
 {
-	static const struct { const char *name; int lines; } sizes[] =
+	static const struct { const char *name; double lines; } sizes[] =
 	{
-		{ "off", 0 }, { "small", 18 }, { "medium", 24 }, { "large", 32 }, { "extra_large", 40 }
+		{ "small", 18.0 }, { "large", 32.0 }, { "extra_large", 40.0 }
 	};
 	static unsigned long read_at = (unsigned long)-1;
-	static int lines = 24;
+	static double lines = MENU_CURSOR_PC_LINES;
 
 	if (read_at != config_changes())
 	{
 		const char *name = config_string("display.menu_cursor");
+		double scale = config_real("display.menu_cursor_scale");
 		size_t index;
 
 		read_at = config_changes();
-		lines = 24;
+		lines = MENU_CURSOR_PC_LINES * (scale < 0.1 ? 0.1 : scale > 64.0 ? 64.0 : scale);
 		for (index = 0; index < sizeof(sizes) / sizeof(sizes[0]); index++)
-			if (!strcmp(name, sizes[index].name))
+			if (!strcmp(name, sizes[index].name) && scale == 1.0)
 				lines = sizes[index].lines;
+		if (!strcmp(name, "off"))
+			lines = 0.0;
 	}
 	return lines;
 }
 
 /* the cursor made for the window's size and display.menu_cursor, when one
-has changed: its height the part of the window the menus' 480 lines take
-(their 4:3 fits a window of another shape), in pixels. Off, the system's
-pointer again */
+has changed: its height a share of the window's lines (its height in
+pixels, whatever its width, as Halo PC's took the same share of any
+resolution's lines), in pixels, at most MENU_CURSOR_MOST_PIXELS. Off, the
+system's pointer again */
 static void menu_cursor_fit(void)
 {
-	int width = 0, height = 0, lines, cursor_height = 0, size = menu_cursor_size();
+	int width = 0, height = 0, cursor_height = 0;
+	double size = menu_cursor_size();
 
 	if (!platform_menu_cursor_size || !SDL_GetWindowSizeInPixels(platform_window, &width, &height) ||
 		width <= 0 || height <= 0)
 		return;
-	if (size)
+	if (size > 0.0)
 	{
-		lines = height < width * 3 / 4 ? height : width * 3 / 4;
-		cursor_height = lines * size / 480;
-		if (cursor_height < 16)
-			cursor_height = 16;
+		double pixels = (double)height * size / 480.0;
+
+		cursor_height = pixels < 8.0 ? 8 : pixels > MENU_CURSOR_MOST_PIXELS ? MENU_CURSOR_MOST_PIXELS :
+			(int)(pixels + 0.5);
 	}
 	if (cursor_height == menu_cursor_height)
 		return;
