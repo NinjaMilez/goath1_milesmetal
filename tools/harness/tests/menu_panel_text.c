@@ -69,6 +69,9 @@ int main(int argc, char **argv)
 		/* (a line too long still wrapped at its words, after a break too) */
 		lines = settings_text_wrap(L"aa\nbbb ccc", wrapped, NUMBEROF(wrapped), 0, 5);
 		CHECK(lines == 3 && !wcscmp(wrapped, L"aa\r\nbbb\r\nccc"), "wrapped as %d lines, \"%ls\"", lines, wrapped);
+		/* (the game's own \r\n one break, not two) */
+		lines = settings_text_wrap(L"aa\r\nbbb", wrapped, NUMBEROF(wrapped), 0, 5);
+		CHECK(lines == 2 && !wcscmp(wrapped, L"aa\r\nbbb"), "wrapped as %d lines, \"%ls\"", lines, wrapped);
 		/* (text with no break as it was) */
 		lines = settings_text_wrap(L"bbb ccc", wrapped, NUMBEROF(wrapped), 0, 5);
 		CHECK(lines == 2 && !wcscmp(wrapped, L"bbb\r\nccc"), "wrapped as %d lines, \"%ls\"", lines, wrapped);
@@ -78,8 +81,13 @@ int main(int argc, char **argv)
 	{
 		unsigned short text[] = { 'd', 'i', 'd', '.', '|', 'C', 0 };
 
-		tall_text_breaks(text);
+		unsigned short bound[] = { 'a', '|', 'b', 0 };
+
+		tall_text_breaks("did.|C", text);
 		CHECK(text[4] == '\n' && text[3] == '.' && text[5] == 'C', "the help's '|' not a line break");
+		/* (a binding's words, another player's name, keep their '|') */
+		tall_text_breaks("{lobby.card.name}", bound);
+		CHECK(bound[1] == '|', "a binding's '|' made a line break");
 		return 0;
 	}
 	return 2;

@@ -7638,7 +7638,8 @@ static boolean ui_widget_port_key_label_text(
 }
 
 /* a widget's left in its parent, as widget_instance_render_recursive
-places it */
+places it (port: not static, for the hand-written screens' tables:
+ui_widget.h) */
 short ui_widget_port_left_in_parent(
 	struct widget_instance *widget)
 {
@@ -9026,8 +9027,6 @@ boolean ui_widget_port_pointer_place(
 	return ui_widget_port_pointer_active;
 }
 
-/* the latest click on an item, once, if it was at most a quarter of a
-second ago (the press it made is being handled) */
 /* port: whether the middle button was pressed this frame, taken once (a
 table's autoscroll, menu_screen_tall.inc) */
 boolean ui_widget_port_take_middle(void)
@@ -9038,6 +9037,9 @@ boolean ui_widget_port_take_middle(void)
 	ui_widget_port_middle_taken = TRUE;
 	return TRUE;
 }
+
+/* the latest click on an item, once, if it was at most a quarter of a
+second ago (the press it made is being handled) */
 
 boolean ui_widget_port_take_click(
 	short *x,
@@ -9145,6 +9147,7 @@ static void ui_widgets_process_mouse(
 	keyboard_pointer(&pointer, pointer_active);
 	/* port: (ui_widget_port_pointer) */
 	ui_widget_port_pointer_active = pointer_active;
+	/* port: (the middle button's press, ui_widget_port_take_middle) */
 	if (pointer_active && pointer.middle_clicks)
 	{
 		ui_widget_port_middle_time = widget_globals.current_system_milliseconds;
@@ -10165,6 +10168,7 @@ void ui_widget_port_pointer_forget(
 	ui_mouse_focused_last = FALSE;
 	ui_mouse_hovered_last = FALSE;
 	ui_mouse_hover_pending = FALSE;
+	ui_mouse_hover_entered = NULL;
 }
 
 /* port: the screen of a tag's name opened alone (the others closed, a
@@ -10808,8 +10812,10 @@ static void widget_instance_process_one_event_recursive(
 		event->data.button.index <= _widget_event_dpad_right)
 	{
 		ui_mouse_focused_last = FALSE;
-		/* port: (ui_mouse_hovered_last) */
+		/* port: (ui_mouse_hovered_last; the pointer's next item sounds
+		again, ui_mouse_hover_entered) */
 		ui_mouse_hovered_last = FALSE;
+		ui_mouse_hover_entered = NULL;
 	}
 	/* port: (a fresh press: its held repeats counted again; ui_widget_port_dpad_wait) */
 	if (event->type == _event_type_button &&
@@ -11421,6 +11427,7 @@ void ui_widget_port_pointer_not_last(
 {
 	ui_mouse_focused_last = FALSE;
 	ui_mouse_hovered_last = FALSE;
+	ui_mouse_hover_entered = NULL;
 }
 
 /* port: whether no screen is open for any player (the return to the main

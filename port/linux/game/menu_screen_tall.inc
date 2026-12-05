@@ -2960,9 +2960,13 @@ static void tall_utf16(char const *utf8, unsigned short *text, long size)
 }
 
 /* a panel's heading's or text's paragraph marks ('|', as the settings'
-help has them) as line breaks, for the wrapping to keep */
-static void tall_text_breaks(unsigned short *text)
+help has them) as line breaks, for the wrapping to keep: only in the
+screen's own words (label, with no binding), never in what a binding gives,
+which can be another player's name or a map's */
+static void tall_text_breaks(char const *label, unsigned short *text)
 {
+	if (!label || strchr(label, 0x7B)) /* (a binding's opening brace) */
+		return;
 	for (; *text; text++)
 	{
 		if (*text == '|')
@@ -4169,8 +4173,10 @@ static void tall_thumb_frame(struct screen_tall *tall, struct menu_table_view co
 /* a table of scroll="pixel"'s control bar (a slider's, a choice's of
 numbers) pressed on the bar and held: its value follows the pointer along
 the bar, past its ends too, until the button is let go (its source's drag);
-a press anywhere else, or on the thumb, drags nothing */
-static void tall_slider_drag(struct screen_tall *tall, struct menu_table_view const *view)
+a press anywhere else, or on the thumb, drags nothing; nor while a pop-up
+is over the screen (on_top FALSE: the bar under it is not the player's to
+see) */
+static void tall_slider_drag(struct screen_tall *tall, struct menu_table_view const *view, boolean on_top)
 {
 	short x, y, slot, left, width, pick;
 	boolean held = FALSE;
@@ -4178,7 +4184,7 @@ static void tall_slider_drag(struct screen_tall *tall, struct menu_table_view co
 	boolean pressed = read && held && !tall->drag_was_held;
 
 	tall->drag_was_held = read && held;
-	if (!read || !held || tall->thumb_held)
+	if (!read || !held || tall->thumb_held || !on_top)
 	{
 		tall->drag_index = NONE;
 		return;
@@ -4440,7 +4446,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		tall_thumb_frame(tall, view);
 	}
 	if (tall->scrolls && tall->source->drag)
-		tall_slider_drag(tall, view);
+		tall_slider_drag(tall, view, ui_widget_port_active_screen(screen->local_player_index) == screen);
 	if (view->focus != NONE && view->focus >= 0 && view->focus < tall->row_count && tall->rows[view->focus].row)
 	{
 		tall->rows[view->focus].row->visible = TRUE;
@@ -4986,7 +4992,7 @@ static short tall_panel_spare(struct screen_tall *tall, short shown_panel)
 			continue;
 		}
 		tall_utf16(text, wide_text, NUMBEROF(wide_text));
-		tall_text_breaks(wide_text);
+		tall_text_breaks(block->label, wide_text);
 		width = tall_width(tall, line->widget);
 		/* (a <panel> of scale's text: its lines at that size, tall_panel_frame) */
 		scale = tall_panel_text_scale(tall, line);
@@ -5183,7 +5189,7 @@ static void tall_panel_frame(struct screen_tall *tall, struct screen_open *open)
 				tall->panel_scale = scale;
 				tall->panel_text_tag = line->widget->definition_tag_index;
 			}
-			tall_text_breaks(wide_text);
+			tall_text_breaks(block->label, wide_text);
 			pc_menu_text_wrap(line->widget, wide_text, width, lines);
 			lift = (short)(lift + line->spare);
 			break;
@@ -5798,7 +5804,7 @@ the d-pad the View key's cap stays the link's cue (tall_detail_key_frame),
 also under what a click on it opens */
 static boolean tall_pointer_keeps_cue(void const *widget, void const *detail, void const *bar)
 {
-	return widget != NULL && (widget == detail || widget == bar);
+	return widget != NULL && bar != NULL && (widget == detail || widget == bar);
 }
 
 /* <header detail-do>'s View key's cap, while the pointer does not have

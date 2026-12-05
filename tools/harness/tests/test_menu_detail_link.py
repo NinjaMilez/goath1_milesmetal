@@ -35,11 +35,11 @@ NEGATIVE_CONTROLS = {
     # the words staying blue while lit
     "lit-blue": ("lit ? TALL_DETAIL_LIT : TALL_DETAIL_BLUE;", "TALL_DETAIL_BLUE;", "colour"),
     # the link's own focus taking the cue to the chevron (P37: the cap gone under CHANGES)
-    "link-takes-cue": ("return widget != NULL && (widget == detail || widget == bar);", "return FALSE;", "cue"),
+    "link-takes-cue": ("return widget != NULL && bar != NULL && (widget == detail || widget == bar);", "return FALSE;", "cue"),
     # the link's bar taking it (the pointer's click reaches the bar's child, its passing either)
     "bar-takes-cue": ("(widget == detail || widget == bar)", "(widget == detail)", "cue"),
     # every widget the pointer focuses keeping the cue: rows too
-    "all-keep": ("return widget != NULL && (widget == detail || widget == bar);", "return TRUE;", "cue"),
+    "all-keep": ("return widget != NULL && bar != NULL && (widget == detail || widget == bar);", "return TRUE;", "cue"),
 }
 
 

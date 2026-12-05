@@ -704,7 +704,7 @@ static char const *const screen_binding_names[] =
 	"dlss.detail", "dlss.heading", "dlss.status", "dlss.credit", "dlss.license.empty", "dlss.can_accept",
 	"dlss.can_remove", "dlss.can_restart", "dlss.panel",
 	"data.detail", "data.heading", "data.status", "data.from", "data.folder", "data.opened", "data.add",
-	"goat.tab", "goat.title", "goat.help", "goat.changed", "goat.pending", "goat.empty", "goat.can_restart", "goat.can_pin",
+	"goat.tab", "goat.title", "goat.help", "goat.default", "goat.changed", "goat.pending", "goat.empty", "goat.can_restart", "goat.can_pin",
 	"goat.keep_text", "goat.keep_revert", "goat.keep_left",
 	"checkpoints.detail", "checkpoints.empty", "checkpoints.level", "checkpoints.chapter", "checkpoints.difficulty",
 	"checkpoints.when", "checkpoints.players", "checkpoints.kind", "checkpoints.unavailable", "checkpoints.available",
@@ -712,7 +712,7 @@ static char const *const screen_binding_names[] =
 	"checkpoints.play",
 	"licenses.detail", "licenses.heading", "licenses.kind", "licenses.about", "licenses.title", "licenses.empty",
 	"goat.edited", "goat.tab_edited",
-	"goat.pins", "goat.menu.wheel",
+	"goat.pins", "goat.vr", "goat.menu.wheel",
 };
 
 /* the row sources a table may name (menu_table.h), and their names */

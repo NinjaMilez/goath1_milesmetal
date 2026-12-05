@@ -472,8 +472,9 @@ static int button_read(struct reader *reader, XML_Char const **attributes, int p
 			action_check(reader, button->action);
 		if (!reader->failed && values[4])
 			button->width = number_read(reader, values[4], "a <button>'s width", 1, 640);
-		if (!reader->failed && attribute_value(names, values, "band"))
-			button->touch_width = number_read(reader, values[7], "a <button>'s touch-width", 1, 640);
+		if (!reader->failed && attribute_value(names, values, "touch-width"))
+			button->touch_width = number_read(reader, attribute_value(names, values, "touch-width"),
+				"a <button>'s touch-width", 1, 640);
 		shown_check(reader, button->condition, button->when);
 	}
 	return block;

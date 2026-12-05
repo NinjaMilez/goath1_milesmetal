@@ -60,6 +60,7 @@ static short goat_restart_pending(void);
 static boolean goat_restart_stay(short restart);
 static boolean goat_restart_value(char *value, unsigned long size);
 static boolean goat_restart_now(void);
+static boolean goat_restart_can(void);
 static void goat_pending_words(short count, short restart, char *value, unsigned long size);
 static boolean goat_notice_value(char const *name, char *value, unsigned long size);
 static void goat_notice_help_first(char *value, unsigned long size);
@@ -1185,6 +1186,9 @@ static struct
 {
 	boolean reset_waiting, stepped;
 	short reset_row;
+	/* (the row's setting: a row of another tab, or of the list rebuilt, at
+	that place takes no RESET) */
+	char reset_setting[96];
 } goat_hold;
 
 static boolean goat_x_held(void)
@@ -2069,7 +2073,8 @@ static void goat_hold_frame(void)
 		return;
 	goat_hold.reset_waiting = FALSE;
 	listed = goat_row_at(goat_hold.reset_row);
-	if (!goat_hold.stepped && goat_hold.reset_row == goat.chosen && listed && goat_row_edited(listed))
+	if (!goat_hold.stepped && goat_hold.reset_row == goat.chosen && listed && goat_row_edited(listed) &&
+		listed->row->setting && !strcmp(listed->row->setting, goat_hold.reset_setting))
 	{
 		settings_pending_remove(listed->row->setting);
 		ui_play_audio_feedback_sound(SOUND_CURSOR);
@@ -2272,6 +2277,13 @@ static int goat_heading_click(short index, int go)
 		return TRUE;
 	if (!goat_section_back(&goat.section, &goat.section_jump))
 		return FALSE;
+	/* (a number being typed let go of, as B lets it go: the page's rows
+	rebuilt, its place could be another slider's) */
+	if (goat.typing)
+	{
+		text_field_end(FALSE);
+		goat.typing = 0;
+	}
 	goat.refocus = TRUE;
 	platform_log("menus: GOAT settings: section page closed");
 	ui_play_audio_feedback_sound(SOUND_BACK);
@@ -2520,6 +2532,9 @@ static boolean goat_save(struct widget_instance *settings, struct event_record *
 		stays = goat_restart_stay(restart);
 		ui_play_audio_feedback_sound(SOUND_FORWARD);
 	}
+	/* (KEEP leaves only if nothing else keeps Settings up: a setting not
+	written still waiting, or the restart's notice, is not dropped unseen) */
+	goat_keep.leave = leaving && !stays;
 	return (goat_keep.count && goat_keep_open(settings, event, deleted)) || stays;
 }
 
@@ -2727,11 +2742,17 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			text_field_end(TRUE);
 			break;
 		case GOAT_TYPING_ROW:
+		{
+			/* (the row typed, read before text_field_end: its goat_typed
+			clears goat.typing) */
+			short typed = (short)(goat.typing - 1);
+
 			index = goat_action_index(row, goat.first, goat.chosen);
 			text_field_end(TRUE);
-			if (index == goat.typing - 1 || index < 0)
+			if (index == typed || index < 0)
 				return TRUE;
 			break;
+		}
 		default:
 			return TRUE;
 		}
@@ -2954,6 +2975,8 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			goat_hold.reset_waiting = TRUE;
 			goat_hold.stepped = FALSE;
 			goat_hold.reset_row = goat.chosen;
+			snprintf(goat_hold.reset_setting, sizeof(goat_hold.reset_setting), "%s",
+				listed->row->setting ? listed->row->setting : "");
 			return TRUE;
 		}
 		settings_pending_remove(listed->row->setting);
@@ -3165,7 +3188,7 @@ static short goat_restart_pending(void)
 Settings up, the band saying so (FALSE: none) */
 static boolean goat_restart_stay(short restart)
 {
-	char const *notice = goat_restart_notice(restart, pc_menu_restart_allowed() != 0);
+	char const *notice = goat_restart_notice(restart, goat_restart_can() != 0);
 
 	if (!notice)
 		return FALSE;
@@ -3175,11 +3198,24 @@ static boolean goat_restart_stay(short restart)
 	return TRUE;
 }
 
+/* whether RESTART NOW can start the game again: on Linux and Windows,
+whose update_relaunch does (macOS's and iOS's host does not, Android's has
+none), out of a game, and with no change waiting that the restart would
+drop */
+static boolean goat_restart_can(void)
+{
+#if !defined(HALO_ANDROID) && !defined(HALO_MACOS)
+	return pc_menu_restart_allowed() && settings_pending.count == 0;
+#else
+	return FALSE;
+#endif
+}
+
 /* goat.can_restart: RESTART NOW's, while a saved change waits for it and
 the game may start again */
 static boolean goat_restart_value(char *value, unsigned long size)
 {
-	if (goat_restart_owed && pc_menu_restart_allowed())
+	if (goat_restart_owed && goat_restart_can())
 		snprintf(value, size, "1");
 	return value[0] != 0;
 }
@@ -3188,9 +3224,9 @@ static boolean goat_restart_value(char *value, unsigned long size)
 only if it could not be, the band saying so */
 static boolean goat_restart_now(void)
 {
-	if (!goat_restart_owed || !pc_menu_restart_allowed())
+	if (!goat_restart_owed || !goat_restart_can())
 		return FALSE;
-#if !defined(HALO_ANDROID) && !defined(HALO_IOS)
+#if !defined(HALO_ANDROID) && !defined(HALO_MACOS)
 	{
 		int update_relaunch(void);
 		void report_session_handover(int leaving);
@@ -3326,7 +3362,9 @@ static void goat_help_lit(char *value, unsigned long size)
 	{
 		char const *next = value[index] == '*' ? strchr(value + index + 1, '*') : NULL;
 
-		if (next && value[index + 1] != ' ' && value[index + 1] != '*' && next[-1] != ' ')
+		/* (both marks' room, and a letter's, kept before the first) */
+		if (next && value[index + 1] != ' ' && value[index + 1] != '*' && next[-1] != ' ' &&
+			at + 7 < sizeof(lit))
 		{
 			unsigned long letter;
 
@@ -3341,6 +3379,14 @@ static void goat_help_lit(char *value, unsigned long size)
 		lit[at++] = value[index];
 	}
 	lit[at] = 0;
+	/* (cut to the value's size at a character's start, no mark cut in two) */
+	if (size && at >= size)
+	{
+		at = size - 1;
+		while (at > 0 && ((unsigned char)lit[at] & 0xC0) == 0x80)
+			at--;
+		lit[at] = 0;
+	}
 	snprintf(value, size, "%s", lit);
 }
 

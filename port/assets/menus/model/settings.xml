@@ -237,8 +237,8 @@
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
-		<row key="buffer_frames" kind="choice" setting="audio.buffer_frames" label="AUDIO BUFFER" crumb="AUDIO › SUBTITLES &amp; MORE" when="desktop+goat_menus">
-			<help>How much sound the device takes at a time. Smaller is heard sooner; larger rides out stalls that would cut the sound out.</help>
+		<row key="buffer_frames" kind="choice" setting="audio.buffer_frames" label="AUDIO BUFFER" crumb="AUDIO › SUBTITLES &amp; MORE" when="desktop+goat_menus" restart="true">
+			<help>How much sound the device takes at a time. Smaller is heard sooner; larger rides out stalls that would cut the sound out. From the next start.</help>
 			<note>Auto starts small and grows each time the sound runs dry.</note>
 			<choice shown="AUTO" value="0"/>
 			<choice shown="128 (3 MS)" value="128"/>
@@ -630,8 +630,8 @@
 			<choice shown="INSTANT LOADING" value="0"/>
 			<choice shown="DISK SPACE SAVER" value="730"/>
 		</row>
-		<row key="custom_edition" kind="choice" setting="game.custom_edition" label="CUSTOM EDITION MAPS" crumb="PROFILES › STORAGE" when="goat_menus">
-			<help>Loads Halo Custom Edition maps from the custom_maps folder, checked as the game's own are. The map lists show them as Custom Singleplayer and Custom Multiplayer.</help>
+		<row key="custom_edition" kind="choice" setting="game.custom_edition" label="CUSTOM EDITION MAPS" crumb="PROFILES › STORAGE" when="goat_menus" restart="true">
+			<help>Loads Halo Custom Edition maps from the custom_maps folder, checked as the game's own are. The map lists show them as Custom Singleplayer and Custom Multiplayer. From the next start.</help>
 			<note>Off refuses them.</note>
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>

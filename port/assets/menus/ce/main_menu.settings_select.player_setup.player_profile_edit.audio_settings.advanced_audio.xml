@@ -284,7 +284,7 @@
 		<string text="How wide stereo sounds from mods and custom maps are heard: left and right from either side, narrowing with distance. 0 makes each one point. The game's own sounds play as on the Xbox."/>
 		<string text="How sounds are converted to your speakers' rate. Xbox sounds as the Xbox did; Clean is clearer; Classic is brighter but harsher. Xbox and Classic cost a little less."/>
 		<string text="Shifts the pitch of sounds moving toward or away from you, as the Xbox did (a Banshee passing by).|Off keeps their pitch."/>
-		<string text="How much sound the device takes at a time. Smaller is heard sooner; larger rides out stalls that would cut the sound out.|Auto starts small and grows each time the sound runs dry."/>
+		<string text="How much sound the device takes at a time. Smaller is heard sooner; larger rides out stalls that would cut the sound out. From the next start.|Auto starts small and grows each time the sound runs dry."/>
 		<string text="The menus' clicks and beeps as you move, choose and go back. Off keeps them quiet; the game's own sounds play as set."/>
 		<string text="In-house 3D audio (a test) works out each area's echoes as it loads, so every room sounds right from the first second.|The load waits for it the first time: seconds on a fast processor, up to two minutes on a slow one. After that it is read from disk."/>
 		<string text="On 5.1 and 7.1, how the sounds around you are placed. Xbox plays them from the front and back pairs, as the Xbox did; Panned places each on every speaker around you, the center and sides too. Takes effect when the game restarts."/>

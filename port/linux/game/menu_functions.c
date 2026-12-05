@@ -3274,10 +3274,11 @@ static boolean settings_condition_term(struct widget_instance *list, char const 
 		return FALSE;
 #endif
 	}
-	/* (a Linux build, not Android's: input.playstation_kernel_driver's row) */
+	/* (a Linux build, not Android's, macOS's, iOS's or Windows's, whose guests
+	are compiled for Linux too: input.playstation_kernel_driver's row) */
 	if (!strcmp(name, "linux"))
 	{
-#if defined(__linux__) && !defined(HALO_ANDROID) && !defined(__ANDROID__)
+#if defined(__linux__) && !defined(HALO_ANDROID) && !defined(__ANDROID__) && !defined(HALO_MACOS) && !defined(HALO_WINDOWS)
 		return TRUE;
 #else
 		return FALSE;
@@ -3859,20 +3860,21 @@ static short settings_text_wrap(wchar_t const *text, wchar_t *wrapped, short siz
 	{
 		short word = 0, mark = length;
 
-		/* (a line break in the text: a line of its own begun) */
-		if (*text == '\n')
+		/* (a line break in the text, \n or the game's \r\n as one: a line
+		of its own begun) */
+		if (*text == '\n' || *text == '\r')
 		{
 			wrapped[length++] = '\r';
 			wrapped[length++] = '\n';
 			wrapped[length] = 0;
 			line_start = length;
 			lines++;
-			text++;
+			text += text[0] == '\r' && text[1] == '\n' ? 2 : 1;
 			continue;
 		}
 		while (text[word] == ' ')
 			word++;
-		while (text[word] && text[word] != ' ' && text[word] != '\n')
+		while (text[word] && text[word] != ' ' && text[word] != '\n' && text[word] != '\r')
 			word++;
 		/* (the rest of a word too wide for a line: the next word) */
 		word = settings_word_fit(text, word, font, width);
