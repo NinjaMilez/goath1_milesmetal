@@ -637,12 +637,32 @@ static void lt2d_air(struct xgpu_vulkan_lt2_frame *frame)
 	if (xgpu_vulkan_lt2_settings_fresh(&air_seen))
 	{
 		const char *given = getenv("HALO_LT2_AIR");
+		int on = !given || atoi(given) != 0;
 
+		/* (said as it changes: off, the transparents keep the game's
+		light and lane V's fog is Halo's own, unlit) */
+		if (lt2d.air_read && on != lt2d.air_on)
+			lt2d.air_said = 0;
 		lt2d.air_read = 1;
-		lt2d.air_on = !given || atoi(given) != 0;
+		lt2d.air_on = on;
 	}
 	if (!lt2d.air_on)
+	{
+		if (!lt2d.air_said)
+			host_logf(HOST_LOG_INFO, "vulkan: lt2: the light in the air off (HALO_LT2_AIR=0): the transparents keep "
+				"the game's light, the fog is unlit");
+		lt2d.air_said = 1;
+		/* (turned off while it is drawn, a live setting's: its image let
+		go of, so that the draws do not go on reading the last grid it
+		made where lane V's does not take its place (no fog: the image's
+		destroy unbinds it), and it starts whole again when turned on) */
+		if (lt2d.air)
+		{
+			xgpu_vulkan_lt2_image_free(lt2d.air);
+			lt2d.air = NULL;
+		}
 		return;
+	}
 	was = lt2d.air;
 	lt2d.air = xgpu_vulkan_lt2_image(lt2d.air, XGPU_VULKAN_FORMAT_RGBA32F, 2 * XGPU_LT_GRID_WIDTH, XGPU_LT_GRID_ROWS);
 	fresh = lt2d.air != was;
