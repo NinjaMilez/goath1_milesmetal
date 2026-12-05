@@ -1398,7 +1398,9 @@ static short model_detail_key(struct model const *model, long definition, short 
 	return (short)(detail + offset);
 }
 
-short world_rt_source_detail(long definition, long object_index)
+/* (an object's detail drawn at pixels on the screen, its own
+permutations) */
+static short world_rt_detail_at(long definition, long object_index, real pixels)
 {
 	struct model const *model = definition_model(definition);
 	struct object_datum *object = object_index != NONE ? object_try_and_get(object_index) : NULL;
@@ -1406,14 +1408,26 @@ short world_rt_source_detail(long definition, long object_index)
 
 	if (!model || !model->regions.address || !model->geometries.address)
 		return 0;
-	/* (an object at its size on the screen; a view model at 0, as
-	first_person_weapons.c draws it) */
-	model_detail_drawn(model, object_index != NONE ? render_objects_port_level_of_detail_pixels(object_index) : 0.0f,
-		&level, &rules);
+	model_detail_drawn(model, pixels, &level, &rules);
 	/* (its permutations its own, as render_model draws it) */
 	if (object && object->definition_index == definition)
 		choice = world_rt_permutation_index(definition, model, object);
 	return model_detail_key(model, definition, (short)(level + _world_rt_model_detail_levels * rules), choice);
+}
+
+short world_rt_source_detail(long definition, long object_index)
+{
+	/* (an object at its size on the screen; a view model at 0, as
+	first_person_weapons.c draws it) */
+	return world_rt_detail_at(definition, object_index,
+		object_index != NONE ? render_objects_port_level_of_detail_pixels(object_index) : 0.0f);
+}
+
+short world_rt_source_detail_most(long definition, long object_index)
+{
+	/* (as drawn filling any screen: the most detailed level, the rules
+	of the closest view) */
+	return world_rt_detail_at(definition, object_index, 1.0e9f);
 }
 
 short world_rt_source_details(long definition, short *details, short maximum)

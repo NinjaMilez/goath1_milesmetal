@@ -2451,9 +2451,20 @@ void world_rt_frame(unsigned long frame)
 		short node_count, node_index, permutation_count;
 		int fixture_lit;
 
-		/* (as drawn: at the detail it is drawn at, render_model's) */
+		/* (as drawn: at the detail it is drawn at, render_model's; but with
+		the ray-traced lighting an object of its still world (one the
+		lightmaps were made with, taken for the structure or placed, or one
+		that can never move) at its most detailed, whatever the view: the
+		world lt2's bake sees and its still set are not the camera's. As
+		drawn, a tree's level changed as the player turned or walked, its
+		mesh no longer the one held (xgpu_vulkan_rt.c's rt_held) and a
+		boulder's another in the set, and lt2 baked their boxes again over
+		and over as the level played: a30's first two minutes, 16 times) */
 		{
-			short code = world_rt.render_geometry ? world_rt_source_detail(object->definition, object->id) : 0;
+			short code = !world_rt.render_geometry ? 0 :
+				lt_lights_pass_on() && (structure || object->still || world_rt_source_placed(object->id)) ?
+				world_rt_source_detail_most(object->definition, object->id) :
+				world_rt_source_detail(object->definition, object->id);
 
 			definition = world_rt_definition(object->definition, code);
 			/* (said: an object of its own permutations' mesh, how it went in;
