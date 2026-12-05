@@ -55,6 +55,7 @@ int world_proxies_source_lightmapped(long id);
 int dynamic_lights_fixture_lit(long id);
 
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -971,6 +972,64 @@ unsigned long world_rt_material_of(void const *shader, short permutation)
 unsigned long world_rt_material_of_model(void const *shader, short permutation)
 {
 	return world_rt_material_find(shader, permutation, 1);
+}
+
+/* a draw's shader (its definition's address) as its tag's index (NONE
+none), which a map's preparation's record keeps (d3d8_device.c's
+draw_inputs: an address is not the same in another run). Each one found
+kept by its address (a table probed from the address's slot), and checked
+again as it is taken: one an earlier map left is found again in its
+place. Every model's draw names its shader, whatever the setting: a search
+of the tags only the first time */
+#define WORLD_RT_SHADERS_FOUND 2048
+#define WORLD_RT_SHADERS_PROBED 16
+
+long world_rt_material_shader(void const *shader)
+{
+	static struct
+	{
+		void const *shader;
+		long tag;
+	} found[WORLD_RT_SHADERS_FOUND];
+	unsigned long home, slot, step, free_slot = WORLD_RT_SHADERS_FOUND;
+
+	if (!shader)
+		return -1;
+	home = (unsigned long)(((uintptr_t)shader >> 4) * 2654435761u) % WORLD_RT_SHADERS_FOUND;
+	for (step = 0; step < WORLD_RT_SHADERS_PROBED; step++)
+	{
+		slot = (home + step) % WORLD_RT_SHADERS_FOUND;
+		if (found[slot].shader && world_rt_source_shader_address(found[slot].tag) == found[slot].shader)
+		{
+			if (found[slot].shader == shader)
+				return found[slot].tag;
+		}
+		else if (free_slot == WORLD_RT_SHADERS_FOUND)
+		{
+			free_slot = slot;
+		}
+	}
+	slot = free_slot != WORLD_RT_SHADERS_FOUND ? free_slot : home;
+	found[slot].shader = shader;
+	found[slot].tag = world_rt_source_shader_index(shader);
+	if (found[slot].tag == -1)
+		found[slot].shader = NULL;
+	return found[slot].tag;
+}
+
+/* ...and a draw's material for the material pass, by its shader's tag
+index (world_rt_material_shader's), its permutation and whether it is an
+environment shader drawn on a model: world_rt_material_of's (or _of_model's),
+0 none, and none where the pass is off (d3d8_device.c, as a draw names its
+material and as a record plays) */
+unsigned long world_rt_material_named(long shader, short permutation, int as_model)
+{
+	void const *address;
+
+	if (shader == -1 || !world_rt_material_pass_on())
+		return 0;
+	address = world_rt_source_shader_address(shader);
+	return address ? world_rt_material_find(address, permutation, as_model) : 0;
 }
 
 /* the evaluations made since last sent, and every evaluated material's

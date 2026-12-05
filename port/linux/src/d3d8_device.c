@@ -534,6 +534,19 @@ struct draw_inputs
 	of it as the setting is now (rt_reflection_modes), so that a record made
 	with it off makes the traced variants as it plays with it on */
 	uint32_t rt_reflection;
+	/* the ray-traced lighting's material pass (~/dev/rt2-material-pass.md):
+	the draw's material as the game names it (halo_world_rt_material_draw),
+	whatever the setting: its shader's tag index plus one (0 none; an
+	address is not the same in another run), its permutation, how the draw
+	is drawn (the twin argument, with MATERIAL_AS_MODEL where it is an
+	environment shader drawn on a model), and the structure's pass being
+	drawn (halo_world_rt_pass: XGPU_WORLD_RT_PASS_*, 0 none). The draw's
+	uniforms name its material by them as the pass is now
+	(draw_material_take), so that a record made with the pass off names
+	each draw's material as it plays with it on, as a walk does: the models'
+	material and masking pipelines prepared with the map, never first made
+	in play */
+	int32_t material_shader, material_permutation, material_kind, material_pass;
 	/* the region of its texture each stage samples, as a texture of its own
 	with its border beyond it (d3d8_texture_region: its size and origin, in
 	the texture's coordinates; size 0: the whole texture) */
@@ -5475,22 +5488,46 @@ kept, the tables unchanged since */
 
 static DWORD draw_uniform_inputs[DRAW_UNIFORM_INPUT_COUNT];
 /* the engine's material pass (~/dev/rt2-material-pass.md, M1b): the next
-draws' material among the ray-traced scene's plus one (0 none) and the
-view's axis, their uniforms' material[0] and [4] to [6] */
+draws' material among the ray-traced scene's plus one (0 none), the
+structure's pass, how the draw is drawn and the view's axis, their
+uniforms' material[0] to [2] and [4] to [6]: the first three taken from the
+draw inputs (draw_material_take), the axis as the game last gave it */
 static float draw_material[8];
+
+/* (draw_inputs' material_kind: an environment shader drawn on a model,
+world_rt_material_of_model's material) */
+#define MATERIAL_AS_MODEL 0x100
+
+/* the draws' material, pass and kind from the draw inputs, as the pass is
+now: none of them with it off (as the game's classic draws are drawn), the
+material made where the map has none yet and its evaluation sent before
+the draw that names it (world_rt_material_named). As the game names them,
+and as a record's entry is played (journal_restore) */
+static void draw_material_take(void)
+{
+	int on = world_rt_material_pass_on();
+
+	draw_material[0] = (float)world_rt_material_named(inputs.material_shader - 1, (short)inputs.material_permutation,
+		(inputs.material_kind & MATERIAL_AS_MODEL) != 0);
+	draw_material[1] = on ? (float)inputs.material_pass : 0.0f;
+	draw_material[2] = on ? (float)(inputs.material_kind & ~MATERIAL_AS_MODEL) : 0.0f;
+}
 
 /* the structure's pass being drawn (xgpu_stream.h's XGPU_WORLD_RT_PASS_*,
 the draw uniforms' material[1]; 0 none: rasterizer_xbox_environment.c's
-environment_pass) */
+environment_pass), whatever the setting */
 void halo_world_rt_pass(int pass)
 {
-	draw_material[1] = (float)pass;
+	inputs.material_pass = pass;
+	draw_material_take();
 }
 
-void halo_world_rt_material_draw(unsigned long material, float const *view_axis, int twin)
+void halo_world_rt_material_draw(void const *shader, short permutation, int as_model, float const *view_axis, int twin)
 {
-	draw_material[0] = (float)material;
-	draw_material[2] = (float)twin;
+	inputs.material_shader = (int32_t)(world_rt_material_shader(shader) + 1);
+	inputs.material_permutation = inputs.material_shader ? permutation : 0;
+	inputs.material_kind = twin | (as_model ? MATERIAL_AS_MODEL : 0);
+	draw_material_take();
 	if (view_axis)
 		memcpy(&draw_material[4], view_axis, 3 * sizeof(float));
 }
@@ -12393,6 +12430,8 @@ static void journal_restore(const struct journal_state *state)
 			journal_unmatched_streams |= 1u << index;
 	}
 	inputs = state->inputs;
+	/* (its material named as the pass is now: draw_inputs' material_*) */
+	draw_material_take();
 	dynamic_lights.reach_count = -1;
 	dynamic_lights.model_reach_count = -1;
 	dynamic_lights.model_unreached = FALSE;
@@ -12876,6 +12915,7 @@ int halo_gpu_journal_replay(const unsigned int *words, unsigned int count, const
 	device.immediate_count = 0;
 	device.immediate_written = 0;
 	inputs = saved.inputs;
+	draw_material_take();
 	dynamic_lights.reach_count = -1;
 	dynamic_lights.model_reach_count = -1;
 	dynamic_lights.model_unreached = FALSE;

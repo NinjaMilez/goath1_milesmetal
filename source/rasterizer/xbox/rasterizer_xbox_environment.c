@@ -512,22 +512,22 @@ static void rasterizer_environment_specular_spot_light_begin(
 /* port: the material pass (structure_render.h; port/linux/game/world_rt.c,
 port/linux/src/d3d8_device.c) */
 extern boolean structure_render_material_pass;
-unsigned long world_rt_material_of(struct shader const *shader, short permutation);
-void halo_world_rt_material_draw(unsigned long material, float const *view_axis, int twin);
-int world_rt_material_pass_on(void); /* port: port/linux/game/world_rt.c */
+void halo_world_rt_material_draw(void const *shader, short permutation, int as_model, float const *view_axis,
+	int twin);
 void halo_world_rt_pass(int pass); /* port: port/linux/src/d3d8_device.c */
 
 /* port: the material pass (~/dev/rt2-material-pass.md, M3): each of the
-structure's passes names itself to the backend while the pass is on
-(xgpu_stream.h's XGPU_WORLD_RT_PASS_*: 1 the lightmaps, 2 the diffuse
-textures, 3 the diffuse lights, 4 the specular lights, 5 the specular
-lightmaps, 6 the reflections' lightmap masks, 7 the reflections; 0 none),
-so that with the light applied once (the compose) the backend leaves out
-the passes whose light it applies; classic draws as ever */
+structure's passes names itself to the backend (xgpu_stream.h's
+XGPU_WORLD_RT_PASS_*: 1 the lightmaps, 2 the diffuse textures, 3 the
+diffuse lights, 4 the specular lights, 5 the specular lightmaps, 6 the
+reflections' lightmap masks, 7 the reflections; 0 none), so that with the
+light applied once (the compose) the backend leaves out the passes whose
+light it applies; named whatever the setting (a map's preparation's record
+carries it), the front end passes it on only while the pass is on: classic
+draws as ever */
 static void environment_pass(int pass)
 {
-	if (!pass || world_rt_material_pass_on())
-		halo_world_rt_pass(pass);
+	halo_world_rt_pass(pass);
 }
 
 /* ---------- globals */
@@ -1053,9 +1053,9 @@ void _rasterizer_environment_lightmap_draw(
 		/* port: the material pass (structure_render.h): a surface whose
 		material the pass evaluates has its lightmap pass's draw named as
 		that material's (kind 3), so that the backend's pre-pass takes the
-		material draw's inputs for it, not this draw's twin */
-		if (world_rt_material_pass_on())
-			halo_world_rt_material_draw(world_rt_material_of(shader, bitmap_index), NULL, 3);
+		material draw's inputs for it, not this draw's twin (named
+		whatever the setting: a map's preparation's record carries it) */
+		halo_world_rt_material_draw(shader, bitmap_index, FALSE, NULL, 3);
 
 		rasterizer_draw_dynamic_triangles_static_vertices2(
 			dynamic_triangle_buffer_index,
@@ -1064,8 +1064,7 @@ void _rasterizer_environment_lightmap_draw(
 			vertex_buffer,
 			vertex_buffer + !rasterizer_environment_globals.lightmap_missing);
 		halo_hdr_draw_kind(HALO_HDR_KIND_NONE); /* port: (drawn) */
-		if (world_rt_material_pass_on())
-			halo_world_rt_material_draw(0, NULL, 0); /* port: (drawn) */
+		halo_world_rt_material_draw(NULL, 0, FALSE, NULL, 0); /* port: (drawn) */
 		if (rasterizer_debug_options.statistics_mode == _rasterizer_statistics_mode_enabled)
 		{
 			rasterizer_frame_statistics.lightmap_dynamic_draw_count++;
@@ -1866,7 +1865,7 @@ void _rasterizer_environment_diffuse_texture_draw(
 			/* port: the material pass's draw (structure_render.h): its
 			material, the evaluation the backend draws in its place */
 			if (structure_render_material_pass)
-				halo_world_rt_material_draw(world_rt_material_of(shader, bitmap_index),
+				halo_world_rt_material_draw(shader, bitmap_index, FALSE,
 					&global_window_parameters.camera.forward.i, 0);
 			rasterizer_draw_dynamic_triangles_static_vertices(
 				dynamic_triangle_buffer_index,
@@ -1874,7 +1873,7 @@ void _rasterizer_environment_diffuse_texture_draw(
 				triangle_count,
 				vertex_buffer);
 			if (structure_render_material_pass)
-				halo_world_rt_material_draw(0, NULL, 0);
+				halo_world_rt_material_draw(NULL, 0, FALSE, NULL, 0);
 			if (rasterizer_debug_options.statistics_mode == _rasterizer_statistics_mode_enabled)
 			{
 				rasterizer_frame_statistics.diffuse_texture_dynamic_draw_count++;

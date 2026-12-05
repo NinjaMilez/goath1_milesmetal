@@ -1115,6 +1115,35 @@ static void order_case(void)
 	CHECK(evals_sent == 4, "sent again: %d", evals_sent);
 }
 
+/* a draw's material named by its shader's tag index (world_rt_material_shader's:
+what a map's preparation's record keeps, d3d8_device.c's draw inputs), as a
+record plays: the material its address names, an environment shader on a
+model its own, its evaluation sent before the draw; none with no shader,
+nor once the pass is off (the map let go of) */
+static void named_case(void)
+{
+	long tag;
+	unsigned long material;
+
+	render_on = eval_on = 1;
+	world_rt_frame(1);
+	tag = world_rt_material_shader(&shader_tags[150]);
+	CHECK(tag == 150, "shader 150's tag: %ld", tag);
+	CHECK(world_rt_material_shader(&shader_tags[151]) == 151 && world_rt_material_shader(&shader_tags[150]) == 150,
+		"found again beside another");
+	CHECK(world_rt_material_shader(NULL) == -1, "no shader's tag");
+	material = world_rt_material_named(tag, 0, 0);
+	drawn_with(material);
+	CHECK(material == world_rt_material_of(&shader_tags[150], 0), "shader 150's material by its tag: %lu", material);
+	material = world_rt_material_named(tag, 0, 1);
+	drawn_with(material);
+	CHECK(material == world_rt_material_of_model(&shader_tags[150], 0) &&
+		material != world_rt_material_named(tag, 0, 0), "shader 150 on a model by its tag: %lu", material);
+	CHECK(!world_rt_material_named(-1, 0, 0), "no shader's material");
+	world_rt_map_unloaded();
+	CHECK(!world_rt_material_named(tag, 0, 0), "a material with the pass off");
+}
+
 int main(int argc, char **argv)
 {
 	const char *name = argc > 1 ? argv[1] : "";
@@ -1133,6 +1162,8 @@ int main(int argc, char **argv)
 		permutation_case();
 	else if (!strcmp(name, "order"))
 		order_case();
+	else if (!strcmp(name, "named"))
+		named_case();
 	else
 		return 2;
 	return 0;

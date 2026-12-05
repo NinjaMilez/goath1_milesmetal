@@ -150,12 +150,9 @@ def test_draw_inputs_negative(name):
 KEPT_ELSEWHERE = {
     'halo_world_ao_object': "the ray-traced scene's owner: a uniform (world_object), no key",
     'halo_world_ao_cards': "the cards' flag: a uniform (world_object), no key",
-    'halo_world_rt_material_draw': "the material pass's material and view axis: uniforms (draw_material), no key; "
-                                   "its draws' pipelines are made as they are first drawn, a record's playback "
-                                   "carrying no material draw (preparing them with the map: the design's M7)",
-    'halo_world_rt_pass': "the structure's pass being drawn, named for the material pass: a uniform (draw_material), "
-                          "no key; the backend reads it to leave out passes the compose lights, never to make a "
-                          "pipeline, so a record's playback without it prepares the same pipelines",
+    'halo_world_rt_material_draw': "the material pass's view axis: a uniform (draw_material), no key; the draw's "
+                                   "material, kind and pass are struct draw_inputs' (material_*), which a record's "
+                                   "playback names again as the pass is now",
     'halo_shadow_map_scale':"display.shadow_resolution's scale: the shadow maps' size, made as a record plays",
     'halo_screen_ui_offset': "the menus' centring: the viewport, dynamic state",
     'halo_screen_ui_offset_to': "the menus' centring: the viewport, dynamic state",
