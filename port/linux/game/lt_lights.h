@@ -193,11 +193,14 @@ reads): the effect whose parts are being made (effects.c's effect_update,
 NONE none), the frame's earlier one returned to put back after; a light
 an effect's light part made (its handle, NONE none); a particle made
 while an effect makes its parts. lt_lights.c then gives an effect's light
-the radius of its effect's live particles (lt_lights_inputs.h's
-visible_radius) */
+the spread of its effect's glowing particles (lt_lights_inputs.h's
+visible_radius), a sphere's */
 long lt_lights_effect_making(long effect_index);
 void lt_lights_effect_light(long light_index);
 void lt_lights_effect_particle(long particle_index);
+/* ... and a particle system made while an effect makes its parts (an
+explosion's fireball) */
+void lt_lights_effect_particle_system(long system_index);
 /* whether an effect has a glowing particle alive (one the light pass lights
 by as a lamp: lt_lights.c's glowing particles), with the pass on: its light
 is then its particles' own (light_sources.c leaves the effect be) */
