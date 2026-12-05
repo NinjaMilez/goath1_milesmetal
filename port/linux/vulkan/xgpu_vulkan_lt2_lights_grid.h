@@ -32,7 +32,8 @@ Lt2Light), the rest lt2_lights.glsl's Lt2LightMore:
      or a "don't light own object" light's owner, the old pass's texel 5 w)
   6  the gel's origin xyz (the record's position: behind the eye for the
      view's flashlight, whose emitter is its lamp); w the owner its shadow
-     rays leave out (the top parent's instance, the old pass's texel 5 x)
+     rays leave out (its object's instance, a held weapon's holder's: the
+     old pass's texel 5 x)
   7  x the instance it is on (0 none: its shadow rays leave it out too, the
      old pass's texel 7 w), y its id's hash (20 bits), z the scale that
      takes its power back to the colour the game draws it with (a point's

@@ -47,7 +47,7 @@ struct Lt2LightMore
     vec3 left;
     uint unlit;       // the instance it leaves unlit (0 none: a projectile's or a "don't light own object" light's owner)
     vec3 gel_origin;  // where the cookie is projected from (the view's flashlight: behind the eye; its emitter is its lamp)
-    uint owner;       // the instance its shadow rays leave out (its top parent's; 0 none)
+    uint owner;       // the instance its shadow rays leave out (its object's, a held weapon's holder's; 0 none)
     uint carrier;     // the instance it is on, left out by its shadow rays too (0 none)
     uint id;          // its id's hash (20 bits; the block's light alone: 0x80000 | its row)
 };
@@ -351,9 +351,9 @@ vec3 lt2_light_gel(uint index, vec3 p)
     return lt2_light_gel(lt2_light_record(row), lt2_light_more(row), p);
 }
 
-// x its owner (the flashlight's wearer: its top parent), y its carrier (the part it is on), z the instance it leaves
-// unlit (a projectile's own body): the scene's instances' custom indices (the owner, world_rt_owner's), 0xffffffff
-// none
+// x its owner (the flashlight's wearer; a held weapon's holder), y its carrier (the part it is on), z the instance it
+// leaves unlit (a projectile's own body): the scene's instances' custom indices (the owner, world_rt_owner's),
+// 0xffffffff none
 uvec3 lt2_light_owners(uint index)
 {
     Lt2LightMore m = lt2_light_more(lt2_light_row(index));
