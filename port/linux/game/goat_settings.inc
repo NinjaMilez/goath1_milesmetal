@@ -60,6 +60,7 @@ static short goat_restart_pending(void);
 static boolean goat_restart_stay(short restart);
 static boolean goat_restart_value(char *value, unsigned long size);
 static boolean goat_restart_now(void);
+static boolean goat_restart_can(void);
 static void goat_pending_words(short count, short restart, char *value, unsigned long size);
 static boolean goat_notice_value(char const *name, char *value, unsigned long size);
 static void goat_notice_help_first(char *value, unsigned long size);
@@ -2531,6 +2532,9 @@ static boolean goat_save(struct widget_instance *settings, struct event_record *
 		stays = goat_restart_stay(restart);
 		ui_play_audio_feedback_sound(SOUND_FORWARD);
 	}
+	/* (KEEP leaves only if nothing else keeps Settings up: a setting not
+	written still waiting, or the restart's notice, is not dropped unseen) */
+	goat_keep.leave = leaving && !stays;
 	return (goat_keep.count && goat_keep_open(settings, event, deleted)) || stays;
 }
 
@@ -3184,7 +3188,7 @@ static short goat_restart_pending(void)
 Settings up, the band saying so (FALSE: none) */
 static boolean goat_restart_stay(short restart)
 {
-	char const *notice = goat_restart_notice(restart, pc_menu_restart_allowed() != 0);
+	char const *notice = goat_restart_notice(restart, goat_restart_can() != 0);
 
 	if (!notice)
 		return FALSE;
@@ -3194,11 +3198,24 @@ static boolean goat_restart_stay(short restart)
 	return TRUE;
 }
 
+/* whether RESTART NOW can start the game again: on Linux and Windows,
+whose update_relaunch does (macOS's and iOS's host does not, Android's has
+none), out of a game, and with no change waiting that the restart would
+drop */
+static boolean goat_restart_can(void)
+{
+#if !defined(HALO_ANDROID) && !defined(HALO_MACOS)
+	return pc_menu_restart_allowed() && settings_pending.count == 0;
+#else
+	return FALSE;
+#endif
+}
+
 /* goat.can_restart: RESTART NOW's, while a saved change waits for it and
 the game may start again */
 static boolean goat_restart_value(char *value, unsigned long size)
 {
-	if (goat_restart_owed && pc_menu_restart_allowed())
+	if (goat_restart_owed && goat_restart_can())
 		snprintf(value, size, "1");
 	return value[0] != 0;
 }
@@ -3207,9 +3224,9 @@ static boolean goat_restart_value(char *value, unsigned long size)
 only if it could not be, the band saying so */
 static boolean goat_restart_now(void)
 {
-	if (!goat_restart_owed || !pc_menu_restart_allowed())
+	if (!goat_restart_owed || !goat_restart_can())
 		return FALSE;
-#if !defined(HALO_ANDROID) && !defined(HALO_IOS)
+#if !defined(HALO_ANDROID) && !defined(HALO_MACOS)
 	{
 		int update_relaunch(void);
 		void report_session_handover(int leaving);
