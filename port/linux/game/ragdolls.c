@@ -3179,6 +3179,28 @@ static boolean ragdoll_step(
 	return TRUE;
 }
 
+/* (debug.ragdolls 2) how far a ragdoll's root is from its body's root node,
+where the game has the body: a line a tick while it is awake, a second while
+it sleeps */
+static void ragdoll_log_apart(
+	struct ragdoll const *ragdoll,
+	struct object_datum *object)
+{
+	real_matrix4x3 const *live = (real_matrix4x3 const *)object_header_block_get(ragdoll->object_index,
+		&object->object.node_matrices);
+	real_point3d const *root = &ragdoll->particles[0].position;
+	real_point3d const *body = &live[ragdoll->particles[0].node_index].position;
+	real dx = body->x - root->x, dy = body->y - root->y;
+
+	if (ragdolls_debug() < 2 || (ragdoll->state != _ragdoll_awake && ragdoll_ticks % TICKS_PER_SECOND != 0))
+		return;
+	platform_log("ragdolls: %08lx apart, tick %lu, %s: root %.3f %.3f %.3f, the body's %.3f %.3f %.3f: %.3f m, "
+		"%.3f m across", (unsigned long)ragdoll->object_index, ragdoll_ticks, ragdoll->state == _ragdoll_awake ?
+		"awake" : "asleep", (double)root->x, (double)root->y, (double)root->z, (double)body->x, (double)body->y,
+		(double)body->z, (double)(ragdoll_distance(root, body) * RAGDOLL_JOLT_METRES),
+		sqrt((double)(dx * dx + dy * dy)) * RAGDOLL_JOLT_METRES);
+}
+
 /* the body a ragdoll is of, while it is still a dead body (NULL: let go, why
 in reason) */
 static struct object_datum *ragdoll_body(
@@ -3966,7 +3988,10 @@ void ragdolls_tick(
 			}
 		}
 		if (ragdoll->state != _ragdoll_awake)
+		{
+			ragdoll_log_apart(ragdoll, object);
 			continue;
+		}
 		awake++;
 		ragdoll_stats.steps++;
 		if (!ragdoll_step(ragdoll, object, &reason))
@@ -3974,6 +3999,8 @@ void ragdolls_tick(
 			ragdoll_release(slot, reason);
 			kept--;
 		}
+		else
+			ragdoll_log_apart(ragdoll, object);
 	}
 	if (ragdolls_out_of_memory())
 		return;
@@ -4117,7 +4144,8 @@ short ragdolls_find_rendered(
 
 /* the living characters nearest the first local player's unit within range,
 whose tag's name holds filter ("" any; "players": other players' units, else
-none of them): at most count, nearest first */
+none of them): at most count, nearest first; "body": the last body to die,
+dead */
 static short ragdoll_test_targets(
 	long *targets,
 	short count,
@@ -4138,6 +4166,18 @@ static short ragdoll_test_targets(
 	*player_index_reference = player_index;
 	if (!unit || count <= 0)
 		return 0;
+	/* ("body": the last body to die, dead) */
+	if (!strcmp(filter, "body"))
+	{
+		object = ragdoll_last_death != NONE ? object_try_and_get(ragdoll_last_death) : NULL;
+		if (!object || !TEST_FLAG(object->object.damage_flags, _object_dead_bit) ||
+			ragdoll_distance(&object->object.position, &unit->object.position) > range)
+		{
+			return 0;
+		}
+		targets[0] = ragdoll_last_death;
+		return 1;
+	}
 	object_iterator_new(&iterator, _object_mask_biped, 0);
 	while ((object = (struct object_datum *)object_iterator_next(&iterator)) != NULL &&
 		candidate_count < (short)NUMBEROF(candidates))
