@@ -47,8 +47,10 @@ CONTACT_SHADOWS (display.contact_shadows), which a host of 25 would refuse
 as a record it does not know. 27: GPUS (display.gpu's devices, Settings'
 GRAPHICS CARD), which a host of 26 would refuse so. 28: LT_LIGHTS (the
 light-transport pass's light list), which a host of 27 would refuse so. 29:
-COLOR_FILTER, which a host of 28 would not know */
-#define XGPU_STREAM_VERSION 29
+COLOR_FILTER, which a host of 28 would not know. 30: LT_LIGHTS' records
+148 bytes (spot_specular_radius), which a host of 29 would read out of
+place */
+#define XGPU_STREAM_VERSION 30
 #define XGPU_STREAM_LOADING_ART_BYTES (640u * 480u * 4u)
 /* the longest DEV_COMMAND's text */
 #define XGPU_STREAM_DEV_COMMAND_MOST 4096u
@@ -1876,6 +1878,7 @@ struct xgpu_stream_lt_light
 	float emitter[3], power_scale;
 	float power[3], angular_diameter;
 	float color[3], gel_width;
+	float spot_specular_radius;
 };
 struct xgpu_stream_lt_lights
 {
@@ -2587,7 +2590,7 @@ XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_dynamic_lights_halos, 192);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_rt_shadow_caster, 32);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_rt_shadows, 160);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_rt_bounce, 16 + 48 * XGPU_STREAM_RT_BOUNCE_LIGHTS);
-XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_lt_light, 144);
+XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_lt_light, 148);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_lt_lights, 20);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_lt_inputs, 20);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_dynamic_lights_world, 12);

@@ -290,7 +290,8 @@ static void lt2_from_record(const struct xgpu_stream_lt_light *light, int gel, f
 		(float)(light->owner ? light->owner : (light->object & 0xFFFFu) + 1u) : 0.0f);
 	lt2_set(t[6], light->position[0], light->position[1], light->position[2], (float)light->owner);
 	lt2_set(t[7], light->object != 0xffffffffu ? (float)((light->object & 0xFFFFu) + 1u) : 0.0f,
-		(float)((light->id[0] ^ light->id[1] * 0x9e3779b9u) & 0xFFFFFu), lt2_classic_scale(light), 0.0f);
+		(float)((light->id[0] ^ light->id[1] * 0x9e3779b9u) & 0xFFFFFu), lt2_classic_scale(light),
+		lt2_classic_scale(light) > 0.0f && light->spot_specular_radius > 0.0f ? light->spot_specular_radius : 0.0f);
 }
 
 /* a block row without a record: its position and 1 / radius, colour (w a
