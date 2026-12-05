@@ -107,8 +107,13 @@ REPLAY_REMOTE = "goat-rig/scratch/lt2-drift-replay"
 # --quick's scenes: a sunlit doorway, an indoor red-lit base (its bake the longest), a lamp-lit room, the night
 QUICK = ("b30_gate_out", "a50_base_in", "c10_facility", "a50_lamps_night")
 # the raw views drawn by the replay (the light at exposure 1, no tone map): none's light, vis's and the terms' for the
-# sky's mask and the lanes' shares
-RAW_VIEWS = ("none", "vis") + TERMS
+# sky's mask and the lanes' shares, and the picture without its reflections (noreflect: the reflections' light at a
+# ten-thousandth, HALO_LT2_REFLECT_PREVIEW), whose difference from none's is the reflections' part of the picture as
+# the compose adds it (in Halo's gamma). The reflect view is no such part: it shows the reflected radiance over the
+# specular albedo's luminance (lt2_reflect_trace.comp), 1.3 to 4.5 times its part at objects' pixels
+RAW_VIEWS = ("none", "vis") + TERMS + ("noreflect",)
+# a raw view's settings, past HALO_LT2_VIEW=<view>'s (noreflect last: its preview is left set)
+VIEW_ENV = {"noreflect": "HALO_LT2_VIEW=none HALO_LT2_REFLECT_PREVIEW=0.0001"}
 # lt2's clock a frame at a time (1/60 s, debug.frame_time's), not the wall clock: its frames' seconds and the auto
 # exposure's adaptation are then the same whatever the speed a run or a replay draws at (with the wall clock a
 # replay's exposure was up to 0.14 stops off the game's where it had not settled: b30_gate_in)
@@ -787,6 +792,11 @@ def scene_numbers(name, classic_png, lt2_png, view_paths, out, views_check, ui_p
         parts = {t: float(luminance(views[t])[mask].mean()) for t in (diffuse, "direct", "reflect")}
         total = sum(parts.values())
         numbers[region]["terms"] = {t: round(v / total, 3) if total > 1e-6 else None for t, v in parts.items()}
+        # (the reflections' part of the picture: none's light less the picture without them, over none's)
+        if "noreflect" in views:
+            whole = float(luminance(views["none"])[mask].mean())
+            numbers[region]["reflection_part"] = round(
+                1.0 - float(luminance(views["noreflect"])[mask].mean()) / whole, 3) if whole > 1e-6 else None
     # the exposure the lt2 run showed: lt2 over lt2 at exposure 1 where both are mid-tones (no shoulder)
     y2, ye = luminance(l2), luminance(e1)
     mid = valid & ~sky & (ye > 0.01) & (ye < 0.5) & (y2 > 0.01) & (y2 < 0.5)
@@ -1202,12 +1212,15 @@ def replay_scene(args, level, planned, name, home, key, work, slot):
         svc.ask({"cmd": "rt_set", "env": "-HALO_TONE_MAP_SKIP -HALO_LT2_VIEW"})
         reply = svc.ask({"cmd": "rt_frames", "n": n, "warm": whole, "hold": 1 + SWITCH_EVERY * len(RAW_VIEWS),
                          "switch_every": SWITCH_EVERY, "switch_env": "|".join(
-                             f"HALO_TONE_MAP_SKIP=1 HALO_LT2_VIEW={view}" for view in RAW_VIEWS),
+                             "HALO_TONE_MAP_SKIP=1 " + VIEW_ENV.get(view, f"HALO_LT2_VIEW={view}")
+                             for view in RAW_VIEWS),
                          "halves": True, "last": 1, "dir": out})
     finally:
         (Path(args.out).expanduser() / f"replay-{name}.log").write_text(service_log(svc))
         svc.close()
-    pictures = {p["k"]: p for p in reply["pictures"]}
+    pictures = {p["k"]: p for p in reply.get("pictures", [])}
+    if "png" not in pictures.get(1, {}):
+        raise SystemExit(f"lt2_classic_drift: {name}: the replay gave no picture of its frame ({str(reply)[:600]})")
     moves = [f"mv {pictures[1]['png']} {out}/lt2.png"]
     for i, view in enumerate(RAW_VIEWS):
         halves = pictures.get(1 + SWITCH_EVERY * (i + 1), {}).get("halves")
@@ -1235,7 +1248,9 @@ def measure_replay(args):
     args.build = build_replay(args.host, args.build)
     key = bake_key(args.host, args.build)
     import rt2_scorecard
-    work = f"{REPLAY_REMOTE}/measure/{rt2_scorecard.build_folder(args.build)}"
+    # (a folder of this measure's own: two measures of one build at once, by two people, each emptied the other's
+    # at its start, its half floats gone under it)
+    work = f"{REPLAY_REMOTE}/measure/{rt2_scorecard.build_folder(args.build)}-{os.getpid()}-{int(time.time())}"
     ssh(args.host, f"rm -rf ~/{work} && mkdir -p ~/{work} {home}/{REPLAY_REMOTE}/bake/{key} "
                    f"~/{REPLAY_REMOTE}/pipelines")
     say(f"lt2_classic_drift: {args.build} built, its bake cache {key} ({time.monotonic() - started:.0f} s)")
@@ -1328,6 +1343,7 @@ def measure_replay(args):
     table = table_md(results)
     (out / "table.md").write_text(table)
     print(table)
+    ssh(args.host, f"rm -rf ~/{work}", check=False)
     say(f"lt2_classic_drift: measured {len(names)} scenes in {time.monotonic() - started:.0f} s")
 
 
@@ -1368,7 +1384,7 @@ def table_md(results):
     raw light over classic, which with the three adds up to lt2's), its contrast, chroma, hue and levels, the lanes'
     shares of the raw light; then the sky's, and each scene's 4x3 grid of lt2's and the raw light's stops"""
     lines = ["| Scene | Place | lt2 (stops) | exposure | tone map | bake | bake rms | contrast | chroma | hue | "
-             "black c/l2 | p5 c/l2 | p95 c/l2 | still/direct/reflect |", "|" + "---|" * 14]
+             "black c/l2 | p5 c/l2 | p95 c/l2 | still/direct/reflect | reflections' part |", "|" + "---|" * 15]
     grids = []
     for name, r in results.items():
         if r.get("missing"):
@@ -1384,7 +1400,7 @@ def table_md(results):
                      f"{raw['rms']:.2f} | "
                      f"{l2['contrast']:+.2f} | x{l2['chroma']:.2f} | {hue} | "
                      f"{l2['black'][0]:.0f}/{l2['black'][1]:.0f} | {l2['p5'][0]:.0f}/{l2['p5'][1]:.0f} | "
-                     f"{l2['p95'][0]:.0f}/{l2['p95'][1]:.0f} | {share} |")
+                     f"{l2['p95'][0]:.0f}/{l2['p95'][1]:.0f} | {share} | {part_of(f)} |")
         sky = r["regions"]["sky"]["lt2"]
         grid = [f"{name} (lt2 | raw, stops; unlit by lt2 {sky['stops']:+.2f} over {sky['pixels']} px)" if sky else
                 f"{name} (lt2 | raw, stops; nothing unlit by lt2)"]
@@ -1402,7 +1418,7 @@ def objects_md(results):
     classic and what makes it, as the surfaces' table has them, with the objects together and the structure (the
     surfaces less the objects) beside them"""
     lines = ["| Scene | Class | pixels | lt2 (stops) | exposure | bake | bake rms | contrast | chroma | hue | "
-             "p95 c/l2 | still (movers)/direct/reflect |", "|" + "---|" * 12]
+             "p95 c/l2 | still (movers)/direct/reflect | reflections' part |", "|" + "---|" * 13]
     for name, r in results.items():
         regions = r.get("regions") or {}
         for cls in (*CLASS_REGIONS, "objects", "structure"):
@@ -1417,8 +1433,14 @@ def objects_md(results):
             lines.append(f"| {name} | {cls} | {l2['pixels']} | {l2['stops']:+.2f} | "
                          f"{l2['stops'] - e1['stops']:+.2f} | {raw['stops']:+.2f} | {raw['rms']:.2f} | "
                          f"{l2['contrast']:+.2f} | x{l2['chroma']:.2f} | {hue} | "
-                         f"{l2['p95'][0]:.0f}/{l2['p95'][1]:.0f} | {share} |")
+                         f"{l2['p95'][0]:.0f}/{l2['p95'][1]:.0f} | {share} | {part_of(f)} |")
     return "\n".join(lines) + "\n\n" if len(lines) > 2 else ""
+
+
+def part_of(region):
+    """a region's reflections' part of the picture, in percent (the noreflect view's), or blank"""
+    part = region.get("reflection_part")
+    return "" if part is None else f"{100 * part:.0f}%"
 
 
 def main():
