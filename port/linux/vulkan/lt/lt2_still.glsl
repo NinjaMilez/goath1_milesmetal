@@ -444,9 +444,16 @@ bool lt2_still_flat_at(uint triangle, vec2 bary, vec3 n, out float light)
 
 // the bake's light low-passed over the lightmap's texel at barycentrics bary of a triangle of the bake's structure
 // (centre: the bake's flat light there, as lt2_still_flat_at has it): a tent a texel wide each way along the page's
-// texel axes (taps half a texel apart, weights 1 2 1, those off the triangle left out), where the bake's lattice is
-// finer than the page; else the bake itself, which is then no finer than the lightmap. The texel's axes in
-// barycentrics: the inverse of the triangle's lightmap coordinates' Jacobian
+// texel axes (taps half a texel apart, weights 1 2 1), where the bake's lattice is finer than the page; else the bake
+// itself, which is then no finer than the lightmap. The texel's axes in barycentrics: the inverse of the triangle's
+// lightmap coordinates' Jacobian. The taps go in pairs opposite each other about the pixel, each pair drawn in toward
+// it as far as keeps both on the triangle (near an edge, a pair along it whole, one across it short): the kernel stays
+// symmetric, so a gradient's mean over it is the pixel's own light, and it changes smoothly over the triangle, so the
+// ratio does too. A tap off the triangle left out alone made the kernel one-sided near the edges (a lightmap texel is
+// often as wide as a wall's triangles), its mean the light a half texel off to one side, and taps left out in whole
+// pairs made the kernel jump where each pair left: the ratio drew the triangles on smooth walls as streaks and wedges
+// (a10's bay, its back wall under the windows) and, where the light fell steeply, lit their edges (b30's ground under
+// the Warthog, lane F's sun taken in that ratio)
 float lt2_still_low_pass(uint triangle, vec3 bary, vec3 n, float centre, vec2 size, vec2 uv[3])
 {
     vec2 e1 = (uv[1] - uv[0]) * size, e2 = (uv[2] - uv[0]) * size;
@@ -460,19 +467,29 @@ float lt2_still_low_pass(uint triangle, vec3 bary, vec3 n, float centre, vec2 si
     if (max(length(du), length(dv)) * r <= 1.5)
         return centre;
     float sum = 4.0 * centre, weights = 4.0;
-    for (int j = -1; j <= 1; j++)
-        for (int i = -1; i <= 1; i++)
-        {
-            if (i == 0 && j == 0)
-                continue;
-            vec2 b = bary.yz + 0.5 * (float(i) * du + float(j) * dv);
-            float light;
-            if (b.x < 0.0 || b.y < 0.0 || b.x + b.y > 1.0 || !lt2_still_flat_at(triangle, b, n, light))
-                continue;
-            float w = float((2 - abs(i)) * (2 - abs(j)));
-            sum += w * light;
-            weights += w;
-        }
+    // (the four pairs: along each axis, weight 2 a tap, and the two diagonals, 1; each pair drawn in toward the pixel as
+    // far as it must to stay on the triangle, its span s the most of 1 that keeps both taps there: b +- s step in it)
+    const ivec2 pairs[4] = ivec2[4](ivec2(1, 0), ivec2(0, 1), ivec2(1, 1), ivec2(1, -1));
+    vec2 b = clamp(bary.yz, vec2(0.0), vec2(1.0));
+    float rest = max(1.0 - b.x - b.y, 0.0);
+    for (int k = 0; k < 4; k++)
+    {
+        vec2 step = 0.5 * (float(pairs[k].x) * du + float(pairs[k].y) * dv);
+        float s = 1.0;
+        if (abs(step.x) > 0.0)
+            s = min(s, b.x / abs(step.x));
+        if (abs(step.y) > 0.0)
+            s = min(s, b.y / abs(step.y));
+        if (abs(step.x + step.y) > 0.0)
+            s = min(s, rest / abs(step.x + step.y));
+        step *= max(s, 0.0);
+        float light_a, light_b;
+        if (!lt2_still_flat_at(triangle, b + step, n, light_a) || !lt2_still_flat_at(triangle, b - step, n, light_b))
+            light_a = light_b = centre;
+        float w = float((2 - abs(pairs[k].x)) * (2 - abs(pairs[k].y)));
+        sum += w * (light_a + light_b);
+        weights += 2.0 * w;
+    }
     return sum / weights;
 }
 
