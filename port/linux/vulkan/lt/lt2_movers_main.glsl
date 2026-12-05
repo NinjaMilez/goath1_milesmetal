@@ -35,10 +35,11 @@ vec3 lt2_owner_offset_ray(vec3 p, vec3 n)
 }
 
 // a model's pixel's sun rays' start, on the side of its surface toward d: on the ray-traced scene's own triangle (the
-// vis's: the drawn depth's point is not on it, by the raster's and the BLAS's precision), lifted onto the curved surface
-// its corners' normals make (Hanika's shadow terminator: lt/lt2_direct.glsl's lt2_receiver_smooth, the same rule), then
-// off it by its floating-point error (lt2_owner_offset_ray); and facing, the cosine between d and the triangle's own
-// face on the side the eye sees. False where the vis has no triangle there: p then
+// vis's: the drawn depth's point is not on it, by the raster's and the BLAS's precision), off it by its floating-point
+// error (lt2_owner_offset_ray); and facing, the cosine between d and the triangle's own face on the side the eye sees.
+// Not lifted onto the curved surface its corners' normals make (Hanika's shadow terminator): lt/lt2_direct.glsl's
+// lt2_receiver_lift lifts only a ray that leaves below its triangle's plane, and these leave on d's side of it. False
+// where the vis has no triangle there: p then
 bool lt2_owner_ray_start(ivec2 pixel, vec3 p, vec3 d, out vec3 start, out float facing)
 {
     start = p;
@@ -49,13 +50,10 @@ bool lt2_owner_ray_start(ivec2 pixel, vec3 p, vec3 d, out vec3 start, out float 
     if (v.kind == LT2_VIS_KIND_NONE || !lt2_vis_corners(v, index, attributes, positions, skinned))
         return false;
     mat4x3 to_world = lt2_vis_to_world(v.instance);
-    vec3 c[3], vn[3];
-    // (a skinned object's corners and normals as posed, as its structure was refit: lt/hit_skinned.glsl)
+    vec3 c[3];
+    // (a skinned object's corners as posed, as its structure was refit: lt/hit_skinned.glsl)
     for (int k = 0; k < 3; k++)
-    {
         c[k] = to_world * vec4(lt2_vis_position(skinned, positions, index[k]), 1.0);
-        vn[k] = normalize(mat3(to_world) * hit_skinned_normal(skinned, attributes, index[k]));
-    }
     vec3 e1 = c[1] - c[0], e2 = c[2] - c[0], face = cross(e1, e2);
     float area = dot(face, face);
     if (!(area > 1.0e-12))
@@ -71,14 +69,7 @@ bool lt2_owner_ray_start(ivec2 pixel, vec3 p, vec3 d, out vec3 start, out float 
     float b1 = (d22 * dw1 - d12 * dw2) / denominator, b2 = (d11 * dw2 - d12 * dw1) / denominator;
     vec3 b = clamp(vec3(1.0 - b1 - b2, b1, b2), 0.0, 1.0);
     b /= max(b.x + b.y + b.z, 1.0e-6);
-    vec3 flat_ = b.x * c[0] + b.y * c[1] + b.z * c[2], smooth_ = vec3(0.0);
-    for (int k = 0; k < 3; k++)
-    {
-        vec3 n = dot(vn[k], out_) < 0.0 ? -vn[k] : vn[k];
-        smooth_ += b[k] * (flat_ - min(dot(flat_ - c[k], n), 0.0) * n);
-    }
-    vec3 at = dot(smooth_ - flat_, out_) > 0.0 && !any(isnan(smooth_)) ? smooth_ : flat_;
-    start = lt2_owner_offset_ray(at, out_);
+    start = lt2_owner_offset_ray(b.x * c[0] + b.y * c[1] + b.z * c[2], out_);
     return true;
 }
 
