@@ -47,8 +47,10 @@ CONTACT_SHADOWS (display.contact_shadows), which a host of 25 would refuse
 as a record it does not know. 27: GPUS (display.gpu's devices, Settings'
 GRAPHICS CARD), which a host of 26 would refuse so. 28: LT_LIGHTS (the
 light-transport pass's light list), which a host of 27 would refuse so. 29:
-COLOR_FILTER, which a host of 28 would not know */
-#define XGPU_STREAM_VERSION 29
+COLOR_FILTER, which a host of 28 would not know. 30: LT_LIGHTS' records
+148 bytes (spot_specular_radius), which a host of 29 would read out of
+place */
+#define XGPU_STREAM_VERSION 30
 #define XGPU_STREAM_LOADING_ART_BYTES (640u * 480u * 4u)
 /* the longest DEV_COMMAND's text */
 #define XGPU_STREAM_DEV_COMMAND_MOST 4096u
@@ -416,8 +418,25 @@ enum
 	SHADERS n OF m" from them while a map's preparation compiles
 	(host_render_stream.c's preparation caption) */
 	XGPU_STREAM_LOADING_GLYPH,
+	/* synchronous: whether the loading screen is to hold for the ray-traced
+	lighting's bake (xgpu_backend_lt2_bake_hold): the reply a word,
+	XGPU_STREAM_BAKE_HOLD_HELD where it is, the bake's progress in
+	thousandths in its low 10 bits, and its seconds left (0 not known yet)
+	from XGPU_STREAM_BAKE_HOLD_SECONDS_SHIFT; 0 none */
+	XGPU_STREAM_BAKE_HOLD,
+	/* synchronous: BAKE_HOLD's question asked with no loading screen up
+	(a BSP switched to mid-level: port/linux/game/lt2_bake_hold.c), its
+	reply the same; the renderer counts no hold of it, and draws its lanes */
+	XGPU_STREAM_BAKE_ASK,
 	XGPU_STREAM_RECORD_TYPES,
 };
+/* (BAKE_HOLD's reply: the bake not settled; and of it, whole (made, or its
+file read: only its steady second left), or made from nothing (no file of
+its key: a hold of seconds)) */
+#define XGPU_STREAM_BAKE_HOLD_HELD 0x80000000u
+#define XGPU_STREAM_BAKE_HOLD_WHOLE 0x40000000u
+#define XGPU_STREAM_BAKE_HOLD_FRESH 0x20000000u
+#define XGPU_STREAM_BAKE_HOLD_SECONDS_SHIFT 10
 /* the pieces: the words, the ten digits, "OF", and the line under it */
 enum
 {
@@ -1840,6 +1859,12 @@ enum
 	hint: the backend demotes a light it sees change, for the map
 	(lt/scene_records.glsl's SCENE_LIGHT_STILL_FLAG, the same bit) */
 	XGPU_LT_LIGHT_STILL = 1 << 18,
+	/* its emitter is the thing that glows, whole: a sphere of its
+	emitter_radius (a projectile's light, its projectile's bounding sphere;
+	a powerup's own light, its powerup's), which the ray-traced lighting
+	lights from (lt/lt2_direct_classic.glsl); unset, a lamp of no size its
+	data gives (a light on a marker, an effect's light): a point */
+	XGPU_LT_LIGHT_GLOWING_EMITTER = 1 << 19,
 };
 enum
 {
@@ -1870,6 +1895,7 @@ struct xgpu_stream_lt_light
 	float emitter[3], power_scale;
 	float power[3], angular_diameter;
 	float color[3], gel_width;
+	float spot_specular_radius;
 };
 struct xgpu_stream_lt_lights
 {
@@ -2581,7 +2607,7 @@ XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_dynamic_lights_halos, 192);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_rt_shadow_caster, 32);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_rt_shadows, 160);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_rt_bounce, 16 + 48 * XGPU_STREAM_RT_BOUNCE_LIGHTS);
-XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_lt_light, 144);
+XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_lt_light, 148);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_lt_lights, 20);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_lt_inputs, 20);
 XGPU_STREAM_ASSERT_SIZE(struct xgpu_stream_dynamic_lights_world, 12);

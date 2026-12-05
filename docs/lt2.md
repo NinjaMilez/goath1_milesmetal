@@ -40,6 +40,12 @@ Rules every lane keeps:
 - Every lane's output can be seen alone: `HALO_LT2_VIEW=vis|still|direct|movers|reflect|lights`. `HALO_LT2_VIEW=cycle`
   shows each in turn (none first), 32 frames each (`cycle:<n>`): one run's shots every 9 x 32 = 288 frames (8 views) step one
   view a shot, so every view comes from a single run.
+- `HALO_LT2_VIEW=pose` (not in the cycle) checks that the traced objects are the drawn ones. At each object's pixel
+  it shows, in world units: r, the drawn point's distance from the vis triangle as the lanes read its corners; g, its
+  distance from the traced scene's own surface (a ray query). b is the angle between the pre-pass's normal and the
+  triangle's vertex normal, in degrees over 180, or 2 where the vis found no triangle. The replay's `rt_view` with
+  `"accumulate": "lt2"` reads the values. A skinned object's corners, normals and tangents are read from the skinning's
+  output, as posed, not from the hit table's rest pose (`lt/hit_skinned.glsl`).
 
 ## Who owns what
 
@@ -195,7 +201,8 @@ GLSL's include graph from every kernel; each `getenv` name's files.
 ### Settings
 
 No `config.toml` setting steers the old pass alone. `display.ray_traced_lighting` (`HALO_RAY_TRACED_LIGHTING`) turns
-the ray-traced lighting on (lt2 too); `display.rt_auto_exposure` is lt2's (`xgpu_vulkan_exposure.c`). The old pass's
+the ray-traced lighting on (lt2 too); lt2's light is shown at exposure 1, as Classic's (the auto exposure,
+`xgpu_vulkan_exposure.c`, once `display.rt_auto_exposure`, is a test's alone: `HALO_RT_AUTO_EXPOSURE=1`). The old pass's
 knobs are environment variables:
 
 | Variables | Class |

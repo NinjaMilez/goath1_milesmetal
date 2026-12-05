@@ -554,13 +554,19 @@ own body, who sees themself in a polished floor) */
 /* the ray-traced scene's skinning (xgpu_vulkan_rt.c): a compute shader of
 XGPU_SPIRV_RT_SKIN_GROUP invocations a group, one a vertex (x) of a job
 (y), its set 0 three storage buffers of words: the skinned meshes' rest
-vertices (five words each: position, nodes, weight), the frame's jobs
-(four words each: the mesh's first rest word, its vertices, its matrices'
-first word in the same buffer, the first word its positions go to) and
-matrices (twelve words a node, at most XGPU_SPIRV_RT_SKIN_NODES), and the
-skinned positions (three words a vertex) */
+vertices (XGPU_SPIRV_RT_SKIN_REST_WORDS each: position, nodes, weight, then
+its normal and tangent as halves, two a word: nx ny, nz tx, ty tz), the
+frame's jobs (four words each: the mesh's first rest word, its vertices,
+its matrices' first word in the same buffer, the first word its vertices go
+to) and matrices (twelve words a node, at most XGPU_SPIRV_RT_SKIN_NODES),
+and the skinned vertices (XGPU_SPIRV_RT_SKIN_OUT_WORDS each: the position,
+three floats, the structure's input at that stride, then the normal and
+tangent turned as the position is, as halves as at rest: what a hit on it
+reads, lt/hit_skinned.glsl) */
 #define XGPU_SPIRV_RT_SKIN_GROUP 64u
 #define XGPU_SPIRV_RT_SKIN_NODES 64u
+#define XGPU_SPIRV_RT_SKIN_REST_WORDS 8u
+#define XGPU_SPIRV_RT_SKIN_OUT_WORDS 6u
 #define XGPU_SPIRV_RT_SKIN_RESTS 0
 #define XGPU_SPIRV_RT_SKIN_FRAME 1
 #define XGPU_SPIRV_RT_SKIN_OUT 2

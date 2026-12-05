@@ -85,6 +85,22 @@ static void lt_emitter_take(const struct xgpu_stream_lt_light *light)
 	int count = (int)light->object, groups = (int)light->owner;
 	struct xgpu_vulkan_lt_emitter *out;
 
+	/* (a set of none, a BSP of no glowing surfaces (lt_emitters.c): the
+	last BSP's set let go of, an empty set whole) */
+	if (count == 0 && groups == 0)
+	{
+		if (generation != lt_lights.emitter_generation || lt_lights.emitter_count || !lt_lights.emitter_whole)
+		{
+			lt_lights.emitter_generation = generation;
+			lt_lights.emitter_count = lt_lights.emitter_groups = lt_lights.emitter_had_count = 0;
+			lt_lights.emitter_whole = 1;
+			lt_lights.emitter_version++;
+			memset(lt_lights.emitter_had, 0, sizeof(lt_lights.emitter_had));
+			host_logf(HOST_LOG_INFO, "vulkan: light transport: the level's light sources received (none: this BSP "
+				"has no glowing surfaces)");
+		}
+		return;
+	}
 	if (count <= 0 || count > XGPU_VULKAN_LT_EMITTERS_MAXIMUM || groups <= 0 || index >= (uint32_t)count ||
 		light->gel_slot < 0 || light->gel_slot >= groups)
 		return;

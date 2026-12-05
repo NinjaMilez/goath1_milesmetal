@@ -250,6 +250,8 @@ void main()
         c.custom = int(owner);
         c.geometry = 0;
         c.sbt = mesh;
+        // (a rigid object's job: its mesh's own corners, xgpu_vulkan_rt.c's xgpu_vulkan_rt_glowing)
+        c.instance = HIT_INSTANCE_UNKNOWN;
         c.barycentrics = vec2(1.0 / 3.0);
         c.to_world = to_world;
         for (uint triangle = thread; triangle < triangles; triangle += 64u)

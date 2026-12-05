@@ -34,6 +34,7 @@
 #include "lt2_highlight.glsl"
 #include "lt2_reflect.glsl"
 #include "lt2_volume_read.glsl"
+#include "lt2_vis.glsl"
 
 layout(local_size_x = 8, local_size_y = 8) in;
 
@@ -44,6 +45,61 @@ vec3 lt2_hue(uint h)
 {
     h = (h ^ 61u) ^ (h >> 16); h *= 9u; h ^= h >> 4; h *= 0x27d4eb2du; h ^= h >> 15;
     return vec3(float(h & 255u), float((h >> 8) & 255u), float((h >> 16) & 255u)) / 255.0;
+}
+
+// (HALO_LT2_VIEW=pose) whether the traced scene is the drawn one, at the pixel of an object (the pre-pass's owner
+// neither the structure nor the weapon in hand), in world units: r the drawn point's (the pre-pass's distance along
+// the pixel's ray) distance from the plane of the vis's triangle as the lanes read its corners (lt2_vis_corners and
+// lt2_vis_position: a skinned object's posed), g its distance along the ray from the nearest of the owner's triangles in the traced scene
+// itself (a ray query of the structures as built: 1 none within 0.5), b the angle between the pre-pass's normal and
+// the triangle's interpolated vertex normal as the lanes read it (lt2_vis_world), in degrees over 180, plus 0.001,
+// or 2 where the vis has no triangle; 0 elsewhere. Both distances about 0 where the traced pose and level of detail
+// are the drawn ones
+vec3 lt2_final_pose(ivec2 pixel, Lt2Vis v)
+{
+    uvec4 words = lt2_fetch_uint(LT2_IMAGE_INPUTS, pixel);
+    float distance = uintBitsToFloat(words.z);
+    uint owner = words.w;
+    if ((words.y & LT2_INPUT_PRESENT) == 0u || owner == 0u || lt2_first_person(owner) ||
+        !(distance > 0.0 && distance < 1.0e30))
+        return vec3(0.0);
+    vec3 eye = pass.camera[0].xyz, d = lt2_pixel_ray(pixel, owner), drawn = eye + d * distance;
+    vec3 shown = vec3(0.0, 1.0, 2.0);
+    // (the traced scene's own surface: every triangle a candidate, the owner's taken (a static placement's custom
+    // index 0 on a mesh not the structure's, as lt2_vis.comp's lt2_vis_owned), the nearest kept)
+    float start = max(distance - 0.5, 0.0);
+    rayQueryEXT q;
+    rayQueryInitializeEXT(q, scene, gl_RayFlagsNoOpaqueEXT, LT2_VIS_MASK_OBJECTS | LT2_VIS_MASK_STRUCTURE,
+        eye + d * start, 0.0, d, distance + 0.5 - start);
+    while (rayQueryProceedEXT(q))
+    {
+        if (rayQueryGetIntersectionTypeEXT(q, false) != gl_RayQueryCandidateIntersectionTriangleEXT)
+            continue;
+        uint custom = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(q, false));
+        uint mesh = uint(rayQueryGetIntersectionInstanceShaderBindingTableRecordOffsetEXT(q, false)) & (HIT_MESHES - 1u);
+        if (custom == owner || (custom == 0u && mesh != table.words[1u]))
+            rayQueryConfirmIntersectionEXT(q);
+    }
+    if (rayQueryGetIntersectionTypeEXT(q, true) != gl_RayQueryCommittedIntersectionNoneEXT)
+        shown.g = abs(start + rayQueryGetIntersectionTEXT(q, true) - distance);
+    // (the vis's triangle as the lanes read it)
+    vec3 p, n;
+    if (lt2_vis_world(v, p, n))
+    {
+        uvec3 index;
+        uint attributes, positions, skinned;
+        lt2_vis_corners(v, index, attributes, positions, skinned);
+        mat4x3 to_world = lt2_vis_to_world(v.instance);
+        vec3 c[3];
+        for (int k = 0; k < 3; k++)
+            c[k] = to_world * vec4(lt2_vis_position(skinned, positions, index[k]), 1.0);
+        vec3 face = cross(c[1] - c[0], c[2] - c[0]);
+        float size = length(face);
+        shown.r = size > 0.0 ? abs(dot(drawn - c[0], face)) / size : 1.0;
+        vec3 drawn_normal = lt2_unfold(unpackSnorm2x16(words.x));
+        shown.b = 0.001 + degrees(acos(clamp(abs(dot(drawn_normal, n)), 0.0, 1.0))) / 180.0;
+    }
+    return shown;
 }
 
 // the still lamps' highlight: in its light's colour, or (own.preview.y, HALO_LT2_STILL_SHINE=white) by its brightness
@@ -59,7 +115,9 @@ vec3 lt2_still_shine(vec3 c)
 // specular.brightness > 0 and _shader_environment_specular_lightmap_bit; the evaluation record's
 // XGPU_WORLD_RT_EVAL_BIT_SPECULAR_LIGHTMAP). Elsewhere classic shows no highlight of the still light, so neither does
 // lt2 (c10's facility: no specular lightmap pass in classic's frame; docs/lt2-findings.md, "Classic adds its passes
-// in its gamma")
+// in its gamma"). The narrow suns' highlight on the structure is that pass's too (lt2_reflect_pixel.glsl: the suns are
+// the lightmap's light), so it follows the same rule: b40's alpha grate, which has no such pass, showed the night
+// sun's olive highlight over one triangle's wedge where lane F's sun visibility let it through, and none beside it
 #define LT2_FINAL_HIT_EVALS (4096u * 4u + 4096u * 16u)
 #define LT2_FINAL_EVAL_SPECULAR_LIGHTMAP (1u << 18)
 bool lt2_specular_lightmap_at(Lt2Vis v)
@@ -134,7 +192,8 @@ void main()
     vec3 highlight = max(lt2_fetch(LT2_IMAGE_SHINE, pixel).rgb, vec3(0.0)) +
         (lt2_specular_lightmap_at(v) ? lt2_still_shine(max(lt2_fetch(LT2_IMAGE_OWN_DIRECT + 1, pixel).rgb,
         vec3(0.0))) * clamp(movers.a, 0.0, 1.0) : vec3(0.0)) +
-        (reflected.a > 1.0 ? (reflected.a - 1.0) * lt2_reflect_sun_hue() : vec3(0.0));
+        (reflected.a > 1.0 && (v.kind != LT2_VIS_KIND_STRUCTURE || lt2_specular_lightmap_at(v)) ?
+        (reflected.a - 1.0) * lt2_reflect_sun_hue() : vec3(0.0));
     // (HALO_LT2_STILL_SHINE=all: every light's highlight by its brightness alone, classic's whole rule, to compare)
     if (own.preview.y > 1.5)
         highlight = vec3(dot(highlight, vec3(0.2126, 0.7152, 0.0722)));
@@ -162,6 +221,10 @@ void main()
         break;
     case LT2_VIEW_REFLECT:
         diffuse = vec3(0.0);
+        break;
+    case LT2_VIEW_POSE:
+        diffuse = lt2_final_pose(pixel, v);
+        shine = vec3(0.0);
         break;
     case LT2_VIEW_VOLUME:
     {

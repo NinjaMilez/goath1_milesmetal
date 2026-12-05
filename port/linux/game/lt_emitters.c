@@ -510,6 +510,20 @@ int lt_emitters_append(struct xgpu_stream_lt_light *lights, int count, int maxim
 	int sent;
 
 	lt_emitters_update();
+	/* (a BSP of no glowing surfaces says so, a record of none: else the
+	backend kept the last BSP's set, which a level's switch back to a BSP
+	of none (a10's 0, from its 6) baked and lit with) */
+	if (!lt_emitters.triangle_count && lt_emitters.generation && count < maximum)
+	{
+		struct xgpu_stream_lt_light *out = &lights[count++];
+
+		memset(out, 0, sizeof(*out));
+		out->id[1] = (unsigned int)XGPU_LT_LIGHT_SOURCE_EMITTER << 24 | lt_emitters.generation;
+		out->kind = XGPU_LT_LIGHT_EMITTER;
+		out->gel_slot = -1;
+		out->gel_tag = -1;
+		return count;
+	}
 	for (sent = 0; sent < LT_EMITTERS_A_FRAME && sent < lt_emitters.triangle_count && count < maximum; sent++)
 	{
 		struct xgpu_stream_lt_light *out = &lights[count++];
