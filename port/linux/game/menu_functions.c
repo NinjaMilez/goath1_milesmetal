@@ -3274,10 +3274,11 @@ static boolean settings_condition_term(struct widget_instance *list, char const 
 		return FALSE;
 #endif
 	}
-	/* (a Linux build, not Android's: input.playstation_kernel_driver's row) */
+	/* (a Linux build, not Android's, macOS's, iOS's or Windows's, whose guests
+	are compiled for Linux too: input.playstation_kernel_driver's row) */
 	if (!strcmp(name, "linux"))
 	{
-#if defined(__linux__) && !defined(HALO_ANDROID) && !defined(__ANDROID__)
+#if defined(__linux__) && !defined(HALO_ANDROID) && !defined(__ANDROID__) && !defined(HALO_MACOS) && !defined(HALO_WINDOWS)
 		return TRUE;
 #else
 		return FALSE;

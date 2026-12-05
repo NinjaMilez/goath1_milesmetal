@@ -999,14 +999,37 @@ def _linux_term(functions):
     return body[at:body.index("}", at)]
 
 
+# the defines each guest is compiled with that the "linux" term reads: every guest is compiled for Linux
+# (tools/guest_arch.py: x32's x86_64-linux-gnux32, arm64_32's -D__linux__), macOS's, iOS's and Windows's too
+_BUILD_DEFINES = {
+    "linux_x86_64": {"__linux__"},
+    "linux_arm64": {"__linux__"},
+    "android": {"__linux__", "HALO_ANDROID", "__ANDROID__"},
+    "macos": {"__linux__", "HALO_MACOS"},
+    "ios": {"__linux__", "HALO_MACOS", "HALO_IOS"},
+    "windows": {"__linux__", "HALO_WINDOWS"},
+}
+
+
+def _term_true(term, defines):
+    """the term's #if, evaluated with these defines"""
+    condition = re.search(r"^#if (.*)$", term, re.M).group(1)
+    condition = re.sub(r"defined\((\w+)\)", lambda m: str(m.group(1) in defines), condition)
+    return eval(condition.replace("&&", " and ").replace("||", " or ").replace("!", " not "), {})
+
+
 def test_linux_term():
-    """the "linux" term (input.playstation_kernel_driver's row: the kernel driver is Linux's) is true on a Linux
-    build alone, Android's not; negative control: a term with no Android guard is caught"""
+    """the "linux" term (input.playstation_kernel_driver's row: the kernel driver is Linux's) is true on the
+    Linux builds alone, not Android's, macOS's, iOS's or Windows's, whose guests define __linux__ too;
+    negative control: the term with no macOS and Windows guards is caught"""
     functions = (Path(__file__).resolve().parent.parent / "port/linux/game/menu_functions.c").read_text()
     term = _linux_term(functions)
-    assert "defined(__linux__)" in term and "!defined(HALO_ANDROID)" in term and "TRUE" in term and "FALSE" in term
-    loose = functions.replace(" && !defined(HALO_ANDROID) && !defined(__ANDROID__)", "", 1)
-    assert "!defined(HALO_ANDROID)" not in _linux_term(loose)
+    assert "TRUE" in term and "FALSE" in term
+    shown = {build for build, defines in _BUILD_DEFINES.items() if _term_true(term, defines)}
+    assert shown == {"linux_x86_64", "linux_arm64"}
+    loose = term.replace(" && !defined(HALO_MACOS) && !defined(HALO_WINDOWS)", "", 1)
+    assert loose != term
+    assert {build for build, defines in _BUILD_DEFINES.items() if _term_true(loose, defines)} > shown
     assert port_settings.SETTINGS_ROW_WHEN["playstation_kernel_driver"] == "linux+goat_menus"
 
 
