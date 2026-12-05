@@ -3782,6 +3782,16 @@ static void world_wait(uint32_t id, const struct variant *variant, int motion_va
 
 	if (!entry || entry->state == XGPU_STREAM_PIPELINE_FAILED)
 		return;
+	/* (its shaders made in this variant, for its definition: its pipeline
+	is what is not made yet, on the compilers, missed once as it was asked
+	for (pipeline_missed); its stand-in draws until it is. Waited for here,
+	each of its draws in each frame of the compile was a miss of its
+	shaders again, which world_make_some, finding them made, never made: a
+	cold compile of 1.5 s logged 950 of them) */
+	if (entry->state == XGPU_STREAM_PIPELINE_MADE && !memcmp(&entry->variant, variant, sizeof(*variant)) &&
+		(!motion_variant || (stream.definitions[id] &&
+		!memcmp(&motion.definitions[id], stream.definitions[id], sizeof(motion.definitions[id])))))
+		return;
 	for (index = 0; index < stream.world_waiting_count; index++)
 	{
 		if (stream.world_waiting[index].id == id && stream.world_waiting[index].motion == motion_variant &&
