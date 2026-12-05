@@ -671,6 +671,9 @@ struct screen_tall
 	short tab_span[TALL_MAXIMUM_TABS];
 	long tab_along[TALL_MAXIMUM_TABS];
 	short tab_first;
+	/* (the strip's focused tab last frame, NONE none: a tab newly focused by
+	a key is kept in sight, tall_tabs_keep) */
+	short tab_focus_was;
 	/* (folders' keys of a picture, keys="...": its tag, NONE: the buttons'
 	prompts. The folders then glide to where they are shown from (tab_glide,
 	where they were drawn from last at tab_glide_at), are cut between the
@@ -1215,6 +1218,7 @@ static void tall_build_tabs(struct screen_tall *tall, struct widget_instance *sc
 	tall->tabs = &file->blocks[tabs_index];
 	tall->folders = !touch && tall->tabs->style == MENU_SCREEN_STYLE_FOLDER;
 	tall->tab_shown = NONE;
+	tall->tab_focus_was = NONE;
 	tall->tab_first = 0;
 	tall->tab_arrows = tall->folders && tall->tabs->arrows ? screen_picture_tag(tall->tabs->arrows) : NONE;
 	tall->tab_glide = 0.0f;
@@ -3090,6 +3094,27 @@ static boolean tall_tabs_cut(struct screen_tall *tall, struct widget_instance co
 	return TRUE;
 }
 
+/* the tab a strip of folders keeps in sight this frame (NONE: none, the
+strip left where the wheel put it, tall_tabs_turn): the current one when it
+has just changed, else the focused one when a key has just moved the focus
+to it (a pointer's hover moves none) */
+static short tall_tabs_keep(short shown, short shown_was, short focus, short focus_was, boolean pointer)
+{
+	if (shown != shown_was)
+		return shown;
+	if (focus != NONE && focus != focus_was && !pointer)
+		return focus;
+	return NONE;
+}
+
+/* the desktop wheel's notches (down positive) over a strip of folders:
+the strip turned that many tabs along, no further than its ends
+(tall_folders_start holds it to the last that can be first) */
+static void tall_tabs_turn(struct screen_tall *tall, long notches)
+{
+	tall->tab_first = (short)PIN(tall->tab_first + notches, 0, MAX(tall->tab_count - 1, 0));
+}
+
 /* the tabs: the current one framed and white, the one with the focus
 outlined (a tab chosen by a key takes the strip's focus); a tab hidden
 while its if has no value; folders laid out, the current one's words and
@@ -3097,7 +3122,7 @@ the focused one's white, the others blue */
 static void tall_tabs_frame(struct screen_tall *tall)
 {
 	char current[MENU_SCREEN_MAXIMUM_TEXT];
-	short shown = NONE;
+	short shown = NONE, shown_was;
 	boolean strip_focused;
 	long index;
 
@@ -3115,12 +3140,13 @@ static void tall_tabs_frame(struct screen_tall *tall)
 	}
 	if (shown != NONE && shown != tall->tab_shown)
 		tall_focus(tall->strip, tall->tab_widgets[shown]);
+	shown_was = tall->tab_shown;
 	tall->tab_shown = shown;
 	strip_focused = tall->body->focused_child == tall->strip;
 	if (tall->folders)
 	{
 		char marked[MENU_SCREEN_MAXIMUM_TEXT];
-		short keep = shown;
+		short keep, focus = NONE;
 
 		tall_binding(tall, tall->tabs->marked, marked, sizeof(marked));
 		for (index = 0; index < tall->tab_count; index++)
@@ -3131,8 +3157,10 @@ static void tall_tabs_frame(struct screen_tall *tall)
 			tall->tab_words[index] = pc_menu_text_width(tab, tab->parameters.text_box.text ?
 				(unsigned short const *)tab->parameters.text_box.text : NULL);
 			if (strip_focused && tall->tab_widgets[index] == tall->strip->focused_child)
-				keep = (short)index;
+				focus = (short)index;
 		}
+		keep = tall_tabs_keep(shown, shown_was, focus, tall->tab_focus_was, ui_widget_port_pointer_focused());
+		tall->tab_focus_was = focus;
 		tall_folders_layout(tall, keep);
 	}
 	for (index = 0; index < tall->tab_count; index++)

@@ -1,5 +1,5 @@
 """GOAT Settings' choice rows at their ends (port/linux/game/goat_settings.inc's goat_choice_wraps and
-goat_choice_limit): A wraps a toggle alone, and the arrow at the end a choice's value is at is dimmed."""
+goat_choice_limit): every choice wraps past either end, a choice drawn as a bar stops, its arrow at that end dimmed."""
 
 import sys
 from pathlib import Path
@@ -15,10 +15,12 @@ CASES = ["wraps", "limits", "unknown"]
 
 # a fault in the code, and the case that must catch it
 NEGATIVE_CONTROLS = {
-    # every choice wrapping on A, as before
-    "all-wrap": ("return count == 2;", "return count > 1;", "wraps"),
-    # no choice wrapping, a toggle's A doing nothing at its end
-    "none-wrap": ("return count == 2;", "return 0;", "wraps"),
+    # a toggle alone wrapping, every other choice stopping at its ends (the chain's rule)
+    "toggle-only": ("return count > 1 && !bar;", "return count == 2;", "wraps"),
+    # no choice wrapping, stepping stopping at the ends
+    "none-wrap": ("return count > 1 && !bar;", "return 0;", "wraps"),
+    # a bar wrapping as a choice does
+    "bar-wraps": ("return count > 1 && !bar;", "return count > 1;", "wraps"),
     # the right end never reached (the last value's arrow lit)
     "no-right-end": ("index == count - 1 ? 1 : 0", "0", "limits"),
     # the ends swapped

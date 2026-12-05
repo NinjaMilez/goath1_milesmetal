@@ -532,12 +532,13 @@ static void goat_choice_take(struct pc_menu_setting const *setting, short next)
 		settings_pending_set(setting->setting, setting->values[next]);
 }
 
-/* whether A wraps a choice row of count values past its last value to its
-first: a toggle's alone (two values: A flips it); every other choice stops
-at its last value, as Left, Right and its arrows stop at its ends */
-static boolean goat_choice_wraps(short count)
+/* whether a choice row of count values wraps past either end to the
+other (A, Left, Right and its arrows): every choice of two values or more
+spins round, its arrows never dimmed; a choice drawn as a bar
+(goat_choice_bar) stops at its ends, as a slider does */
+static boolean goat_choice_wraps(short count, boolean bar)
 {
-	return count == 2;
+	return count > 1 && !bar;
 }
 
 /* the end of a choice or a bar of count values index is at, its arrow that
@@ -547,6 +548,15 @@ static short goat_choice_limit(short index, short count)
 	if (index < 0 || index >= count)
 		return 0;
 	return (short)(index == 0 ? -1 : index == count - 1 ? 1 : 0);
+}
+
+/* whether a choice's value can be chosen, in its pop-up or along its bar
+(Quality's CUSTOM is not a value of its own, as goat_choice_step passes it
+over: pre-PR af62ba7bd's goat_pick) */
+static boolean goat_choices_takes(struct pc_menu_setting const *setting, short index)
+{
+	return setting && index >= 0 && index < setting->value_count &&
+		!(!strcmp(setting->setting, "display.graphics") && !strcmp(setting->values[index], "custom"));
 }
 
 /* a choice row's value a step along (wrap: past the last to the first),
@@ -794,11 +804,12 @@ static void goat_control(struct goat_row const *listed, struct menu_table_cell *
 			cell->control_mark = goat_choice_thousandths(setting, fallback);
 		return;
 	}
-	/* (another choice: its words between its arrows, the arrow at the end
-	its value is at dimmed) */
+	/* (another choice: its words between its arrows, an arrow dimmed at
+	an end only where the choice does not wrap, goat_choice_wraps) */
 	if (setting && !goat_slider(listed))
 	{
-		cell->control_limit = goat_choice_limit(index, setting->value_count);
+		cell->control_limit = goat_choice_wraps(setting->value_count, FALSE) ? 0 :
+			goat_choice_limit(index, setting->value_count);
 		return;
 	}
 	if ((slider = goat_slider(listed)) != NULL)
@@ -831,7 +842,7 @@ static boolean goat_pick(struct goat_row const *listed, short pick)
 	{
 		short at = (short)(fraction * (setting->value_count - 1) + 0.5);
 
-		if (at == index)
+		if (at == index || !goat_choices_takes(setting, at))
 			return FALSE;
 		goat_choice_take(setting, at);
 		return TRUE;
@@ -1169,14 +1180,6 @@ struct menu_table_source const pc_menu_goat_changes_source =
 
 /* ---- the row source goat.choices (screens/goat_choices.xml): a choice's
 values, one a row, as the row that opened it words them */
-
-/* whether the pop-up's value can be chosen (Quality's CUSTOM is not a
-value of its own, as goat_choice_step passes it over) */
-static boolean goat_choices_takes(struct pc_menu_setting const *setting, short index)
-{
-	return setting && index >= 0 && index < setting->value_count &&
-		!(!strcmp(setting->setting, "display.graphics") && !strcmp(setting->values[index], "custom"));
-}
 
 static void goat_choices_update(struct menu_table_view *view)
 {
@@ -1551,10 +1554,14 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	if (!strcmp(name, "goat left") || !strcmp(name, "goat right"))
 	{
 		short step = (short)(!strcmp(name, "goat left") ? -1 : 1);
+		struct pc_menu_setting *setting;
+		boolean wrap;
 
 		if (goat_row_dimmed(listed))
 			return FALSE;
-		if (goat_choice_step(listed, step, FALSE) || goat_slider_step(listed, step))
+		goat_choice_index(listed, &setting);
+		wrap = setting && goat_choice_wraps(setting->value_count, goat_choice_bar(listed, setting));
+		if (goat_choice_step(listed, step, wrap) || goat_slider_step(listed, step))
 			ui_play_audio_feedback_sound(SOUND_CURSOR);
 		return TRUE;
 	}
@@ -1581,7 +1588,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 		}
 		if (setting)
 		{
-			if (goat_choice_step(listed, 1, goat_choice_wraps(setting->value_count)))
+			if (goat_choice_step(listed, 1, goat_choice_wraps(setting->value_count, goat_choice_bar(listed, setting))))
 				ui_play_audio_feedback_sound(SOUND_CURSOR);
 			return TRUE;
 		}

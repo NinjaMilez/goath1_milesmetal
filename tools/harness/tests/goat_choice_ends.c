@@ -1,9 +1,9 @@
 /*
 GOAT_CHOICE_ENDS.C (test)
 
-GOAT Settings' choice rows at their ends (goat_settings.inc): A wraps a
-toggle (two values) alone, and a choice's or a bar's arrow at the end its
-value is at is dimmed. The generated under_test.inc supplies
+GOAT Settings' choice rows at their ends (goat_settings.inc): every
+choice of two values or more wraps past either end (A, Left, Right, its
+arrows); a choice drawn as a bar stops there, its arrow at that end dimmed. The generated under_test.inc supplies
 goat_choice_wraps and goat_choice_limit.
 */
 
@@ -15,10 +15,12 @@ goat_choice_wraps and goat_choice_limit.
 
 static void wraps(void)
 {
-	CHECK(goat_choice_wraps(2), "A does not flip a toggle (two values)");
-	CHECK(!goat_choice_wraps(3), "A wraps a choice of three values (WINDOWED back to FULLSCREEN)");
-	CHECK(!goat_choice_wraps(7), "A wraps a choice of seven values");
-	CHECK(!goat_choice_wraps(1), "A wraps a choice of one value");
+	CHECK(goat_choice_wraps(2, FALSE), "a toggle (two values) does not flip");
+	CHECK(goat_choice_wraps(3, FALSE), "a choice of three values stops at its end (WINDOWED to FULLSCREEN)");
+	CHECK(goat_choice_wraps(7, FALSE), "a choice of seven values stops at its end");
+	CHECK(!goat_choice_wraps(1, FALSE), "a choice of one value wraps onto itself");
+	CHECK(!goat_choice_wraps(0, FALSE), "a choice of no values wraps");
+	CHECK(!goat_choice_wraps(7, TRUE), "a choice drawn as a bar wraps past its end");
 }
 
 static void limits(void)

@@ -2799,9 +2799,12 @@ boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x,
 
 	if (!tall || !notches || !tall->source->wheel)
 		return FALSE;
-	/* (over the tabs: the strip's, taken, no rows scrolled) */
+	/* (over the tabs: the strip's, turned along, no rows scrolled) */
 	if (tall_tabs_over(tall, x, y))
+	{
+		tall_tabs_turn(tall, notches);
 		return TRUE;
+	}
 	if (!tall_wheel_scrolls(tall_rows_over(tall, x, y), FALSE, tall->table ? tall->table->wheel : NULL))
 		return FALSE;
 	/* (a table's wheel="": that many rows a notch) */
