@@ -7554,6 +7554,10 @@ void xgpu_vulkan_preparation_serve(void)
 		pipeline_compiler.service();
 }
 
+/* the stream in play: a map prepared, none being prepared
+(xgpu_vulkan_pipelines_in_play) */
+static int pipelines_in_play;
+
 /* a map's preparation's pipelines (xgpu_vulkan_preparation_service sets
 it going and ends it): the compilers' jobs at its start and when it began */
 static struct
@@ -7567,6 +7571,11 @@ void xgpu_vulkan_preparation_service(void (*service)(void))
 {
 	if (!service)
 		pipeline_wait(NULL, 0);
+	/* (a map's preparation begun: out of play until the stream says it is
+	prepared, xgpu_vulkan_pipelines_in_play; the map before's play left it
+	set, and a preparation's pipelines are made as before, waited for) */
+	else
+		pipelines_in_play = 0;
 	pipeline_compiler.service = service;
 	pthread_mutex_lock(&pipeline_compiler.mutex);
 	preparation_counts.active = service != NULL;
@@ -7979,8 +7988,6 @@ static struct pipeline_entry *pipeline_find(const struct xgpu_vulkan_pipeline_de
 {
 	return pipeline_find_apart(description, 0);
 }
-
-static int pipelines_in_play;
 
 /* (in play, out of a map's preparation, a pipeline asked for ahead of its
 draws, the flashlight's shadow's as one is first lit: made on the
