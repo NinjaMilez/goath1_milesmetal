@@ -8413,6 +8413,13 @@ static void stream_lt_effects(void *context, const struct xgpu_stream_lt_effects
 	xgpu_vulkan_lt2_lights_effects(host_pointer(record->data), record->count);
 }
 
+/* the loading screen's hold for lt2's bake (xgpu_vulkan_lt2_bake.c) */
+static uint32_t stream_bake_hold(void *context, int screen)
+{
+	(void)context;
+	return xgpu_vulkan_lt2_bake_hold(screen);
+}
+
 static void stream_present(void *context, uint32_t back_buffer)
 {
 	(void)context;
@@ -8769,6 +8776,7 @@ const struct host_render_backend *xgpu_vulkan_stream_backend(void)
 		backend.present = stream_present;
 		backend.loading = xgpu_vulkan_loading;
 		backend.loading_owned = xgpu_vulkan_loading_owned;
+		backend.bake_hold = stream_bake_hold;
 		backend.loading_art = xgpu_vulkan_loading_art;
 		backend.loading_art_source = xgpu_vulkan_loading_art_source;
 		backend.loading_scene = xgpu_vulkan_loading_scene;

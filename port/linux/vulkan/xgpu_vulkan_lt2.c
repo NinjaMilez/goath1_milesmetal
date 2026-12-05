@@ -1525,6 +1525,16 @@ static int lt2_draw(struct xgpu_vulkan_image *inputs, const struct xgpu_world_ao
 		return 0;
 	memcpy(bytes, &common, sizeof(common));
 	internal.uniforms_ok = 1;
+	/* (the loading screen holding for the bake, its frames unseen: only what
+	the bake reads, lane D's lights (their rows, no air) and the bake's own
+	slice, no other lane and no light drawn; the game's own lighting then,
+	unseen, xgpu_vulkan_lt2_bake.c's hold) */
+	if (xgpu_vulkan_lt2_bake_holding())
+	{
+		xgpu_vulkan_lt2_lights_draw(&frame);
+		xgpu_vulkan_lt2_still_draw(&frame);
+		return 0;
+	}
 	groups[0] = (uint32_t)(frame.rectangle[2] - frame.rectangle[0] + 7) / 8;
 	groups[1] = (uint32_t)(frame.rectangle[3] - frame.rectangle[1] + 7) / 8;
 	groups[2] = 1;

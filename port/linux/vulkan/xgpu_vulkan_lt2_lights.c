@@ -770,7 +770,9 @@ void xgpu_vulkan_lt2_lights_draw(struct xgpu_vulkan_lt2_frame *frame)
 	xgpu_vulkan_lt2_set_image(frame, LT2_IMAGE_LIGHTS, lt2d.lights);
 	xgpu_vulkan_lt2_set_image(frame, LT2_IMAGE_OWN_LIGHTS, lt2d.grid);
 	lt2d_glows(frame);
-	lt2d_air(frame);
+	/* (no air while the loading screen holds for the bake: no picture reads it) */
+	if (!xgpu_vulkan_lt2_bake_holding())
+		lt2d_air(frame);
 }
 
 int xgpu_vulkan_lt2_lights_still(const struct xgpu_vulkan_lt2_light **lights)

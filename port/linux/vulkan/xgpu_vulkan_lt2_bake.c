@@ -97,6 +97,25 @@ frame.
 THE STILL IMAGE (lt/lt2_still.comp) and the still direction: the bake read
 at each pixel of the structure that the vis names, no rays.
 
+THE LOADING SCREEN'S HOLD (xgpu_vulkan_lt2_bake_hold): a level is never
+played on a bake under way. As a map loads, the game asks after its first
+picture whether its bake is settled (made whole, or read from its file, and
+the still lights and set steady since: nothing to bake again); while it is
+not, the game keeps the loading screen up and draws its frames unseen (the
+host presents none while the loading screen holds), with no tick of its
+simulation in a game of this machine alone (port/linux/game/lt2_bake_hold.c),
+and the bake takes LT2_BAKE_HOLD_MS of GPU time a frame (HALO_LT2_BAKE_HOLD_MS)
+in place of a played frame's least (up to LT2_BAKE_HOLD_SLICE_MOST samples),
+lt2 drawing nothing else meanwhile (xgpu_vulkan_lt2_bake_holding: lane D's
+lights and the bake alone; no other lane, no air, no still image, no light:
+the Deck's lanes are some 20 ms of each unseen frame). Its progress is
+logged every two seconds. The hold's answer carries the bake's
+progress and its seconds left at its pace so far, which the loading screen
+shows ("BAKING LIGHT n%"). It never hangs: a hold past LT2_BAKE_HOLD_SECONDS
+(HALO_LT2_BAKE_HOLD, 0 never holds), or one whose bake has made no progress
+for LT2_BAKE_HOLD_IDLE_SECONDS, is let go, said in the log, and that
+lattice's bake goes on as frames are played, as before the hold.
+
 xgpu_vulkan_lt2_bake_changed: the texels on the triangles in the boxes
 taken again from nothing (a list, its own passes), the rest kept and read
 meanwhile; a full bake when there are too many.
@@ -116,6 +135,7 @@ meanwhile; a full bake when there are too many.
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 /* (xgpu_vulkan_rt.c's rt_store_* section: lane C's) */
 uint32_t xgpu_vulkan_rt_store_lattice(uint32_t most, uint64_t *made);
@@ -203,6 +223,18 @@ frame for every lane) */
 /* the seconds a bake read from its file waits for the still set to stay
 the same before what differs from its own is baked again, at most */
 #define LT2_BAKE_DIFFER_SECONDS 4.0f
+/* the loading screen's hold (xgpu_vulkan_lt2_bake_hold): the bake's GPU
+time a frame meanwhile, the longest hold, and the longest it may make no
+progress */
+#define LT2_BAKE_HOLD_MS 40.0f
+#define LT2_BAKE_HOLD_SECONDS 300.0f
+#define LT2_BAKE_HOLD_IDLE_SECONDS 20.0f
+/* (the most texel samples a frame meanwhile) */
+#define LT2_BAKE_HOLD_SLICE_MOST (1u << 25)
+/* the frames a hold waits for the level's structure in the scene (a
+lattice) before it lets go with none (a level of none, the menus' ring's;
+lt2's kernels still being made: its bake then begins as the level plays) */
+#define LT2_BAKE_HOLD_SCENE_FRAMES 30
 /* the cache's file: its magic and the pack image's width */
 #define LT2_BAKE_MAGIC "LT2BAKE3"
 #define LT2_BAKE_PACK_WIDTH 2048u
@@ -311,6 +343,16 @@ static struct
 	int said_waiting, said_baking;
 	/* the bake's kernels' stamp it was begun with (xgpu_vulkan_lt2_kernels_stamp) */
 	unsigned kernels_stamp;
+	/* the loading screen's hold: its settings (the longest, 0 none; the
+	bake's GPU time a frame meanwhile), whether one is under way, its
+	beginning and the last time the bake made progress (nanoseconds), that
+	progress, and the lattice whose hold was let go of unsettled (its
+	making's number: none again for it) */
+	float hold_most, hold_ms;
+	int holding, hold_scene_waits;
+	uint64_t hold_began, hold_moved;
+	double hold_done;
+	uint64_t hold_dropped, hold_said, hold_asked;
 } bake;
 
 static uint32_t lamp_words[LT2_BAKE_LAMP_WORDS];
@@ -387,6 +429,10 @@ static void lt2_bake_settings(void)
 	bake.budget_ms = given && atof(given) > 0.0 ? (float)atof(given) : LT2_BAKE_BUDGET_MS;
 	given = getenv("HALO_LT2_BAKE_FRAME_MS");
 	bake.frame_ms = given && atof(given) > 0.0 ? (float)atof(given) : LT2_BAKE_FRAME_MS;
+	given = getenv("HALO_LT2_BAKE_HOLD");
+	bake.hold_most = given && *given ? (float)atof(given) : LT2_BAKE_HOLD_SECONDS;
+	given = getenv("HALO_LT2_BAKE_HOLD_MS");
+	bake.hold_ms = given && atof(given) > 0.0 ? (float)atof(given) : LT2_BAKE_HOLD_MS;
 }
 
 /* ---------- hashing (FNV-1a, two bases: the key's 128 bits) */
@@ -1343,7 +1389,11 @@ static void lt2_bake_slice(struct xgpu_vulkan_lt2_frame *frame)
 	{
 		double own = bake.ms_per_million * bake.slice * 1.0e-6, room = bake.budget_ms;
 
-		if (bake.frame_gpu_ms > 0.0)
+		/* (the loading screen holding for it: its frames unseen, the
+		bake takes the hold's time) */
+		if (xgpu_vulkan_lt2_bake_holding())
+			room = bake.hold_ms;
+		else if (bake.frame_gpu_ms > 0.0)
 		{
 			double rest = bake.frame_gpu_ms - own, spare = (double)bake.frame_ms - rest;
 
@@ -1352,8 +1402,14 @@ static void lt2_bake_slice(struct xgpu_vulkan_lt2_frame *frame)
 		}
 		bake.slice = (float)(room / bake.ms_per_million * 1.0e6);
 	}
-	bake.slice = bake.slice < (float)bake.slice_least ? (float)bake.slice_least :
-		bake.slice > (float)bake.slice_most ? (float)bake.slice_most : bake.slice;
+	/* (the most a frame: more while the loading screen holds, where a fast
+	GPU's slice of the hold's time is past a played frame's most) */
+	{
+		float most = xgpu_vulkan_lt2_bake_holding() ? (float)LT2_BAKE_HOLD_SLICE_MOST : (float)bake.slice_most;
+
+		bake.slice = bake.slice < (float)bake.slice_least ? (float)bake.slice_least : bake.slice > most ? most :
+			bake.slice;
+	}
 	budget = (uint32_t)bake.slice;
 	/* (a whole bake from nothing, nothing shown: its first pass in its first
 	frame, whatever it costs, so the still image has every texel at once:
@@ -1740,6 +1796,10 @@ void xgpu_vulkan_lt2_still_draw(struct xgpu_vulkan_lt2_frame *frame)
 			lt2_bake_save(frame);
 	}
 
+	/* (no still image while the loading screen holds for the bake: no
+	picture reads it) */
+	if (xgpu_vulkan_lt2_bake_holding())
+		return;
 	bake.still = xgpu_vulkan_lt2_image(bake.still, XGPU_VULKAN_FORMAT_RGBA16F, frame->width, frame->height);
 	bake.direction = xgpu_vulkan_lt2_image(bake.direction, XGPU_VULKAN_FORMAT_RGBA16F, frame->width, frame->height);
 	bake.anchor = xgpu_vulkan_lt2_image(bake.anchor, XGPU_VULKAN_FORMAT_RGBA16F, frame->width, frame->height);
@@ -1794,6 +1854,133 @@ int xgpu_vulkan_lt2_bake_ready(void)
 int xgpu_vulkan_lt2_bake_settled(void)
 {
 	return bake.state == LT2_BAKE_WHOLE && !bake.list_mode && !bake.loading;
+}
+
+static uint64_t lt2_bake_now(void)
+{
+	struct timespec now;
+
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (uint64_t)now.tv_sec * 1000000000ull + (uint64_t)now.tv_nsec;
+}
+
+/* (a hold the game still asks after: each picture it draws while it holds
+asks, so one not asked after for a quarter of a second has ended, whatever
+the loading screen; the frames of a hold are never shown) */
+int xgpu_vulkan_lt2_bake_holding(void)
+{
+	return bake.holding && bake.hold_asked && lt2_bake_now() - bake.hold_asked < 250000000ull;
+}
+
+/* the share of the bake under way made (0 to 1; 1 whole, though it may not
+be settled yet) */
+static double lt2_bake_done(void)
+{
+	uint32_t work = bake.list_mode ? bake.list_count : bake.count;
+
+	if (bake.state == LT2_BAKE_WHOLE)
+		return 1.0;
+	if (bake.state != LT2_BAKE_BAKING || !work || !bake.samples)
+		return 0.0;
+	return ((double)bake.pass * work + bake.next) / ((double)bake.samples * work);
+}
+
+uint32_t xgpu_vulkan_lt2_bake_hold(int screen)
+{
+	uint64_t now;
+	double done, elapsed, left;
+	uint32_t permille, seconds, kind;
+
+	lt2_bake_settings();
+	if (!(bake.hold_most > 0.0f))
+		return 0u;
+	/* (no lattice drawn yet: the level's structure may come into the scene
+	a frame or two after its first picture; none in LT2_BAKE_HOLD_SCENE_FRAMES
+	(lt2 off, no ray queries, its kernels not made yet, a level of no
+	structure): nothing to hold for) */
+	if (!bake.present || bake.state == LT2_BAKE_NONE)
+	{
+		if (++bake.hold_scene_waits <= LT2_BAKE_HOLD_SCENE_FRAMES)
+			return XGPU_STREAM_BAKE_HOLD_HELD;
+		if (bake.holding && screen)
+			host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: no structure to bake in %d frames: the loading screen let go",
+				LT2_BAKE_HOLD_SCENE_FRAMES);
+		bake.hold_scene_waits = 0;
+		bake.holding = 0;
+		return 0u;
+	}
+	if (bake.hold_dropped == bake.made)
+		return 0u;
+	/* (settled: whole, its file unpacked, the still set compared with its
+	own, and its lights and set steady a while: nothing more to bake) */
+	/* (and its file written: a game that quits then, debug.lt2_bake_maps's,
+	keeps it) */
+	if (xgpu_vulkan_lt2_bake_settled() && !bake.differ && bake.steady >= LT2_BAKE_STEADY_SECONDS &&
+		!bake.save_pending && lt2_bake_writer_free())
+	{
+		if (bake.holding && screen)
+			host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: settled after %.1f s of the loading screen: let go",
+				(double)(lt2_bake_now() - bake.hold_began) * 1.0e-9);
+		if (screen)
+			bake.holding = 0;
+		bake.hold_scene_waits = 0;
+		return 0u;
+	}
+	/* (what kind of wait: whole, its steady second left (its file read);
+	or a bake made from nothing, past the lattice's first second (no file
+	of its key once its lights came in): a hold of seconds) */
+	kind = bake.state == LT2_BAKE_WHOLE && !bake.list_mode && !bake.loading && !bake.save_pending ?
+		XGPU_STREAM_BAKE_HOLD_WHOLE : (bake.state == LT2_BAKE_STARTING || bake.state == LT2_BAKE_BAKING) &&
+		!bake.list_mode && !bake.loading && bake.waited >= LT2_BAKE_STEADY_SECONDS ? XGPU_STREAM_BAKE_HOLD_FRESH : 0u;
+	done = lt2_bake_done();
+	/* (asked with no loading screen up: what it is, no hold counted) */
+	if (!screen)
+		return XGPU_STREAM_BAKE_HOLD_HELD | kind | (uint32_t)(done * 1000.0);
+	now = lt2_bake_now();
+	/* (a hold not asked after since it was let go of by the game (a BSP
+	switched to, whole before settled): a new one) */
+	if (bake.holding && now - bake.hold_asked > 250000000ull)
+		bake.holding = 0;
+	bake.hold_asked = now;
+	if (!bake.holding)
+	{
+		bake.holding = 1;
+		bake.hold_said = 0;
+		bake.hold_began = bake.hold_moved = now;
+		bake.hold_done = done;
+		host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: the loading screen held for the bake (%u texels, %u samples each; "
+			"at most %.0f s, HALO_LT2_BAKE_HOLD)", bake.count, bake.samples, (double)bake.hold_most);
+	}
+	if (done > bake.hold_done)
+	{
+		bake.hold_done = done;
+		bake.hold_moved = now;
+	}
+	elapsed = (double)(now - bake.hold_began) * 1.0e-9;
+	if (elapsed > (double)bake.hold_most || (double)(now - bake.hold_moved) * 1.0e-9 > LT2_BAKE_HOLD_IDLE_SECONDS)
+	{
+		host_logf(HOST_LOG_WARN, "vulkan: lt2 bake: not settled after %.0f s of the loading screen (%.0f%% made, %s): "
+			"let go, the bake goes on as the level plays", elapsed, done * 100.0,
+			elapsed > (double)bake.hold_most ? "the hold's most" : "no progress");
+		bake.hold_dropped = bake.made;
+		bake.holding = 0;
+		bake.hold_scene_waits = 0;
+		return 0u;
+	}
+	/* (the seconds left at the pace so far, once it is known) */
+	left = done > 0.02 && done < 1.0 ? elapsed * (1.0 - done) / done : 0.0;
+	/* (its progress logged every two seconds of it) */
+	if ((uint64_t)(elapsed / 2.0) != bake.hold_said)
+	{
+		bake.hold_said = (uint64_t)(elapsed / 2.0);
+		host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: held %.0f s: %.0f%% made (pass %u of %u%s), %.0f texel samples a "
+			"frame at %.3f ms of GPU time a million, about %.0f s left", elapsed, done * 100.0, bake.pass, bake.samples,
+			bake.state == LT2_BAKE_BAKING ? "" : ", not baking", (double)bake.slice, bake.ms_per_million, left);
+	}
+	permille = (uint32_t)(done * 1000.0);
+	seconds = left < 65535.0 ? (uint32_t)(left + 0.5) : 65535u;
+	return XGPU_STREAM_BAKE_HOLD_HELD | kind | (permille > 1000u ? 1000u : permille) |
+		(seconds << XGPU_STREAM_BAKE_HOLD_SECONDS_SHIFT);
 }
 
 void xgpu_vulkan_lt2_bake_changed(const float (*boxes)[2][3], int count)
