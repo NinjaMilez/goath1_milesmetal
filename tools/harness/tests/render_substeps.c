@@ -28,7 +28,8 @@ enum { _object_type_biped, _object_type_vehicle, _object_type_weapon, _object_ty
 #define _object_mask_projectile FLAG(_object_type_projectile)
 #define _object_mask_all 0xFF
 enum { _object_lane_macro, _object_lane_micro };
-enum { _director_perspective_first_person, _director_perspective_third_person, _director_perspective_scripted };
+enum { _director_perspective_first_person, _director_perspective_third_person, _director_perspective_scripted,
+	_director_perspective_dead };
 
 struct _object
 {
@@ -36,6 +37,7 @@ struct _object
 	real_point3d position;
 	real_vector3d forward;
 	real_vector3d translational_velocity;
+	real_point3d bounding_sphere_center;
 	long parent_object_index;
 	real outgoing_function_values[NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS];
 	real_rgb_color outgoing_change_colors[NUMBER_OF_OBJECT_CHANGE_COLORS];
@@ -79,6 +81,12 @@ static void *object_try_and_get_and_verify_type(long index, unsigned long mask)
 	return valid(index) && TEST_FLAG(mask, object_get(index)->object.type) ? object_get(index) : NULL;
 }
 static real_matrix4x3 *object_get_node_matrices(long index) { return world_nodes[absolute(index)]; }
+static void matrix4x3_transform_point(real_matrix4x3 const *m, real_point3d const *p, real_point3d *out)
+{
+	out->x = m->position.x + m->scale * (p->x * m->forward.i + p->y * m->left.i + p->z * m->up.i);
+	out->y = m->position.y + m->scale * (p->x * m->forward.j + p->y * m->left.j + p->z * m->up.j);
+	out->z = m->position.z + m->scale * (p->x * m->forward.k + p->y * m->left.k + p->z * m->up.k);
+}
 #define object_header_block_get(index, block) ((void *)world_nodes[absolute(index)])
 static long object_get_ultimate_parent(long index)
 {
@@ -146,6 +154,9 @@ static boolean cinematic_in_progress(void) { return FALSE; }
 /* the player's unit (NONE while dead) */
 static long fake_player_unit = BIPED;
 static long player_control_get_unit_index(short local_player_index) { return fake_player_unit; }
+/* the teammate a dead player's view follows (dead_spectate.c), NONE when it follows none */
+static long fake_followed = NONE;
+static long dead_spectate_followed_unit(short local_player_index) { return fake_followed; }
 static void unit_get_camera_position(long index, real_point3d *position) { *position = object_get(index)->object.position; }
 struct interpolation_ghost { boolean in_use; long tick; long step; short substep_count; };
 static struct interpolation_ghost ghosts[64];
@@ -211,6 +222,7 @@ static void object_place(long index, real x, real y, real z)
 	object->object.position.x = x;
 	object->object.position.y = y;
 	object->object.position.z = z;
+	object->object.bounding_sphere_center = object->object.position;
 	object_pose(index);
 }
 
@@ -285,6 +297,7 @@ static void world_new(short substep_count)
 	substeps_run = 0;
 	case_substep = NULL;
 	fake_player_unit = BIPED;
+	fake_followed = NONE;
 	fake_perspective = _director_perspective_first_person;
 	render_interpolation_register();
 	object_add(BIPED, _object_type_biped, NONE, 3);
@@ -924,6 +937,57 @@ static void scripted_camera_case(short substep_count, double speed, double cut)
 	}
 }
 
+/* A dead player watching a teammate (the biped, running its curve) from behind: the dead camera, which the director
+and the observer place once a frame from the teammate as it stands then, 3.5 units behind and 1.2 above it. Frames
+come at uneven moments, some close together, some more than a tick apart, with the open tick's sub-steps run as the
+clock has them. Every frame the view is that far from the teammate as the frame draws it: never blended from
+snapshots taken with some of the next tick's sub-steps in them, which lurched ahead and back along its path each
+tick, a tick behind it as drawn (dead_spectate_followed_unit) */
+static void spectate_case(short substep_count)
+{
+	double moment = 0.0;
+	long frame;
+
+	world_new(substep_count);
+	fake_player_unit = NONE;
+	fake_followed = BIPED;
+	fake_perspective = _director_perspective_dead;
+	for (frame = 0; frame < 300; frame++)
+	{
+		struct observer_result observer;
+		struct observer_result const *camera;
+		real_matrix4x3 const *drawn;
+		real_point3d expected;
+
+		moment += frame % 7 == 3 ? 1.0 + 0.6 * random_part() : 0.05 + 0.4 * random_part();
+		if (moment > (double)(MAXIMUM_TICKS - 4))
+			break;
+		while ((double)(ticks_ended * substep_count + substeps_run + 1) <= moment * substep_count)
+			world_substep();
+		frame_begin((real)(moment * substep_count - (double)(ticks_ended * substep_count + substeps_run)));
+		memset(&observer, 0, sizeof(observer));
+		observer.position = object_get(BIPED)->object.position;
+		observer.position.x -= 3.5f;
+		observer.position.z += 1.2f;
+		observer.forward.i = 1.0f;
+		observer.up.k = 1.0f;
+		observer.field_of_view = 1.2f;
+		camera = render_interpolation_blended_camera(0, &observer);
+		drawn = render_interpolation_object_node_matrices(BIPED);
+		if (ticks_ended < 4 || !drawn)
+		{
+			render_interpolation_frame_end();
+			continue;
+		}
+		expected = drawn[0].position;
+		expected.x -= 3.5f;
+		expected.z += 1.2f;
+		CHECK(distance(&camera->position, &expected) < 1e-4f, "frame %ld (moment %.3f): the view %f from the "
+			"teammate as drawn", frame, moment, distance(&camera->position, &expected));
+		render_interpolation_frame_end();
+	}
+}
+
 /* An object whose part an animation carries away from its root faster each tick (a30's lifepod's body, dropping from
 its root): further in a tick than a limb moves, but steadily, so blended between the ticks as any object, not drawn
 stepping from tick to tick as a new pose each tick (#805); a part that jumps at once from rest is a new pose still,
@@ -1090,6 +1154,10 @@ int main(int argc, char **argv)
 		scripted_camera_case(4, 2.9, 0.0);
 	else if (!strcmp(argv[1], "scripted_camera_cut"))
 		scripted_camera_case(1, 2.9, 61.3);
+	else if (!strcmp(argv[1], "spectate"))
+		spectate_case(1);
+	else if (!strcmp(argv[1], "spectate_120"))
+		spectate_case(4);
 	else if (!strcmp(argv[1], "steady_part"))
 		steady_part_case();
 	else if (!strcmp(argv[1], "still"))
