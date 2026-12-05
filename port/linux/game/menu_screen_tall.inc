@@ -671,6 +671,9 @@ struct screen_tall
 	short tab_span[TALL_MAXIMUM_TABS];
 	long tab_along[TALL_MAXIMUM_TABS];
 	short tab_first;
+	/* (the strip's focused tab last frame, NONE none: a tab newly focused by
+	a key is kept in sight, tall_tabs_keep) */
+	short tab_focus_was;
 	/* (folders' keys of a picture, keys="...": its tag, NONE: the buttons'
 	prompts. The folders then glide to where they are shown from (tab_glide,
 	where they were drawn from last at tab_glide_at), are cut between the
@@ -1215,6 +1218,7 @@ static void tall_build_tabs(struct screen_tall *tall, struct widget_instance *sc
 	tall->tabs = &file->blocks[tabs_index];
 	tall->folders = !touch && tall->tabs->style == MENU_SCREEN_STYLE_FOLDER;
 	tall->tab_shown = NONE;
+	tall->tab_focus_was = NONE;
 	tall->tab_first = 0;
 	tall->tab_arrows = tall->folders && tall->tabs->arrows ? screen_picture_tag(tall->tabs->arrows) : NONE;
 	tall->tab_glide = 0.0f;
@@ -2583,6 +2587,16 @@ static void tall_build_chat(struct screen_tall *tall)
 	tall_target(tall, tall->chat_input, _target_chat, NONE, tall->chat->action);
 }
 
+/* whether the tall layout adds its own background to a screen: where the
+screen has none of its own; a pop-up's (a list's table: menu_screen_popup)
+too, the screen under it veiled in the frame's blue with the band's line,
+as Custom Edition's, in place of a dialog's grey dim */
+static boolean tall_background_own(boolean popup, long background)
+{
+	(void)popup;
+	return background == NONE;
+}
+
 /* the screen made: the tall layout's blocks in their places */
 static boolean tall_build(struct screen_open *open, struct menu_screen const *screen)
 {
@@ -2644,7 +2658,11 @@ static boolean tall_build(struct screen_open *open, struct menu_screen const *sc
 	{
 		if (screen->tall_background)
 			menu_tags_background_set(widget->definition_tag_index, tall_tag("background"));
-		if (menu_tags_background(widget->definition_tag_index) == NONE)
+		/* (a pop-up's (a list's table: menu_screen_popup) too: the tall
+		layout's background over the screen under it, a veil of the frame's
+		blue with the band's line, as Custom Edition's) */
+		if (tall_background_own(menu_screen_popup(widget->definition_tag_index),
+				menu_tags_background(widget->definition_tag_index)))
 			tall_add(tall, widget, tall_tag("background"), 0, 0, 0, 0, 0, 0);
 	}
 	/* (its <art>, over its background, behind the rest) */
@@ -3076,6 +3094,27 @@ static boolean tall_tabs_cut(struct screen_tall *tall, struct widget_instance co
 	return TRUE;
 }
 
+/* the tab a strip of folders keeps in sight this frame (NONE: none, the
+strip left where the wheel put it, tall_tabs_turn): the current one when it
+has just changed, else the focused one when a key has just moved the focus
+to it (a pointer's hover moves none) */
+static short tall_tabs_keep(short shown, short shown_was, short focus, short focus_was, boolean pointer)
+{
+	if (shown != shown_was)
+		return shown;
+	if (focus != NONE && focus != focus_was && !pointer)
+		return focus;
+	return NONE;
+}
+
+/* the desktop wheel's notches (down positive) over a strip of folders:
+the strip turned that many tabs along, no further than its ends
+(tall_folders_start holds it to the last that can be first) */
+static void tall_tabs_turn(struct screen_tall *tall, long notches)
+{
+	tall->tab_first = (short)PIN(tall->tab_first + notches, 0, MAX(tall->tab_count - 1, 0));
+}
+
 /* the tabs: the current one framed and white, the one with the focus
 outlined (a tab chosen by a key takes the strip's focus); a tab hidden
 while its if has no value; folders laid out, the current one's words and
@@ -3083,7 +3122,7 @@ the focused one's white, the others blue */
 static void tall_tabs_frame(struct screen_tall *tall)
 {
 	char current[MENU_SCREEN_MAXIMUM_TEXT];
-	short shown = NONE;
+	short shown = NONE, shown_was;
 	boolean strip_focused;
 	long index;
 
@@ -3101,12 +3140,13 @@ static void tall_tabs_frame(struct screen_tall *tall)
 	}
 	if (shown != NONE && shown != tall->tab_shown)
 		tall_focus(tall->strip, tall->tab_widgets[shown]);
+	shown_was = tall->tab_shown;
 	tall->tab_shown = shown;
 	strip_focused = tall->body->focused_child == tall->strip;
 	if (tall->folders)
 	{
 		char marked[MENU_SCREEN_MAXIMUM_TEXT];
-		short keep = shown;
+		short keep, focus = NONE;
 
 		tall_binding(tall, tall->tabs->marked, marked, sizeof(marked));
 		for (index = 0; index < tall->tab_count; index++)
@@ -3117,8 +3157,10 @@ static void tall_tabs_frame(struct screen_tall *tall)
 			tall->tab_words[index] = pc_menu_text_width(tab, tab->parameters.text_box.text ?
 				(unsigned short const *)tab->parameters.text_box.text : NULL);
 			if (strip_focused && tall->tab_widgets[index] == tall->strip->focused_child)
-				keep = (short)index;
+				focus = (short)index;
 		}
+		keep = tall_tabs_keep(shown, shown_was, focus, tall->tab_focus_was, ui_widget_port_pointer_focused());
+		tall->tab_focus_was = focus;
 		tall_folders_layout(tall, keep);
 	}
 	for (index = 0; index < tall->tab_count; index++)
@@ -3807,6 +3849,74 @@ static boolean tall_rows_over(struct screen_tall *tall, short x, short y)
 		y < tall_rows_bottom(tall);
 }
 
+#define TALL_WHEEL_MOST_ROWS 5
+
+/* a desktop wheel's notches (down positive) over a table of
+scroll="pixel"'s rows, as its source's wheel takes them: each notch its
+wheel=""'s rows (1 to TALL_WHEEL_MOST_ROWS; under 1, 1) */
+static float tall_wheel_rows(float notches, long rows)
+{
+	return notches * (float)MIN(MAX(rows, 1), TALL_WHEEL_MOST_ROWS);
+}
+
+/* whether a place on the screen is over a table's tab strip's tabs (cut
+to the room between its keys where they are: tall_tabs_window): the wheel
+there is the strip's, scrolling no rows */
+static boolean tall_tabs_over(struct screen_tall *tall, short x, short y)
+{
+	short left = 0, right = 0, top = 0, from, to;
+	boolean any = FALSE;
+	long index;
+
+	if (!tall->strip || !tall->strip->visible)
+		return FALSE;
+	for (index = 0; index < tall->tab_count; index++)
+	{
+		struct screen_box *box = tall_box_of(tall, tall->tab_widgets[index]);
+
+		if (!box || !tall->tab_widgets[index]->visible)
+			continue;
+		if (!any || box->at_x < left)
+			left = box->at_x;
+		if (!any || box->at_x + tall_width(tall, tall->tab_widgets[index]) > right)
+			right = (short)(box->at_x + tall_width(tall, tall->tab_widgets[index]));
+		top = box->at_y;
+		any = TRUE;
+	}
+	if (any && tall_tabs_window(tall, &from, &to))
+	{
+		left = MAX(left, from);
+		right = MIN(right, to);
+	}
+	return any && x >= left && x < right && y >= top && y < top + TALL_TAB_HEIGHT;
+}
+
+/* whether the desktop wheel at a place scrolls a table of scroll="pixel"'s
+view: over its rows; a table with a wheel="", anywhere on its screen but its
+tabs (tall_tabs_over), as Custom Edition parity's GOAT Settings' list did */
+static boolean tall_wheel_scrolls(boolean over_rows, boolean over_tabs, char const *wheel)
+{
+	return over_rows || (wheel != NULL && !over_tabs);
+}
+
+/* a table row's frame: none a heading's; 2 the chosen row's while marked;
+1 the engine's focus on a table that does not scroll (one of
+scroll="pixel" keeps its focus on the chosen row's slot, or on the nearest
+end's while the wheel has it out of sight, no row to mark then); else 0 */
+static short tall_row_frame(boolean heading, boolean marked, boolean focused, boolean scrolls)
+{
+	return (short)(heading ? 0 : marked ? 2 : focused && !scrolls ? 1 : 0);
+}
+
+/* whether a table's row (its slot on the table, the engine's focus on it or
+not) has the focused plate: the engine's focus's, but on a table of
+scroll="pixel" only while that slot holds the chosen row (first: the row
+in the first slot), none while the wheel has the chosen row out of sight */
+static boolean tall_plate_focus(boolean focus_here, short slot, short first, short chosen, boolean scrolls)
+{
+	return focus_here && (!scrolls || (short)(first + slot) == chosen);
+}
+
 /* a table of scroll="pixel"'s thumb, in the screen's units: its x, its top
 along its track (the rows window, from its top), its height and the
 track's; FALSE while its rows fit in the window (no thumb) */
@@ -4117,7 +4227,8 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		short row_index = (short)(view->first + index);
 		unsigned short words[MENU_TABLE_TEXT_LENGTH];
 		boolean heading;
-		boolean row_focused = tall->body->focused_child == row->row;
+		boolean row_focused = tall_plate_focus(tall->body->focused_child == row->row, (short)index, view->first,
+			view->chosen, tall->scrolls && tall->lanes < 2);
 		boolean disabled = FALSE;
 		int state = MENU_TABLE_ROW_PLAIN;
 
@@ -4147,9 +4258,9 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		/* (the game chosen marked while the focus is on the rows, the
 		pointer's or the keyboard's; with a controller's prompts not while
 		it is on another block, which alone looks focused then) */
-		row->row->animation.current_frame_index = (short)(heading ? 0 : row_index == view->chosen &&
-			(focused != NONE || view->hover || halo_keyboard_prompts() || ui_widget_port_pointer_focused()) ? 2 :
-			row_focused ? 1 : 0);
+		row->row->animation.current_frame_index = tall_row_frame(heading, row_index == view->chosen &&
+			(focused != NONE || view->hover || halo_keyboard_prompts() || ui_widget_port_pointer_focused()),
+			row_focused, tall->scrolls);
 		if (tall->lanes > 1)
 			row->row->animation.current_frame_index = (short)((state == MENU_TABLE_ROW_MARKED ? 2 : 0) + row_focused);
 		if (heading)
@@ -5468,8 +5579,11 @@ static boolean tall_join(struct screen_tall *tall, struct widget_instance const 
 	}
 	for (index = 0; index < tall->row_count && tall->rows[index].row != focused; index++)
 		;
-	if (index >= tall->row_count || tall->rows[index].headed)
+	if (index >= tall->row_count || tall->rows[index].headed ||
+		!tall_plate_focus(TRUE, index, tall->view.first, tall->view.chosen, tall->scrolls && tall->lanes < 2))
+	{
 		return FALSE;
+	}
 	base_x = x - (real)box->at_x;
 	base_y = y - (real)box->at_y + (widget == panel->widget ? 0.0f : (real)tall->shift);
 	tab_x0 = base_x + (real)row_box->at_x;
@@ -5590,7 +5704,8 @@ static void tall_plate_draw(struct screen_tall *tall, struct widget_instance con
 			tall_list_box_draw(tall, x0, y0, x1);
 		if (row->headed)
 			return;
-		focused = tall->body->focused_child == row->row;
+		focused = tall_plate_focus(tall->body->focused_child == row->row, index, tall->view.first, tall->view.chosen,
+			tall->scrolls && tall->lanes < 2);
 		if (focused && tall_join(tall, widget, x0, y0, FALSE))
 		{
 			if (tall_drawn_before(widget, tall_join_panel(tall)->widget))

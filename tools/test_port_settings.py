@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from tools import port_settings
-from tools.port_settings import (PAGES, PAGE_TOP, SECTION, SETTINGS_NOT_IN_VR, SETTINGS_ROW_HEIGHT,
+from tools.port_settings import (PAGES, PAGE_TOP, SECTION, SETTINGS_NOT_IN_VR, SETTINGS_RESTART, SETTINGS_ROW_HEIGHT,
                                  SETTINGS_ROW_STEP, SETTINGS_ROWS_BOTTOM, SETTINGS_SAME_PLACE, SETTINGS_SECTION_GAP,
                                  SETTINGS_SECTION_STEP, SETTINGS_TOP)
 
@@ -592,14 +592,19 @@ def test_output_depth_row_negative_control():
 
 def test_goat_tabs_keep_every_row():
     """every row of a page a GOAT tab gathers is on that tab, those before the
-    page's first heading included (under one named for the page); only a link
-    to a page whose rows are on a tab is left out"""
+    page's first heading included (under one named for the page), unless a
+    section lists it (on any tab); only a link to a page whose rows are on a
+    tab is left out; and no row of a page a tab takes rows from is on none"""
     pe = port_settings.PE
     gathered = {f"{pe}/{folder}/{port_settings.PAGES[folder]['screen']}"
-                for _, sections, _ in port_settings.GOAT_TABS for folder, _ in sections}
+                for _, sections, _ in port_settings.GOAT_TABS for section in sections
+                for folder in port_settings.goat_section_folders(section)}
+    taken = {(f"{pe}/{row[0]}/{port_settings.PAGES[row[0]]['screen']}", row[1])
+             for _, sections, _ in port_settings.GOAT_TABS for section in sections
+             if port_settings.goat_listed(section) for row in section[1]}
     for tab, sections, _ in port_settings.GOAT_TABS:
-        listed = {ref for _, rows in port_settings.goat_tab_rows(sections) for ref in rows}
-        for folder, wanted in sections:
+        listed = {(screen, key) for _, rows in port_settings.goat_tab_rows(sections) for screen, key, _ in rows}
+        for folder, wanted in (section for section in sections if not port_settings.goat_listed(section)):
             page = port_settings.PAGES[folder]
             screen = f"{pe}/{folder}/{page['screen']}"
             heading = None
@@ -612,7 +617,178 @@ def test_goat_tabs_keep_every_row():
                 if entry[1] is None and isinstance(entry[2], str) and entry[2] in gathered:
                     continue
                 key = port_settings._page_row_key(entry)
-                assert (screen, key) in listed, f"{tab}: {folder}'s {entry[0]} is on no tab"
+                assert (screen, key) in listed | taken, f"{tab}: {folder}'s {entry[0]} is on no tab"
+    assert port_settings.goat_rows_left_out(port_settings.GOAT_TABS) == []
+
+
+def test_goat_off_tabs():
+    """CONTROLS has the CONTROLLER LAYOUTS page's SHARE rows but not its THIS
+    CONTROLLER section (CONTROLLER, EDIT BUTTONS), and no row is asked for
+    that GOAT_OFF_TABS keeps off (negative controls: the section kept off
+    without GOAT_OFF_TABS, or gathered back onto the tab)"""
+    folder = "gamepad_setup/button_remapping/controller_layouts"
+    controls = [sections for tab, sections, _ in port_settings.GOAT_TABS if tab == "CONTROLS"][0]
+    titles = [title for title, _ in port_settings.goat_tab_rows(controls)]
+    keys = {key for _, rows in port_settings.goat_tab_rows(controls) for _, key, _ in rows}
+    assert "THIS CONTROLLER" not in titles and not keys & {"layout_controller", "edit_buttons"}
+    assert "SHARE" in titles
+    assert port_settings.goat_rows_left_out(port_settings.GOAT_TABS) == []
+    original = port_settings.GOAT_OFF_TABS
+    try:
+        port_settings.GOAT_OFF_TABS = {}
+        left = port_settings.goat_rows_left_out(port_settings.GOAT_TABS)
+        assert [row.split("'s ")[1] for row in left if folder in row] == ["CONTROLLER", "EDIT BUTTONS \u203a"]
+    finally:
+        port_settings.GOAT_OFF_TABS = original
+    gathered = [section if section != (folder, "SHARE") else (folder, None) for section in controls]
+    assert "THIS CONTROLLER" in [title for title, _ in port_settings.goat_tab_rows(gathered)]
+
+
+def test_goat_listed_sections():
+    """a GOAT tab's section may list its rows, each (folder, key) or (folder,
+    key, the tab's own label): written in that order, the label on the ref
+    row; a page's row a listed section leaves off is on no tab (negative
+    controls)"""
+    import xml.etree.ElementTree as ElementTree
+    pe = port_settings.PE
+    screen = f"{pe}/video_settings/{port_settings.PAGES['video_settings']['screen']}"
+    keys = [port_settings._page_row_key(entry) for entry in port_settings.PAGES["video_settings"]["rows"]
+            if entry[0] != port_settings.SECTION]
+    listed = [("video_settings", keys[1], "MY WORDS"), ("video_settings", keys[0])]
+    assert port_settings.goat_listed(("FIRST", listed)) and not port_settings.goat_listed(("video_settings", None))
+    assert port_settings.goat_section_folders(("FIRST", listed)) == ["video_settings", "video_settings"]
+    assert port_settings.goat_tab_rows([("FIRST", listed)]) == [
+        ("FIRST", [(screen, keys[1], "MY WORDS"), (screen, keys[0], None)])]
+    whole = [("TAB", [("ONE", [("video_settings", key) for key in keys])], [])]
+    assert port_settings.goat_rows_left_out(whole) == []
+    # (negative controls: a row dropped from the list, or a listed section
+    # beside a gathered one that leaves a row out)
+    short = [("TAB", [("ONE", [("video_settings", key) for key in keys[1:]])], [])]
+    assert len(port_settings.goat_rows_left_out(short)) == 1
+    assert port_settings.goat_rows_left_out(short)[0].startswith("TAB: video_settings's ")
+    original = port_settings.GOAT_TABS
+    try:
+        port_settings.GOAT_TABS = [("DISPLAY", [("FIRST", listed)], [])] + original[1:]
+        goat = ElementTree.fromstring("\n".join(port_settings.model_files()[port_settings.GOAT_MODEL_FILE]))
+    finally:
+        port_settings.GOAT_TABS = original
+    rows = [row for row in goat.find("screen").iter("row")]
+    assert [(row.get("key"), row.get("label")) for row in rows] == [(keys[1], "MY WORDS"), (keys[0], None)]
+
+
+def test_goat_bind_rows():
+    """a GOAT tab's bind rows stand for their pages' rows that set no setting
+    and open no page (the actions, SHOW, PLAYER), and for none of a tab
+    without binds; a page's setting row (WALK) is not one of them (negative
+    controls)"""
+    pe = port_settings.PE
+    folder, screen = port_settings.KEY_BINDINGS
+    page = f"{pe}/{folder}/{screen}"
+    rows = port_settings.goat_bind_rows("CONTROLS")
+    assert (page, "command_1") in rows and (page, "group") in rows
+    folder, screen = port_settings.BUTTON_REMAPPING
+    assert (f"{pe}/{folder}/{screen}", "pad_1") in rows and (f"{pe}/{folder}/{screen}", "remap_player") in rows
+    assert (page, "walk") not in rows
+    assert not any(key == "controller_buttons" for _, key in rows)
+    assert port_settings.goat_bind_rows("DISPLAY") == set()
+    # (without the binds, those rows are on no tab)
+    original = port_settings.GOAT_BINDS
+    try:
+        port_settings.GOAT_BINDS = {}
+        left_out = port_settings.goat_rows_left_out(port_settings.GOAT_TABS)
+    finally:
+        port_settings.GOAT_BINDS = original
+    assert "CONTROLS: controls_setup's SHOW" in left_out and len(left_out) == 1 + 9 + 2 + 6
+
+
+def test_goat_only_rows():
+    """SPEAKERS and MENU LANGUAGE, settings only config.toml set before, are
+    rows of their stock pages shown with the GOAT menus alone, and on GOAT
+    Settings' AUDIO and SYSTEM tabs; a stock row (OUTPUT DEVICE) is shown
+    without them (negative control)"""
+    when = port_settings.SETTINGS_ROW_WHEN
+    for folder, key in (("audio_settings", "channels"), ("profile_settings", "menu_language")):
+        keys = [port_settings._page_row_key(entry) for entry in port_settings.PAGES[folder]["rows"]
+                if entry[0] != port_settings.SECTION]
+        assert key in keys and when[key] == "goat_menus", key
+    assert "goat_menus" not in when.get("output_device", "")
+    tabs = {tab: [key for _, rows in port_settings.goat_tab_rows(sections) for _, key, _ in rows]
+            for tab, sections, _ in port_settings.GOAT_TABS}
+    assert tabs["AUDIO"].index("channels") == tabs["AUDIO"].index("output_device") + 1
+    assert tabs["SYSTEM"][:2] == ["menu_language", "keyboard_layout"]
+
+
+def test_goat_help():
+    """a GOAT tab's own help for a row (GOAT_HELP): only for rows the tabs
+    show, each differing from its page row's and naming no page the tabs do
+    not have; a row without one keeps its page's (negative control), and the
+    frame rate limit's names its last choice as the row does"""
+    folders = {f"{port_settings.PE}/{folder}/{page['screen']}": folder for folder, page in port_settings.PAGES.items()}
+    shown = {(folders[screen], key) for _, sections, _ in port_settings.GOAT_TABS
+             for _, rows in port_settings.goat_tab_rows(sections) for screen, key, _ in rows}
+    stock = {(folder, port_settings._page_row_key(entry)): entry for folder, page in port_settings.PAGES.items()
+             for entry in page["rows"] if entry[0] != port_settings.SECTION}
+    for (folder, key), text in port_settings.GOAT_HELP.items():
+        assert (folder, key) in shown and (folder, key) in stock, key
+        assert text not in repr(stock[(folder, key)]) and "(Frame Rate" not in text, key
+    assert port_settings.goat_help("video_settings/frame_rate", "interpolation") is None
+    # (the limit's last stop named as the reference menus did, and both helps
+    # naming it as the row shows it)
+    last = port_settings.FRAME_RATE_LIMITS.stops[-1]
+    assert last == ("UNLIMITED", "-1")
+    assert f"{last[0].capitalize()} draws" in port_settings.goat_help("video_settings/frame_rate", "max_fps")
+    assert f"{last[0].capitalize()} draws" in repr(stock[("video_settings/frame_rate", "max_fps")])
+
+
+def test_goat_access_tab():
+    """GOAT Settings' ACCESS tab, between GAMEPLAY and SYSTEM as the tab bar
+    has it: SUBTITLES and VISION, each row once, none of them left on AUDIO
+    (negative control: AUDIO keeps its own SOUND ENGINE)"""
+    tabs = {tab: dict(port_settings.goat_tab_rows(sections)) for tab, sections, _ in port_settings.GOAT_TABS}
+    order = [tab for tab, _, _ in port_settings.GOAT_TABS]
+    assert order.index("ACCESS") == order.index("GAMEPLAY") + 1 == order.index("SYSTEM") - 1
+    assert list(tabs["ACCESS"]) == ["SUBTITLES", "VISION"]
+    access = {key for rows in tabs["ACCESS"].values() for _, key, _ in rows}
+    assert access == {"subtitles", "subtitles_language", "subtitles_plate", "color_filter", "color_filter_strength"}
+    audio = {key for rows in tabs["AUDIO"].values() for _, key, _ in rows}
+    assert not access & audio and "SOUND ENGINE" in tabs["AUDIO"]
+
+
+def test_goat_row_enabled():
+    """the rows GOAT Settings dims (GOAT_ROW_ENABLED): each condition's row
+    and value on each of the row's pages, the stock pages unchanged
+    ("!goat_menus" first); a row a page lacks, a value its row lacks, and a
+    row no page has are each caught (negative controls)"""
+    assert port_settings.goat_enabled_problems(port_settings.GOAT_ROW_ENABLED) == []
+    for key, condition in port_settings.GOAT_ROW_ENABLED.items():
+        assert port_settings.SETTINGS_ROW_ENABLED[key] == f"!goat_menus {condition}", key
+    bad = port_settings.goat_enabled_problems({"volume": "!no_such_row=off", "rumble_strength": "!vibration=maybe",
+                                               "no_such_key": "x=1"})
+    assert len(bad) == 3, bad
+    # (Resolution, Window Size and Refresh Rate: the stock page shows the
+    # mode's own, GOAT Settings all of them, those the mode does not use dimmed)
+    for key, mode in (("resolution", "!mode=windowed"), ("window_size", "mode=windowed")):
+        assert port_settings.SETTINGS_ROW_WHEN[key].split() == [mode, "goat_menus"], key
+        assert port_settings.GOAT_ROW_ENABLED[key] == mode, key
+    assert port_settings.SETTINGS_ROW_WHEN["refresh_rate"].split() == ["mode=fullscreen+refresh_rates",
+                                                                      "goat_menus+refresh_rates"]
+    assert port_settings.GOAT_ROW_ENABLED["refresh_rate"] == "mode=fullscreen"
+
+
+def test_goat_menu_scroll_speed():
+    """MENU SCROLL SPEED (display.menu_scroll_speed): a slider of 1 to 5
+    rows on the Mouse page shown with the GOAT menus alone, on SYSTEM's
+    MENUS after MENU CURSOR; MENU CURSOR itself stays a stock row (negative
+    control)"""
+    entry = next(entry for entry in port_settings.PAGES["mouse_settings"]["rows"]
+                 if entry[0] != port_settings.SECTION and entry[1] == "display.menu_scroll_speed")
+    assert (entry[2].least, entry[2].most, entry[2].step, entry[2].whole) == (1, 5, 1, True)
+    assert port_settings.SETTINGS_ROW_WHEN["menu_scroll_speed"] == "goat_menus"
+    assert "goat_menus" not in port_settings.SETTINGS_ROW_WHEN.get("menu_cursor", "")
+    system = dict(port_settings.goat_tab_rows(next(sections for tab, sections, _ in port_settings.GOAT_TABS
+                                                   if tab == "SYSTEM")))
+    keys = [key for _, key, _ in system["MENUS"]]
+    assert keys.index("menu_scroll_speed") == keys.index("menu_cursor") + 1
 
 
 def test_goat_tabs():
@@ -635,3 +811,38 @@ def test_goat_tabs():
         assert all(row.get("open") in names for row in tab.iter("row")), tab.get("tab")
     committed = Path(__file__).resolve().parent.parent / "port/assets/menus" / port_settings.GOAT_MODEL_FILE
     assert committed.read_text().splitlines() == files[port_settings.GOAT_MODEL_FILE][:-1]
+
+def test_restart_rows_say_so():
+    """SETTINGS_RESTART is every setting a row's help says takes effect when
+    the game starts again, and no other; the model marks each of their rows
+    restart="true" and the committed model is the one written"""
+    said, settings = set(), set()
+    for page in PAGES.values():
+        for entry in page["rows"]:
+            if entry[0] == SECTION or not entry[1]:
+                continue
+            settings.add(entry[1])
+            if port_settings.restart_said(entry[3]):
+                said.add(entry[1])
+    assert said == SETTINGS_RESTART
+    assert SETTINGS_RESTART <= settings
+    model = ElementTree.fromstring("\n".join(port_settings.model_files()[port_settings.MODEL_FILE]))
+    marked = {row.get("setting") for row in model.iter("row") if row.get("restart") == "true"}
+    assert marked == SETTINGS_RESTART
+    committed = Path(__file__).resolve().parent.parent / "port/assets/menus" / port_settings.MODEL_FILE
+    assert {row.get("setting") for row in ElementTree.parse(committed).getroot().iter("row")
+            if row.get("restart") == "true"} == SETTINGS_RESTART
+
+
+@pytest.mark.parametrize("help_text, said", [
+    ("The graphics card that draws the game, from the next start.", True),
+    ("Seated: your eyes where they are when you\nrecentre. From the next time the game starts.", True),
+    ("80 Hz suits most. Takes effect when the game restarts.", True),
+    # (negative controls: done as the game starts, a level restarted)
+    ("Looks for a new version when the game starts.", False),
+    ("Keys that save and load a state and restart the level.", False),
+    ("They show PRACTICE until a fresh start.", False),
+    (None, False),
+])
+def test_restart_said(help_text, said):
+    assert port_settings.restart_said(help_text) is said

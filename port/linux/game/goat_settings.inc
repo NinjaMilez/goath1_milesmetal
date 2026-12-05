@@ -24,9 +24,9 @@ page's OK does, the profile edited still; B lets go of them and leaves
 Settings, as Settings' Cancel does, but with changes waiting it asks first
 (screens/goat_leave.xml: SAVE, DISCARD or CANCEL). An APPLY that changes the
 display asks KEEP or REVERT over it (goat_keep_revert.inc). CHANGES (View)
-opens the changes waiting as rows (the row source goat.changes,
-screens/goat_changes.xml): A lets go of one, REVERT ALL and SAVE ALL ask
-first (screens/goat_revert_all.xml, screens/goat_save_all.xml). */
+opens the changes waiting as rows in a pop-up over it (the row source
+goat.changes, screens/goat_changes.xml): A lets go of one, REVERT and SAVE
+ask first (screens/goat_revert_all.xml, screens/goat_save_all.xml). */
 
 /* (menu_tags.c's: a screen opened from a widget, and the history's last
 gone back to) */
@@ -34,10 +34,14 @@ boolean menu_tags_open(struct widget_instance *widget, struct event_record *even
 	boolean *deleted);
 void menu_tags_back(struct widget_instance *widget, struct event_record *event, boolean *deleted);
 
-#define GOAT_TAB_COUNT 7
+#define GOAT_TAB_COUNT 8
 #define GOAT_MAXIMUM_ROWS 224
 /* (a choice drawn as a bar: of this many values at least, numbers) */
 #define GOAT_BAR_LEAST 5
+/* a choice of at least this many values, not drawn as a bar, opens its
+values in a list pop-up as A, or a click, chooses its row
+(screens/goat_choices.xml); its arrows still step it */
+#define GOAT_LIST_LEAST 5
 /* (a row that opens a page: its value "›") */
 #define GOAT_OPENS "\342\200\272"
 
@@ -49,7 +53,7 @@ static void goat_notice_migrated(void);
 static boolean goat_not_saved_stay(void);
 static boolean goat_notice_value(char const *name, char *value, unsigned long size);
 static void goat_notice_help_first(char *value, unsigned long size);
-static void goat_help_more(struct goat_row const *listed, char *value, unsigned long size);
+static void goat_help_more(struct goat_row const *listed, boolean on_default, char *value, unsigned long size);
 /* (port_config.h's: whether config.toml sets a setting, why its last write
 failed, and the settings this start carried over from an older version's) */
 int config_is_set(char const *name);
@@ -63,7 +67,7 @@ goat/<id> */
 #define GOAT_TAB_PINNED 0
 static char const *const goat_tab_ids[GOAT_TAB_COUNT] =
 {
-	"pinned", "display", "graphics", "audio", "controls", "gameplay", "system"
+	"pinned", "display", "graphics", "audio", "controls", "gameplay", "access", "system"
 };
 
 /* a row of the table: a section's heading (row NULL), or a page's row and
@@ -95,6 +99,12 @@ static struct
 	/* (the changes' table, screens/goat_changes.xml: its first row and the
 	one chosen) */
 	short changes_first, changes_chosen;
+	/* (a choice's values' pop-up, screens/goat_choices.xml: the row that
+	opened it, its first row and the one chosen, and whether it has just
+	opened, its value not yet put in view) */
+	struct goat_row choices_row;
+	short choices_first, choices_chosen;
+	boolean choices_fresh;
 } goat;
 
 /* whether the hand-written screen takes Settings' place (menu_screen.c's
@@ -152,6 +162,56 @@ static struct halo_menu_model_row const *goat_model_row(struct halo_menu_model_s
 			return row;
 	}
 	return NULL;
+}
+
+/* a tab's ref row for a page's row that gives it its own label= (help
+FALSE) or help= (TRUE), the first tab's that has one, else NULL */
+static struct halo_menu_model_row const *goat_ref_giving(struct halo_menu_model_screen const *page,
+	struct halo_menu_model_row const *shown, boolean help)
+{
+	struct halo_menu_model const *model = menu_engine_model();
+	char name[32];
+	short tab;
+	long index;
+
+	if (!model || !page || !shown || !shown->key)
+		return NULL;
+	for (tab = 0; tab < GOAT_TAB_COUNT; tab++)
+	{
+		struct halo_menu_model_screen const *screen;
+
+		snprintf(name, sizeof(name), "goat/%s", goat_tab_ids[tab]);
+		screen = goat_model_screen(name);
+		for (index = 0; screen && index < screen->row_count; index++)
+		{
+			struct halo_menu_model_row const *row = &model->rows[screen->first_row + index];
+
+			if (row->kind && !strcmp(row->kind, "ref") && (help ? row->help : row->label) && row->open &&
+				row->key && !strcmp(row->open, page->name) && !strcmp(row->key, shown->key))
+				return row;
+		}
+	}
+	return NULL;
+}
+
+/* a page's row's label as GOAT Settings shows it: a tab's own words for it
+(its ref row's label=), else the page row's */
+static char const *goat_label(struct halo_menu_model_screen const *page,
+	struct halo_menu_model_row const *shown)
+{
+	struct halo_menu_model_row const *ref = goat_ref_giving(page, shown, FALSE);
+
+	return ref ? ref->label : shown ? shown->label : NULL;
+}
+
+/* a page's row's help as GOAT Settings shows it: a tab's own (its ref row's
+help=), else the page row's */
+static char const *goat_help(struct halo_menu_model_screen const *page,
+	struct halo_menu_model_row const *shown)
+{
+	struct halo_menu_model_row const *ref = goat_ref_giving(page, shown, TRUE);
+
+	return ref ? ref->help : shown ? shown->help : NULL;
 }
 
 static boolean goat_row_heading(short index)
@@ -472,6 +532,33 @@ static void goat_choice_take(struct pc_menu_setting const *setting, short next)
 		settings_pending_set(setting->setting, setting->values[next]);
 }
 
+/* whether a choice row of count values wraps past either end to the
+other (A, Left, Right and its arrows): every choice of two values or more
+spins round, its arrows never dimmed; a choice drawn as a bar
+(goat_choice_bar) stops at its ends, as a slider does */
+static boolean goat_choice_wraps(short count, boolean bar)
+{
+	return count > 1 && !bar;
+}
+
+/* the end of a choice or a bar of count values index is at, its arrow that
+way dimmed: -1 its first, 1 its last, 0 neither (or no value) */
+static short goat_choice_limit(short index, short count)
+{
+	if (index < 0 || index >= count)
+		return 0;
+	return (short)(index == 0 ? -1 : index == count - 1 ? 1 : 0);
+}
+
+/* whether a choice's value can be chosen, in its pop-up or along its bar
+(Quality's CUSTOM is not a value of its own, as goat_choice_step passes it
+over: pre-PR af62ba7bd's goat_pick) */
+static boolean goat_choices_takes(struct pc_menu_setting const *setting, short index)
+{
+	return setting && index >= 0 && index < setting->value_count &&
+		!(!strcmp(setting->setting, "display.graphics") && !strcmp(setting->values[index], "custom"));
+}
+
 /* a choice row's value a step along (wrap: past the last to the first),
 kept as a change unless it is the setting's own; FALSE if it did not move */
 static boolean goat_choice_step(struct goat_row const *listed, short step, boolean wrap)
@@ -633,6 +720,62 @@ static short goat_choice_default(struct pc_menu_setting const *setting)
 	return NONE;
 }
 
+/* the choices that open their values in the pop-up from two values on, as
+a list to pick from (the display's and the devices' the game fills in, and
+others), by their rows' keys */
+static char const goat_choices_dropdowns[] =
+	"monitor resolution window_size refresh_rate render_resolution render_resolution_metalfx "
+	"render_resolution_dlss resolution_scale shadow_resolution benchmark_map output_device input_device "
+	"look_sensitivity invert_look flight_inversion autocenter button_preset joystick_preset subtitles_language";
+
+/* whether a row's key is one of goat_choices_dropdowns */
+static int goat_choices_dropdown(char const *key)
+{
+	char const *word = goat_choices_dropdowns;
+	unsigned long length = key ? (unsigned long)strlen(key) : 0;
+
+	while (length && *word)
+	{
+		unsigned long size = (unsigned long)strcspn(word, " ");
+
+		if (size == length && !strncmp(word, key, length))
+			return 1;
+		word += size;
+		while (*word == ' ')
+			word++;
+	}
+	return 0;
+}
+
+/* whether a choice of count values, drawn as a bar or not, a dropdown's or
+not, opens them in the pop-up: two or more for a dropdown's, else
+GOAT_LIST_LEAST or more, never a bar */
+static int goat_choices_lists(int count, int bar, int dropdown)
+{
+	return count >= (dropdown ? 2 : GOAT_LIST_LEAST) && !bar;
+}
+
+/* the pop-up's first row as it opens, the value chosen in the middle of
+the shown rows, no row past either end */
+static short goat_choices_first(short chosen, short shown, short count)
+{
+	short first = (short)(chosen - shown / 2);
+
+	if (first > count - shown)
+		first = (short)(count - shown);
+	return (short)(first < 0 ? 0 : first);
+}
+
+/* whether a choice row opens its values in the pop-up */
+static boolean goat_choice_listed(struct goat_row const *listed)
+{
+	struct pc_menu_setting *setting;
+
+	goat_choice_index(listed, &setting);
+	return setting && goat_choices_lists(setting->value_count, goat_choice_bar(listed, setting),
+		goat_choices_dropdown(listed->row->key));
+}
+
 /* a slider's value's place along its bar, in thousandths */
 static short goat_slider_thousandths(struct settings_slider const *slider, double value)
 {
@@ -656,9 +799,17 @@ static void goat_control(struct goat_row const *listed, struct menu_table_cell *
 
 		cell->control = MENU_TABLE_CONTROL_BAR;
 		cell->control_value = goat_choice_thousandths(setting, index);
-		cell->control_limit = (short)(index == 0 ? -1 : index == setting->value_count - 1 ? 1 : 0);
+		cell->control_limit = goat_choice_limit(index, setting->value_count);
 		if (fallback != NONE)
 			cell->control_mark = goat_choice_thousandths(setting, fallback);
+		return;
+	}
+	/* (another choice: its words between its arrows, an arrow dimmed at
+	an end only where the choice does not wrap, goat_choice_wraps) */
+	if (setting && !goat_slider(listed))
+	{
+		cell->control_limit = goat_choice_wraps(setting->value_count, FALSE) ? 0 :
+			goat_choice_limit(index, setting->value_count);
 		return;
 	}
 	if ((slider = goat_slider(listed)) != NULL)
@@ -691,7 +842,7 @@ static boolean goat_pick(struct goat_row const *listed, short pick)
 	{
 		short at = (short)(fraction * (setting->value_count - 1) + 0.5);
 
-		if (at == index)
+		if (at == index || !goat_choices_takes(setting, at))
 			return FALSE;
 		goat_choice_take(setting, at);
 		return TRUE;
@@ -816,7 +967,7 @@ static void goat_cell(short index, char const *column, int focused, struct menu_
 	{
 		char id[GOAT_PIN_LENGTH];
 
-		snprintf(text, sizeof(text), "%s", listed->row->label);
+		snprintf(text, sizeof(text), "%s", goat_label(listed->page, listed->row));
 		cell->edited = (short)goat_row_edited(listed);
 		if (goat_pin_id(listed, id, sizeof(id)))
 		{
@@ -830,6 +981,12 @@ static void goat_cell(short index, char const *column, int focused, struct menu_
 		goat_control(listed, cell);
 		if (goat_row_page(listed))
 			cell->opens = MENU_TABLE_OPENS_PAGE;
+		else if (goat_choice_listed(listed))
+			cell->opens = MENU_TABLE_OPENS_LIST;
+		/* (a change waiting to a setting that takes effect when the game
+		starts again, the model's restart: its RESTART badge) */
+		if (listed->row->restart && goat_row_edited(listed))
+			halo_menus_utf16("RESTART", cell->badge, MENU_TABLE_BADGE_LENGTH);
 	}
 	else
 		return;
@@ -994,7 +1151,7 @@ static void goat_changes_cell(short index, char const *column, int focused, stru
 	}
 	found = goat_pending_row(index, &listed);
 	if (!strcmp(column, "label"))
-		snprintf(text, sizeof(text), "%s", found ? listed.row->label : settings_pending.entries[index].name);
+		snprintf(text, sizeof(text), "%s", found ? goat_label(listed.page, listed.row) : settings_pending.entries[index].name);
 	else if (!strcmp(column, "value"))
 	{
 		text[0] = 0;
@@ -1019,6 +1176,67 @@ static void goat_changes_opened(void)
 struct menu_table_source const pc_menu_goat_changes_source =
 {
 	goat_changes_update, goat_changes_heading, goat_changes_cell, goat_changes_opened,
+};
+
+/* ---- the row source goat.choices (screens/goat_choices.xml): a choice's
+values, one a row, as the row that opened it words them */
+
+static void goat_choices_update(struct menu_table_view *view)
+{
+	struct pc_menu_setting *setting;
+	short current = goat_choice_index(&goat.choices_row, &setting);
+	short count = setting ? setting->value_count : 0;
+	short shown = view->shown;
+	short focused = view->focused;
+
+	if (goat.choices_fresh && shown > 0)
+	{
+		/* (as it opens: the value it has chosen, in the middle) */
+		goat.choices_fresh = FALSE;
+		goat.choices_chosen = (short)(current == NONE ? 0 : current);
+		goat.choices_first = goat_choices_first(goat.choices_chosen, shown, count);
+		view->focus = (short)(goat.choices_chosen - goat.choices_first);
+		focused = NONE;
+	}
+	else if (focused != NONE && focused == shown - 1 && goat.choices_first + shown < count && list_scrolls_at_end())
+	{
+		goat.choices_first++;
+		view->focus = --focused;
+	}
+	else if (focused == 0 && goat.choices_first > 0 && list_scrolls_at_end())
+	{
+		goat.choices_first--;
+		view->focus = ++focused;
+	}
+	goat.choices_first = (short)PIN(goat.choices_first, 0, MAX(0, count - shown));
+	if (focused != NONE && focused >= 0 && focused < shown)
+		goat.choices_chosen = (short)(goat.choices_first + focused);
+	goat.choices_chosen = (short)PIN(goat.choices_chosen, 0, MAX(0, count - 1));
+	view->count = count;
+	view->first = goat.choices_first;
+	view->chosen = count ? goat.choices_chosen : NONE;
+}
+
+/* a value's cell: its word, as the row shows it; one that cannot be
+chosen dimmed */
+static void goat_choices_cell(short index, char const *column, int focused, struct menu_table_cell *cell)
+{
+	struct pc_menu_setting *setting;
+	char text[96];
+
+	(void)focused;
+	cell->frame = NONE;
+	goat_choice_index(&goat.choices_row, &setting);
+	if (!setting || index < 0 || index >= setting->value_count || strcmp(column, "value"))
+		return;
+	goat_choice_word(&goat.choices_row, setting, index, text, sizeof(text));
+	halo_menus_utf16(text, cell->text, MENU_TABLE_TEXT_LENGTH);
+	cell->disabled = (short)!goat_choices_takes(setting, index);
+}
+
+struct menu_table_source const pc_menu_goat_choices_source =
+{
+	goat_choices_update, goat_changes_heading, goat_choices_cell, NULL,
 };
 
 /* the changes waiting written, as APPLY writes them (the profile edited
@@ -1098,21 +1316,27 @@ int pc_menu_goat_value(char const *name, char *value, unsigned long size)
 		if (goat_pins_shown())
 			snprintf(value, size, "1");
 	}
+	/* (the table's rows a wheel notch: display.menu_scroll_speed) */
+	else if (!strcmp(name, "goat.menu.wheel"))
+		snprintf(value, size, "%ld", (long)PIN(config_integer("display.menu_scroll_speed"), 1, 5));
 	else if (!strcmp(name, "goat.edited"))
 	{
 		if (goat_row_edited(listed))
 			snprintf(value, size, "1");
 	}
 	else if (!strcmp(name, "goat.title"))
-		snprintf(value, size, "%s", listed ? listed->row->label : "");
+		snprintf(value, size, "%s", listed ? goat_label(listed->page, listed->row) : "");
 	else if (!strcmp(name, "goat.help"))
 	{
-		if (listed && listed->row->help)
-			snprintf(value, size, "%s%s%s", listed->row->help, listed->row->note ? "\n\n" : "",
+		if (listed && goat_help(listed->page, listed->row))
+			snprintf(value, size, "%s%s%s", goat_help(listed->page, listed->row), listed->row->note ? "\n\n" : "",
 				listed->row->note ? listed->row->note : "");
-		goat_help_more(listed, value, size);
+		goat_help_more(listed, FALSE, value, size);
 		goat_notice_help_first(value, size);
 	}
+	/* (the chosen row's default, on the panel's line under its title) */
+	else if (!strcmp(name, "goat.default"))
+		goat_help_more(listed, TRUE, value, size);
 	else if (!strcmp(name, "goat.changed"))
 	{
 		if (settings_pending.count > 0)
@@ -1216,14 +1440,28 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	{
 		if (!settings_pending.count)
 			return FALSE;
-		goat.kept_count = 0;
-		goat.profile_index = player_ui_get_edit_profile_index();
-		goat.away = TRUE;
+		/* (a pop-up over Settings, which stays as it is under it) */
 		if (!menu_screen_open_named(widget, event, "goat_changes", deleted))
-		{
-			goat.away = FALSE;
 			platform_log("menus: GOAT settings: there is no screen screens/goat_changes");
+		return TRUE;
+	}
+	/* (A on a choice's value in its pop-up: kept as a change, unless it is
+	the setting's own, and the pop-up closed) */
+	if (!strcmp(name, "goat choose"))
+	{
+		struct pc_menu_setting *setting;
+
+		goat_choice_index(&goat.choices_row, &setting);
+		index = (short)(row == NONE ? goat.choices_chosen : goat.choices_first + row);
+		if (!goat_choices_takes(setting, index))
+		{
+			ui_play_audio_feedback_sound(SOUND_ERROR);
+			return TRUE;
 		}
+		goat_choice_take(setting, index);
+		ui_play_audio_feedback_sound(SOUND_CURSOR);
+		menu_tags_back(widget, event, &widget_deleted);
+		*deleted = widget_deleted;
 		return TRUE;
 	}
 	/* (A on a change: let go of, back to Settings with the last) */
@@ -1255,17 +1493,16 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			platform_log("menus: GOAT settings: there is no screen screens/%s", asks);
 		return TRUE;
 	}
-	/* (its OK: every change let go of, or saved as APPLY saves them, then
-	back to Settings, KEEP or REVERT asked over it for a display change) */
+	/* (its OK: the question (in the changes' place, a screen opened from a
+	pop-up closing it) closed, every change let go of, or saved as APPLY
+	saves them, KEEP or REVERT asked over Settings for a display change) */
 	if (!strcmp(name, "goat changes revert ok") || !strcmp(name, "goat changes save ok"))
 	{
 		boolean save = !strcmp(name, "goat changes save ok");
-		struct widget_instance *changes = goat_question_close(widget, event, deleted);
-		struct widget_instance *settings;
-		short local_player_index;
+		struct widget_instance *settings = goat_question_close(widget, event, deleted);
 		int settings_deleted = FALSE;
 
-		if (!changes)
+		if (!settings)
 			return TRUE;
 		platform_log(save ? "menus: GOAT settings: %d changes saved" : "menus: GOAT settings: %d changes reverted",
 			(int)settings_pending.count);
@@ -1274,10 +1511,7 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			settings_pending_clear();
 			ui_play_audio_feedback_sound(SOUND_CURSOR);
 		}
-		local_player_index = changes->local_player_index;
-		menu_tags_back(changes, event, &widget_deleted);
-		settings = ui_widget_port_active_screen(local_player_index);
-		if (save && settings)
+		if (save)
 			goat_save(settings, event, &settings_deleted);
 		return TRUE;
 	}
@@ -1320,10 +1554,14 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 	if (!strcmp(name, "goat left") || !strcmp(name, "goat right"))
 	{
 		short step = (short)(!strcmp(name, "goat left") ? -1 : 1);
+		struct pc_menu_setting *setting;
+		boolean wrap;
 
 		if (goat_row_dimmed(listed))
 			return FALSE;
-		if (goat_choice_step(listed, step, FALSE) || goat_slider_step(listed, step))
+		goat_choice_index(listed, &setting);
+		wrap = setting && goat_choice_wraps(setting->value_count, goat_choice_bar(listed, setting));
+		if (goat_choice_step(listed, step, wrap) || goat_slider_step(listed, step))
 			ui_play_audio_feedback_sound(SOUND_CURSOR);
 		return TRUE;
 	}
@@ -1338,9 +1576,19 @@ int pc_menu_goat_action(struct widget_instance *widget, struct event_record *eve
 			return TRUE;
 		}
 		goat_choice_index(listed, &setting);
+		/* (a choice of many values: its values in a pop-up over Settings,
+		screens/goat_choices.xml) */
+		if (setting && goat_choice_listed(listed))
+		{
+			goat.choices_row = *listed;
+			goat.choices_fresh = TRUE;
+			if (!menu_screen_open_named(widget, event, "goat_choices", deleted))
+				platform_log("menus: GOAT settings: there is no screen screens/goat_choices");
+			return TRUE;
+		}
 		if (setting)
 		{
-			if (goat_choice_step(listed, 1, TRUE))
+			if (goat_choice_step(listed, 1, goat_choice_wraps(setting->value_count, goat_choice_bar(listed, setting))))
 				ui_play_audio_feedback_sound(SOUND_CURSOR);
 			return TRUE;
 		}
@@ -1541,7 +1789,7 @@ static void goat_choice_word(struct goat_row const *listed, struct pc_menu_setti
 /* the help's lines before the row's own (the panel's lines cut its end): a
 value hand-set in config.toml the row cannot show (none while a change
 waits), then its default and whether the player set it */
-static void goat_help_more(struct goat_row const *listed, char *value, unsigned long size)
+static void goat_help_more(struct goat_row const *listed, boolean on_default, char *value, unsigned long size)
 {
 	struct pc_menu_setting *setting = NULL;
 	struct settings_slider const *slider = NULL;
@@ -1557,7 +1805,7 @@ static void goat_help_more(struct goat_row const *listed, char *value, unsigned 
 	choice = !strcmp(listed->row->kind, "choice");
 	if (!choice && (slider = goat_slider(listed)) == NULL)
 		return;
-	if (!settings_pending_value(key) && setting_text(key, stored, sizeof(stored), FALSE))
+	if (!on_default && !settings_pending_value(key) && setting_text(key, stored, sizeof(stored), FALSE))
 	{
 		line[0] = 0;
 		if (choice)
@@ -1592,8 +1840,15 @@ static void goat_help_more(struct goat_row const *listed, char *value, unsigned 
 		set_by_you = config_is_set(key) != 0;
 	else
 		set_by_you = setting_text(key, stored, sizeof(stored), FALSE) && !settings_values_same(stored, fallback);
-	/* (a value the row cannot show: its line says what was set) */
-	goat_notice_default(word, shown, set_by_you && !more[0], line, sizeof(line));
+	/* (the default on its own line, goat.default; the help says whether the
+	player set it, but not over a value the row cannot show: its line says
+	what was set) */
+	if (on_default)
+	{
+		goat_notice_default(word, shown, FALSE, value, size);
+		return;
+	}
+	goat_notice_set_by_you(word, shown, set_by_you && !more[0], line, sizeof(line));
 	goat_help_add(more, sizeof(more), line);
 	if (more[0])
 	{

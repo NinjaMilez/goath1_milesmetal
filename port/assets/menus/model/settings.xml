@@ -12,15 +12,15 @@
 			<choice shown="BORDERLESS" value="borderless"/>
 			<choice shown="WINDOWED" value="windowed"/>
 		</row>
-		<row key="resolution" kind="choice" setting="display.resolution" label="RESOLUTION" crumb="VIDEO › DISPLAY" search="monitor" search_choices="native" when="computer+!mode=windowed">
+		<row key="resolution" kind="choice" setting="display.resolution" label="RESOLUTION" crumb="VIDEO › DISPLAY" search="monitor" search_choices="native" when="computer+!mode=windowed computer+goat_menus" enabled="!goat_menus !mode=windowed">
 			<help>What fullscreen and borderless draw at. Native is the display's own, the sharpest; a lower one is lighter on a slow computer, and softer. Fullscreen sets the display to it; borderless scales it.</help>
 			<choice shown="NATIVE" value="native"/>
 		</row>
-		<row key="window_size" kind="choice" setting="display.window_size" label="WINDOW SIZE" crumb="VIDEO › DISPLAY" when="computer+mode=windowed" same_place="true">
+		<row key="window_size" kind="choice" setting="display.window_size" label="WINDOW SIZE" crumb="VIDEO › DISPLAY" when="computer+mode=windowed computer+goat_menus" enabled="!goat_menus mode=windowed" same_place="true">
 			<help>The window's size: 4:3 first, then 16:10, 16:9 and 21:9. Its edges can also be dragged.</help>
 			<choice shown="1280 x 960" value="1280x960"/>
 		</row>
-		<row key="refresh_rate" kind="choice" setting="display.refresh_rate" label="REFRESH RATE" crumb="VIDEO › DISPLAY" search="hz monitor" when="computer+mode=fullscreen+refresh_rates">
+		<row key="refresh_rate" kind="choice" setting="display.refresh_rate" label="REFRESH RATE" crumb="VIDEO › DISPLAY" search="hz monitor" when="computer+mode=fullscreen+refresh_rates computer+goat_menus+refresh_rates" enabled="!goat_menus mode=fullscreen">
 			<help>How many times a second the display shows a picture while the game is fullscreen. Auto keeps the display's own. VSync and Max FPS's Auto follow it.</help>
 			<choice shown="AUTO" value="0"/>
 		</row>
@@ -119,6 +119,14 @@
 			<help>Where the game's sound and the other players' voices play.</help>
 			<choice shown="SYSTEM DEFAULT" value="default"/>
 		</row>
+		<row key="channels" kind="choice" setting="audio.channels" label="SPEAKERS (RESTART)" crumb="AUDIO › SOUND" search_choices="stereo" when="desktop+goat_menus" restart="true">
+			<help>The speakers the sound is mixed for. Auto follows the system's. 2.1 puts the bass on a subwoofer; 7.1 needs Speaker Render's Panned. Takes effect when the game restarts.</help>
+			<choice shown="AUTO" value="auto"/>
+			<choice shown="STEREO" value="stereo"/>
+			<choice shown="2.1" value="2.1"/>
+			<choice shown="5.1" value="5.1"/>
+			<choice shown="7.1" value="7.1"/>
+		</row>
 		<row key="spatial" kind="choice" setting="audio.spatial" label="3D AUDIO" crumb="AUDIO › SOUND" search_choices="headphones speakers">
 			<help>Where the sounds around you come from. Auto and Headphones place each ahead, behind, above or below you, as the Xbox's 3D audio did on speakers and headphones alike; Speakers pans them left and right.</help>
 			<choice shown="AUTO" value="auto"/>
@@ -141,20 +149,20 @@
 		<row key="voice_chat_settings" kind="link" label="MULTIPLAYER ›" crumb="AUDIO › SOUND" open="main_menu/settings_select/player_setup/player_profile_edit/audio_settings/voice_chat/voice_chat_screen">
 			<help>Voice chat in network games (your microphone and the other players' voices' volume) and hit sounds.</help>
 		</row>
-		<section key="section_7" title="VOLUME"/>
-		<row key="volume" kind="slider" setting="audio.volume" label="MASTER VOLUME" crumb="AUDIO › VOLUME" least="0" most="110" step="1" typed_least="0" typed_most="110" whole="true" curve="volume">
+		<section key="section_8" title="VOLUME"/>
+		<row key="volume" kind="slider" setting="audio.volume" label="MASTER VOLUME" crumb="AUDIO › VOLUME" enabled="!goat_menus !enabled=false" least="0" most="110" step="1" typed_least="0" typed_most="110" whole="true" curve="volume">
 			<help>The volume of everything the game plays. 100% is the Xbox's level; up to 200% is louder.</help>
 		</row>
-		<row key="music_volume" kind="slider" setting="audio.music_volume" label="MUSIC VOLUME" crumb="AUDIO › VOLUME" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
+		<row key="music_volume" kind="slider" setting="audio.music_volume" label="MUSIC VOLUME" crumb="AUDIO › VOLUME" enabled="!goat_menus !enabled=false" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
 			<help>The music's volume.</help>
 		</row>
-		<row key="dialogue_volume" kind="slider" setting="audio.dialogue_volume" label="DIALOGUE VOLUME" crumb="AUDIO › VOLUME" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
+		<row key="dialogue_volume" kind="slider" setting="audio.dialogue_volume" label="DIALOGUE VOLUME" crumb="AUDIO › VOLUME" enabled="!goat_menus !enabled=false" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
 			<help>The characters' speech: Cortana, the Marines and the cutscenes' lines.</help>
 		</row>
-		<row key="effects_volume" kind="slider" setting="audio.effects_volume" label="EFFECTS VOLUME" crumb="AUDIO › VOLUME" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
+		<row key="effects_volume" kind="slider" setting="audio.effects_volume" label="EFFECTS VOLUME" crumb="AUDIO › VOLUME" enabled="!goat_menus !enabled=false" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
 			<help>Every other sound: weapons, vehicles and the world.</help>
 		</row>
-		<row key="background_volume" kind="slider" setting="audio.background_volume" label="BACKGROUND VOLUME" crumb="AUDIO › VOLUME" when="desktop" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
+		<row key="background_volume" kind="slider" setting="audio.background_volume" label="BACKGROUND VOLUME" crumb="AUDIO › VOLUME" when="desktop" enabled="!goat_menus !enabled=false" least="0" most="100" step="1" typed_least="0" typed_most="100" whole="true" curve="volume">
 			<help>The volume while the game's window is in the background or minimized. 0% mutes it; 100% keeps it as it is.</help>
 		</row>
 		<row key="propagation" kind="choice" setting="audio.propagation" label="AUDIO MODE" crumb="AUDIO › VOLUME" search_choices="xbox in house" when="goat_menus">
@@ -207,7 +215,7 @@
 			<help>How far the color filter shifts the colors: 100% fully, lower a little. Off shows the game as it is drawn.</help>
 			<note>Click the number (or press A) to type any from 0 to 100.</note>
 		</row>
-		<row key="subtitles_plate" kind="choice" setting="display.subtitles_plate" label="SUBTITLE PLATE" crumb="AUDIO › SUBTITLES &amp; MORE" search_choices="standard solid" when="goat_menus">
+		<row key="subtitles_plate" kind="choice" setting="display.subtitles_plate" label="SUBTITLE PLATE" crumb="AUDIO › SUBTITLES &amp; MORE" search_choices="standard solid" when="goat_menus" enabled="!goat_menus mcc_subtitles+subtitles=true">
 			<help>The dark plate behind a subtitle. Standard is see-through; Solid is opaque for the clearest reading; None draws only the text and its outline.</help>
 			<choice shown="STANDARD" value="standard"/>
 			<choice shown="SOLID" value="solid"/>
@@ -234,12 +242,12 @@
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
-		<row key="speaker_render" kind="choice" setting="audio.speaker_render" label="SPEAKER RENDER" crumb="AUDIO › SUBTITLES &amp; MORE" search_choices="xbox panned" when="desktop+goat_menus">
+		<row key="speaker_render" kind="choice" setting="audio.speaker_render" label="SPEAKER RENDER" crumb="AUDIO › SUBTITLES &amp; MORE" search_choices="xbox panned" when="desktop+goat_menus" restart="true">
 			<help>On 5.1 and 7.1, how the sounds around you are placed. Xbox plays them from the front and back pairs, as the Xbox did; Panned places each on every speaker around you, the center and sides too. Takes effect when the game restarts.</help>
 			<choice shown="XBOX" value="xbox"/>
 			<choice shown="PANNED" value="panned"/>
 		</row>
-		<row key="crossover_hz" kind="choice" setting="audio.crossover_hz" label="CROSSOVER" crumb="AUDIO › SUBTITLES &amp; MORE" search_choices="hz" when="desktop+goat_menus">
+		<row key="crossover_hz" kind="choice" setting="audio.crossover_hz" label="CROSSOVER" crumb="AUDIO › SUBTITLES &amp; MORE" search_choices="hz" when="desktop+goat_menus" restart="true">
 			<help>With Panned on 5.1 and 7.1, moves the bass of every speaker below this to the subwoofer, for speakers too small for it. 80 Hz suits most. Takes effect when the game restarts.</help>
 			<choice shown="OFF" value="0"/>
 			<choice shown="60 HZ" value="60"/>
@@ -336,6 +344,9 @@
 			<choice shown="LARGE" value="large"/>
 			<choice shown="EXTRA LARGE" value="extra_large"/>
 		</row>
+		<row key="menu_scroll_speed" kind="slider" setting="display.menu_scroll_speed" label="MENU SCROLL SPEED" crumb="CONTROLS › MOUSE AND KEYBOARD" when="computer+goat_menus" least="1" most="5" step="1" typed_least="1" typed_most="5" whole="true">
+			<help>How many rows the list moves for each notch of the mouse wheel.</help>
+		</row>
 		<row key="key_bindings" kind="link" label="KEY BINDINGS ›" crumb="CONTROLS › MOUSE AND KEYBOARD" search="keybinds keys" open="main_menu/settings_select/player_setup/player_profile_edit/controls_setup/controls_settings_screen">
 			<help>The keys and mouse buttons for each action, two for each.</help>
 		</row>
@@ -345,7 +356,7 @@
 			<choice shown="CONTROLLER" value="controller"/>
 			<choice shown="KEYBOARD" value="keyboard"/>
 		</row>
-		<section key="section_10" title="CONTROLLER"/>
+		<section key="section_11" title="CONTROLLER"/>
 		<row key="controller" kind="link" label="CONTROLLER ›" crumb="CONTROLS › CONTROLLER" open="main_menu/settings_select/player_setup/player_profile_edit/gamepad_setup/gamepad_setup_screen">
 			<help>The look sensitivity and inversion, the button and stick layouts, and vibration, kept in your player profile.</help>
 		</row>
@@ -466,7 +477,7 @@
 			<choice shown="ENEMIES" value="enemies"/>
 			<choice shown="NONE" value="none"/>
 		</row>
-		<row key="player_name_scale" kind="choice" setting="display.player_name_scale" label="NAME SIZE" crumb="INTERFACE › MULTIPLAYER">
+		<row key="player_name_scale" kind="choice" setting="display.player_name_scale" label="NAME SIZE" crumb="INTERFACE › MULTIPLAYER" enabled="!goat_menus !player_names=none">
 			<help>How large the players' names are drawn.</help>
 			<choice shown="0.5x" value="0.5"/>
 			<choice shown="0.75x" value="0.75"/>
@@ -515,6 +526,12 @@
 		<row key="profiles" kind="link" label="MANAGE PROFILES ›" crumb="PROFILES › PLAYER" when="profile+!in_game" open="main_menu/profile_manager/player_profile_manager" run="port settings profiles">
 			<help>Switch to another player profile, make a new one or delete one. Your changes so far are kept.</help>
 		</row>
+		<row key="menu_language" kind="choice" setting="display.menu_language" label="MENU LANGUAGE" crumb="PROFILES › PLAYER" search_choices="custom edition english" when="goat_menus">
+			<help>The language of the menus' text: your Custom Edition's, from its loc.map, or English. The port's own words are English.</help>
+			<note>Shows after a restart.</note>
+			<choice shown="CUSTOM EDITION'S" value="maps"/>
+			<choice shown="ENGLISH" value="english"/>
+		</row>
 		<row key="keyboard_layout" kind="choice" setting="input.keyboard_layout" label="ON-SCREEN KEYBOARD" crumb="PROFILES › PLAYER" search_choices="qwerty azerty qwertz swedish finnish norwegian danish spanish portuguese">
 			<help>The letters of the on-screen keyboard that names and chat are typed with. Auto follows your system's language.</help>
 			<note>Where a text can't take a letter with a mark (the chat), it types the plain letter.</note>
@@ -528,7 +545,7 @@
 			<choice shown="SPANISH" value="spanish"/>
 			<choice shown="PORTUGUESE" value="portuguese"/>
 		</row>
-		<section key="section_6" title="STORAGE"/>
+		<section key="section_7" title="STORAGE"/>
 		<row key="map_cache_megabytes" kind="choice" setting="game.map_cache_megabytes" label="MAP STORAGE" crumb="PROFILES › STORAGE" search="cache disk" search_choices="instant loading disk space saver">
 			<help>Instant Loading keeps every map unpacked, about 3.0 GB, so loads never wait. Disk Space Saver keeps at most 730 MB, saving 2.3 GB or more, little on most drives. A map it has not kept loads a second or more slower.</help>
 			<note>Switching back unpacks them in the background.</note>
@@ -539,7 +556,7 @@
 			<help>Deletes what the game keeps only to start and load faster: the unpacked maps, their prepared draws, the menus' pictures, the ambient occlusion's volumes and the GPU's pipelines, made again as you play.</help>
 			<note>Select it twice: the first asks, the second clears.</note>
 		</row>
-		<section key="section_9" title="HELP"/>
+		<section key="section_10" title="HELP"/>
 		<row key="report" kind="link" label="REPORT A PROBLEM" crumb="PROFILES › HELP" search="bug crash" run="port settings report">
 			<help>Saves a report (the log, your settings and GPU, the frame rate and a screenshot) and opens a GitHub issue filled in with it: say what happened, drag in the report's file, submit. F8 does the same in a game, its screenshot that moment.</help>
 		</row>
@@ -549,7 +566,7 @@
 			<choice shown="ASK" value="ask"/>
 			<choice shown="OFF" value="off"/>
 		</row>
-		<section key="section_12" title="ABOUT"/>
+		<section key="section_13" title="ABOUT"/>
 		<row key="about" kind="link" label="GOAT H1" crumb="PROFILES › ABOUT" when="!goat_menus">
 			<help>Halo: Combat Evolved, the Xbox game, on this computer, played from your own copy of its maps. GOAT H1 is a free fan project.</help>
 		</row>
@@ -655,7 +672,7 @@
 			<choice shown="MSAA 2X (BEST)" value="msaa2x"/>
 			<choice shown="MSAA 4X" value="msaa4x"/>
 		</row>
-		<row key="gpu" kind="choice" setting="display.gpu" label="GPU (RESTART)" crumb="VIDEO › ADVANCED GRAPHICS" search="gpu nvidia radeon vulkan card graphics" when="computer" enabled="gpu_choice+!vr">
+		<row key="gpu" kind="choice" setting="display.gpu" label="GPU (RESTART)" crumb="VIDEO › ADVANCED GRAPHICS" search="gpu nvidia radeon vulkan card graphics" when="computer" enabled="gpu_choice+!vr" restart="true">
 			<help>The graphics card that draws the game, from the next start. Auto prefers a separate graphics card over built-in graphics.</help>
 			<note>Not on Mac or in VR.</note>
 			<choice shown="AUTO" value="auto"/>
@@ -722,7 +739,7 @@
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
-		<row key="shield_glow_intensity" kind="choice" setting="display.shield_glow_intensity" label="GLOW INTENSITY" crumb="VIDEO › ADVANCED GRAPHICS" search_choices="light">
+		<row key="shield_glow_intensity" kind="choice" setting="display.shield_glow_intensity" label="GLOW INTENSITY" crumb="VIDEO › ADVANCED GRAPHICS" search_choices="light" enabled="!goat_menus !shield_glow=false">
 			<help>Light Show: the shields' glow reaches three times as far, and is brighter. Online: the host's choice.</help>
 			<note>Default in Pro 2v2 games, for everyone.</note>
 			<choice shown="DEFAULT" value="default"/>
@@ -757,13 +774,13 @@
 			<choice shown="ON" value="on"/>
 			<choice shown="OFF" value="off"/>
 		</row>
-		<row key="hdr_mode" kind="choice" setting="display.hdr_mode" label="HDR MODE" crumb="VIDEO › BRIGHTNESS" search_choices="faithful punchy" when="hdr">
+		<row key="hdr_mode" kind="choice" setting="display.hdr_mode" label="HDR MODE" crumb="VIDEO › BRIGHTNESS" search_choices="faithful punchy" when="hdr" enabled="!goat_menus !hdr=off">
 			<help>Faithful keeps the picture and brightens its highlights. Punchy lifts the whole scene, as a remaster would.</help>
 			<note>The pictures are approximate: SDR cannot show HDR.</note>
 			<choice shown="FAITHFUL" value="faithful"/>
 			<choice shown="PUNCHY" value="punchy"/>
 		</row>
-		<row key="hdr_paper_white_nits" kind="choice" setting="display.hdr_paper_white_nits" label="PAPER WHITE" crumb="VIDEO › BRIGHTNESS" when="hdr">
+		<row key="hdr_paper_white_nits" kind="choice" setting="display.hdr_paper_white_nits" label="PAPER WHITE" crumb="VIDEO › BRIGHTNESS" when="hdr" enabled="!goat_menus !hdr=off">
 			<help>With HDR, how bright white surfaces and the HUD are, in nits. System matches your system's SDR brightness. Raise it in a bright room.</help>
 			<choice shown="SYSTEM" value="0"/>
 			<choice shown="80 NITS" value="80"/>
@@ -789,7 +806,7 @@
 			<choice shown="480 NITS" value="480"/>
 			<choice shown="500 NITS" value="500"/>
 		</row>
-		<row key="hdr_ui_nits" kind="choice" setting="display.hdr_ui_nits" label="UI BRIGHTNESS" crumb="VIDEO › BRIGHTNESS" search_choices="paper white" when="hdr">
+		<row key="hdr_ui_nits" kind="choice" setting="display.hdr_ui_nits" label="UI BRIGHTNESS" crumb="VIDEO › BRIGHTNESS" search_choices="paper white" when="hdr" enabled="!goat_menus !hdr=off">
 			<help>With HDR, how bright the HUD and the menus are, in nits, apart from the picture. Paper White keeps them where paper white is. The HUD's glows stay as far above it.</help>
 			<choice shown="PAPER WHITE" value="0"/>
 			<choice shown="80 NITS" value="80"/>
@@ -815,13 +832,13 @@
 			<choice shown="480 NITS" value="480"/>
 			<choice shown="500 NITS" value="500"/>
 		</row>
-		<row key="hdr_sdr_curve" kind="choice" setting="display.hdr_sdr_curve" label="SDR CURVE" crumb="VIDEO › BRIGHTNESS" search_choices="srgb" when="hdr">
+		<row key="hdr_sdr_curve" kind="choice" setting="display.hdr_sdr_curve" label="SDR CURVE" crumb="VIDEO › BRIGHTNESS" search_choices="srgb" when="hdr" enabled="!goat_menus !hdr=off">
 			<help>With HDR, how dark the darkest shadows are: the curve an SDR display shows them by. 2.2 is most PC monitors' and TVs', darker; sRGB is a Mac's. Auto picks sRGB on a Mac, 2.2 elsewhere.</help>
 			<choice shown="AUTO" value="auto"/>
 			<choice shown="SRGB" value="srgb"/>
 			<choice shown="2.2" value="2.2"/>
 		</row>
-		<row key="hdr_peak_nits" kind="choice" setting="display.hdr_peak_nits" label="PEAK BRIGHTNESS" crumb="VIDEO › BRIGHTNESS" when="hdr">
+		<row key="hdr_peak_nits" kind="choice" setting="display.hdr_peak_nits" label="PEAK BRIGHTNESS" crumb="VIDEO › BRIGHTNESS" when="hdr" enabled="!goat_menus !hdr=off">
 			<help>With HDR, the brightest your display shows, in nits, for a display that reports a wrong peak. System uses the one it reports. Only the highlights change.</help>
 			<choice shown="SYSTEM" value="0"/>
 			<choice shown="200 NITS" value="200"/>
@@ -841,12 +858,12 @@
 			<choice shown="3000 NITS" value="3000"/>
 			<choice shown="4000 NITS" value="4000"/>
 		</row>
-		<row key="hdr_gamut" kind="choice" setting="display.hdr_gamut" label="HIGHLIGHT COLORS" crumb="VIDEO › BRIGHTNESS" search_choices="srgb expanded" when="hdr">
+		<row key="hdr_gamut" kind="choice" setting="display.hdr_gamut" label="HIGHLIGHT COLORS" crumb="VIDEO › BRIGHTNESS" search_choices="srgb expanded" when="hdr" enabled="!goat_menus !hdr=off">
 			<help>With HDR, Expanded lets the brightest colors, like plasma and needler shards, grow more vivid than sRGB, keeping their hue. sRGB keeps the picture as it is.</help>
 			<choice shown="SRGB" value="srgb"/>
 			<choice shown="EXPANDED" value="expanded"/>
 		</row>
-		<row key="hdr_highlight_boost" kind="choice" setting="display.hdr_highlight_boost" label="HIGHLIGHT BOOST" crumb="VIDEO › BRIGHTNESS" search_choices="low medium high max" when="hdr">
+		<row key="hdr_highlight_boost" kind="choice" setting="display.hdr_highlight_boost" label="HIGHLIGHT BOOST" crumb="VIDEO › BRIGHTNESS" search_choices="low medium high max" when="hdr" enabled="!goat_menus !hdr=off">
 			<help>With HDR, brighter lights of the game's own: the sun's flares, glows, glowing particles, vehicle lights and panels. Off keeps the picture as it is. The HUD and menus stay as they are.</help>
 			<choice shown="OFF" value="0"/>
 			<choice shown="LOW" value="1"/>
@@ -893,8 +910,8 @@
 			<choice shown="9" value="9"/>
 			<choice shown="10" value="10"/>
 		</row>
-		<row key="max_fps" kind="slider" setting="display.max_fps" label="MAX FPS" crumb="VIDEO › FRAME RATE &amp; SYNC" search="fps framerate" when="desktop+vsync=false" least="30" most="540" step="1" typed_least="10" typed_most="1000" whole="true">
-			<help>The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels smoother and uses more power; None draws as fast as it can.</help>
+		<row key="max_fps" kind="slider" setting="display.max_fps" label="MAX FPS" crumb="VIDEO › FRAME RATE &amp; SYNC" search="fps framerate" search_choices="unlimited" when="desktop+vsync=false" least="30" most="540" step="1" typed_least="10" typed_most="1000" whole="true">
+			<help>The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels smoother and uses more power; Unlimited draws as fast as it can.</help>
 			<note>Click the number (or press A) to type 10 to 1000.</note>
 			<stop shown="AUTO" value="0"/>
 			<stop shown="30" value="30"/>
@@ -911,7 +928,7 @@
 			<stop shown="360" value="360"/>
 			<stop shown="480" value="480"/>
 			<stop shown="540" value="540"/>
-			<stop shown="NONE" value="-1"/>
+			<stop shown="UNLIMITED" value="-1"/>
 		</row>
 		<row key="menu_max_fps" kind="choice" setting="display.menu_max_fps" label="MENU MAX FPS" crumb="VIDEO › FRAME RATE &amp; SYNC" search="fps framerate" search_choices="refresh" when="desktop">
 			<help>The most frames drawn a second in the main menu and the lobby, so the graphics card rests there instead of drawing hundreds. Refresh is the display's refresh rate; Off keeps Max FPS. Games are not changed.</help>
@@ -955,7 +972,7 @@
 			<choice shown="AMD FSR" value="fsr"/>
 			<choice shown="GET DLSS" value="dlss"/>
 		</row>
-		<row key="temporal_aa_sharpness" kind="slider" setting="display.temporal_aa_sharpness" label="SHARPNESS" crumb="VIDEO › FRAME RATE &amp; SYNC" when="desktop+temporal_upscale+!vr desktop+temporal_metalfx+!vr android+temporal_upscale+!vr android+temporal_metalfx+!vr" least="0" most="1" step="0.05" typed_least="0" typed_most="1">
+		<row key="temporal_aa_sharpness" kind="slider" setting="display.temporal_aa_sharpness" label="SHARPNESS" crumb="VIDEO › FRAME RATE &amp; SYNC" when="desktop+temporal_upscale+!vr desktop+temporal_metalfx+!vr android+temporal_upscale+!vr android+temporal_metalfx+!vr" enabled="!goat_menus !temporal_aa=off" least="0" most="1" step="0.05" typed_least="0" typed_most="1">
 			<help>How much AMD FSR or Apple MetalFX sharpens its picture, which offsets the softness of a Render Resolution below 100%. Higher is crisper; too high outlines edges. Off adds no sharpening.</help>
 			<stop shown="OFF" value="0"/>
 			<stop shown="0.1" value="0.1"/>
@@ -1128,7 +1145,7 @@
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
-		<row key="lowered_reticle_amount" kind="slider" setting="display.lowered_reticle_amount" label="RETICLE LOWERED BY" crumb="VIDEO › FIRST PERSON" search="crosshair" least="1" most="25" step="1" typed_least="0" typed_most="30" whole="true">
+		<row key="lowered_reticle_amount" kind="slider" setting="display.lowered_reticle_amount" label="RETICLE LOWERED BY" crumb="VIDEO › FIRST PERSON" search="crosshair" enabled="!goat_menus !lowered_reticle=false" least="1" most="25" step="1" typed_least="0" typed_most="30" whole="true">
 			<help>How far below the middle the lowered reticle sits, in percent of the screen's height. 10 is about Halo 2's and 3's.</help>
 			<note>Click the number (or press A) to type any from 0 to 30.</note>
 		</row>
@@ -1220,7 +1237,7 @@
 			<choice shown="SHOW" value="true"/>
 			<choice shown="HIDE" value="false"/>
 		</row>
-		<row key="viewmodel_fov" kind="slider" setting="display.viewmodel_fov" label="WEAPON FIELD OF VIEW" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY" search="fov viewmodel gun" least="80" most="150" step="5" typed_least="20" typed_most="150">
+		<row key="viewmodel_fov" kind="slider" setting="display.viewmodel_fov" label="WEAPON FIELD OF VIEW" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY" search="fov viewmodel gun" enabled="!goat_menus !viewmodel_visible=false" least="80" most="150" step="5" typed_least="20" typed_most="150">
 			<help>How wide your weapon and hands are drawn, in degrees across a 16:9 screen: wider draws them smaller. Default keeps the weapon's own view.</help>
 			<note>Click the number (or press A) to type any from 20 to 150.</note>
 			<stop shown="DEFAULT" value="0"/>
@@ -1240,7 +1257,7 @@
 			<stop shown="145" value="145"/>
 			<stop shown="150" value="150"/>
 		</row>
-		<row key="weapon_position" kind="link" label="WEAPON POSITION ›" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY" search="viewmodel gun" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/first_person/weapon_position/weapon_position_screen">
+		<row key="weapon_position" kind="link" label="WEAPON POSITION ›" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY" search="viewmodel gun" enabled="!goat_menus !viewmodel_visible=false" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/first_person/weapon_position/weapon_position_screen">
 			<help>Moves and turns your weapon and hands on the screen, for every weapon and, in a game, for the one you hold.</help>
 		</row>
 		<section key="section_4" title="BODY"/>
@@ -1250,7 +1267,7 @@
 			<choice shown="OFF" value="false"/>
 		</row>
 		<section key="section_6" title="SHIELDS"/>
-		<row key="viewmodel_shield" kind="choice" setting="display.viewmodel_shield" label="ARM SHIELDS" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY">
+		<row key="viewmodel_shield" kind="choice" setting="display.viewmodel_shield" label="ARM SHIELDS" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY" enabled="!goat_menus !viewmodel_visible=false">
 			<help>When your shield takes a hit, its flare shows on your first-person arms too, as on your body, and fades as it does there. A full, untouched shield shows nothing.</help>
 			<note>An overshield stays lit on them with Overshield on, below.</note>
 			<choice shown="ON" value="true"/>
@@ -1284,7 +1301,7 @@
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
-		<row key="overshield_layer_color" kind="choice" setting="display.overshield_layer_color" label="OVERSHIELD COLOR" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY" search="colour" search_choices="layers red">
+		<row key="overshield_layer_color" kind="choice" setting="display.overshield_layer_color" label="OVERSHIELD COLOR" crumb="VIDEO › FIRST PERSON › WEAPON &amp; BODY" search="colour" search_choices="layers red" enabled="!goat_menus !overshield_effect=false">
 			<help>The overshield's color as its layers drain, as your shield meter shows them: green while the green layer lasts, then red. Red keeps it red throughout.</help>
 			<choice shown="LAYERS" value="true"/>
 			<choice shown="RED" value="false"/>
@@ -1371,7 +1388,7 @@
 			<choice shown="ON" value="true"/>
 			<choice shown="OFF" value="false"/>
 		</row>
-		<row key="rumble_strength" kind="choice" setting="input.rumble_strength" label="RUMBLE STRENGTH" crumb="CONTROLS › CONTROLLER" search="rumble haptics">
+		<row key="rumble_strength" kind="choice" setting="input.rumble_strength" label="RUMBLE STRENGTH" crumb="CONTROLS › CONTROLLER" search="rumble haptics" enabled="!goat_menus !vibration=false">
 			<help>How strongly the controller rumbles. 100% is the game's own; Vibration Off turns it off.</help>
 			<choice shown="0%" value="0"/>
 			<choice shown="10%" value="10"/>
@@ -1495,7 +1512,7 @@
 			<choice shown="LEFT STICK" value="left_stick"/>
 			<choice shown="RIGHT STICK" value="right_stick"/>
 		</row>
-		<row key="gyro_sensitivity" kind="slider" setting="input.gyro_sensitivity" label="SENSITIVITY" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search="sens" when="gyro" least="0.25" most="8" step="0.05" typed_least="0.05" typed_most="20">
+		<row key="gyro_sensitivity" kind="slider" setting="input.gyro_sensitivity" label="SENSITIVITY" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search="sens" when="gyro" enabled="!goat_menus !gyro_aim=off" least="0.25" most="8" step="0.05" typed_least="0.05" typed_most="20">
 			<help>How far the view turns for each degree you turn the controller: 1 as far, 2 twice as far. Press A, or click the number, to type a value.</help>
 			<note>Zoomed in: as Zoom Aim Speed sets.</note>
 		</row>
@@ -1503,7 +1520,7 @@
 			<help>How far the view turns for each degree you turn this device, with the touch controls' Gyroscope aiming on: 1 as far, 2 twice as far. Press A, or tap the number, to type a value.</help>
 			<note>A controller's gyro has its own, shown while one is connected.</note>
 		</row>
-		<row key="gyro_vertical_sensitivity" kind="choice" setting="input.gyro_vertical_sensitivity" label="VERTICAL SENSITIVITY" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search="sens" when="gyro">
+		<row key="gyro_vertical_sensitivity" kind="choice" setting="input.gyro_vertical_sensitivity" label="VERTICAL SENSITIVITY" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search="sens" when="gyro" enabled="!goat_menus !gyro_aim=off">
 			<help>How far the view turns up and down, of how far it turns side to side. 1X turns it as far.</help>
 			<choice shown="0.25X" value="0.25"/>
 			<choice shown="0.5X" value="0.5"/>
@@ -1533,12 +1550,12 @@
 			<choice shown="1.5X" value="1.5"/>
 			<choice shown="2X" value="2"/>
 		</row>
-		<row key="gyro_space" kind="choice" setting="input.gyro_space" label="TURN AXIS" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search_choices="player space local" when="gyro">
+		<row key="gyro_space" kind="choice" setting="input.gyro_space" label="TURN AXIS" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search_choices="player space local" when="gyro" enabled="!goat_menus !gyro_aim=off">
 			<help>Player Space turns you as you turn the controller about the up direction, however you hold it: flat, upright or between. Local Space turns you about the controller's own axis, as if held flat.</help>
 			<choice shown="PLAYER SPACE" value="player"/>
 			<choice shown="LOCAL SPACE" value="local"/>
 		</row>
-		<row key="gyro_smoothing" kind="choice" setting="input.gyro_smoothing" label="SMOOTHING" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search_choices="low medium high" when="gyro">
+		<row key="gyro_smoothing" kind="choice" setting="input.gyro_smoothing" label="SMOOTHING" crumb="CONTROLS › CONTROLLER › GYRO &amp; FLICK STICK" search_choices="low medium high" when="gyro" enabled="!goat_menus !gyro_aim=off">
 			<help>Steadies the smallest motions, your hand's tremor, but never a real turn. Higher steadies faster motions, over a little longer. Off: every motion as it comes.</help>
 			<choice shown="OFF" value="off"/>
 			<choice shown="LOW" value="low"/>
@@ -1720,7 +1737,7 @@
 			<choice shown="1.75X" value="1.75"/>
 			<choice shown="2X" value="2"/>
 		</row>
-		<row key="look_acceleration_time" kind="choice" setting="input.look_acceleration_time" label="ACCELERATION TIME" crumb="CONTROLS › CONTROLLER › STICK SETTINGS" search="acceleration">
+		<row key="look_acceleration_time" kind="choice" setting="input.look_acceleration_time" label="ACCELERATION TIME" crumb="CONTROLS › CONTROLLER › STICK SETTINGS" search="acceleration" enabled="!goat_menus !look_acceleration_strength=0">
 			<help>How long the turn takes to reach its full speed while you hold the right stick at its edge, times the map's own (1 second on every stock map): 0.5X is twice as quick.</help>
 			<choice shown="0.25X" value="0.25"/>
 			<choice shown="0.5X" value="0.5"/>
@@ -1927,21 +1944,21 @@
 			<choice shown="OFF" value="false"/>
 		</row>
 		<section key="section_2" title="WORDS HIDDEN"/>
-		<row key="slurs" kind="choice" setting="streamer.slurs" label="SLURS" crumb="ONLINE › STREAMER MODE" search="censor" search_choices="severe strong mild">
+		<row key="slurs" kind="choice" setting="streamer.slurs" label="SLURS" crumb="ONLINE › STREAMER MODE" search="censor" search_choices="severe strong mild" enabled="!goat_menus !enabled=false">
 			<help>Slurs about race, sexuality, gender and disability.</help>
 			<choice shown="OFF" value="off"/>
 			<choice shown="SEVERE" value="severe"/>
 			<choice shown="STRONG &amp; WORSE" value="strong"/>
 			<choice shown="MILD &amp; WORSE" value="mild"/>
 		</row>
-		<row key="swearing" kind="choice" setting="streamer.swearing" label="SWEARING" crumb="ONLINE › STREAMER MODE" search="censor profanity" search_choices="severe strong mild">
+		<row key="swearing" kind="choice" setting="streamer.swearing" label="SWEARING" crumb="ONLINE › STREAMER MODE" search="censor profanity" search_choices="severe strong mild" enabled="!goat_menus !enabled=false">
 			<help>Swearing and sexual words. Strong and Worse leaves the mildest showing.</help>
 			<choice shown="OFF" value="off"/>
 			<choice shown="SEVERE" value="severe"/>
 			<choice shown="STRONG &amp; WORSE" value="strong"/>
 			<choice shown="MILD &amp; WORSE" value="mild"/>
 		</row>
-		<row key="insults" kind="choice" setting="streamer.insults" label="INSULTS" crumb="ONLINE › STREAMER MODE" search="censor" search_choices="severe strong mild">
+		<row key="insults" kind="choice" setting="streamer.insults" label="INSULTS" crumb="ONLINE › STREAMER MODE" search="censor" search_choices="severe strong mild" enabled="!goat_menus !enabled=false">
 			<help>Name-calling and insults that are not slurs.</help>
 			<choice shown="OFF" value="off"/>
 			<choice shown="SEVERE" value="severe"/>

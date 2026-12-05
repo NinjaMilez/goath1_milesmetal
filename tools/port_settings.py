@@ -695,6 +695,8 @@ MODERN_AIM_THRESHOLDS = [("DEFAULT", "-1")] + [(f"{percent}%", str(percent)) for
 KEYBOARD_LAYOUTS = [("AUTO", "auto"), ("QWERTY", "qwerty"), ("AZERTY", "azerty"), ("QWERTZ", "qwertz"),
                     ("SWEDISH/FINNISH", "swedish"), ("NORWEGIAN", "norwegian"), ("DANISH", "danish"),
                     ("SPANISH", "spanish"), ("PORTUGUESE", "portuguese")]
+# display.menu_language's: the maps' Custom Edition's, or English (port/linux/game/menu_tags.c)
+MENU_LANGUAGES = [("CUSTOM EDITION'S", "maps"), ("ENGLISH", "english")]
 # input.rumble_strength's: the motors' strength, in percent
 RUMBLE_STRENGTHS = [(f"{percent}%", str(percent)) for percent in range(0, 101, 10)]
 STICK_DEAD_ZONES = [("DEFAULT (27%)", "-1")] + [(f"{percent}%", str(percent)) for percent in range(0, 51, 5)]
@@ -732,7 +734,7 @@ VEHICLE_FIELDS_OF_VIEW = FIELDS_OF_VIEW._replace(
 # displays' common rates, or no limit (-1); any of 10 to 1000 typed
 FRAME_RATE_LIMITS = Slider(30, 540, 1, 10, 1000, whole=True,
                            stops=(("AUTO", "0"),) + tuple((str(n), str(n)) for n in (
-                               30, 60, 75, 90, 100, 120, 144, 165, 200, 240, 280, 360, 480, 540)) + (("NONE", "-1"),))
+                               30, 60, 75, 90, 100, 120, 144, 165, 200, 240, 280, 360, 480, 540)) + (("UNLIMITED", "-1"),))
 # display.menu_max_fps's: the display's refresh rate (0), common rates, or
 # display.max_fps's alone (-1)
 MENU_FRAME_RATE_LIMITS = [("REFRESH", "0")] + [(str(n), str(n)) for n in (30, 60, 120, 144, 240)] + [("OFF", "-1")]
@@ -1050,6 +1052,11 @@ PAGES = {
             (SECTION, "SOUND"),
             ("OUTPUT DEVICE", "audio.output_device", [("SYSTEM DEFAULT", "default")],
              "Where the game's sound and the other players' voices play.", "desktop"),
+            # (audio.channels: the speakers mixed for, read when the game starts: port/linux/src/dsound_sdl.c)
+            (f"SPEAKERS {RESTART}", "audio.channels",
+             [("AUTO", "auto"), ("STEREO", "stereo"), ("2.1", "2.1"), ("5.1", "5.1"), ("7.1", "7.1")],
+             "The speakers the sound is mixed for. Auto follows the system's. 2.1 puts the bass on a subwoofer; "
+             "7.1 needs Speaker Render's Panned. Takes effect when the game restarts.", "desktop"),
             ("3D AUDIO", "audio.spatial", [("AUTO", "auto"), ("HEADPHONES", "headphones"), ("SPEAKERS", "speakers")],
              "Where the sounds around you come from. Auto and Headphones place each ahead, behind, above or below "
              "you, as the Xbox's 3D audio did on speakers and headphones alike; Speakers pans them left and right.",
@@ -1209,6 +1216,10 @@ PAGES = {
               ("EXTRA LARGE", "extra_large")],
              "The menus' blue arrow for the mouse, and its size. The sizes keep their share of the screen at any "
              "resolution.|Off shows the system's pointer.", "computer"),
+            # (display.menu_scroll_speed: GOAT Settings' table's wheel=, its
+            # goat.menu.wheel binding; GOAT H1's menus' alone: SETTINGS_ROW_WHEN)
+            ("MENU SCROLL SPEED", "display.menu_scroll_speed", Slider(1, 5, 1, 1, 5, whole=True),
+             "How many rows the list moves for each notch of the mouse wheel.", "computer"),
             ("KEY BINDINGS ›", None, _page_screen(*KEY_BINDINGS),
              "The keys and mouse buttons for each action, two for each.", None),
             ("BUTTON PROMPTS", "input.button_prompts",
@@ -1349,6 +1360,10 @@ PAGES = {
             ("MANAGE PROFILES ›", None, PROFILE_MANAGER,
              "Switch to another player profile, make a new one or delete one. Your changes so far are kept.", None,
              "profiles", "port settings profiles"),
+            # (display.menu_language: the PC menus' text, read as the menus load: menu_tags.c)
+            ("MENU LANGUAGE", "display.menu_language", MENU_LANGUAGES,
+             "The language of the menus' text: your Custom Edition's, from its loc.map, or English. The port's "
+             "own words are English.|Shows after a restart.", None),
             # (input.keyboard_layout: the on-screen keyboard's letters, keyboard_core.c's layouts)
             ("ON-SCREEN KEYBOARD", "input.keyboard_layout", KEYBOARD_LAYOUTS,
              "The letters of the on-screen keyboard that names and chat are typed with. Auto follows your system's "
@@ -1618,7 +1633,7 @@ PAGES = {
             # (shown while VSync shows OFF: SETTINGS_ROW_WHEN)
             ("MAX FPS", "display.max_fps", FRAME_RATE_LIMITS,
              "The most frames drawn a second with VSync off. Auto is twice the display's refresh rate. More feels "
-             "smoother and uses more power; None draws as fast as it can.|Click the number (or press A) to type 10 "
+             "smoother and uses more power; Unlimited draws as fast as it can.|Click the number (or press A) to type 10 "
              "to 1000.", "desktop"),
             # (display.menu_max_fps: sdl_platform.c's frame_interval_ns, while
             # the main menu's map is up; with VSync on too)
@@ -3049,6 +3064,22 @@ SETTINGS_SAME_PLACE = {"window_size", "about_copy", "left_stick_dead_zone_tested
 # which takes their room: Mouse's Menu Cursor; and Brightness's Gamma, which
 # the VR build hides always (their conditions: SETTINGS_ROW_WHEN)
 SETTINGS_NOT_IN_VR = {"menu_cursor", "gamma"}
+# the settings that take effect when the game starts again, not as they are
+# applied (each row's help says so: restart_said); in the model a row of
+# one has restart="true", and GOAT Settings shows RESTART by a change waiting
+# to it (goat_settings.inc). By setting, as one key may be two settings'.
+# (The headset's screens are not model rows: their labels say RESTART.)
+SETTINGS_RESTART = {"audio.speaker_render", "audio.crossover_hz", "audio.channels", "display.gpu"}
+
+
+def restart_said(help_text) -> bool:
+    """whether a row's help says its setting takes effect when the game
+    starts again ("From the next start.", "Takes effect when the game
+    restarts."), not a row about something done as the game starts"""
+    words = " ".join((help_text or "").split()).lower()
+    return bool(re.search(r"\bfrom the next (time the game )?starts?\b|\bwhen the game restarts\b", words))
+
+
 # a Settings row's conditions, in the model (docs/menu_engine.md), which
 # menu_functions.c tests each frame as the page is shown, on either engine
 # (settings_rows_conditions): when the row is there, beside its platforms,
@@ -3085,18 +3116,21 @@ SETTINGS_ROW_WHEN = {
     # menus, settings_condition_term's goat_menus)
     "subtitles_plate": "goat_menus",
     # (Window Size the window's, Resolution fullscreen's and borderless's, in
-    # one place; Refresh Rate fullscreen's)
-    "resolution": "!mode=windowed", "window_size": "mode=windowed",
+    # one place; Refresh Rate fullscreen's. GOAT Settings shows all three,
+    # those the mode does not use dimmed: GOAT_ROW_ENABLED)
+    "resolution": "!mode=windowed goat_menus", "window_size": "mode=windowed goat_menus",
     # (Render Resolution's AUTO where Metal has MetalFX: settings_condition_term's temporal_metalfx)
     # (... and AUTO with NVIDIA's modes where Vulkan has DLSS: temporal_dlss)
     "render_resolution": "!temporal_metalfx+!temporal_dlss", "render_resolution_metalfx": "temporal_metalfx",
     "render_resolution_dlss": "temporal_dlss+!temporal_metalfx",
-    "refresh_rate": "mode=fullscreen+refresh_rates",
+    "refresh_rate": "mode=fullscreen+refresh_rates goat_menus+refresh_rates",
     "hud_button_style": "high_res_hud=true",
     # (with vsync on the display paces the frames)
     "max_fps": "vsync=false",
     # (the audio mode's row: a GOAT feature on a stock page)
     "propagation": "goat_menus",
+    # (the speakers' and the menus' language's rows: settings GOAT Settings shows, on stock pages)
+    "channels": "goat_menus", "menu_language": "goat_menus", "menu_scroll_speed": "goat_menus",
     # (the panned render's rows: GOAT features on a stock page)
     "speaker_render": "goat_menus", "crossover_hz": "goat_menus",
     # (the headset's menus have no desktop pointer; the VR build never curves
@@ -3194,6 +3228,60 @@ SETTINGS_ROW_ENABLED = {
     # a GOAT feature on a stock page)
     "inhouse_prebake": "inhouse_heard+goat_menus",
 }
+# Rows GOAT Settings dims while the row they depend on (on the same page) turns them off, the stock pages showing them
+# as before: each SETTINGS_ROW_ENABLED's "!goat_menus <condition>"
+GOAT_ROW_ENABLED = {
+    # (Resolution with the screen fullscreen or borderless, Window Size with
+    # it windowed, Refresh Rate fullscreen: all shown, those the mode does not
+    # use dimmed)
+    "resolution": "!mode=windowed", "window_size": "mode=windowed", "refresh_rate": "mode=fullscreen",
+    # (the volumes while the sound is on)
+    **{key: "!enabled=false" for key in ("volume", "music_volume", "effects_volume", "dialogue_volume",
+                                         "background_volume")},
+    # (the gyro's tunables while it aims)
+    **{key: "!gyro_aim=off" for key in ("gyro_sensitivity", "gyro_vertical_sensitivity", "gyro_space",
+                                        "gyro_smoothing")},
+    # (HDR's calibration while HDR is on)
+    **{key: "!hdr=off" for key in ("hdr_mode", "hdr_paper_white_nits", "hdr_ui_nits", "hdr_sdr_curve", "hdr_peak_nits",
+                                   "hdr_gamut", "hdr_highlight_boost")},
+    # (streamer mode's filters while it is on)
+    **{key: "!enabled=false" for key in ("slurs", "swearing", "insults")},
+    "look_acceleration_time": "!look_acceleration_strength=0",
+    "lowered_reticle_amount": "!lowered_reticle=false",
+    "overshield_layer_color": "!overshield_effect=false",
+    "player_name_scale": "!player_names=none",
+    "rumble_strength": "!vibration=false",
+    "shield_glow_intensity": "!shield_glow=false",
+    "subtitles_plate": "mcc_subtitles+subtitles=true",
+    "temporal_aa_sharpness": "!temporal_aa=off",
+    # (the weapon's own rows while it is shown)
+    **{key: "!viewmodel_visible=false" for key in ("viewmodel_fov", "viewmodel_shield", "weapon_position")},
+}
+SETTINGS_ROW_ENABLED.update({key: f"!goat_menus {condition}" for key, condition in GOAT_ROW_ENABLED.items()})
+
+
+def goat_enabled_problems(enabled: dict) -> list:
+    """the conditions of GOAT_ROW_ENABLED's kind that a page cannot test: for each row, on each page that has it,
+    each term's row (row=value) missing from that page or not a row of choices, or its value none of that row's"""
+    problems = []
+    for key, condition in enabled.items():
+        pages = [page for page in PAGES.values()
+                 if any(entry[0] != SECTION and _page_row_key(entry) == key for entry in page["rows"])]
+        if not pages:
+            problems.append(f"{key}: no page has it")
+        for term in (term for alternative in condition.split() for term in alternative.split("+")):
+            if "=" not in term:
+                continue
+            row, value = term.lstrip("!").split("=", 1)
+            for page in pages:
+                rows = {_page_row_key(entry): entry for entry in page["rows"] if entry[0] != SECTION}
+                # (a row of choices: a slider's value is not tested)
+                choices = rows[row][2] if row in rows else None
+                if not isinstance(choices, list):
+                    problems.append(f"{key}: {page['screen']} has no {row} of choices")
+                elif value not in {choice[1] for choice in choices}:
+                    problems.append(f"{key}: {row} has no {value}")
+    return problems
 
 
 def _settings_row_when(key: str, setting, platform):
@@ -9988,6 +10076,7 @@ def _model_page(folder: str, page: dict) -> list:
                  ("run", named[1] if len(named) > 1 else None),
                  ("same_place", "true" if key in SETTINGS_SAME_PLACE or setting == "display.window_size" else None),
                  ("not_in_vr", "true" if key in SETTINGS_NOT_IN_VR else None),
+                 ("restart", "true" if setting in SETTINGS_RESTART else None),
                  ("named", "true" if key in SETTINGS_NAMED_ROWS else None),
                  ("status", "true" if key in SETTINGS_STATUS_ROWS and row_kind != "status" else None),
                  *_model_slider(choices)]
@@ -10049,27 +10138,243 @@ def _model_search() -> list:
 # goat_settings.inc): each tab Settings' own rows, gathered from its pages' sections (a page's folder in PAGES, its
 # section's title or None for all of them), each row by its page's screen and its key, its label, help, choices and
 # conditions the page's own (its row in model/settings.xml). A row that opens a page whose rows the tab lists is
-# left out; a link of a tab's own (its words and the screen it opens) follows them. Written to
+# left out; a link of a tab's own (its words and the screen it opens) follows them. Or a section listed: its title
+# and its rows in order, each (page's folder, row's key) or (folder, key, the tab's own label for it). Written to
 # port/assets/menus/model/goat_settings.xml
 GOAT_MODEL_FILE = "model/goat_settings.xml"
 GOAT_TABS = [
-    ("DISPLAY", [("video_settings", "DISPLAY"), ("video_settings/brightness", None),
-                 ("video_settings/screen_layout", None)], []),
-    ("GRAPHICS", [("video_settings", "GRAPHICS"), ("video_settings/advanced", None),
-                  ("video_settings/frame_rate", None)], []),
-    ("AUDIO", [("audio_settings", None), ("audio_settings/advanced_audio", None)], []),
-    ("CONTROLS", [("mouse_settings", None), ("gamepad_setup", None)], []),
-    ("GAMEPLAY", [("video_settings/first_person", None), ("interface_settings", None),
+    ("DISPLAY", [("SCREEN", [("video_settings", "mode", "DISPLAY MODE"), ("video_settings/frame_rate", "monitor"),
+                             ("video_settings", "resolution"), ("video_settings", "window_size"),
+                             ("video_settings", "refresh_rate"), ("video_settings", "orientation"),
+                             ("video_settings/screen_layout", "picture_position"),
+                             ("video_settings/screen_layout", "picture_shape"),
+                             ("video_settings/screen_layout", "frame_style"), ("video_settings", "safe_area")]),
+                 ("PICTURE", [("video_settings/brightness", "gamma", "BRIGHTNESS"),
+                              ("video_settings/brightness", "output_depth"), ("video_settings/brightness", "hdr")]),
+                 ("HDR", [("video_settings/brightness", "hdr_display"), ("video_settings/brightness", "hdr_mode"),
+                          ("video_settings/brightness", "hdr_paper_white_nits"),
+                          ("video_settings/brightness", "hdr_ui_nits"), ("video_settings/brightness", "hdr_sdr_curve"),
+                          ("video_settings/brightness", "hdr_peak_nits"), ("video_settings/brightness", "hdr_gamut"),
+                          ("video_settings/brightness", "hdr_highlight_boost")]),
+                 ("FRAME RATE", [("video_settings/frame_rate", "vsync"), ("video_settings/frame_rate", "vrr"),
+                                 ("video_settings/frame_rate", "vrr_cap_margin"),
+                                 ("video_settings/frame_rate", "max_fps", "FRAME RATE LIMIT"),
+                                 ("video_settings/frame_rate", "menu_max_fps", "MENU FRAME LIMIT"),
+                                 ("video_settings/frame_rate", "low_latency")])], []),
+    ("GRAPHICS", [("QUALITY", [("video_settings", "graphics", "GRAPHICS PRESET"),
+                               ("video_settings/advanced", "render_resolution"),
+                               ("video_settings/advanced", "render_resolution_metalfx"),
+                               ("video_settings/advanced", "render_resolution_dlss"),
+                               ("video_settings/frame_rate", "temporal_aa"),
+                               ("video_settings/frame_rate", "temporal_aa_dlss"),
+                               ("video_settings/frame_rate", "temporal_aa_metalfx"),
+                               ("video_settings/frame_rate", "temporal_aa_dlss_get"),
+                               ("video_settings/frame_rate", "temporal_aa_sharpness", "UPSCALER SHARPNESS"),
+                               ("video_settings/frame_rate", "frame_generation"),
+                               ("video_settings/frame_rate", "dynamic_resolution"),
+                               ("video_settings", "battery_saver"), ("video_settings/advanced", "gpu"),
+                               ("video_settings", "experimental")]),
+                  ("DETAIL", [("video_settings/advanced", "anti_aliasing"),
+                              ("video_settings/advanced", "anti_aliasing_android"),
+                              ("video_settings/advanced", "anti_aliasing_msaa"),
+                              ("video_settings/advanced", "anisotropic_filtering"),
+                              ("video_settings/advanced", "model_detail"),
+                              ("video_settings/first_person", "draw_distance"),
+                              ("video_settings/brightness", "soft_particles"),
+                              ("video_settings/advanced", "hd_effects")]),
+                  ("LIGHTING", [("video_settings/advanced", "shadow_resolution"),
+                                ("video_settings/frame_rate", "shadows"),
+                                ("video_settings/advanced", "contact_shadows"),
+                                ("video_settings/advanced", "per_pixel_lighting", "PER-PIXEL LIGHTING"),
+                                ("video_settings/advanced", "dynamic_lights"),
+                                ("video_settings/advanced", "ambient_occlusion")]),
+                  ("MOTION", [("video_settings/advanced", "interpolation"),
+                              ("network_setup/gameplay", "sim_rate", "GAME TICK RATE"),
+                              ("network_setup/gameplay", "enhanced_animations", "ENHANCED ANIMATIONS"),
+                              ("network_setup/gameplay", "ragdolls")]),
+                  ("PERFORMANCE", [("video_settings/frame_rate/performance_tools", "perf_overlay"),
+                                   ("video_settings/frame_rate/performance_tools", "perf_overlay_corner")]),
+                  ("TIMINGS", [("video_settings/frame_rate/performance_tools", "timings"),
+                               ("video_settings/frame_rate/performance_tools", "demo_perf_log")]),
+                  ("BENCHMARK", [("video_settings/frame_rate/performance_tools", "benchmark_pacing"),
+                                 ("video_settings/frame_rate/performance_tools", "benchmark_map"),
+                                 ("video_settings/frame_rate/performance_tools", "benchmark_bots"),
+                                 ("video_settings/frame_rate/performance_tools", "benchmark_player"),
+                                 ("video_settings/frame_rate/performance_tools", "benchmark"),
+                                 ("video_settings/frame_rate/performance_tools", "stress_test")]),
+                  # (then the rest of the pages' rows, under their own headings)
+                  ("video_settings", None), ("video_settings/advanced", None), ("video_settings/frame_rate", None)],
+     []),
+    ("AUDIO", [("VOLUME", [("audio_settings", "enabled", "ALL SOUND"), ("audio_settings", "volume"),
+                           ("audio_settings", "music_volume"), ("audio_settings", "dialogue_volume"),
+                           ("audio_settings", "effects_volume"),
+                           ("audio_settings/voice_chat", "voice_volume", "VOICE CHAT VOLUME"),
+                           ("audio_settings", "background_volume", "UNFOCUSED VOLUME"),
+                           ("audio_settings/advanced_audio", "menu_sounds"), ("audio_settings", "propagation"),
+                           ("audio_settings", "listening_mode")]),
+               ("OUTPUT", [("audio_settings", "output_device"), ("audio_settings", "channels", "SPEAKERS"),
+                           ("audio_settings", "spatial"),
+                           ("audio_settings", "reverb")]),
+               ("SOUND ENGINE", [("audio_settings/advanced_audio", "stereo_spread"),
+                                 ("audio_settings/advanced_audio", "resampler")]),
+               ("MULTIPLAYER", [("audio_settings/voice_chat", "voice_chat"),
+                                ("audio_settings/voice_chat", "input_device", "MICROPHONE"),
+                                ("audio_settings/voice_chat", "hit_sounds"),
+                                ("audio_settings/voice_chat", "allow_hit_sounds")]),
+               ("audio_settings", None), ("audio_settings/advanced_audio", None)], []),
+    ("CONTROLS", [("MOUSE", [("mouse_settings", "mouse_sensitivity", "MOUSE SENSITIVITY"),
+                             ("mouse_settings", "mouse_vertical_sensitivity"),
+                             ("mouse_settings", "zoom_sensitivity", "ZOOM SENSITIVITY"),
+                             ("mouse_settings", "invert_mouse"), ("mouse_settings", "mouse_aim_assist", "AIM ASSIST"),
+                             ("mouse_settings", "direct_camera")]),
+                  ("CONTROLLER", [("gamepad_setup", "look_sensitivity"), ("gamepad_setup", "look_vertical_sensitivity"),
+                                  ("gamepad_setup", "invert_look"), ("gamepad_setup/gyro", "invert_look_horizontal"),
+                                  ("gamepad_setup", "flight_inversion"), ("gamepad_setup", "autocenter"),
+                                  ("gamepad_setup/gyro", "aim_style"), ("gamepad_setup", "vibration"),
+                                  ("gamepad_setup", "rumble_strength", "VIBRATION STRENGTH"),
+                                  ("gamepad_setup/gyro", "trigger_resistance")]),
+                  ("MOVEMENT", [("mouse_settings", "crouch"), ("mouse_settings", "crouch_walk"),
+                                ("controls_setup", "walk"), ("controls_setup", "walk_speed")]),
+                  ("TOUCH", [("mouse_settings", "touch_crouch")]),
+                  ("KEYS", [("mouse_settings", "key_bindings")]),
+                  ("PRESETS", [("gamepad_setup", "button_preset"), ("gamepad_setup", "joystick_preset")]),
+                  ("ACTIONS", [("gamepad_setup", "button_remapping")]),
+                  ("SHARE", [("gamepad_setup/button_remapping/controller_layouts", "controller_layout_bindings"),
+                             ("gamepad_setup/button_remapping/controller_layouts", "layout_export")]),
+                  ("BUTTON PICTURES", [("gamepad_setup/button_remapping", "controller_buttons"),
+                                       ("gamepad_setup/button_remapping", "controller_layouts")]),
+                  ("DEAD ZONES", [("gamepad_setup/dead_zones", "left_stick_dead_zone", "LEFT INNER"),
+                                  ("gamepad_setup/dead_zones", "right_stick_dead_zone", "RIGHT INNER"),
+                                  ("gamepad_setup/dead_zones", "left_stick_outer_dead_zone", "LEFT OUTER"),
+                                  ("gamepad_setup/dead_zones", "right_stick_outer_dead_zone", "RIGHT OUTER"),
+                                  ("gamepad_setup/dead_zones", "look_dead_zone_shape", "LOOK STICK SHAPE")]),
+                  ("LOOK RESPONSE", [("gamepad_setup/dead_zones", "stick_zoom_sensitivity"),
+                                     ("gamepad_setup/dead_zones", "look_acceleration_strength"),
+                                     ("gamepad_setup/dead_zones", "look_acceleration_time"),
+                                     ("gamepad_setup/dead_zones", "modern_aim_acceleration_angle"),
+                                     ("gamepad_setup/dead_zones", "modern_aim_acceleration_threshold"),
+                                     ("gamepad_setup/gyro", "flick_stick"),
+                                     ("gamepad_setup/gyro", "flick_stick_time")]),
+                  ("GYRO", [("gamepad_setup/gyro", "gyro_found"), ("gamepad_setup/gyro", "gyro_aim"),
+                            ("gamepad_setup/gyro", "gyro_button"), ("gamepad_setup/gyro", "gyro_sensitivity"),
+                            ("gamepad_setup/gyro", "touch_gyro_sensitivity"),
+                            ("gamepad_setup/gyro", "gyro_vertical_sensitivity"),
+                            ("gamepad_setup/gyro", "touch_gyro_vertical_sensitivity"),
+                            ("gamepad_setup/gyro", "gyro_space"), ("gamepad_setup/gyro", "gyro_smoothing"),
+                            ("gamepad_setup/gyro", "touch_gyro_smoothing"), ("gamepad_setup/gyro", "gyro_calibrate")]),
+                  ("BUTTON ICONS", [("mouse_settings", "button_prompts"),
+                                    ("gamepad_setup/button_remapping/controller_buttons", "auto_button_detection",
+                                     "AUTO-DETECT ICONS"),
+                                    ("interface_settings", "hud_button_style", "ICON STYLE"),
+                                    ("gamepad_setup/button_remapping/controller_buttons", "hud_button_style_xbox",
+                                     "XBOX ICONS"),
+                                    ("gamepad_setup/button_remapping/controller_buttons", "hud_button_style_ps",
+                                     "PLAYSTATION ICONS"),
+                                    ("gamepad_setup/button_remapping/controller_buttons", "hud_button_style_switch",
+                                     "SWITCH ICONS"),
+                                    ("gamepad_setup/button_remapping/controller_buttons", "hud_bumper_style",
+                                     "BUMPER ICONS")]),
+                  ("mouse_settings", None), ("gamepad_setup", None), ("gamepad_setup/dead_zones", None),
+                  ("gamepad_setup/button_remapping/controller_layouts", "SHARE")], []),
+    ("GAMEPLAY", [("VIEW", [("video_settings", "fov"),
+                            ("video_settings/first_person", "vehicle_fov", "VEHICLE FOV"),
+                            ("video_settings/first_person", "scale_scoped_fov", "SCOPED FOV SCALING"),
+                            ("video_settings/first_person", "panini"),
+                            ("video_settings/first_person", "panini_vertical"),
+                            ("video_settings/first_person", "passenger_third_person"),
+                            ("video_settings/first_person/weapon_body", "first_person_legs", "SHOW LEGS"),
+                            ("video_settings/first_person/weapon_body", "viewmodel_visible", "SHOW WEAPON"),
+                            ("video_settings/first_person/weapon_body", "viewmodel_fov", "WEAPON FOV")]),
+                  ("ALL WEAPONS", [("video_settings/first_person/weapon_position", key) for key in
+                                   ("viewmodel_offset_x", "viewmodel_offset_y", "viewmodel_offset_z", "viewmodel_pitch",
+                                    "viewmodel_yaw", "viewmodel_roll")]),
+                  ("THIS WEAPON", [("video_settings/first_person/weapon_position", key) for key in
+                                   ("viewmodel_weapon_x", "viewmodel_weapon_y", "viewmodel_weapon_z",
+                                    "viewmodel_weapon_pitch", "viewmodel_weapon_yaw", "viewmodel_weapon_roll",
+                                    "viewmodel_weapon_reset")]),
+                  ("SHIELDS", [("video_settings/first_person/weapon_body", "viewmodel_shield"),
+                               ("video_settings/first_person/weapon_body", "shield_color"),
+                               ("video_settings/first_person/weapon_body", "overshield_effect", "OVERSHIELD EFFECT"),
+                               ("video_settings/first_person/weapon_body", "overshield_layer_color"),
+                               ("video_settings/advanced", "shield_glow"),
+                               ("video_settings/advanced", "shield_glow_intensity", "SHIELD GLOW LEVEL")]),
+                  ("HUD", [("interface_settings", "high_res_hud"), ("video_settings", "high_res_text"),
+                           ("video_settings/first_person", "lowered_reticle"),
+                           ("video_settings/first_person", "lowered_reticle_amount", "RETICLE HEIGHT"),
+                           ("video_settings/first_person", "headshot_indicator"),
+                           ("video_settings/first_person", "allow_headshot_indicator"),
+                           ("gamepad_setup", "ingame_help")]),
+                  ("RULES", [("network_setup/gameplay", "auto_pickup"), ("network_setup/gameplay", "vehicle_hijack"),
+                             ("network_setup/gameplay", "spartan_link"),
+                             ("network_setup/gameplay", "spectate_on_death", "DEATH CAMERA")]),
+                  ("NAMES AND SCORES", [("interface_settings", "player_names"),
+                                        ("interface_settings", "player_name_scale"),
+                                        ("interface_settings", "scoreboard_team_layout", "SCOREBOARD LAYOUT"),
+                                        ("interface_settings", "scoreboard_background")]),
+                  ("CHAT AND FEED", [("interface_settings", "text_chat"),
+                                     ("interface_settings", "chat_style", "CHAT STYLE"),
+                                     ("interface_settings/spartan_link", "spartan_link_shown", "LINK FEED"),
+                                     ("interface_settings/spartan_link", "spartan_link", "LINK FEED SIZE"),
+                                     ("interface_settings/spartan_link", "spartan_link_position"),
+                                     ("interface_settings/spartan_link", "spartan_link_stats")]),
+                  ("STREAMER MODE", [("interface_settings/streamer_mode", key) for key in
+                                     ("enabled", "slurs", "swearing", "insults")]),
+                  ("SPEEDRUN", [("interface_settings/streaming", key) for key in
+                                ("match_timer", "practice_keys", "state_file", "input_display")]),
+                  ("video_settings/first_person", None), ("interface_settings", None),
                   ("interface_settings/campaign", None)], []),
-    ("SYSTEM", [("profile_settings", None), ("mods_settings", None), ("interface_settings/streaming", None)],
+    ("ACCESS", [("SUBTITLES", [("audio_settings/advanced_audio", "subtitles"),
+                               ("audio_settings/advanced_audio", "subtitles_language"),
+                               ("audio_settings/advanced_audio", "subtitles_plate")]),
+                ("VISION", [("audio_settings/advanced_audio", "color_filter"),
+                            ("audio_settings/advanced_audio", "color_filter_strength")])], []),
+    ("SYSTEM", [("LANGUAGE", [("profile_settings", "menu_language"), ("profile_settings", "keyboard_layout")]),
+                ("MENUS", [("mouse_settings", "menu_cursor"), ("mouse_settings", "menu_scroll_speed"),
+                           ("video_settings/frame_rate", "movies")]),
+                ("MAPS AND MODS", [("network_setup/mcc_packages", "workshop_maps", "STEAM WORKSHOP MAPS"),
+                                   ("network_setup/mcc_packages", "mcc_campaigns", "MCC CAMPAIGNS"),
+                                   ("network_setup/mcc_packages", "mcc_collections"),
+                                   ("profile_settings", "map_cache_megabytes", "MAP CACHE SIZE"),
+                                   ("profile_settings", "clear_caches")]),
+                ("ABOUT", [("profile_settings", "about"), ("profile_settings", "licenses"),
+                           ("profile_settings", "report"),
+                           ("profile_settings", "safe_graphics_offer", "SAFE GRAPHICS OFFER")]),
+                ("profile_settings", None), ("network_setup/mcc_packages", None), ("mods_settings", None)],
      [("ONLINE", "network_setup")]),
 ]
 # (a tab's bind rows, after a section's rows (by its title): every action of Key Bindings' page, or of Button
 # Remapping's, a row of its own under its group's heading, beside the row that opens that page, which stays. Each
 # is one row of kind "bind" here, its key saying which (goat_settings.inc's goat_bind_list), opening that page)
+# A GOAT tab's own help for a row (folder, key), where the stock page's would mislead on the tab (it names a page the
+# tab does not have) or leaves out what the tab's layout no longer shows beside it; the ref row's help=, which GOAT
+# Settings shows in place of the page row's
+GOAT_HELP = {
+    ("video_settings", "mode"):
+        "How the game takes the screen. Fullscreen sets the display to the game's resolution. Borderless is a window as "
+        "big as the screen that other windows can open over. Windowed is a window you move and resize. F11 switches "
+        "between the window and the fullscreen kind set here.",
+    ("video_settings/frame_rate", "vsync"):
+        "Waits for the display's next refresh before showing each frame. The picture never tears, and the frame rate "
+        "stays at or under the refresh rate. With Low Latency it adds almost no input lag. It is on in the Steam Deck's "
+        "Game Mode.",
+    ("video_settings/frame_rate", "max_fps"):
+        "The most frames the game draws each second while VSync is off. Auto is twice the display's refresh rate. More "
+        "frames feel smoother and use more power; Unlimited draws as fast as it can.",
+    ("video_settings/advanced", "anti_aliasing"):
+        "Smooths jagged edges. FXAA and SMAA cost little; MSAA is sharper and costs more of the graphics card.",
+    ("video_settings/advanced", "anti_aliasing_android"):
+        "Smooths jagged edges. FXAA and SMAA cost little; MSAA is sharper and costs more of the graphics card.",
+}
+
+
+def goat_help(folder: str, key: str):
+    """a row's help as a GOAT tab gives it (GOAT_HELP), else None: the page row's is shown"""
+    return GOAT_HELP.get((folder, key))
+
+
 GOAT_BINDS = {
-    "CONTROLS": {"MOUSE AND KEYBOARD": ("keys", "KEY BINDINGS", KEY_BINDINGS),
-                 "LAYOUT & FEEDBACK": ("buttons", "BUTTON REMAPPING", BUTTON_REMAPPING)},
+    "CONTROLS": {"KEYS": ("keys", "KEY BINDINGS", KEY_BINDINGS),
+                 "ACTIONS": ("buttons", "BUTTON REMAPPING", BUTTON_REMAPPING)},
 }
 
 
@@ -10090,13 +10395,32 @@ def _goat_page_title(folder: str) -> str:
     return folder.rsplit("/", 1)[-1].replace("_", " ").upper()
 
 
+def goat_listed(section) -> bool:
+    """whether a GOAT tab's section lists its rows (its title, then its rows), not a page's gathered"""
+    return isinstance(section[1], list)
+
+
+def goat_section_folders(section) -> list:
+    """the pages' folders a GOAT tab's section takes rows from"""
+    return [row[0] for row in section[1]] if goat_listed(section) else [section[0]]
+
+
 def goat_tab_rows(sections: list) -> list:
-    """a GOAT tab's sections, each its title and its rows' (screen, key) in the order their pages have them (a
-    title two pages share one section)"""
+    """a GOAT tab's sections, each its title and its rows' (screen, key, label: the tab's own or None) in the order
+    their pages have them, or a listed section's in its own (a title two sections share one section)"""
     screens = {f"{PE}/{folder}/{PAGES[folder]['screen']}" for _, tab_sections, _ in GOAT_TABS
-               for folder, _ in tab_sections}
+               for section in tab_sections for folder in goat_section_folders(section)}
+    # (a row a section lists, on any tab, is not gathered again)
+    taken = {(folder, row[1]) for _, tab_sections, _ in GOAT_TABS for section in tab_sections
+             if goat_listed(section) for row in section[1] for folder in row[:1]}
     out = {}
-    for folder, wanted in sections:
+    for section in sections:
+        if goat_listed(section):
+            rows = out.setdefault(section[0], [])
+            for folder, key, *label in section[1]:
+                rows.append((f"{PE}/{folder}/{PAGES[folder]['screen']}", key, label[0] if label else None))
+            continue
+        folder, wanted = section
         screen = f"{PE}/{folder}/{PAGES[folder]['screen']}"
         # (a page gathered whole: its rows before its first heading go under one named for the page, as the link to
         # it is labelled, so that none is left off)
@@ -10108,11 +10432,53 @@ def goat_tab_rows(sections: list) -> list:
                 continue
             key = _page_row_key(entry)
             opens = entry[2] if isinstance(entry[2], str) else None
-            if rows is None or key in seen or (opens and opens in screens):
+            if rows is None or key in seen or (opens and opens in screens) or (folder, key) in taken:
                 continue
             seen.add(key)
-            rows.append((screen, key))
+            rows.append((screen, key, None))
     return [(title, rows) for title, rows in out.items() if rows]
+
+
+def goat_bind_rows(tab: str) -> set:
+    """the rows a GOAT tab's bind rows stand for (GOAT_BINDS): on each bind's page, its rows that neither set a
+    setting nor open a page (its actions, its SHOW and PLAYER), each (screen, key)"""
+    out = set()
+    for _key, _label, (folder, screen) in GOAT_BINDS.get(tab, {}).values():
+        out |= {(f"{PE}/{folder}/{screen}", _page_row_key(entry)) for entry in PAGES[folder]["rows"]
+                if entry[0] != SECTION and entry[1] is None and not isinstance(entry[2], str)}
+    return out
+
+
+# a page's headings whose rows no GOAT tab has, by folder: the CONTROLLER LAYOUTS page's THIS CONTROLLER (its
+# CONTROLLER and EDIT BUTTONS ›), not on the pre-split tabs
+GOAT_OFF_TABS = {"gamepad_setup/button_remapping/controller_layouts": ("THIS CONTROLLER",)}
+
+
+def goat_rows_left_out(tabs: list) -> list:
+    """the rows of the pages GOAT tabs take rows from that are on no tab, each "TAB: folder's LABEL" (TAB the first
+    tab naming its page); only a link to a page whose rows a tab takes may be left out"""
+    named = {}
+    for tab, sections, _ in tabs:
+        for section in sections:
+            for folder in goat_section_folders(section):
+                named.setdefault(folder, tab)
+    screens = {f"{PE}/{folder}/{PAGES[folder]['screen']}" for folder in named}
+    on_tabs = {(screen, key) for _, sections, _ in tabs for _, rows in goat_tab_rows(sections)
+               for screen, key, _ in rows} | {row for tab, _, _ in tabs for row in goat_bind_rows(tab)}
+    out = []
+    for folder, tab in named.items():
+        screen = f"{PE}/{folder}/{PAGES[folder]['screen']}"
+        heading = None
+        for entry in PAGES[folder]["rows"]:
+            if entry[0] == SECTION:
+                heading = entry[1]
+                continue
+            if heading in GOAT_OFF_TABS.get(folder, ()) or (
+                    entry[1] is None and isinstance(entry[2], str) and entry[2] in screens):
+                continue
+            if (screen, _page_row_key(entry)) not in on_tabs:
+                out.append(f"{tab}: {folder}'s {entry[0]}")
+    return out
 
 
 def _model_goat() -> list:
@@ -10120,13 +10486,16 @@ def _model_goat() -> list:
              "<!-- The GOAT Settings screen's tabs (display.goat_menus; docs/menu_screens.md, \"GOAT Settings\"; "
              "tools/port_settings.py's GOAT_TABS): Settings' own rows by their pages' screens and keys -->",
              "<model>"]
+    folders = {f"{PE}/{folder}/{page['screen']}": folder for folder, page in PAGES.items()}
     for tab, sections, links in GOAT_TABS:
         inner = []
         binds = GOAT_BINDS.get(tab, {})
         for index, (title, rows) in enumerate(goat_tab_rows(sections)):
             inner += _model_element("section", [("key", f"section_{index}"), ("title", title)])
-            inner += [f"\t\t<row{attributes([('key', key), ('kind', 'ref'), ('open', screen)])}/>"
-                      for screen, key in rows]
+            inner += [f"\t\t<row{attributes([('key', key), ('kind', 'ref'), ('open', screen),
+                                                ('label', label),
+                                                ('help', goat_help(folders[screen], key))])}/>"
+                      for screen, key, label in rows]
             if title in binds:
                 key, label, (folder, screen) = binds[title]
                 inner += _model_element("row", [("key", key), ("kind", "bind"), ("label", label),

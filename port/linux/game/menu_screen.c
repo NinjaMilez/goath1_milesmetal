@@ -131,6 +131,7 @@ int pc_menu_layout_action(char const *name, short row);
 its actions (the row given), and whether it takes Settings' place) */
 extern struct menu_table_source const pc_menu_goat_source;
 extern struct menu_table_source const pc_menu_goat_changes_source;
+extern struct menu_table_source const pc_menu_goat_choices_source;
 int pc_menu_goat_value(char const *name, char *value, unsigned long size);
 int pc_menu_goat_action(struct widget_instance *widget, struct event_record *event, char const *name, short row,
 	int *deleted);
@@ -563,6 +564,7 @@ static struct screen_action const screen_actions[] =
 	{ "goat tab audio", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat tab controls", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat tab gameplay", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat tab access", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat tab system", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat row", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat left", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
@@ -589,6 +591,9 @@ static struct screen_action const screen_actions[] =
 	{ "goat changes save", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat changes revert ok", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat changes save ok", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	/* (a choice's values' pop-up, screens/goat_choices.xml: the value
+	chosen kept) */
+	{ "goat choose", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	/* (the NVIDIA DLSS add-on's, screens/dlss_addon.xml (port/linux/src/
 	dlss_addon.c): NVIDIA's license accepted and the add-on downloaded, the
 	add-on removed, the game restarted for it, the license's lines paged) */
@@ -638,13 +643,13 @@ static char const *const screen_action_names[] =
 	"layout color right", "layout bindings use", "dlss accept", "dlss remove", "dlss restart", "dlss page up",
 	"dlss page down", "data add", "data open folder",
 	"goat tab display", "goat tab graphics", "goat tab audio", "goat tab controls", "goat tab gameplay",
-	"goat tab system", "goat row", "goat left", "goat right", "goat apply", "goat cancel",
+	"goat tab access", "goat tab system", "goat row", "goat left", "goat right", "goat apply", "goat cancel",
 	"goat keep", "goat keep revert", "checkpoints play", "checkpoints pin",
 	"licenses open", "licenses page up", "licenses page down",
 	"goat reset", "goat pick",
 	"goat leave save", "goat leave discard",
 	"goat changes", "goat changes row", "goat changes revert", "goat changes save", "goat changes revert ok",
-	"goat changes save ok",
+	"goat changes save ok", "goat choose",
 	"goat tab pinned", "goat pin",
 };
 
@@ -700,7 +705,7 @@ static char const *const screen_binding_names[] =
 	"checkpoints.play",
 	"licenses.detail", "licenses.heading", "licenses.kind", "licenses.about", "licenses.title", "licenses.empty",
 	"goat.edited", "goat.tab_edited",
-	"goat.pins",
+	"goat.pins", "goat.menu.wheel",
 };
 
 /* the row sources a table may name (menu_table.h), and their names */
@@ -720,6 +725,7 @@ static struct menu_table_source const *const screen_sources[] =
 	&licenses_list_source,
 	&licenses_text_source,
 	&pc_menu_goat_changes_source,
+	&pc_menu_goat_choices_source,
 };
 
 static char const *const screen_source_names[] =
@@ -738,6 +744,7 @@ static char const *const screen_source_names[] =
 	"licenses.list",
 	"licenses.text",
 	"goat.changes",
+	"goat.choices",
 };
 
 /* the chats a <chat> may name (menu_table.h), and their names */
@@ -974,6 +981,9 @@ static struct screen_place const screen_places[] =
 	{ "goat_changes", "screens\\goat_changes", NULL, NULL },
 	{ "goat_save_all", "screens\\goat_save_all", NULL, NULL },
 	{ "goat_revert_all", "screens\\goat_revert_all", NULL, NULL },
+	/* (a choice's values, as its row's A opens them, a pop-up:
+	goat_settings.inc) */
+	{ "goat_choices", "screens\\goat_choices", NULL, NULL },
 	/* (the on-screen keyboard, a pop-up: keyboard.c opens it, reads its
 	input each frame it is drawn and takes every event of its own) */
 	{ "keyboard", "screens\\keyboard", keyboard_frame, NULL, NULL, keyboard_event, keyboard_screen_closed },
@@ -1912,6 +1922,7 @@ static boolean screen_action_run(struct widget_instance *widget, struct event_re
 	boolean *deleted);
 static void screen_spartan_frame(struct screen_open *open, long focused);
 
+int menu_screen_popup(long tag_index);
 #include "menu_screen_tall.inc"
 
 /* ---------- a <box> (the pause menu's): the Xbox's box of rows as the port
@@ -2783,10 +2794,24 @@ boolean menu_screen_pointer_keeps_cue(struct widget_instance *widget)
 boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x, short y)
 {
 	struct screen_tall *tall = menu_screen_scrolling(screen);
+	char text[16];
+	long rows = 1;
 
-	if (!tall || !notches || !tall->source->wheel || !tall_rows_over(tall, x, y))
+	if (!tall || !notches || !tall->source->wheel)
 		return FALSE;
-	tall->source->wheel((float)notches);
+	/* (over the tabs: the strip's, turned along, no rows scrolled) */
+	if (tall_tabs_over(tall, x, y))
+	{
+		tall_tabs_turn(tall, notches);
+		return TRUE;
+	}
+	if (!tall_wheel_scrolls(tall_rows_over(tall, x, y), FALSE, tall->table ? tall->table->wheel : NULL))
+		return FALSE;
+	/* (a table's wheel="": that many rows a notch) */
+	if (tall->table && tall->table->wheel)
+		rows = atol(tall->table->wheel[0] >= '0' && tall->table->wheel[0] <= '9' ? tall->table->wheel :
+			tall_binding(tall, tall->table->wheel, text, sizeof(text)));
+	tall->source->wheel(tall_wheel_rows((float)notches, rows));
 	return TRUE;
 }
 
@@ -3236,8 +3261,9 @@ static struct screen_place const *screen_place_named(char const *name)
 }
 
 /* (ui_widget.c) whether a screen opens as a pop-up: a hand-written screen
-of the menu engine's with a <dialog> (the Quit question, Save Changes) or a
-<keyboard> (the on-screen keyboard),
+of the menu engine's with a <dialog> (the Quit question, Save Changes), a
+<keyboard> (the on-screen keyboard) or a table of style="list" (GOAT
+Settings' changes),
 opened over the screen up without deleting it or adding to its history,
 which stays as it was under it, taking nothing, until the pop-up closes */
 int menu_screen_popup(long tag_index)
@@ -3256,6 +3282,8 @@ int menu_screen_popup(long tag_index)
 	for (index = 0; screen && index < screen->block_count; index++)
 	{
 		if (screen->blocks[index].kind == MENU_SCREEN_DIALOG || screen->blocks[index].kind == MENU_SCREEN_KEYBOARD)
+			return TRUE;
+		if (screen->blocks[index].kind == MENU_SCREEN_TABLE && screen->blocks[index].style == MENU_SCREEN_STYLE_LIST)
 			return TRUE;
 	}
 	return FALSE;
