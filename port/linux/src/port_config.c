@@ -1829,7 +1829,8 @@ static const struct config_setting config_settings[] =
 		"explosion or a melee blow flies in its airborne death animation and\n"
 		"goes limp where it lands; one a vehicle hits goes limp at once and\n"
 		"rolls over the hood or off the side), and comes to rest where it\n"
-		"lands (Jolt Physics); the default. false: its death\n"
+		"lands (Jolt Physics), staying where the game has the body, so it is\n"
+		"hit where it is drawn; the default. false: its death\n"
 		"animation, as on the Xbox. Drawing only: the body, hit boxes, saved\n"
 		"games and the network are as before, and each machine of a network\n"
 		"game has its own. The idea is from jojoxdk's Halo 1 MCC Box3D Physics\n"
@@ -3337,8 +3338,9 @@ static const struct config_setting config_settings[] =
 		"of the same input (tools/determinism_compare.py); empty for none." },
 	{ "debug.ragdolls", _config_integer, "0", "HALO_RAGDOLLS_DEBUG", _environment_value, _platform_desktop,
 		"1: a line in debug.txt each time a ragdoll starts, sleeps, wakes or is\n"
-		"let go, and their cost every ten seconds; 2: each one's rig too. Also\n"
-		"lets the console's ragdolls tests run in a local game\n"
+		"let go, and their cost every ten seconds; 2: each one's rig too, and\n"
+		"how far each is from its body. Also lets the console's ragdolls\n"
+		"tests run in a local game\n"
 		"(port/linux/game/ragdolls.c). 0 for none." },
 	{ "debug.demo_seek", _config_string, "\"\"", "HALO_DEMO_SEEK", _environment_value, _platform_all,
 		"\"<at>,<by>\": the demo played seeks by seconds (negative: back) once it\n"
