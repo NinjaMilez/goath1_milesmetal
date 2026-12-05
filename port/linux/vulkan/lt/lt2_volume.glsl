@@ -13,8 +13,8 @@
 // open air's:
 //   S = sum over steps of (A ds_a + P ds_p) x L(x) / L_open
 // (ds the change of each fog's share, lt/fog.glsl's fog_shares, along the step; A, P the fogs' colours). L(x) is the
-// light in the air at the cell, lane D's (lt/lt2_lights_air.comp: the suns through their shadows, one deterministic
-// ray each; the still light from lane G's probes; the changing lights near it), as E(n) = e0 + e1 . n: e0 the light's
+// light in the air at the cell, lane D's (lt/lt2_lights_air.comp: the suns through their shadows, deterministic rays
+// from points spread through the cell; the still light from lane G's probes; the changing lights near it), as E(n) = e0 + e1 . n: e0 the light's
 // mean over every direction (fluence over 4 pi: a sun of power P gives P / 4), e1 the first moment of its luminance.
 // The phase function is Henyey-Greenstein's of a modest g, to its first order, p = (1 + 3 g cos) / (4 pi), which with
 // e0 and e1 is exact for that order: the radiance scattered toward the eye along v is
