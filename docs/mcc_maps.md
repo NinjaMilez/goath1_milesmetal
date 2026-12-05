@@ -999,6 +999,23 @@ Navigation has eight independently owned team markers and uses the native
 HUD drawing services; the host replicates the complete marker state and
 gravity periodically, including after changes and late joins.
 
+`breadcrumbs_nav_points_active` reports whether MCC's improved
+("breadcrumbs") nav points are on: the setting `game.mcc_breadcrumbs`
+(off) or the map's own `breadcrumbs_navpoints_enabled_override`, which the
+H1A tools document as "off by default". While they are off, the
+`breadcrumbs_activate_*` functions do nothing, as the tools' function list
+says MCC's do ("If the player is not local to the machine or the improved
+navpoints setting is disabled, this will fail"); deactivations always
+clear. MCC's own a30, which Brutality Evolved and Ultimate Playable Marine
+Experience build on, wakes `breadcrumbs_nav_points_a30` (a trail of
+markers to each objective) only when the query is true, and pairs its
+stock nav points with breadcrumbs ones; before issue 1658 the query was
+always true here, so those mods showed markers that MCC does not. The
+override is a map-local boolean (`__mcc_breadcrumb`: its MCC name is
+longer than a global's), false as the map begins; its reads and writes,
+false included, are kept. Only the host runs the scripts, so its setting
+decides in co-op; a demo plays by its recording's.
+
 The recognized `debug_ice_cream_flavor_status_*` globals for IWHBYD,
 Grunt Birthday Party and Bandanna report false. This does not implement
 skull gameplay. A literal assignment of false is accepted because the
@@ -2044,9 +2061,9 @@ MCC-owned modules, using existing engine interfaces. No Xbox/CE implementation,
 map directory, native function table, network packet or checkpoint layout changes.
 
 - **Bot Bootcamp A10:** its syntax node 8865 assigns literal true to
-  `breadcrumbs_navpoints_enabled_override`. MCC already exposes breadcrumb
-  availability as true. This assignment and boolean reads now agree with that
-  policy; computed assignments and disables remain explicit errors.
+  `breadcrumbs_navpoints_enabled_override`. The override is now a map-local
+  boolean whose writes, true or false, literal or computed, are kept (see
+  `breadcrumbs_nav_points_active` above).
 - **Bot Bootcamp D40:** `characters\ai_bbcmp\aicyborg` omits the neck-to-head
   child edge. Its associated cyborg model supplies that edge with matching
   ordered names and parents.

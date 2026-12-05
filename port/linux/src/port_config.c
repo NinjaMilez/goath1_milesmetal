@@ -2187,6 +2187,13 @@ static const struct config_setting config_settings[] =
 	{ "game.mcc_collections", _config_boolean, "true", "HALO_MCC_COLLECTIONS", _environment_value, _platform_all,
 		"Group identified MCC packages into the bundled Workshop collections.\n"
 		"Works with imported packages without Steam; reopen the map list after changing." },
+	{ "game.mcc_breadcrumbs", _config_boolean, "false", "HALO_MCC_BREADCRUMBS", _environment_value, _platform_all,
+		"MCC maps: MCC's improved (\"breadcrumbs\") nav points, the trail of\n"
+		"markers to each objective that campaign mods built on MCC's own levels\n"
+		"show only while they are on. false: off, as MCC played them for the\n"
+		"players who reported them (issue 1658), unless a map turns on its own\n"
+		"breadcrumbs_navpoints_enabled_override; true: on. In co-op the host's\n"
+		"decides; a demo plays by its recording's." },
 
 	{ "network.address", _config_string, "\"\"", "HALO_NET_ADDRESS", _environment_value, _platform_all,
 		"This machine's IPv4 address for system link, for a machine on several\n"
