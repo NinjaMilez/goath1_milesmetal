@@ -13,7 +13,7 @@
 // light by their visibility the bake holds, no ray), times its diffuse albedo, plus its own light; one that meets a
 // still object, the light the bake gives a surface: its albedo times the suns' direct light (one shadow ray a sun along
 // its axis) and a small gather over its hemisphere into the still world (the bake's light where it meets the
-// structure, the sky where it leaves), plus its own light; one that leaves the scene, the sky's (the sky map). The still lights' direct light at the probe (lane D's still lights, lt2_lights.glsl's
+// structure, the sky where it leaves), plus its own light; one that leaves the scene, the sky's (the sky tag's, the bake's: lt2_sky_tag.glsl). The still lights' direct light at the probe (lane D's still lights, lt2_lights.glsl's
 // lt2_light_irradiance, a shadow ray each) is added as light from their direction. The probe's texels and its stamp: lt2_probes.glsl.
 #version 460
 #extension GL_GOOGLE_include_directive : require
@@ -49,7 +49,7 @@ void cone_footprint(vec3 d, float wide, vec3 e1, vec3 e2, vec2 uv[3], out vec2 d
 }
 
 #include "material.glsl"
-#include "sky.glsl"
+#include "lt2_sky_tag.glsl"
 #include "lt2_lights.glsl"
 #include "lt2_still.glsl"
 #include "lt2_probes.glsl"
@@ -63,7 +63,7 @@ layout(local_size_x = 64) in;
 // static placements with it, and XGPU_VULKAN_INSTANCE_STILL, the objects classed still, xgpu_vulkan_rt.c's
 // rt_instance_of)
 #define LT2_PROBES_MASK_STILL 0x41u
-// (the suns the bake leaves to the sky map, lt/lt2_bake.glsl's)
+// (a sun as wide as the dome is the sky's, lt2_sky_tag.glsl's, no sun: lt/lt2_bake.glsl's)
 #define LT2_PROBES_SUN_DOME_DIAMETER 3.2
 // a still object's hit's gather rays (lt2_probes_hit)
 #define LT2_PROBES_GATHER 4
@@ -130,21 +130,11 @@ vec3 lt2_probes_suns(vec3 p, vec3 flat_n, vec3 shaded)
     return lt2_still_sun_light(seen, flat_n, shaded);
 }
 
-// the sky map (lt/sky.glsl's sky_radiance and sky_light_on, from lt2's slot)
+// the sky's light along d where a ray leaves the scene: the sky tag's, as the bake's (lt2_sky_tag.glsl), so the objects
+// the probes light and the still world they stand in are lit by one sky
 vec3 lt2_probes_sky(vec3 d)
 {
-    if (textureSize(lt2_float[LT2_IMAGE_SKY], 0).x != 2 * SKY_SIZE ||
-        !(texelFetch(lt2_float[LT2_IMAGE_SKY], ivec2(SKY_SIZE, SKY_SH_ROW), 0).a > 0.0))
-        return vec3(0.0);
-    vec2 q = sky_square(normalize(d)) * float(SKY_SIZE) - 0.5;
-    ivec2 i = ivec2(floor(q));
-    vec2 f = q - vec2(i);
-    ivec2 top = ivec2(SKY_SIZE - 1);
-    vec3 a = texelFetch(lt2_float[LT2_IMAGE_SKY], clamp(i, ivec2(0), top), 0).rgb;
-    vec3 b = texelFetch(lt2_float[LT2_IMAGE_SKY], clamp(i + ivec2(1, 0), ivec2(0), top), 0).rgb;
-    vec3 c = texelFetch(lt2_float[LT2_IMAGE_SKY], clamp(i + ivec2(0, 1), ivec2(0), top), 0).rgb;
-    vec3 e = texelFetch(lt2_float[LT2_IMAGE_SKY], clamp(i + ivec2(1, 1), ivec2(0), top), 0).rgb;
-    return mix(mix(a, b, f.x), mix(c, e, f.x), f.y);
+    return lt2_sky_tag(normalize(d));
 }
 
 // the ray's direction: the i-th of a spherical Fibonacci set, turned by the probe's rotation

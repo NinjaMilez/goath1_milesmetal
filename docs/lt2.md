@@ -208,7 +208,7 @@ knobs are environment variables:
 | Variables | Class |
 | --- | --- |
 | `HALO_LT_E1` (host: the mode; guest: `lt_lights.c`'s switch), `_E1_DUMP`, `_E1_DUMP_DIR`, `_E1_DUMP_EVERY`, `_E1_DUMP_FINAL`, `_E1_DUMP_REACH`, `_E1_UNSHADOWED`, `HALO_LT_DI`, `_DOME`, `_DROP`, `_GRID`, `_GRID_LIST`, `_GUIDES`, `_GUIDE_VIEW`, `_HEROES`, `_INDIRECT`, `_KIND_OFF`, `_MASK`, `_MATERIAL_RAYS`, `_ONLY`, `_RESTIR`, `_REUSE`, `_SCALE`, `_SPECULAR`, `_SPECULAR_DUMP`, `_STATE_EVERY`, `_STATE_FROM`, `_STATE_LOG`, `_STORE`, `_TABLE_LOG`, `_SKY_DUMP`, `HALO_LT_DENOISE_*` (9), `HALO_LT_SHINE_VIEW` | old |
-| `HALO_LT_SHADER_DIR`, `HALO_LT_SKY_LIGHT` (also lt2's bake), `HALO_LT_SUN`, `_SUN_ANGLES`, `_REAL_SKY`, `_LIGHTS`, `_LIGHTS_DUMP`, `_LIGHTS_RECEIVED`, `_INPUTS`, `_EMITTERS`, `_MATERIAL_CHECK`, `_MATERIAL_CHECK_REPORT`, `_MASKING_DRAWN`, `_TWINS_LOG`, `_GRID_LOG`, `_GRID_VIEW`, `_SEND_COMPOSED`, `HALO_LT_UNIT` | lt2 (the list, the sky, the material pass, the kernels' folder, the replay's unit) |
+| `HALO_LT_SHADER_DIR`, `HALO_LT_SKY_LIGHT`, `HALO_LT_SUN`, `_SUN_ANGLES`, `_REAL_SKY`, `_LIGHTS`, `_LIGHTS_DUMP`, `_LIGHTS_RECEIVED`, `_INPUTS`, `_EMITTERS`, `_MATERIAL_CHECK`, `_MATERIAL_CHECK_REPORT`, `_MASKING_DRAWN`, `_TWINS_LOG`, `_GRID_LOG`, `_GRID_VIEW`, `_SEND_COMPOSED`, `HALO_LT_UNIT` | lt2 (the list, the sky, the material pass, the kernels' folder, the replay's unit) |
 | `HALO_LT2_VIEW`, `HALO_LT2_*` (lt2's own) | lt2 (`HALO_LT2` itself is gone: the ray-traced lighting is lt2) |
 | `HALO_RT_BOUNCE_*`, `HALO_RT_REFLECTIONS_VIEW`, `HALO_RT_EMITTERS_CPU`, `HALO_RT_EXPOSURE_*` | other / lt2 |
 

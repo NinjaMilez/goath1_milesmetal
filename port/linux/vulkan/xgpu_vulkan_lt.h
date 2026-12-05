@@ -42,7 +42,9 @@ pass's */
 void xgpu_vulkan_lt_sky_atlas(struct xgpu_vulkan_image *atlas, const float (*basis)[3][3]);
 int xgpu_vulkan_lt_sky_frame(int light, int cut);
 void xgpu_vulkan_lt_sky_prepare(void);
-/* (lt2's bake, xgpu_vulkan_lt2_bake.c: LT2_IMAGE_SKY) the sky map as
+/* (lt2's lanes that see the drawn sky, bound by xgpu_vulkan_lt2_bake.c as
+LT2_IMAGE_SKY: the reflections, the air; not the bake or lane G's probes,
+whose sky is the sky tag's) the sky map as
 xgpu_vulkan_lt_sky_frame last made it whole (lt/sky.glsl's layout), NULL
 none (no map, or one not whole: a draw of it not drawn) */
 struct xgpu_vulkan_image *xgpu_vulkan_lt_sky_image(void);

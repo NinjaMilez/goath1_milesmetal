@@ -11,7 +11,8 @@
 // cosine over pi): the direct light of every light, each by an unbiased estimate with its own shadow ray: the still
 // lamps (the level's emitting triangles and lane D's still lights) by the bake's RIS (lt2_bake_lamps), each sun by
 // one ray to a point of its disk (lt2_bake_suns_seen, lt2_still_sun_light), and every changing light lane D lists at
-// the point by one ray to a point of its emitter. A ray's radiance: the sky where it meets nothing; at a hit, the
+// the point by one ray to a point of its emitter. A ray's radiance: the sky where it meets nothing (the sky tag's, the
+// bake's: lt2_sky_tag); at a hit, the
 // surface's own emission (where no still lamp is its, as the bake takes it) plus its albedo times its E / pi, the
 // same estimate again, to the bounces given (a path, its throughput the albedos and the transparent surfaces it
 // passes). The reflection: the mirror direction about the pixel's shaded normal, its radiance so.
@@ -117,7 +118,7 @@ vec3 lt2_reference_radiance(vec3 origin, vec3 d, vec2 cone, int bounces, bool mi
         weight *= hit.through;
         if (!hit.hit)
         {
-            sum += weight * lt2_sky_light(d);
+            sum += weight * lt2_sky_tag(d);
             break;
         }
         uint material;
