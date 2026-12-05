@@ -416,6 +416,9 @@ static unsigned long lens_flare_test_frame = 0;
 /* the frame's flares' slots (NONE: none) and tests' numbers (0: none) */
 static short local_lens_flare_test_slots[MAXIMUM_LENS_FLARES_PER_FRAME];
 static unsigned long local_lens_flare_tests[MAXIMUM_LENS_FLARES_PER_FRAME];
+/* the part of the frame's flares' tests' pixels that they can count (1
+where untested: rasterizer_widget_port_occlusion_test_on_screen) */
+static real local_lens_flare_test_on_screen[MAXIMUM_LENS_FLARES_PER_FRAME];
 extern short global_screenshot_count;
 #ifdef HALO_VR
 /* port: the flares of the frame not tested, drawn as wholly visible (the VR
@@ -773,6 +776,25 @@ real rasterizer_lens_flare_port_brightness(
 	return PIN(brightness / brightest, 0.0f, 1.0f);
 }
 
+/* port: how much of a flare's light is seen, 0 to 1: its occlusion tests'
+result (which its reflections are drawn by, rasterizer_lens_flares_draw),
+of the part of its test that could be counted. A test drawn counts only
+its pixels on the screen, so a light at the screen's edge is as seen as
+the part of it on the screen is, not taken as half hidden */
+real rasterizer_lens_flare_port_visibility(
+	struct rasterizer_lens_flare_submit_parameters const *flare)
+{
+	long lens_flare_index = (long)(flare - local_lens_flare_parameters);
+	real visibility = *lens_flare_occlusion_test_results_get(
+		(struct rasterizer_lens_flare_submit_parameters *)flare)*(1.0f/255.0f);
+	real on_screen;
+
+	if (lens_flare_index < 0 || lens_flare_index >= local_lens_flare_count)
+		return visibility;
+	on_screen = local_lens_flare_test_on_screen[lens_flare_index];
+	return on_screen > 0.0f ? MIN(1.0f, visibility/on_screen) : 0.0f;
+}
+
 void rasterizer_lens_flare_submit(
 	struct rasterizer_lens_flare_submit_parameters const *parameters)
 {
@@ -829,6 +851,7 @@ void rasterizer_lens_flare_submit(
 				/* port: (no test yet: rasterizer_lens_flares_submit_occlusion_tests) */
 				local_lens_flare_test_slots[local_lens_flare_count-1]= NONE;
 				local_lens_flare_tests[local_lens_flare_count-1]= 0;
+				local_lens_flare_test_on_screen[local_lens_flare_count-1]= 1.0f;
 #ifdef HALO_VR
 				local_lens_flare_untested[local_lens_flare_count-1]= FALSE;
 #endif
@@ -1259,6 +1282,7 @@ void rasterizer_lens_flares_submit_occlusion_tests(
 								occlusion_radius,
 								slot);
 						rasterizer_widget_port_occlusion_rays = FALSE;
+						local_lens_flare_test_on_screen[lens_flare_index] = rasterizer_widget_port_occlusion_test_on_screen;
 						if (d3d8_visibility_test_number() != test)
 							local_lens_flare_tests[lens_flare_index] = d3d8_visibility_test_number();
 						lens_flare_test_slot_tested(slot, local_lens_flare_tests[lens_flare_index],
