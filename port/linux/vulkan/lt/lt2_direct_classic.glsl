@@ -105,11 +105,30 @@ float lt2_light_spot_specular(uint row)
     return texelFetch(lt2_float[LT2_IMAGE_LIGHTS], ivec2(7, int(row)), 0).w;
 }
 
+// the bump map's normal as the combiners take it, its filtered mean unnormalized (N above): its length L, which
+// shortens where the normals within the pixel spread (an edge, a far or grazing wall's coarser level), as a factor of
+// N.V in R and in the lerp. The guides carry it in the pixel's roughness (lt/material.glsl's environment_roughness:
+// the Phong exponent's alpha widened by Toksvig's variance (1 - L) / L, (alpha^2 + 2 variance)^(1 / 4)), so L =
+// 1 / (1 + variance) from it. Normalized, the 8th power of R.l lit every bump edge the eye sees head on: the c20
+// beam wall's edges, three times classic's. 1 where the bump map is the specular mask (the combiners' normal the
+// constant (0, 0, 1), the surface's own) or the guides carry no roughness
+float lt2_light_spot_bump_length(ivec2 pixel, uint at)
+{
+    uint bits = table.words[at + 1u];
+    uint byte = (lt2_fetch_uint(LT2_IMAGE_GUIDES, pixel).z >> 16) & 255u;
+    if ((bits & LT2_EVAL_BUMP_IS_SPECULAR_MASK) != 0u || byte == 255u)
+        return 1.0;
+    float exponent = (bits & LT2_EVAL_SPECULAR_EXTRA_SHINY) != 0u ? 32.0 : 8.0, r = float(byte) / 255.0;
+    float variance = 0.5 * max(r * r * r * r - 2.0 / (4.0 * exponent + 2.0), 0.0);
+    return 1.0 / (1.0 + variance);
+}
+
 // the spot's highlight at the receiver, linear, unshadowed, per unit of the specular pass's albedo (lt2_shine_record's
-// record at; n the geometric normal toward the eye, shaded the bump map's, v toward the eye). Only where
-// lt2_light_classic_on and lt2_light_spot_specular
+// record at; n the geometric normal toward the eye, shaded the bump map's normal, normalized, and bump_length its
+// mean's length, lt2_light_spot_bump_length; v toward the eye). Only where lt2_light_classic_on and
+// lt2_light_spot_specular
 vec3 lt2_light_spot_shine(Lt2Light l, Lt2LightMore m, float scale, float reach, uint at, vec3 p, vec3 n, vec3 shaded,
-    vec3 v)
+    float bump_length, vec3 v)
 {
     vec3 to = m.gel_origin - p;
     float d2 = dot(to, to), half_reach = 0.5 * reach;
@@ -124,7 +143,9 @@ vec3 lt2_light_spot_shine(Lt2Light l, Lt2LightMore m, float scale, float reach, 
     float brightness = uintBitsToFloat(table.words[at + 24u]);
     float over = (bits & LT2_EVAL_SPECULAR_OVERBRIGHT) != 0u ? 2.0 : 1.0;
     vec3 perpendicular = unpackUnorm4x8(table.words[at + 26u]).zyx, parallel = unpackUnorm4x8(table.words[at + 27u]).zyx;
-    float rl = clamp(dot(2.0 * dot(shaded, v) * shaded - v, dir), 0.0, 1.0);
+    vec3 bump = (bits & LT2_EVAL_BUMP_IS_SPECULAR_MASK) != 0u ? n : shaded * bump_length;
+    float nv = dot(bump, v);
+    float rl = clamp(dot(2.0 * nv * bump - v, dir), 0.0, 1.0);
     rl *= rl;
     rl *= rl;
     rl *= rl;
@@ -135,7 +156,7 @@ vec3 lt2_light_spot_shine(Lt2Light l, Lt2LightMore m, float scale, float reach, 
     }
     vec3 colour = pow(max(l.colour.rgb * scale, vec3(0.0)), vec3(1.0 / 2.2));
     vec3 gel = pow(max(lt2_light_gel(l, m, p), vec3(0.0)), vec3(1.0 / 2.2));
-    vec3 tint = mix(parallel, perpendicular, clamp(dot(shaded, v), 0.0, 1.0));
+    vec3 tint = mix(parallel, perpendicular, clamp(nv, 0.0, 1.0));
     vec3 term = min(2.0 * over * tint * gel, vec3(1.0)) * min(colour * brightness, vec3(1.0)) * (facing * rl);
     // (the albedo's gamma, less its mask: material_draw.frag's, its f about the view's axis)
     float f = clamp(dot(shaded, -normalize(pass.camera[1].xyz)), -1.0, 1.0);

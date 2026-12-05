@@ -139,7 +139,7 @@ void main()
             float reach = drawn && shine_record != 0u ? lt2_light_spot_specular(row) : 0.0;
             if (reach > 0.0)
                 lobe = lt2_light_spot_shine(light, more, classic, reach, shine_record, r.p,
-                    dot(r.n, v) < 0.0 ? -r.n : r.n, normal, v);
+                    dot(r.n, v) < 0.0 ? -r.n : r.n, r.shaded, lt2_light_spot_bump_length(pixel, shine_record), v);
             else
                 lobe = q * lt2_shine_lobe(normal, v, normalize(to - r.p), alpha);
         }
