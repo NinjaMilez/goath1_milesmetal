@@ -16,7 +16,9 @@
 // lane row's y), then the mirrors' list (a pixel a word, x | y << 16), the two tile lists (a tile a word) and the
 // tiles' stamps.
 // Its own image slots: LT2_REFLECT_GLASS_LAYER (forward glass's layer, xgpu_spirv.c's glass layer words) and
-// LT2_REFLECT_GLASS_LIGHT (the glass's reflection, RGBA16F: rgb the radiance, a the share that met the scene or sky).
+// LT2_REFLECT_GLASS_LIGHT (the glass's reflection, RGBA16F: rgb the radiance, a the share that met the scene or sky; an
+// anchored glass's (own.block.z): a 0.5 plus half that share, 0 no glass) and LT2_REFLECT_GLASS_RATIO (an anchored
+// glass's reflection, RGBA16F: rgb its ratio to classic's cube texel, a 2; 0 no glass: lt2_reflect_glass_anchor.comp).
 // The reflect image (LT2_IMAGE_REFLECT): rgb the reflected radiance, a 0 not traced, else 1 plus the narrow suns'
 // highlight at the pixel per unit of the specular pass's albedo, its luminance (lt2_final takes it times the suns' hue,
 // lt2_reflect_sun_hue, to the light's left half's alpha: lt/lt2_highlight.glsl).
@@ -54,6 +56,7 @@
 #define LT2_REFLECT_AROUND (LT2_IMAGE_OWN_REFLECT + 5)
 #define LT2_REFLECT_GLASS_LAYER (LT2_IMAGE_OWN_REFLECT + 1)
 #define LT2_REFLECT_GLASS_LIGHT (LT2_IMAGE_OWN_REFLECT + 2)
+#define LT2_REFLECT_GLASS_RATIO (LT2_IMAGE_OWN_REFLECT + 6)
 // the lane row's flags: the suns' direct light at a hit (one shadow ray a sun), the suns' shine at the pixel
 #define LT2_REFLECT_SUN_AT_HIT 1u
 #define LT2_REFLECT_SHINE 2u

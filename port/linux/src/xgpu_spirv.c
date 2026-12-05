@@ -11724,9 +11724,14 @@ static unsigned int lt_reflection_texel(struct module *m, struct pixel_state *st
 	/* (glass: its ray's radiance alone, a miss's what the pass gives the
 	opaque reflections' misses (the compose's reflected radiance there:
 	lt/indirect.glsl's specular_main), never the glass tag's cube map, so
-	glass and the opaque surfaces about it reflect alike) */
+	glass and the opaque surfaces about it reflect alike. With lt2, a glass's
+	reflection is anchored to classic's as the opaque ones are (a 2: lt/
+	lt2_reflect_glass_anchor.comp): the cube map's texel, linear, times the
+	traced reflection's ratio to its mean over the glass about the pixel.
+	As GLSL: rgb = s.a > 1.5 ? pow(cube.rgb, 2.2) * s.rgb : s.rgb) */
 	if (glass)
-		rgb = xyz(m, s);
+		rgb = select_n(m, 3, compare(m, OP_F_ORD_GREATER_THAN, extract(m, s, 3), constant_float(m, 1.5f)),
+			fmul(m, 3, linear, xyz(m, s)), xyz(m, s));
 	rgb = ext2(m, GLSL_POW, m->t_v3, fmax_scalar(m, 3, rgb, 0.0f), constant_splat(m, 3, 1.0f / 2.2f));
 	/* (HALO_RT_REFLECTIONS_VIEW=1: green by the hits' share, red the rest) */
 	if (rt_reflections_view() == 1)
