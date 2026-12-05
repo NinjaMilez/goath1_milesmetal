@@ -386,9 +386,61 @@ needs no new recording), with classic's pictures kept from the recording runs:
 
 ```sh
 python3 tools/lt2_classic_drift.py record --build <ref> [--quick]   # once per game side (below)
-python3 tools/lt2_classic_drift.py measure --build <ref> --quick --out DIR   # a50_base_in, b30_door_in, c10_facility
-python3 tools/lt2_classic_drift.py measure --build <ref> --out DIR           # all ten scenes
+python3 tools/lt2_classic_drift.py measure --build <ref> --quick --out DIR   # b30_gate_out, a50_base_in,
+                                                                             # c10_facility, a50_lamps_night
+python3 tools/lt2_classic_drift.py measure --build <ref> --out DIR           # all thirteen scenes
 ```
+
+On omarchy's Radeon, shared with other runs, master 6a881c35c with the hooks: `measure` of all thirteen scenes
+took 7.8 minutes, 4.7 of them the one-time bakes of a new recording or bake key (below; 9.4 minutes with the GPU
+busier), so about 3 minutes with its bakes cached; `--quick` 66 seconds with its bakes cached; `record` of the five
+levels about 5 minutes. The old way took 25 to 30 minutes of game runs for every measure.
+
+The replay mode's scenes (`SCENES`; the table above is the 2026-12-04 baseline's set, of which b30_door_in,
+b30_door_out and a50_base_out are gone: a50_base_out's camera is inside solid in all four of a50's BSPs):
+
+| Scene | Level, BSP | Camera (x y z yaw pitch) | Xbox | The replay against the game's own picture |
+|---|---|---|---|---|
+| b30_gate_out | b30, 0 | 31.0 -22.0 9.62 180 -2 | certified | 3.3% of pixels differ, at most 19/255, 0.0003 stops |
+| b30_gate_in | b30, 0 | 21.0 -22.0 9.92 0 -2 | certified | 0.7%, at most 1/255 |
+| b30_beach | b30, 0 | -73.0 16.0 3.4 260 -6 | certified | 1.2%, at most 14/255 |
+| a50_lift_night | a50, 0 | 29.44 10.52 102.62 120 4 | certified | 0.8 to 11%, at most 26/255, 0.001 stops |
+| a50_lamps_night | a50, 0 | 26.76 26.19 102.5 225 0 | staged (rain is random per run) | 2 to 21%, at most 20/255, 0.003 stops |
+| a50_base_in | a50, 2 | 21.73 -16.38 -21.08 90 -4 | staged (scripted objects) | identical (at most 1/255) |
+| a50_hangar | a50, 2 | 40.16 -25.93 -26.18 240 6 | certified | identical (at most 1/255) |
+| a10_cryo | a10, 0 | -62.25 1.2 0.91 15 -9 | staged (scripted objects) | 0.4%, at most 18/255 |
+| a10_corridor | a10, 1 | -7.02 -2.9 0.53 180 -4 | staged (scripted objects) | 0.2%, at most 9/255 |
+| a10_launch_bay | a10, 6 | -39.42 -57.67 1.99 171.3 -7.2 | certified | **not valid in the replay**: its lattice is never made there (below) |
+| c10_swamp | c10, 0 | -138.0 -41.5 39.8 305 -6 | | **no reference: the game's bake not whole at the shot** |
+| c10_facility | c10, 1 | -53.16 -6.05 2.86 0 -9 | | **no reference: the game's bake not whole at the shot** |
+| d40_dark | d40, 4 | -92.43 -5.21 8.11 300 -9 | | 59% of pixels, at most 70/255, +0.014 stops (not explained) |
+
+"certified": the Xbox's own frames of the scene match GOAT Classic's to 0.39 to 1.95/255 mean, pixel-aligned
+(2026-12-04, `~/dev/lt2-baselines/xbox-2026-12-04/<scene>/`). "staged": the Xbox cannot take it cleanly (with the
+scripts off their objects are not there; a50_lamps_night's rain differs run to run); both sides of the drift are
+GOAT, staged alike, so the drift is not biased by it. a50 films its bsp 0 scenes first (their shots at 55.5 and
+61.5 s, before the game stops drawing the script's camera there at about 62 s); a10 switches to bsp 6 at 54.5 s,
+its shot at 73.5 s. A run takes at most 32 cues (network_test.c's `cues[32]` leaves the rest out silently, which is
+why a10's window BSPs never loaded before); `plan` refuses more.
+
+What the faithfulness check found:
+- **lt2's clock was the wall clock**: its frames' seconds and the auto exposure's adaptation (`xgpu_vulkan_lt2.c`'s
+  `lt2_seconds`, `xgpu_vulkan_exposure.c`'s `exposure_seconds`), so a run's or a replay's exposure depended on how
+  fast it drew wherever it had not settled (b30_gate_in: two replays of one recording 0.05 stops apart, 0.14 from
+  the game). `HALO_LT2_FRAME_SECONDS=<s>` steps it a frame at a time (unset, players' wall clock as before); the
+  tool's lt2 runs and replays use 1/60 s, and two replays are then identical bit for bit.
+- **a10's bsp 6 (the launch bay) never gets its bake lattice in the replay** (`lt2 bake: lattice of mesh 148` in the
+  game's log, none in the replay's, even with every frame played whole): the replay draws bsp 1's bake there,
+  never settled. Its numbers are not lt2's until that is found; the measure says so (`baked: false`).
+- A level whose bakes were not in the cache when it was recorded has the game baking as it plays, so the game's
+  own picture at a shot shows a bake under way (`game_bakes_whole` in its plan): measure says it has no reference.
+  The replay's own frame has the bake whole; record the level again after a measure has baked it (a50, recorded
+  again so, then replayed identically). c10's game bakes are never whole at its shots even so: its lamps' sets
+  change as it plays (bsp 0's from 1 to 448 lamps, bsp 1's from 2050 to 2051), each a new bake, which the 14 s
+  before a shot do not finish at the game's 8 ms a frame. Its replayed numbers have whole bakes; its game picture
+  is no check of them.
+- Earlier, before #1743 and on the 2026-12-04 scenes, a50_base_in and b30_door_in replayed to their game pictures
+  within 1.4% of pixels and 0.0003 stops, and their numbers equalled the baseline table's exactly.
 
 The recordings are kept by key, `~/goat-rig/scratch/lt2-drift-replay/rec/<level>@<key>`: the build's game side
 hashed as `tools/rt2_bench.py` keys its recordings (`rt2_bench_hosts.game_key`: every file but the replay side's and
