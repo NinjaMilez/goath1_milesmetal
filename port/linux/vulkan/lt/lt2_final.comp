@@ -11,7 +11,13 @@
 // framebuffer's gamma before the texture multiplies it in) and rest the light the lightmap stands for, linear:
 //   a structure pixel the bake holds: still x the share the objects leave (movers' a) + the objects' bounce
 //                                      (movers' rgb there) + direct
-//   an object's pixel:                 the probes' still light (movers' rgb) x the share other objects leave
+//   a model's pixel (its draw's material in the guides): nothing here, and no changing lights: its still light is
+//                                      classic's v0, the material pass's (the ambient, the lightmap's light along the
+//                                      radiosity normal, the light from below, its point lights: the sun in the
+//                                      lightmap's, the lamps and changing lights among the point lights), which the
+//                                      compose adds in Halo's gamma; its alpha the share other objects leave of the
+//                                      light from every side (movers' a), the ambient's
+//   another object's pixel:            the probes' still light (movers' rgb) x the share other objects leave
 //                                      (movers' a) + direct
 //   else:                              direct
 // (direct: lane F's suns and the lightmap's live fixtures. The bounce is light the surface receives that classic has
@@ -106,12 +112,24 @@ void main()
     // lane B's vis misses some scenery placements, docs/lt2-findings.md)
     bool object = v.kind != LT2_VIS_KIND_NONE ||
         (lt2_fetch_uint(LT2_IMAGE_INPUTS, pixel).y & LT2_INPUT_PRESENT) != 0u;
-    if (v.kind == LT2_VIS_KIND_STRUCTURE && still.a > 0.0)
+    // (a model's pixel whose draw gave its material (lt/material_draw.frag's guides): classic's still light, which the
+    // material pass works out from the draw's own lighting and the compose adds, by the share the other objects
+    // leave, carried in the highlight's place (a model has no specular pass). Its suns are in that light (the
+    // lightmap's under it) and its point lights (the lamps and changing lights the game chose for it), so neither is
+    // added again: its rest here 0, and no changing lights)
+    bool classic_still = v.kind != LT2_VIS_KIND_STRUCTURE &&
+        (lt2_fetch_uint(LT2_IMAGE_GUIDES, pixel).z & LT2_GUIDE_MATERIAL_MARK) != 0u;
+    if (classic_still)
+        diffuse = vec3(0.0);
+    else if (v.kind == LT2_VIS_KIND_STRUCTURE && still.a > 0.0)
         diffuse += still.rgb * movers.a + movers.rgb; // (the objects' shadow on the still light, and their bounce)
     else if (object)
         diffuse += movers.rgb * movers.a;
     // (the changing lights added in Halo's gamma, as classic's dynamic lights pass adds them: above)
     vec3 changing = max(lt2_fetch(LT2_FINAL_CHANGING, pixel).rgb, vec3(0.0));
+    // (classic's still light at a model's pixel holds its point lights, the changing lights among them)
+    if (classic_still)
+        changing = vec3(0.0);
     if (any(greaterThan(changing, vec3(0.0))))
         diffuse = pow(pow(max(diffuse, vec3(0.0)), vec3(1.0 / 2.2)) + changing, vec3(2.2));
     // (a preview of 1000 or more: lane B's upsample classes view on, the preview itself less 1000)
@@ -174,6 +192,16 @@ void main()
     diffuse = max(diffuse, vec3(0.0));
     if (pass.size.z != LT2_VIEW_NONE && pass.size.z != LT2_VIEW_UPSAMPLE)
         highlight = vec3(0.0);
+    // (a model's classic still light's share, above: in the picture and in the movers view, the objects' still
+    // light's, which shows it alone)
+    if (classic_still)
+    {
+        bool shown = pass.size.z == LT2_VIEW_NONE || pass.size.z == LT2_VIEW_UPSAMPLE ||
+            pass.size.z == LT2_VIEW_MOVERS;
+        highlight = shown ? vec3(clamp(movers.a, 0.0, 1.0)) : vec3(0.0);
+        if (pass.size.z == LT2_VIEW_MOVERS)
+            diffuse = vec3(0.0);
+    }
     imageStore(lt2_float_out[LT2_IMAGE_FINAL], pixel, vec4(diffuse, lt2_highlight_pack(max(highlight, vec3(0.0)))));
     imageStore(lt2_float_out[LT2_IMAGE_FINAL], pixel + ivec2(pass.size.x, 0), vec4(max(shine, vec3(0.0)), 1.0));
 }
