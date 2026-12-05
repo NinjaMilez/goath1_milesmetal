@@ -769,3 +769,148 @@ What is left:
   classic's tint is half perpendicular, lt2's a quarter. Not changed here (it moves every reflecting surface and
   rebakes: the bake kernels include material.glsl); on these Covenant shaders the perpendicular brightness is the
   greater (0.65 against 0.46), so it would brighten lt2's reflection a little.
+
+## Objects against classic (2026-12-04)
+
+The maintainer, playing master 4ac24dd126, found the player's model and the vehicles "a bit shiny". The drift tool
+lumped objects in with the structure, and its scenes erased the AI, so objects had not been measured.
+
+### How it is measured
+
+`lt2_classic_drift.py` now classes each shot's pixels by the object that drew them last in classic's recording (the
+replay's ID buffer and the draws' marks): bipeds (the player's model too: `characters\`), vehicles, weapons (with the
+first-person view's), the first-person view alone (its weapon and arms) and other objects. Each class is a region
+with the numbers the others have, in the objects' table of `table.md`, and a crop of its largest object,
+`<scene>_<class>.png` (classic | lt2 | lt2 at exposure 1 | the difference). At an object's pixels the movers view
+(the object's still light) stands in the still view's place in the shares.
+
+Two runs of their own keep the AI (the levels' recordings keep their keys). Before each shot the world is slowed to
+`game_speed 0.02` for 0.1 s of the scenario's clock, 300 frames, so that lt2's temporal history sees still objects.
+It is not `game_speed 0`: the shots and the cues run on the game's ticks, so none would come. All are staged (the
+scripts' moments, a placed Warthog); the Xbox's certification of them is to come.
+
+| Scene | Run (level, BSP) | Camera (x y z yaw pitch) | What |
+|---|---|---|---|
+| b30_obj_fp | b30_objects (b30, 0), 40 s | the player's own view | the sunlit beach as the marines land: the rifle, a marine beside, a Warthog |
+| b30_obj_beach | b30_objects, 43 s | -57.4 41.8 1.8 -111 -8 | from the landed Pelicans: the player's model, marines, a Ghost |
+| b30_obj_warthog | b30_objects, 44 s | -59.0 30.0 1.9 100 -6 | the Pelicans from the south, marines, a Warthog close |
+| a10_obj_crew | a10_objects (a10, 0), 13 s | -55.6 0.2 0.62 -5 -10 | the cryo bay's crewman, close, under the bay's lamps |
+| a10_obj_pod | a10_objects, 15 s | -55.0 -1.0 0.7 120 -6 | the player's model in the opened cryo pod, the crewman at its console |
+
+```sh
+python3 tools/lt2_classic_drift.py record --build <ref> --objects    # once per game side
+python3 tools/lt2_classic_drift.py measure --build <ref> --quick --objects --out DIR
+```
+
+### The objects on master (4ac24dd126)
+
+Measured on omarchy's Radeon. "lt2" is the picture against classic in stops, and "bake" is the raw light at
+exposure 1 against classic. The shares are those of the movers, direct and reflect views (indications: see below).
+
+| Scene | Class | pixels | lt2 | exposure | bake | bake rms | contrast | chroma | p95 c/l2 | movers/direct/reflect |
+|---|---|---|---|---|---|---|---|---|---|---|
+| b30_obj_fp | first-person rifle | 91310 | -2.06 | -0.97 | -1.10 | 1.60 | -0.01 | x1.20 | 134/72 | 10/2/88 |
+| b30_obj_fp | biped (marines) | 70594 | -1.68 | -0.98 | -0.71 | 1.19 | +0.04 | x1.95 | 97/65 | 18/12/70 |
+| b30_obj_fp | vehicle | 13662 | -1.19 | -0.97 | -0.23 | 0.77 | +0.15 | x1.12 | 71/49 | 45/20/34 |
+| b30_obj_fp | structure | 660556 | -0.37 | -1.00 | +0.63 | 1.59 | +0.11 | x1.07 | 174/140 | |
+| b30_obj_beach | biped (the player's model) | 3599 | -2.79 | -0.96 | -1.83 | 2.17 | +0.22 | x0.76 | 154/68 | 6/2/92 |
+| b30_obj_beach | vehicle (Ghost, Pelican) | 70395 | -1.84 | -0.97 | -0.87 | 1.20 | +0.46 | x1.63 | 103/72 | 13/14/73 |
+| b30_obj_beach | structure | 730618 | -0.94 | -1.00 | +0.05 | 0.87 | +0.14 | x0.91 | 193/148 | |
+| b30_obj_warthog | biped | 6784 | -1.05 | -0.34 | -0.71 | 1.22 | -0.09 | x1.03 | 96/72 | 10/12/78 |
+| b30_obj_warthog | vehicle (Warthog, Pelicans) | 100544 | -0.99 | -0.34 | -0.65 | 1.07 | +0.01 | x1.59 | 81/58 | 15/8/78 |
+| b30_obj_warthog | structure | 554094 | -0.55 | -0.35 | -0.20 | 0.68 | -0.00 | x0.87 | 114/94 | |
+| a10_obj_crew | biped (crewman) | 104153 | +0.78 | -0.36 | +1.13 | 1.37 | +0.29 | x1.59 | 54/70 | 63/0/37 |
+| a10_obj_crew | object (consoles, doors) | 66182 | +2.10 | -0.35 | +2.46 | 2.74 | +0.67 | x2.08 | 80/192 | 91/0/9 |
+| a10_obj_crew | structure | 749504 | -0.47 | -0.36 | -0.11 | 0.37 | +0.03 | x0.93 | 106/93 | |
+| a10_obj_pod | biped (the player's model, crewman) | 53240 | -0.07 | -0.51 | +0.44 | 1.41 | +0.33 | x1.36 | 88/72 | 40/0/60 |
+| a10_obj_pod | object (the pods) | 169520 | +0.91 | -0.51 | +1.42 | 2.22 | +0.32 | x1.59 | 151/158 | 70/1/29 |
+| a10_obj_pod | structure | 696415 | -0.31 | -0.51 | +0.20 | 1.00 | -0.50 | x0.81 | 104/85 | |
+
+The quick set's objects are few: a50_base_in's crates 36390 pixels, bake -0.31, chroma x1.93, hue +37; c10_facility's
+27293, bake +0.23. The pictures are in `~/dev/lt2-baselines/2026-12-04-objects/` on the maintainer's Mac.
+
+- **The objects are off much further than the structure about them, and in opposite directions by place.**
+  - In b30's sun their raw light is 0.2 to 1.8 stops under classic, while the structure is +0.05 to +0.63.
+  - In a10's lamp-lit bay it is 0.4 to 2.5 stops over, while the structure is -0.11 to +0.20.
+- **Their chroma is 1.1 to 2.1 times classic's, and their contrast is up to 0.67 stops higher.** That is the
+  "shiny" look: saturated, contrasty, and lit mostly by their reflections (60 to 92% of the lanes' light outdoors).
+- **The first-person rifle** (`b30_obj_fp_first_person.png`):
+  - Classic's rifle is an even silver: the cube term over the whole gun.
+  - lt2's rifle is its dark brown base, with a sharp mirror of the ground and a crisp blue streak of the sky.
+  - In Halo's gamma (8-bit means over the rifle's pixels): classic 61; lt2's picture 43; lt2's diffuse views (movers
+    plus direct) 29; so its reflection adds about 14. Classic's cube term there is then about 61 less a diffuse of
+    about 29, roughly 32. On average lt2 reflects about half of classic's, and all of it as a mirror.
+- **The views do not add up at objects.** The reflect view alone is 1.3 to 4.5 times the reflection's part in the
+  picture (the rifle's reflect view is 63 against the 14 above; the marines' 24 against about 0). The movers view
+  leaves out the objects' shadow (movers' a), so it overstates the diffuse where objects shade each other. The
+  shares above are indications only; why the reflect view at an object's pixel exceeds the picture is not traced.
+
+### Classic's model pass against lt2's (the derivation)
+
+Classic draws a model (`shader_model`) in one combiner pass in Halo's gamma (rasterizer_xbox_models.c's
+`_rasterizer_model_draw`, 1670). It has no specular pass and no highlight from lights.
+
+```
+FB = detail(t0, t1) x min(1, v0 + G S) x lerp(1, cc, B)  +  cube(R) x v1.rgb x R_mp x v1.a
+v1 = clamp(par + (perp - par) (N . V))
+```
+
+- **The combiners** are stages 0 to 7 at rasterizer_xbox_models.c:979-1056 and 910-926. The multipurpose map's
+  channels: R is the reflection mask, G the self-illumination, B the change colour.
+- **v0** is the vertex lighting (rasterizer_xbox.c:1205, `rasterizer_set_model_lighting`):
+  - the ambient, `0.4 L + 0.03` (object_lights.c:546);
+  - two distant lights (object_lights.c's `build_distant_lights`, 3136);
+  - at most two point lights.
+- **v1** comes from the model's vertex programs 9, 10 and 17, instructions 37 to 44 of program 9 (disassembled from
+  rasterizer_xbox_vertex_shaders_data.inc). It is linear in N . V, with no power.
+- **par and perp** (rasterizer_xbox_models.c:2171-2194) are the shader's parallel and perpendicular tints and
+  brightnesses, times the object's reflection tint Rt and the distance fade `reflection_fraction` (1823-1841).
+- **Rt** (object_lights.c:3160-3166) is `clamp(3 D + 0.5) clamp(2 L + 0.25)` in rgb and `clamp(1.5 lum(L) + 0.25)` in
+  alpha:
+  - D is the ground's diffuse texture under the object (`sample_diffuse_texture`, 3297);
+  - L is its lightmap texel (`sample_lightmap`, 3304);
+  - both are averaged over five points (3449, 3480) and eased over time (render_objects.c:1355).
+- **The first-person weapon** takes the player's lighting and Rt, and a fade of 1 (first_person_weapons.c:760-842).
+
+lt2 adds the same terms in gamma (lt/compose.frag's `halo_gamma`), but its reflection term departs from classic's in
+four places:
+
+1. **The view factor.** lt2 takes `lerp(par, perp, (N.V)^4)` (lt/material_draw.frag:362-366, lt/material.glsl:487-489)
+   where classic takes N.V. Where a shader's parallel brightness is the greater, lt2's strength is the higher: at N.V
+   0.7, 0.83 against classic's 0.51 for parallel 1 and perpendicular 0.3, 2.9 times in linear light. Routed to
+   lt2-compose (its item (b): models N.V, the environment (N.V)^2).
+2. **The lobe.** A drawn model that reflects is a perfect mirror:
+   - material_draw.frag:337-343 writes its guide roughness as `model_roughness`, which is 0 wherever it reflects;
+   - lt2_reflect.glsl:690-692 returns the guide's byte whenever it is not 255.
+   So the cube map's own blur (`lt2_reflect_cube_alpha`, which c3323509d added so that "the sniper rifle [is] no
+   longer a mirror") reaches only rays' hits, never a drawn pixel. Classic's reflection is a lookup into a soft cube:
+   its sharpest reflection is the cube's own detail. This is the rifle's sharp ground and sky. The environment's
+   drawn pixels skip the cube's blur the same way. Sent to lt2-compose, which owns the cube's sampling.
+3. **The first-person weapon is never anchored.** Its vis is taken as none (lt2_reflect_pixel.glsl:95-100), so its
+   reflection is the traced radiance as it is (293-301): no classic cube term, no Rt, no content ratio, and (2) still
+   a mirror. In the sun its mirror direction sees the darker ground and a sliver of sky, so it reflects about half of
+   classic's on average and all of it sharp.
+4. **The reflection tint's D.** `lt2_reflect_model_tint` (lt2_reflect_pixel.glsl:185-200) takes the object's still
+   light at the pixel for both D and L. Classic's D is the ground's albedo under the object and its L the lightmap
+   there, one value per object (averaged over five points, eased). Where the light is under 0.17 (Halo's gamma),
+   lt2's `clamp(3 D + 0.5)` falls below 1 where classic's, with the ground's albedo, stays at 1. lt2's tint also
+   varies across the object with its own light, which classic's does not.
+
+On top of these, an anchored object's reflection carries the traced content ratio about its surface's mean (up to 4
+times either way, its hue 2 times: lt2_reflect_pixel.glsl's `lt2_reflect_content`). On a curved model this spreads
+the bright sky above and the dark ground below over one surface, which raises the contrast that the table shows.
+
+### What is left to fix (proposed, after lt2-compose lands)
+
+- (1) The view factor, lt2-compose's.
+- (2) A drawn model's lobe no narrower than its cube map's blur: take max(guide, cube) for a model's material in
+  `lt2_reflect_roughness_derived`. For the first-person weapon, carry the cube's blur in its guide from the material
+  pass. An experiment, `local/objects-cube-blur-exp` (9dc85f23fb, on omarchy's mirror), does the first, not measured.
+- (3) The first-person weapon anchored as the other models are: its material from its draw (the guide or the material
+  pass), so that its reflection is classic's cube term times Rt (the player's) times the content ratio.
+- (4) `lt2_reflect_model_tint` with classic's D and L: the ground's diffuse texel and lightmap texel under the object,
+  one value per object as `build_distant_lights` has them (the light under the object, not the pixel's).
+- Then measure these scenes against this table. Neither the a10 objects' excess (+1.1 to +2.5 stops raw, 63 to 91%
+  of it the movers view, the probes' still light) nor the b30 objects' shortfall in the sun is the reflection
+  alone. The objects' diffuse light (lane G's probes against classic's v0, and the sun's direct on objects) is the
+  next thing to split, with the reflect view's excess traced first.
