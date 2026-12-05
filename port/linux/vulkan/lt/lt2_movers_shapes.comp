@@ -41,6 +41,26 @@ void main()
                 sun = max(light.colour.rgb, vec3(0.0));
         }
     }
+    // (the owner slot index's light at its lighting points: the mean of the still light (lt2_owner_still_light) over
+    // the points the game samples, lifted a little off the floor each is on: the lightmap the game reads there holds
+    // no object)
+    {
+        float sum = 0.0, points = 0.0;
+        for (uint k = 0u; k < LT2_LIGHTING_POINTS; k++)
+        {
+            uint at = LT2_LIGHTING_AT + (index * LT2_LIGHTING_POINTS + k) * 4u;
+            vec4 point = uintBitsToFloat(uvec4(lt2_buffers[LT2_MOVERS_PROXIES].words[at],
+                lt2_buffers[LT2_MOVERS_PROXIES].words[at + 1u], lt2_buffers[LT2_MOVERS_PROXIES].words[at + 2u],
+                lt2_buffers[LT2_MOVERS_PROXIES].words[at + 3u]));
+            if (point.w > 0.5)
+            {
+                sum += lt2_owner_still_light(point.xyz + vec3(0.0, 0.0, 0.05));
+                points += 1.0;
+            }
+        }
+        lt2_buffers[LT2_MOVERS_PROXIES].words[LT2_OWNER_LIGHT_AT + index] =
+            floatBitsToUint(points > 0.0 ? sum / points : 0.0);
+    }
     // (the shape's record: lt2_movers_shapes.glsl's; reach -1 an empty slot)
     vec4 rows[4];
     if (index < count && lt2_shape(index, shape))

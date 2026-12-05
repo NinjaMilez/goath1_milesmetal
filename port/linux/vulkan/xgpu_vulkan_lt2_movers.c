@@ -36,10 +36,12 @@ are lane D's, read in the kernel (lt2_lights.glsl's lt2_still_row).
 #define LT2_MOVERS_STATE_BYTES ((uint32_t)LT2_PROBES_WORDS * 4u)
 /* the first buffer: the window's block, then each shape's record (lt/lt2_movers_shapes.glsl's LT2_SHAPE_LIGHT_AT:
 the block's words; four vec4s a shape: its shape decoded and its light) */
-#define LT2_MOVERS_SHAPE_LIGHT_AT 4888u
+#define LT2_MOVERS_SHAPE_LIGHT_AT 6168u
 _Static_assert(sizeof(struct xgpu_world_ao_block) == LT2_MOVERS_SHAPE_LIGHT_AT * 4u,
 	"the block's words as lt/lt2_movers_shapes.glsl's LT2_SHAPE_LIGHT_AT");
-#define LT2_MOVERS_PROXIES_BYTES ((uint32_t)sizeof(struct xgpu_world_ao_block) + XGPU_WORLD_AO_PROXIES_MAXIMUM * 64u)
+/* (then each owner slot's light at its lighting points: lt/lt2_movers_shapes.glsl's LT2_OWNER_LIGHT_AT) */
+#define LT2_MOVERS_PROXIES_BYTES ((uint32_t)sizeof(struct xgpu_world_ao_block) + XGPU_WORLD_AO_PROXIES_MAXIMUM * 64u + \
+	XGPU_WORLD_AO_PROXIES_MAXIMUM * 4u)
 /* how long the probes wait for the sky map once the bake is whole (seconds):
 past it they are filled without it (a level whose sky is not in view: few
 of their rays leave the scene), and again once it comes */
