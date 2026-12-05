@@ -1134,6 +1134,9 @@ static void draw_unicode_string_partial(
 	if (clip_left < clip_right && clip_top < clip_bottom)
 	{
 		struct parse_string_state state;
+		/* port: (lit: the marks that light words before the line, odd) */
+		boolean lit = FALSE;
+		short mark_index;
 
 		parse_string_new(
 			&state,
@@ -1144,10 +1147,6 @@ static void draw_unicode_string_partial(
 			&font_drawing_globals.current_color);
 		/* port: the line, for the high-res text's runs (draw_string_port_run) */
 		draw_string_port_line_begin(string, TRUE, string_index, string_length);
-		/* port: (lit: the marks that light words before the line, odd) */
-		boolean lit = FALSE;
-		short mark_index;
-
 		for (mark_index = 0; mark_index < string_index; mark_index++)
 		{
 			if (string[mark_index] == DRAW_STRING_PORT_LIT)
