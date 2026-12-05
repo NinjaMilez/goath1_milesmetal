@@ -826,6 +826,7 @@ float lt2_shine_lobe(vec3 n, vec3 v, vec3 l, float alpha)
 #define LT2_HIT_EVALS (4096u * 4u + 4096u * 16u)
 #define LT2_EVAL_CLASS_ENVIRONMENT 1u
 #define LT2_EVAL_BUMP_IS_SPECULAR_MASK (1u << 11)
+#define LT2_EVAL_SPECULAR_OVERBRIGHT (1u << 16)
 #define LT2_EVAL_SPECULAR_EXTRA_SHINY (1u << 17)
 #define LT2_EVAL_DYNAMIC_MIRROR (1u << 21)
 
@@ -850,22 +851,34 @@ void lt2_shine_frame(Lt2Receiver r, out vec3 normal, out vec3 v)
     normal = dot(r.shaded, v) > 0.0 ? r.shaded : n;
 }
 
-float lt2_shine_alpha(ivec2 pixel, Lt2Receiver r, out vec3 normal, out vec3 v)
+// the pixel's material's evaluation record (its first word in the table) where it has classic's highlight: an
+// environment shader with a specular brightness, not a dynamic mirror; 0 none
+uint lt2_shine_record(ivec2 pixel)
 {
-    lt2_shine_frame(r, normal, v);
     Lt2Vis seen = lt2_vis_read(pixel);
     if (seen.kind != LT2_VIS_KIND_STRUCTURE && seen.kind != LT2_VIS_KIND_STILL && seen.kind != LT2_VIS_KIND_MOVING)
-        return 0.0;
+        return 0u;
     uint record = (seen.mesh & (HIT_MESHES - 1u)) << 2;
     if (table.words[record + 1u] == 0u)
-        return 0.0;
+        return 0u;
     uint word = table.words[table.words[record + 2u] + (seen.triangle >> 1)];
     uint material = (word >> ((seen.triangle & 1u) << 4)) & 0xFFFFu;
     uint at = LT2_HIT_EVALS + material * 32u;
     uint bits = table.words[at + 1u];
     if ((bits & 15u) != LT2_EVAL_CLASS_ENVIRONMENT || (bits & LT2_EVAL_DYNAMIC_MIRROR) != 0u ||
         !(uintBitsToFloat(table.words[at + 24u]) > 0.0))
+        return 0u;
+    return at;
+}
+
+float lt2_shine_alpha(ivec2 pixel, Lt2Receiver r, out vec3 normal, out vec3 v)
+{
+    lt2_shine_frame(r, normal, v);
+    uint at = lt2_shine_record(pixel);
+    if (at == 0u)
         return 0.0;
+    uint bits = table.words[at + 1u];
+    uint material = (at - LT2_HIT_EVALS) / 32u;
     uvec4 guide = lt2_fetch_uint(LT2_IMAGE_GUIDES, pixel);
     float exponent = (bits & LT2_EVAL_SPECULAR_EXTRA_SHINY) != 0u ? 32.0 : 8.0;
     float phong = sqrt(2.0 / (4.0 * exponent + 2.0));

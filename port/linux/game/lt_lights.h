@@ -115,7 +115,7 @@ texture slot gel_slot - XGPU_LT_GEL_TEXTURE (world_rt.c's world_rt_gel_slot),
 projected by the pass as the game's gel pass projects it */
 #define XGPU_LT_GEL_TEXTURE 0x10000
 
-/* 144 bytes. Positions in world units; directions unit length. */
+/* 148 bytes. Positions in world units; directions unit length. */
 struct xgpu_stream_lt_light
 {
 	/* stable from frame to frame: id[0] low, id[1] high (source << 24) */
@@ -152,9 +152,14 @@ struct xgpu_stream_lt_light
 	/* the color as the game draws it (0 to 1, gamma; past 1 where the port
 	brightens it), for checking; and the gel half-width (tan) where known */
 	float color[3], gel_width;
+	/* the radius of the spot specular pass the game draws it with
+	(rasterizer_xbox_environment.c's rasterizer_environment_specular_spot_
+	light_begin: a spot with a gel and a highlight, its tag's specular
+	radius multiplier times its radius; world units), 0 none */
+	float spot_specular_radius;
 };
 
-typedef char lt_light_size_assert[sizeof(struct xgpu_stream_lt_light) == 144 ? 1 : -1];
+typedef char lt_light_size_assert[sizeof(struct xgpu_stream_lt_light) == 148 ? 1 : -1];
 
 #endif
 

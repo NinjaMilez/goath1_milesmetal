@@ -19,7 +19,7 @@ light_count struct lt_input_light, then lamp_count struct lt_input_lamp.
 
 /* the layout's version: raised when a member changes (an older recording's
 inputs are then not taken) */
-#define LT_INPUTS_VERSION 5
+#define LT_INPUTS_VERSION 6
 /* the sky's lights taken (the sky tag's block) */
 #define LT_INPUTS_SKY_LIGHTS 64
 /* the frame's lights taken (dynamic_lights_submit's count; more, and the
@@ -47,13 +47,15 @@ struct lt_input_light
 	unsigned int owner, baked;
 	/* the rasterizer's light at this index (rasterizer_lights.lights[]),
 	where there is one: its up, and its tag's runtime falloff and cutoff
-	cosines, flags and gel bitmap (NONE -1); has_definition 0 none */
+	cosines, flags, gel bitmap (NONE -1) and specular radius multiplier;
+	has_definition 0 none */
 	unsigned int has_drawn;
 	float drawn_up[3];
 	unsigned int has_definition;
 	float falloff_cosine, cutoff_cosine;
 	unsigned int definition_flags;
 	int gel_index;
+	float specular_radius_multiplier;
 	/* a game light's datum flagged first-person */
 	unsigned int first_person;
 	/* the gel pass's frame (rasterizer_environment_port_gel, the game's

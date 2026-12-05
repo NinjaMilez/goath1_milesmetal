@@ -76,4 +76,104 @@ vec3 lt2_light_classic(Lt2Light l, Lt2LightMore m, float scale, vec3 p, vec3 n, 
     return colour * (max(1.0 - x * x, 0.0) * clamp(dot(shaded, dir), 0.0, 1.0) * spot);
 }
 
+// ---------- a spot's highlight as the game draws it
+//
+// Classic draws a spot light with a gel (the flashlight, a Warthog's headlights) in a specular pass of its own
+// (rasterizer_xbox_environment.c's rasterizer_environment_specular_spot_light_begin, its combiners), added in its
+// gamma on the environment shaders with a specular brightness, ONE by the framebuffer's alpha (the mask M, the bump
+// map's alpha):
+//   2 o min(lerp(parallel, perpendicular, N.V) gel, 1) min(B S, 1) sat(8 n.l) sat(8 n.v) max(R.l, 0)^k (1 - ramp)
+// N the bump map's normal, n the surface's, v toward the eye, l toward the light (from its own position, as its
+// diffuse term's), R the view reflected about N; the shader's specular colours lerped by N.V (linear, unclamped
+// below), its specular brightness S by the light's brightness B (one constant, clamped as a product), o 2 where the
+// shader is overbright (else 1: combiner 4 doubles, overbright quadruples); k 8, 32 extra shiny, R.l taken at 0 below
+// (stage 3's unsigned input), a Phong lobe about the view's reflection: with the flashlight beside the eye it lights
+// the bumps that face the eye on a wall seen at grazing, the c20 corridor's diamond wall's teal sheen, where GGX's
+// lobe about the half vector gave almost nothing. ramp: the beam's end, 0 to half the specular radius along its
+// axis, 1 at it (specular_radius_multiplier x the radius), from the fog's register. No distance attenuation: the
+// gel and the ramp are its shape.
+// lt2's highlight is radiance per unit of the specular pass's albedo, which the compose multiplies by that albedo
+// (lt/material_draw.frag: (min(lerp(parallel, perpendicular, f) S o, 1) M a)^2.2, f the normal's cosine to the view's
+// axis to the 4th) and adds in gamma. So this light's is the term over that albedo's gamma, to linear: the mask and
+// the bump map's alpha in both, the compose's product is the game's term. B is the light's colour as drawn, its hue
+// kept (lt/lt2_direct.glsl's changing lights' highlight: the maintainers' decision; its brightness is classic's)
+
+// the row's specular radius where classic draws the light's spot specular pass (texel 7's w,
+// xgpu_vulkan_lt2_lights_grid.c's: specular_radius_multiplier x the radius); 0 none (its highlight GGX's lobe)
+float lt2_light_spot_specular(uint row)
+{
+    return texelFetch(lt2_float[LT2_IMAGE_LIGHTS], ivec2(7, int(row)), 0).w;
+}
+
+// the bump map's normal as the combiners take it, its filtered mean unnormalized (N above): its length L, which
+// shortens where the normals within the pixel spread (an edge, a far or grazing wall's coarser level), as a factor of
+// N.V in R and in the lerp. The guides carry it in the pixel's roughness (lt/material.glsl's environment_roughness:
+// the Phong exponent's alpha widened by Toksvig's variance (1 - L) / L, (alpha^2 + 2 variance)^(1 / 4)), so L =
+// 1 / (1 + variance) from it. Normalized, the 8th power of R.l lit every bump edge the eye sees head on: the c20
+// beam wall's edges, three times classic's. 1 where the bump map is the specular mask (the combiners' normal the
+// constant (0, 0, 1), the surface's own) or the guides carry no roughness
+float lt2_light_spot_bump_length(ivec2 pixel, uint at)
+{
+    uint bits = table.words[at + 1u];
+    uint byte = (lt2_fetch_uint(LT2_IMAGE_GUIDES, pixel).z >> 16) & 255u;
+    if ((bits & LT2_EVAL_BUMP_IS_SPECULAR_MASK) != 0u || byte == 255u)
+        return 1.0;
+    float exponent = (bits & LT2_EVAL_SPECULAR_EXTRA_SHINY) != 0u ? 32.0 : 8.0, r = float(byte) / 255.0;
+    float variance = 0.5 * max(r * r * r * r - 2.0 / (4.0 * exponent + 2.0), 0.0);
+    return 1.0 / (1.0 + variance);
+}
+
+// the spot's highlight at the receiver, linear, unshadowed, per unit of the specular pass's albedo (lt2_shine_record's
+// record at; n the geometric normal toward the eye, shaded the bump map's normal, normalized, and bump_length its
+// mean's length, lt2_light_spot_bump_length; v toward the eye). Only where lt2_light_classic_on and
+// lt2_light_spot_specular
+vec3 lt2_light_spot_shine(Lt2Light l, Lt2LightMore m, float scale, float reach, uint at, vec3 p, vec3 n, vec3 shaded,
+    float bump_length, vec3 v)
+{
+    vec3 to = m.gel_origin - p;
+    float d2 = dot(to, to), half_reach = 0.5 * reach;
+    if (!(d2 > 1.0e-12) || !(half_reach > 0.0))
+        return vec3(0.0);
+    vec3 dir = to * inversesqrt(d2);
+    float ramp = clamp((dot(-to, l.axis.xyz) - half_reach) / half_reach, 0.0, 1.0);
+    float facing = clamp(8.0 * dot(n, dir), 0.0, 1.0) * clamp(8.0 * dot(n, v), 0.0, 1.0) * (1.0 - ramp);
+    if (!(facing > 0.0))
+        return vec3(0.0);
+    uint bits = table.words[at + 1u];
+    float brightness = uintBitsToFloat(table.words[at + 24u]);
+    float over = (bits & LT2_EVAL_SPECULAR_OVERBRIGHT) != 0u ? 2.0 : 1.0;
+    vec3 perpendicular = unpackUnorm4x8(table.words[at + 26u]).zyx, parallel = unpackUnorm4x8(table.words[at + 27u]).zyx;
+    vec3 bump = (bits & LT2_EVAL_BUMP_IS_SPECULAR_MASK) != 0u ? n : shaded * bump_length;
+    float nv = dot(bump, v);
+    float rl = clamp(dot(2.0 * nv * bump - v, dir), 0.0, 1.0);
+    rl *= rl;
+    rl *= rl;
+    rl *= rl;
+    if ((bits & LT2_EVAL_SPECULAR_EXTRA_SHINY) != 0u)
+    {
+        rl *= rl;
+        rl *= rl;
+    }
+    vec3 colour = pow(max(l.colour.rgb * scale, vec3(0.0)), vec3(1.0 / 2.2));
+    vec3 gel = pow(max(lt2_light_gel(l, m, p), vec3(0.0)), vec3(1.0 / 2.2));
+    vec3 tint = mix(parallel, perpendicular, clamp(nv, 0.0, 1.0));
+    vec3 term = min(2.0 * over * tint * gel, vec3(1.0)) * min(colour * brightness, vec3(1.0)) * (facing * rl);
+    // (the albedo's gamma, less its mask: material_draw.frag's, its f about the view's axis)
+    float f = clamp(dot(shaded, -normalize(pass.camera[1].xyz)), -1.0, 1.0);
+    f *= f;
+    f *= f;
+    vec3 albedo = min(mix(parallel, perpendicular, f) * brightness * over, vec3(1.0));
+    return pow(vec3(albedo.r > 1.0 / 512.0 ? term.r / albedo.r : 0.0, albedo.g > 1.0 / 512.0 ? term.g / albedo.g : 0.0,
+        albedo.b > 1.0 / 512.0 ? term.b / albedo.b : 0.0), vec3(2.2));
+}
+
+// the light a changing light adds at the receiver, linear, unshadowed: the game's term to linear (its ^2.2) where the
+// game draws it (lt2_light_classic_on), else e, the physical light (lt2_light_at's); the pixel's lights' ray weights
+vec3 lt2_light_added(uint row, Lt2Light l, Lt2LightMore m, Lt2Receiver r, vec3 e)
+{
+    float scale = (m.flags & LT2_LIGHT_FLAG_LIGHTMAP) != 0u ? 0.0 : lt2_light_classic_scale(row);
+    return lt2_light_classic_on(scale) ?
+        pow(lt2_light_classic(l, m, scale, r.p, r.n, r.shaded, r.owner == 0u), vec3(2.2)) : e;
+}
+
 #endif

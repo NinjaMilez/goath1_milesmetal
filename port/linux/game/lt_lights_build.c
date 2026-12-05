@@ -533,6 +533,14 @@ int lt_lights_build_list(struct lt_inputs const *in, struct lt_input_light const
 				out->flags |= XGPU_LT_LIGHT_GEL;
 				out->gel_tag = definition->gel_index;
 			}
+			/* (the game draws a spot with a gel and a highlight in a specular
+			pass of its own, out to the specular radius along its beam:
+			rasterizer_xbox_environment.c's _specular_light_begin. The lane's
+			highlight takes that pass's term: lt/lt2_direct_classic.glsl) */
+			if (definition->falloff_cosine != -1.0f && definition->gel_index != NONE &&
+				!(definition->definition_flags & (1u << LT_DEFINITION_NO_SPECULAR_BIT)) &&
+				definition->specular_radius_multiplier > 0.0f)
+				out->spot_specular_radius = definition->specular_radius_multiplier * light->radius;
 		}
 		else if (light->flags & XGPU_LT_LIGHT_PANEL_FLAG)
 			out->kind = XGPU_LT_LIGHT_PANEL;
