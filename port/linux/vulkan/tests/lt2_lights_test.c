@@ -412,6 +412,14 @@ int main(void)
 		lt2_lights_frame(&lights, &input);
 		CHECK(found >= 0 && lights.slots[found].used && lights.slots[found].id[0] == 4u &&
 			lights.rows[LT2_LIGHT_ROW_CHANGING + found][0][2] == 2.0f);
+		/* (lamps on no object, particles' sprites: no light, not one at
+		their middle) */
+		lamps[0].owner = lamps[1].owner = 0u;
+		lt2_lights_frame(&lights, &input);
+		CHECK(lights.changing == 1);
+		for (index = 0; index < lights.top; index++)
+			CHECK(!lights.slots[index].used || lights.slots[index].id[0] != 0u);
+		lamps[0].owner = lamps[1].owner = 4u;
 	}
 
 	/* the objects' glows summed on the GPU (lt/lt2_lights_glow.comp): one

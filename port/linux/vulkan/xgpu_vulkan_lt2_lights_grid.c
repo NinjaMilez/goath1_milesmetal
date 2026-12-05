@@ -784,7 +784,15 @@ L A / 4 over the whole sphere (L A / 2 glowing both ways), so in lt2's units
 (E / pi = P / d^2) P = sum L A k / pi, k a quarter or a half. Its reach where
 its light falls under the display's least step (LT2_LAMP_LEAST). The
 strongest LT2_LAMP_LIGHTS at the eye (P over the larger of its distance's
-square and its disk's) taken; the count added to out */
+square and its disk's) taken; the count added to out. A lamp on no object
+(owner 0: a glowing particle's sprite, a particle system's, a contrail's,
+lt_lights.c's lt_gather_particle_lamps and the rest) is no object's glow
+and makes no light here: grouped by their owner, every such lamp in view
+made one light at their middle, its disk the size of all of them (a30's
+waterfall spray and the fight's plasma, some 800 to 2000 square units), in
+the air where nothing glows, its middle drifting as particles came and
+went, the trees' shadows it cast sweeping over the cliffs until the
+particles settled */
 static int lt2_lamps(const struct lt2_lights_input *input, struct lt2_frame_light *out, int room)
 {
 	struct
@@ -803,7 +811,7 @@ static int lt2_lamps(const struct lt2_lights_input *input, struct lt2_frame_ligh
 		float luminance = 0.2126f * glow->power[0] + 0.7152f * glow->power[1] + 0.0722f * glow->power[2];
 		int group;
 
-		if (!(luminance > 0.0f) || !(luminance < 1.0e6f) || !(glow->weight > 0.0f) || !(glow->area > 0.0f) ||
+		if (!glow->owner || !(luminance > 0.0f) || !(luminance < 1.0e6f) || !(glow->weight > 0.0f) || !(glow->area > 0.0f) ||
 			!(glow->area < 1.0e6f) || !(glow->weight < 1.0e12f))
 			continue;
 		for (k = 0; k < 3 && glow->middle[k] == glow->middle[k] && fabsf(glow->middle[k]) < 1.0e6f; k++)
@@ -846,7 +854,7 @@ static int lt2_lamps(const struct lt2_lights_input *input, struct lt2_frame_ligh
 		area = 0.5f * sqrtf(cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]);
 		share = (lamp->both_sides ? 0.5f : 0.25f) * area / 3.14159265f;
 		glow = 0.2126f * lamp->radiance[0] + 0.7152f * lamp->radiance[1] + 0.0722f * lamp->radiance[2];
-		if (!(area > 0.0f) || !(glow > 0.0f) || !(area < 1.0e6f) || !(glow < 1.0e6f))
+		if (!lamp->owner || !(area > 0.0f) || !(glow > 0.0f) || !(area < 1.0e6f) || !(glow < 1.0e6f))
 			continue;
 		for (group = 0; group < count && groups[group].owner != lamp->owner; group++)
 			;
