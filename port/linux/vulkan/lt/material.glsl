@@ -9,7 +9,7 @@
 //   (its final combiner's constant), and S, the self-illumination its combiners 0-5 add after the light, which the
 //   texture pass then multiplies by T;
 // - the reflection pass (_reflection_draw): its strength at the view, the tint (1 - f) parallel + f perpendicular,
-//   f = dot(N, -the view's axis)^4, by its brightness and M (linear in the reflected light: the design's R2).
+//   f = dot(N, -the view's axis)^2, by its brightness and M (linear in the reflected light: the design's R2).
 // The light-dependent parts (the lightmap, its incident direction's bump shading, the specular lightmap's highlight,
 // the reflection mask's lightmap darkening) are the light transport's, not here. Everything in Halo's gamma, as the
 // combiners compute it; the outputs linear (each product's ^2.2: the gamma framebuffer's products are the linear
@@ -303,8 +303,10 @@ Material material_environment_at(uint material, Coords c, mat3 tbn, vec3 view_ax
     if ((bits & (EVAL_REFLECTION | EVAL_DYNAMIC_MIRROR)) != 0u)
     {
         vec4 perpendicular = eval_color(table.words[at + 22u]), parallel = eval_color(table.words[at + 23u]);
+        // (f the cosine squared once: combiner 0 the dot product into r0, combiner 1 r0 r0 into r0; combiner 2 squares
+        // only the cube's term (r1, C^4 to C^8) and discards its r0, so combiner 3's lerp reads (N.V)^2,
+        // rasterizer_xbox_environment.c's _reflection_draw)
         float f = reg(dot(m.normal, -view_axis));
-        f = reg(f * f);
         f = reg(f * f);
         vec4 tint = reg((1.0 - f) * parallel + f * perpendicular);
         vec3 strength = clamp(tint.rgb * tint.a, 0.0, 1.0);
