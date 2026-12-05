@@ -11256,6 +11256,12 @@ Handbook of Chemistry and Physics, "Index of refraction of water"), air's
 1.0003 taken as 1 (its difference is under the fourth figure) */
 #define WATER_REFRACTIVE_INDEX 1.333f
 
+/* the refraction's march along its bent ray (water_refraction): its
+steps, each twice as far as the one before, and the halvings that find
+where it goes behind the screen's surface within the step it did */
+#define REFRACTION_STEPS 8
+#define REFRACTION_REFINES 5
+
 /* a depth copy's texel at a pixel (an ivec2), as the game has it */
 static unsigned int refraction_depth_at(struct module *m, struct pixel_state *state, unsigned int image, unsigned int pixel)
 {
@@ -11276,17 +11282,10 @@ the reflection's own (texture 3's DOT_REFLECT_SPECULAR lookup: the bump
 map's ripples in the world, refract_normal), the surface point the water's
 vertex position in the world, the eye and the view's transforms the
 window's (the uniforms' effect_unproject[0], [1] and effect_eye[0]:
-refraction_uniforms). How deep under the surface the bent ray goes is how
-deep the straight ray's surface behind it lies under the water's plane,
-from the depth's copy (texture 2): the bent ray's point at that depth,
-projected, is where the screen is read. (It went as far along the bent ray
-as the straight ray went: at a grazing view, where the straight ray runs a
-long way under a shallow surface and the bent one dives, that point lay far
-under the floor, and the screen was read many pixels nearer the eye, b30's
-surf drawn toward the horizon; the floor there, fogged for a path much
-shorter than the light's, lost the water's colour.) Where the bent ray is
-the steeper (always, from above the water), the depth's point is no farther
-than the straight one's. The base map's multiply and the reflection, Halo's own, are drawn
+refraction_uniforms). The bent ray is marched against the depth's copy
+(texture 2) as far as the straight ray went under the water, and the screen
+read where it first goes behind the surface the copy shows (the march's
+own comment, below). The base map's multiply and the reflection, Halo's own, are drawn
 over it after. As GLSL:
 
 vec3 v = normalize(xWorldPosition - eye[0].xyz), n = normalize(refract_normal);
@@ -11296,23 +11295,15 @@ n = below ? -n : n;
 vec3 t = refract(v, n, below ? WATER_REFRACTIVE_INDEX : 1.0 / WATER_REFRACTIVE_INDEX);
 vec4 f = unproject[0] * gl_FragCoord.x + unproject[1] * gl_FragCoord.y + unproject[2] * depth(pixel) + unproject[3];
 bool open = depth(pixel) >= 1.0 || f.w <= 0.0;      (nothing under it: the ray's direction, a point at infinity)
-float straight = length(f.xyz / f.w - xWorldPosition);
-float deep = abs(dot(f.xyz / f.w - xWorldPosition, plane)) / max(abs(dot(t, plane)), 1.0e-30);
-vec4 q = open ? vec4(t, 0.0) : vec4(xWorldPosition + t * min(straight, deep), 1.0);
-vec4 w = vec4(dot(project[0], q), dot(project[1], q), dot(project[2], q), dot(project[3], q));
-vec2 bent = w.xy / w.w;
-vec4 g = unproject[0] * bent.x + unproject[1] * bent.y + unproject[2] * depth(bent) + unproject[3];
-bool under = w.w > 0.0 && (depth(bent) >= 1.0 || g.w <= 0.0 ||
-	sign(dot(g.xyz / g.w - xWorldPosition, plane)) != sign(dot(eye[0].xyz - xWorldPosition, plane)));
-vec2 at = under ? bent : gl_FragCoord.xy;
+vec2 at = (the march along t from xWorldPosition: below);
 colour = vec4(dot(t, t) > 0.0 ? textureLod(screen, at / textureSize(screen, 0), 0.0).rgb : vec3(0.0), 1.0);
 
-The screen holds what the bent ray meets only where the surface drawn at
-the bent pixel lies beyond the water's surface from the eye (the plane
-through the pixel's surface point, its geometric normal: water is level);
-where something on the eye's side of it is drawn there (an object standing
-in the water, out of it), the copy has nothing of what is under the water
-at that pixel, and the pixel's own (the straight ray's) is read. At total
+The screen holds what the bent ray meets only where the surface it goes
+behind lies beyond the water's surface from the eye (the plane through the
+pixel's surface point, its geometric normal: water is level:
+refraction_under); where something on the eye's side of it is drawn there
+(an object standing out of the water), the copy has nothing of what is
+under the water there, and the pixel's own texel is read. At total
 internal reflection (the eye under the water, past the critical angle) no
 light crosses the surface: none (refract's 0), the reflection Halo adds
 the whole of it. */
@@ -11338,12 +11329,36 @@ static unsigned int refraction_under(struct module *m, struct pixel_state *state
 		op2(m, OP_LOGICAL_NOT_EQUAL, m->t_bool, side_there, side_eye));
 }
 
+/* whether the depth copy's surface at the pixel a world point r projects
+to is nearer the eye than r (water_refraction's march): r has gone behind
+what the screen shows there; also where r is behind the eye. Nothing there
+(the far plane, a point at infinity) is never nearer */
+static unsigned int refraction_behind(struct module *m, struct pixel_state *state, unsigned int depth_image,
+	unsigned int last, const unsigned int columns[4], const unsigned int rows[4], unsigned int r, unsigned int eye)
+{
+	unsigned int zero = constant_float(m, 0.0f), one = constant_float(m, 1.0f), q, w, at, at_pixel, there, g, nearer;
+
+	q = vec4_of(m, r, one);
+	w = vec4_parts(m, fdot(m, rows[0], q), fdot(m, rows[1], q), fdot(m, rows[2], q), fdot(m, rows[3], q));
+	at = fdiv(m, 2, xy(m, w), splat(m, 2, extract(m, w, 3)));
+	at_pixel = ext3(m, GLSL_S_CLAMP, m->t_iv2, op1(m, OP_CONVERT_F_TO_S, m->t_iv2, at),
+		op(m, OP_COMPOSITE_CONSTRUCT, m->t_iv2, 2, (unsigned int[]){ constant_int(m, 0), constant_int(m, 0) }), last);
+	there = refraction_depth_at(m, state, depth_image, at_pixel);
+	g = fadd(m, 4, fadd(m, 4, fadd(m, 4, fscale(m, 4, columns[0], extract(m, at, 0)), fscale(m, 4, columns[1],
+		extract(m, at, 1))), fscale(m, 4, columns[2], there)), columns[3]);
+	nearer = op2(m, OP_LOGICAL_AND, m->t_bool, op2(m, OP_LOGICAL_AND, m->t_bool,
+		compare(m, OP_F_ORD_LESS_THAN, there, one), compare(m, OP_F_ORD_GREATER_THAN, extract(m, g, 3), zero)),
+		compare(m, OP_F_ORD_GREATER_THAN_EQUAL, ext1(m, GLSL_LENGTH, m->t_float, fsub(m, 3, r, eye)),
+		ext1(m, GLSL_LENGTH, m->t_float, fsub(m, 3, effect_point(m, g), eye))));
+	return op2(m, OP_LOGICAL_OR, m->t_bool, compare(m, OP_F_ORD_LESS_THAN_EQUAL, extract(m, w, 3), zero), nearer);
+}
+
 static unsigned int water_refraction(struct module *m, struct pixel_state *state)
 {
 	unsigned int sampled_type = type_sampled_image(m, DIM_2D, FALSE, FALSE, TRUE);
 	unsigned int image_type = type_sampled_image(m, DIM_2D, FALSE, FALSE, FALSE);
-	unsigned int frag, p, eye, v, n, below, t, depth_image, screen, last, pixel, here, f, open, under_length, q, w;
-	unsigned int bent, plane, side_eye, under, at, size, texel, colour;
+	unsigned int frag, p, eye, v, n, below, t, depth_image, screen, last, pixel, here, f, open, q, w;
+	unsigned int bent, plane, side_eye, at, size, texel, colour;
 	unsigned int columns[4], rows[4], operands[4], zero = constant_float(m, 0.0f), one = constant_float(m, 1.0f);
 	int index;
 
@@ -11398,53 +11413,84 @@ static unsigned int water_refraction(struct module *m, struct pixel_state *state
 		extract(m, frag, 1))), fscale(m, 4, columns[2], here)), columns[3]);
 	open = op2(m, OP_LOGICAL_OR, m->t_bool, compare(m, OP_F_ORD_GREATER_THAN_EQUAL, here, one),
 		compare(m, OP_F_ORD_LESS_THAN_EQUAL, extract(m, f, 3), zero));
-	/* (as deep under the plane as the straight ray's surface: no farther
-	along the bent ray than along the straight one) */
-	{
-		unsigned int behind = fsub(m, 3, effect_point(m, f), p);
-		unsigned int deep = fdiv(m, 1, ext1(m, GLSL_F_ABS, m->t_float, fdot(m, behind, plane)),
-			fmax_scalar(m, 1, ext1(m, GLSL_F_ABS, m->t_float, fdot(m, t, plane)), 1.0e-30f));
-
-		under_length = ext2(m, GLSL_F_MIN, m->t_float, ext1(m, GLSL_LENGTH, m->t_float, behind), deep);
-	}
-	q = select_n(m, 4, open, vec4_of(m, t, zero), vec4_of(m, fadd(m, 3, p, fscale(m, 3, t, under_length)), one));
-	/* the bent point on the screen */
-	w = vec4_parts(m, fdot(m, rows[0], q), fdot(m, rows[1], q), fdot(m, rows[2], q), fdot(m, rows[3], q));
-	bent = fdiv(m, 2, xy(m, w), splat(m, 2, extract(m, w, 3)));
-	/* (what the screen shows there under the water's plane, beyond it from
-	the eye) */
 	side_eye = compare(m, OP_F_ORD_GREATER_THAN, fdot(m, fsub(m, 3, eye, p), plane), zero);
-	under = refraction_under(m, state, depth_image, last, columns, bent, p, plane, side_eye);
-	under = op2(m, OP_LOGICAL_AND, m->t_bool, compare(m, OP_F_ORD_GREATER_THAN, extract(m, w, 3), zero), under);
-	/* port: with the light pass, the first-person weapon is in the window's
-	colour and depth when the water draws (the compose lit it before the
-	transparents; classic draws it after them): a bent point on it took the
-	pixel's own unbent texel, a halo about the weapon where the water's
-	refraction stopped. The weapon is never what lies under the water, and
-	its pixels cannot be told in the depth copy (its stencil mark is not
-	copied), so where the bent point is not under the water the bend is
-	stepped back toward the pixel (3/4, 1/2, 1/4 of it) to the first point
-	that is, the unbent texel only where none is: the halo shrinks to where
-	the occluder covers the whole bend. Only the light pass's refraction
-	(lt_refraction); classic's water draws no refraction pass */
+	/* port: the bent ray marched against the depth's copy, the screen read
+	where it first goes behind the surface the copy shows: what it meets.
+	It was taken as far along the bend as the straight ray went to the
+	surface behind the pixel (then as deep as that surface), and the
+	screen read wherever that point projected if the surface drawn there
+	was under the water's plane at all: but b30's floor rises toward the
+	beach, so the straight ray toward a deep, far point meets the shallow
+	floor (and the rocks) far nearer the eye, and the deep water was read
+	from the shallows: the surf drawn into the far water, and where the
+	point fell on a rock, the bend stepped back to 3/4, 1/2 or 1/4 of
+	itself, the rock's outline repeated as bands into the water behind it
+	(the more, the narrower the field of view: the scope's). Now the ray is
+	walked out to the straight ray's length in REFRACTION_STEPS steps, each
+	twice as far as the one before, and the first that is behind the copy's
+	surface found to REFRACTION_REFINES halvings; where that surface is not
+	under the water (a rock standing out of it, the first-person weapon,
+	which the compose lit before the transparents), what the ray meets is
+	hidden and the pixel's own texel is read, as classic's water shows it.
+	Where nothing is behind the surface at the pixel (open: past the
+	world's floor, where the planar fog is drawn at the far plane, or the
+	sky), the medium under it is the same whichever way the ray bends: the
+	pixel's own texel too. As GLSL:
+
+	bool behind(vec3 r)      (the copy's surface at r's pixel nearer the eye than r)
 	{
-		static const float shares[3] = { 0.25f, 0.5f, 0.75f };
-		unsigned int straight = xy(m, frag), offset = fsub(m, 2, bent, straight), w_valid;
+		vec4 w = vec4(dot(project[0], vec4(r, 1.0)), ..., dot(project[3], vec4(r, 1.0)));
+		vec2 at = w.xy / w.w;
+		vec4 g = unproject[0] * at.x + unproject[1] * at.y + unproject[2] * depth(at) + unproject[3];
+		return w.w <= 0.0 || (depth(at) < 1.0 && g.w > 0.0 && distance(r, eye) >= distance(g.xyz / g.w, eye));
+	}
+	float far = length(f.xyz / f.w - xWorldPosition), lo = 0.0, hi = far;
+	bool found = false;
+	for (int k = 1; k <= REFRACTION_STEPS; k++)
+	{
+		float u = far * (exp2(k) - 1.0) / (exp2(REFRACTION_STEPS) - 1.0);
+		bool b = behind(xWorldPosition + t * u);
+		hi = !found && b ? u : hi; lo = !found && !b ? u : lo; found = found || b;
+	}
+	for (int i = 0; i < REFRACTION_REFINES; i++)
+	{
+		float mid = 0.5 * (lo + hi);
+		bool b = behind(xWorldPosition + t * mid);
+		hi = found && b ? mid : hi; lo = found && !b ? mid : lo;
+	}
+	vec4 w = project(xWorldPosition + t * (found ? hi : far));
+	vec2 bent = w.xy / w.w;
+	vec2 at = !open && w.w > 0.0 && under(bent) ? bent : gl_FragCoord.xy; */
+	{
+		unsigned int far = ext1(m, GLSL_LENGTH, m->t_float, fsub(m, 3, effect_point(m, f), p));
+		unsigned int lo = zero, hi = far, found = constant_bool(m, FALSE), u, behind, valid;
 		int k;
 
-		w_valid = compare(m, OP_F_ORD_GREATER_THAN, extract(m, w, 3), zero);
-		at = straight;
-		/* (from the nearest to the pixel out: each farther one that is under
-		the water taken in its place) */
-		for (k = 0; k < 3; k++)
+		for (k = 1; k <= REFRACTION_STEPS; k++)
 		{
-			unsigned int point = fadd(m, 2, straight, fscale(m, 2, offset, constant_float(m, shares[k])));
-			unsigned int point_under = op2(m, OP_LOGICAL_AND, m->t_bool, w_valid,
-				refraction_under(m, state, depth_image, last, columns, point, p, plane, side_eye));
-
-			at = select_n(m, 2, point_under, point, at);
+			u = fmul(m, 1, far, constant_float(m, (float)((1u << k) - 1u) / (float)((1u << REFRACTION_STEPS) - 1u)));
+			behind = refraction_behind(m, state, depth_image, last, columns, rows, fadd(m, 3, p, fscale(m, 3, t, u)), eye);
+			hi = op3(m, OP_SELECT, m->t_float, op2(m, OP_LOGICAL_AND, m->t_bool, op1(m, OP_LOGICAL_NOT, m->t_bool, found),
+				behind), u, hi);
+			lo = op3(m, OP_SELECT, m->t_float, op2(m, OP_LOGICAL_AND, m->t_bool, op1(m, OP_LOGICAL_NOT, m->t_bool, found),
+				op1(m, OP_LOGICAL_NOT, m->t_bool, behind)), u, lo);
+			found = op2(m, OP_LOGICAL_OR, m->t_bool, found, behind);
 		}
-		at = select_n(m, 2, under, bent, at);
+		for (k = 0; k < REFRACTION_REFINES; k++)
+		{
+			u = fmul(m, 1, constant_float(m, 0.5f), fadd(m, 1, lo, hi));
+			behind = refraction_behind(m, state, depth_image, last, columns, rows, fadd(m, 3, p, fscale(m, 3, t, u)), eye);
+			hi = op3(m, OP_SELECT, m->t_float, op2(m, OP_LOGICAL_AND, m->t_bool, found, behind), u, hi);
+			lo = op3(m, OP_SELECT, m->t_float, op2(m, OP_LOGICAL_AND, m->t_bool, found,
+				op1(m, OP_LOGICAL_NOT, m->t_bool, behind)), u, lo);
+		}
+		q = vec4_of(m, fadd(m, 3, p, fscale(m, 3, t, op3(m, OP_SELECT, m->t_float, found, hi, far))), one);
+		w = vec4_parts(m, fdot(m, rows[0], q), fdot(m, rows[1], q), fdot(m, rows[2], q), fdot(m, rows[3], q));
+		bent = fdiv(m, 2, xy(m, w), splat(m, 2, extract(m, w, 3)));
+		valid = op2(m, OP_LOGICAL_AND, m->t_bool, op2(m, OP_LOGICAL_AND, m->t_bool, op1(m, OP_LOGICAL_NOT, m->t_bool, open),
+			compare(m, OP_F_ORD_GREATER_THAN, extract(m, w, 3), zero)),
+			refraction_under(m, state, depth_image, last, columns, bent, p, plane, side_eye));
+		at = select_n(m, 2, valid, bent, xy(m, frag));
 	}
 	/* the screen there */
 	{
