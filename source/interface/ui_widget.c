@@ -7638,7 +7638,8 @@ static boolean ui_widget_port_key_label_text(
 }
 
 /* a widget's left in its parent, as widget_instance_render_recursive
-places it */
+places it (port: not static, for the hand-written screens' tables:
+ui_widget.h) */
 short ui_widget_port_left_in_parent(
 	struct widget_instance *widget)
 {

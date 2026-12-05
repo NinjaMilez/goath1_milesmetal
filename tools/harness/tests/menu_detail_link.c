@@ -57,6 +57,8 @@ int main(int argc, char **argv)
 		CHECK(tall_pointer_keeps_cue(&bar, &detail, &bar), "the pointer on the link's bar takes the d-pad's cue");
 		CHECK(!tall_pointer_keeps_cue(&row, &detail, &bar), "the pointer on a row keeps the d-pad's cue");
 		CHECK(!tall_pointer_keeps_cue(0, 0, 0), "no widget, on a screen with no link, keeps the cue");
+		/* (a stock header's detail, no detail-do: no bar, no cue kept) */
+		CHECK(!tall_pointer_keeps_cue(&detail, &detail, 0), "a detail with no link keeps the d-pad's cue");
 	}
 	CASE("colour")
 	{
