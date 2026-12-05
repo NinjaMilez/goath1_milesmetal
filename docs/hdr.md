@@ -259,15 +259,19 @@ headroom over paper white; 1 on an SDR display):
   that the pass's physical light past white is kept, and the view takes this
   mode in place of Faithful or Punchy. Halo's light is display-referred, and
   its player is adapted to the TV in a dim surround (ITU-R BT.1886 /
-  BT.2035), so the pass's 1 is the display's reference white and a sunlit
-  outdoor frame, like those the levels were made for, is shown at exposure 1.
+  BT.2035), so the pass's 1 is the display's reference white, and every
+  frame is shown at exposure 1, as Classic's: Classic has no exposure (its
+  lightmaps and textures are the final brightness, as the levels were
+  tuned), and lt2's light is anchored to Classic's own terms (`docs/lt2.md`).
   The light is then tone mapped by a published operator (Khronos PBR Neutral
   on SDR, Gran Turismo 7's toward the peak on HDR: `xgpu_hdr.c`'s
   `hdr_camera`). The HUD is drawn after it, so only the view is tone mapped.
-- **The camera's exposure** (`display.rt_auto_exposure`, on by default): the
-  pass's light is physical where the classic picture's was painted, so a
-  room the sun reaches only by bounces is darker than its lightmap made it.
-  The GPU meters each view before its tone map (`xgpu_vulkan_exposure.c`,
+- **The camera's auto exposure** (a test's alone, `HALO_RT_AUTO_EXPOSURE=1`;
+  `display.rt_auto_exposure` until 2026-12-04, on by default, retired once
+  lt2's light was anchored to the lightmaps, its raw light at exposure 1
+  near Classic's and the auto exposure moving it away again): made when the
+  pass's light was physical, so that a room the sun reaches only by bounces,
+  darker than its lightmap made it, was lifted. The GPU meters each view before its tone map (`xgpu_vulkan_exposure.c`,
   `lt/lt2_exposure_meter.comp`, `lt2_exposure_adapt.comp`; nothing read
   back): each 4th pixel each way, its Rec. 709 luminance's log2 into 64
   bins from 2^-14 to 2^7, the centre counted twice the edges, the sky's
@@ -295,8 +299,10 @@ headroom over paper white; 1 on an SDR display):
   first frame, one after a pause of more than 0.25 s and one after a cut
   (`xgpu_vulkan_exposure_cut`) are shown at once at what they ask for. The
   exposure multiplies the light in `hdr_camera`, before the operator; the
-  upscalers run before the tone map, at exposure 1. Off, the exposure is 1.
-  The numbers, and why, are `xgpu_hdr.h`'s (`XGPU_HDR_CAMERA_KEY`). Metal has
+  upscalers run before the tone map, at exposure 1. Without
+  `HALO_RT_AUTO_EXPOSURE=1`, the exposure is 1 and none of this runs
+  (`HALO_RT_EXPOSURE_DEBUG=1` logs the meter's light and exposure once a
+  second, `HALO_RT_EXPOSURE_STRENGTH` overrides 0.65). The numbers, and why, are `xgpu_hdr.h`'s (`XGPU_HDR_CAMERA_KEY`). Metal has
   no ray-traced lighting, so never this mode: its tone map is unchanged.
 
 The encoding, as the frame is presented (after the HUD), makes it linear,

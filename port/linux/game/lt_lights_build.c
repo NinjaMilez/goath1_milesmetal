@@ -533,6 +533,14 @@ int lt_lights_build_list(struct lt_inputs const *in, struct lt_input_light const
 				out->flags |= XGPU_LT_LIGHT_GEL;
 				out->gel_tag = definition->gel_index;
 			}
+			/* (the game draws a spot with a gel and a highlight in a specular
+			pass of its own, out to the specular radius along its beam:
+			rasterizer_xbox_environment.c's _specular_light_begin. The lane's
+			highlight takes that pass's term: lt/lt2_direct_classic.glsl) */
+			if (definition->falloff_cosine != -1.0f && definition->gel_index != NONE &&
+				!(definition->definition_flags & (1u << LT_DEFINITION_NO_SPECULAR_BIT)) &&
+				definition->specular_radius_multiplier > 0.0f)
+				out->spot_specular_radius = definition->specular_radius_multiplier * light->radius;
 		}
 		else if (light->flags & XGPU_LT_LIGHT_PANEL_FLAG)
 			out->kind = XGPU_LT_LIGHT_PANEL;
@@ -578,6 +586,12 @@ int lt_lights_build_list(struct lt_inputs const *in, struct lt_input_light const
 		squared in its cone offset); nothing seen, a point) */
 		out->emitter_radius = out->kind == XGPU_LT_LIGHT_PANEL ? (light->cone_offset > 0.0f ?
 			sqrtf(light->cone_offset) : 0.0f) : light->visible_radius > 0.0f ? light->visible_radius : 0.0f;
+		/* (the thing that glows is about the light, whole: the object it is
+		on (a projectile's light, a powerup's own: lt_lights.c gave them its
+		bounding sphere), or its effect's glowing particles (an explosion's
+		fireball, a bolt's impact flash: their spread about it)) */
+		if (out->kind != XGPU_LT_LIGHT_PANEL && out->emitter_radius > 0.0f && light->glowing)
+			out->flags |= XGPU_LT_LIGHT_GLOWING_EMITTER;
 		/* (the power: its flux from the game's light, once its kind is
 		known, above) */
 		out->power_scale = lt_power_scale(out, source, reach_energy);

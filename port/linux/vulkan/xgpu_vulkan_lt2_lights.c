@@ -14,9 +14,11 @@ sources, with the same power, ranges, cones and gels.
 The GPU reads them through lt/lt2_lights.glsl alone:
   LT2_IMAGE_LIGHTS      RGBA32F, LT2_LIGHT_TEXELS x LT2_LIGHT_ROWS: a light a row
   LT2_IMAGE_OWN_LIGHTS  RGBA32_UINT, LT2_GRID_WIDTH x LT2_GRID_HEIGHT: the grid's
-                        entries, then the flashlight's cookie
+                        entries, then the flashlight's cookie and the game's
+                        distance attenuation (the cells' falloff)
   the lane's row of the uniforms: x the suns, y the changing lights' slots in
   use (the highest plus 1), z the still lights, w 1 where the cookie is there
+  (and the falloff: both are the dynamic lights' cells')
 Both images are kept between frames; each frame uploads the lights' rows in
 use and the grid's entries that changed.
 
@@ -88,6 +90,7 @@ _Static_assert(sizeof(struct xgpu_vulkan_lt2_light) == 4 * 4 * sizeof(float), "a
 _Static_assert(LT2_SHAPE_POINT == LT2_LIGHT_POINT && LT2_SHAPE_SPOT == LT2_LIGHT_SPOT &&
 	LT2_SHAPE_PANEL == LT2_LIGHT_PANEL && LT2_SHAPE_SUN == LT2_LIGHT_SUN, "the shapes");
 _Static_assert(LT2_COOKIE_SIZE == XGPU_DYNAMIC_LIGHTS_FLASHLIGHT_COOKIE_SIZE, "the cookie's size");
+_Static_assert(LT2_FALLOFF_VALUES == XGPU_DYNAMIC_LIGHTS_FLASHLIGHT_FALLOFF, "the falloff's values");
 _Static_assert(LT2_LIGHTS_MOST >= XGPU_DYNAMIC_LIGHTS_MAXIMUM, "a slot for every block row");
 _Static_assert(XGPU_LT_GRID_WIDTH == 160 && XGPU_LT_GRID_HEIGHT == 90 && XGPU_LT_GRID_DEPTH == 64,
 	"lt/lt2_lights_air.comp's AIR_*");
@@ -382,6 +385,11 @@ void xgpu_vulkan_lt2_lights_begin(struct xgpu_vulkan_lt2_frame *frame)
 	{
 		input.panels = (const uint32_t *)(const void *)lt2d_texel(frame->cells, XGPU_DYNAMIC_LIGHTS_PANELS);
 		input.cookie = lt2d_texel(frame->cells, XGPU_DYNAMIC_LIGHTS_FLASHLIGHT_COOKIE);
+		memcpy(&input.cookie_width, lt2d_texel(frame->cells, XGPU_DYNAMIC_LIGHTS_FLASHLIGHT + 1) + 4,
+			sizeof(input.cookie_width));
+		if (!(input.cookie_width > 0.0f && input.cookie_width < 16.0f))
+			input.cookie_width = 0.0f;
+		input.falloff = (const float *)(const void *)lt2d_texel(frame->cells, XGPU_DYNAMIC_LIGHTS_ATTENUATION);
 	}
 	lt2d.cookie = input.cookie != NULL;
 	memcpy(input.camera, frame->pass->camera[0], sizeof(input.camera));
@@ -629,12 +637,32 @@ static void lt2d_air(struct xgpu_vulkan_lt2_frame *frame)
 	if (xgpu_vulkan_lt2_settings_fresh(&air_seen))
 	{
 		const char *given = getenv("HALO_LT2_AIR");
+		int on = !given || atoi(given) != 0;
 
+		/* (said as it changes: off, the transparents keep the game's
+		light and lane V's fog is Halo's own, unlit) */
+		if (lt2d.air_read && on != lt2d.air_on)
+			lt2d.air_said = 0;
 		lt2d.air_read = 1;
-		lt2d.air_on = !given || atoi(given) != 0;
+		lt2d.air_on = on;
 	}
 	if (!lt2d.air_on)
+	{
+		if (!lt2d.air_said)
+			host_logf(HOST_LOG_INFO, "vulkan: lt2: the light in the air off (HALO_LT2_AIR=0): the transparents keep "
+				"the game's light, the fog is unlit");
+		lt2d.air_said = 1;
+		/* (turned off while it is drawn, a live setting's: its image let
+		go of, so that the draws do not go on reading the last grid it
+		made where lane V's does not take its place (no fog: the image's
+		destroy unbinds it), and it starts whole again when turned on) */
+		if (lt2d.air)
+		{
+			xgpu_vulkan_lt2_image_free(lt2d.air);
+			lt2d.air = NULL;
+		}
 		return;
+	}
 	was = lt2d.air;
 	lt2d.air = xgpu_vulkan_lt2_image(lt2d.air, XGPU_VULKAN_FORMAT_RGBA32F, 2 * XGPU_LT_GRID_WIDTH, XGPU_LT_GRID_ROWS);
 	fresh = lt2d.air != was;
@@ -762,7 +790,9 @@ void xgpu_vulkan_lt2_lights_draw(struct xgpu_vulkan_lt2_frame *frame)
 	xgpu_vulkan_lt2_set_image(frame, LT2_IMAGE_LIGHTS, lt2d.lights);
 	xgpu_vulkan_lt2_set_image(frame, LT2_IMAGE_OWN_LIGHTS, lt2d.grid);
 	lt2d_glows(frame);
-	lt2d_air(frame);
+	/* (no air while the loading screen holds for the bake: no picture reads it) */
+	if (!xgpu_vulkan_lt2_bake_holding())
+		lt2d_air(frame);
 }
 
 int xgpu_vulkan_lt2_lights_still(const struct xgpu_vulkan_lt2_light **lights)
