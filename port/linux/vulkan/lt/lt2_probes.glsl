@@ -137,6 +137,19 @@ vec4 lt2_harmonics_direction(Lt2Harmonics h)
     return vec4(band / length_band, clamp(share, 0.0, 1.0));
 }
 
+// how far inside a cascade's box the point p, for a receiver of normal n, is: 0 within its outermost cell, 1 from
+// four cells in, between them linearly (lt2_probes_cascade_as's weight, where it finds probes; 0 outside the box)
+float lt2_probes_inside(int cascade, vec3 p, vec3 n)
+{
+    float s = lt2_probes_spacing(cascade);
+    if (!(s > 0.0))
+        return 0.0;
+    ivec3 origin = lt2_probes_origin(cascade);
+    vec3 q = (p + n * (0.25 * s)) / s - LT2_PROBES_OFFSET;
+    vec3 inside = min(q - vec3(origin), vec3(origin + LT2_PROBES_SIDE - 1) - q);
+    return clamp((min(inside.x, min(inside.y, inside.z)) - 1.0) / 3.0, 0.0, 1.0);
+}
+
 // the still light at p (a receiver of normal n) from one cascade's 8 probes about it, weighted by where they are,
 // whether they are filled and in the open, which side of the receiver they are on and whether p is in their view.
 // weight: the cascades' blend (1 well inside the box, falling to 0 over its last cells); false where p is outside
@@ -157,8 +170,7 @@ bool lt2_probes_cascade_as(int cascade, vec3 p, vec3 n, bool held, out Lt2Harmon
     if (any(lessThan(base, origin)) || any(greaterThan(base + 1, origin + LT2_PROBES_SIDE - 1)))
         return false;
     vec3 f = q - vec3(base);
-    vec3 inside = min(q - vec3(origin), vec3(origin + LT2_PROBES_SIDE - 1) - q);
-    weight = clamp((min(inside.x, min(inside.y, inside.z)) - 1.0) / 3.0, 0.0, 1.0);
+    weight = lt2_probes_inside(cascade, p, n);
     uint generation = lt2_probes_generation();
     Lt2Harmonics sum = h;
     float total = 0.0;
