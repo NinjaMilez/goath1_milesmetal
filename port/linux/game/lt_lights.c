@@ -734,8 +734,9 @@ static void lt_gather_lights(struct lt_inputs *in, struct lt_input_light *out_li
 			out->carrier_projectile = object && object->object.type == _object_type_projectile;
 			out->carrier_owner = object ? (unsigned int)world_rt_owner(object_get_ultimate_parent(carrier)) : 0;
 			/* (a projectile's light: the projectile is what glows, its
-			bounding sphere) */
-			if (out->carrier_projectile)
+			bounding sphere; so a powerup's own light (light_sources.c's),
+			its powerup glowing whole) */
+			if (out->carrier_projectile || (source == 2 && object && object->object.type == _object_type_equipment))
 				out->visible_radius = object->object.bounding_sphere_radius;
 		}
 		out->still = lt_light_still(source, key);

@@ -233,6 +233,8 @@ static uint32_t lt2_flags(const struct xgpu_stream_lt_light *light)
 	leaves it out there, and lights the rest, objects among them, with it) */
 	if ((light->id[1] >> 24) == XGPU_LT_LIGHT_SOURCE_FIXTURE || (light->flags & XGPU_LT_LIGHT_BAKED))
 		flags |= LT2_LIGHT_LIGHTMAP;
+	if (light->flags & XGPU_LT_LIGHT_GLOWING_EMITTER)
+		flags |= LT2_LIGHT_GLOWING;
 	return flags;
 }
 

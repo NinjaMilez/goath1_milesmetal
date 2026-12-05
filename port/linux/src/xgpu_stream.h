@@ -1840,6 +1840,12 @@ enum
 	hint: the backend demotes a light it sees change, for the map
 	(lt/scene_records.glsl's SCENE_LIGHT_STILL_FLAG, the same bit) */
 	XGPU_LT_LIGHT_STILL = 1 << 18,
+	/* its emitter is the thing that glows, whole: a sphere of its
+	emitter_radius (a projectile's light, its projectile's bounding sphere;
+	a powerup's own light, its powerup's), which the ray-traced lighting
+	lights from (lt/lt2_direct_classic.glsl); unset, a lamp of no size its
+	data gives (a light on a marker, an effect's light): a point */
+	XGPU_LT_LIGHT_GLOWING_EMITTER = 1 << 19,
 };
 enum
 {

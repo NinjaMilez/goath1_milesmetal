@@ -578,6 +578,12 @@ int lt_lights_build_list(struct lt_inputs const *in, struct lt_input_light const
 		squared in its cone offset); nothing seen, a point) */
 		out->emitter_radius = out->kind == XGPU_LT_LIGHT_PANEL ? (light->cone_offset > 0.0f ?
 			sqrtf(light->cone_offset) : 0.0f) : light->visible_radius > 0.0f ? light->visible_radius : 0.0f;
+		/* (the thing that glows is the object it is on, whole: a projectile's
+		light, a powerup's own (lt_lights.c gave them its bounding sphere);
+		not an effect's, whose glowing particles are not all its own) */
+		if (out->kind != XGPU_LT_LIGHT_PANEL && out->emitter_radius > 0.0f && light->carrier_exists &&
+			(light->carrier_projectile || source == 2))
+			out->flags |= XGPU_LT_LIGHT_GLOWING_EMITTER;
 		/* (the power: its flux from the game's light, once its kind is
 		known, above) */
 		out->power_scale = lt_power_scale(out, source, reach_energy);
