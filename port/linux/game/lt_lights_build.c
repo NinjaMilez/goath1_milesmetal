@@ -492,9 +492,11 @@ int lt_lights_build_list(struct lt_inputs const *in, struct lt_input_light const
 			if (light->carrier_exists && light->carrier_projectile)
 				out->flags |= XGPU_LT_LIGHT_PROJECTILE;
 		}
-		/* (its owner in every mode: the top parent of the object it is on,
-		a held weapon's holder (world_rt_owner is the handle's arithmetic
-		alone). dynamic_lights.c records one only with ray-traced shadows,
+		/* (its owner in every mode: the object it is on as the ray-traced
+		scene has it, a held weapon's holder, not its top parent, which
+		on a vehicle's rider is the vehicle (world_proxies_source_rays_object;
+		world_rt_owner is the handle's arithmetic alone). dynamic_lights.c
+		records one only with ray-traced shadows,
 		and none for its own lights, the ammo counter's in its holder's
 		hands among them. The pass's rays leave the owner out, and its
 		lights never light the owner's own surfaces (the old light pass's

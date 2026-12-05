@@ -68,7 +68,8 @@ struct lt_input_light
 	float lamp[3];
 	/* the object it is on (its own, else the one its key names: an own
 	light's, a firer's flames'): there (object_try_and_get), a projectile,
-	and its top parent's ray-traced owner (world_rt_owner) */
+	and its ray-traced owner (world_rt_owner of its
+	world_proxies_source_rays_object: a held weapon's holder's) */
 	unsigned int carrier_exists, carrier_projectile, carrier_owner;
 	/* the radius of what is seen to glow where it is (world units; 0
 	nothing seen: a point): a projectile's, its object's bounding sphere;

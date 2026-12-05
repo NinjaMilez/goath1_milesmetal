@@ -91,6 +91,7 @@ against the truth export's lights.json at the same tick.
 #include "lt_sky_fill.h"
 #include "lt_sun_k.h"
 #include "world_rt.h"
+#include "world_proxies.h"
 #include "lt_light_colour.h"
 
 #include <math.h>
@@ -867,7 +868,8 @@ static void lt_gather_lights(struct lt_inputs *in, struct lt_input_light *out_li
 
 			out->carrier_exists = object != NULL;
 			out->carrier_projectile = object && object->object.type == _object_type_projectile;
-			out->carrier_owner = object ? (unsigned int)world_rt_owner(object_get_ultimate_parent(carrier)) : 0;
+			/* (the carrier's own instances, dynamic_lights_owner's) */
+			out->carrier_owner = object ? (unsigned int)world_rt_owner(world_proxies_source_rays_object(carrier)) : 0;
 			/* (a projectile's light: the projectile is what glows, its
 			bounding sphere; so a powerup's own light (light_sources.c's),
 			its powerup glowing whole) */

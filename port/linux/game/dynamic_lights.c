@@ -68,6 +68,7 @@ structure's 3D BSP, from which a pixel finds its cluster
 #include "light_sources.h"
 #include "rt_shadows.h"
 #include "world_rt.h"
+#include "world_proxies.h"
 #include "world_ao.h"
 #include "rasterizer/rasterizer_environment.h"
 #include "lt_lights.h"
@@ -185,7 +186,13 @@ void dynamic_lights_note(
 whose collision meshes do not shadow it, and whose surfaces it does not
 light (the ray-traced pass's: lt_lights.h). Recorded in every mode
 (world_rt_owner is the handle's arithmetic alone): a light's owner does
-not depend on which rays happen to be on */
+not depend on which rays happen to be on. port: that object's own
+instances in the ray-traced scene (a held weapon's are its holder's), not
+its top parent's: on a vehicle the top parent is the vehicle, so the
+overshield's glow on a Warthog's driver left the whole Warthog out of its
+shadow rays (no shadow of it on the wall), and a passenger's rifle's
+flash left the Warthog out and its own holder in; a light's shadow is
+whatever blocks it but the object it is on */
 void dynamic_lights_owner(
 	long rasterizer_light_index,
 	long object_index)
@@ -196,7 +203,7 @@ void dynamic_lights_owner(
 	if (object_index != NONE && !object_try_and_get(object_index))
 		object_index = NONE;
 	dynamic_lights.owners[rasterizer_light_index] = object_index != NONE ?
-		world_rt_owner(object_get_ultimate_parent(object_index)) : 0;
+		world_rt_owner(world_proxies_source_rays_object(object_index)) : 0;
 	dynamic_lights.objects[rasterizer_light_index] = object_index;
 }
 
