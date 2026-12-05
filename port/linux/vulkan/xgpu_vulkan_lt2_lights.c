@@ -14,9 +14,11 @@ sources, with the same power, ranges, cones and gels.
 The GPU reads them through lt/lt2_lights.glsl alone:
   LT2_IMAGE_LIGHTS      RGBA32F, LT2_LIGHT_TEXELS x LT2_LIGHT_ROWS: a light a row
   LT2_IMAGE_OWN_LIGHTS  RGBA32_UINT, LT2_GRID_WIDTH x LT2_GRID_HEIGHT: the grid's
-                        entries, then the flashlight's cookie
+                        entries, then the flashlight's cookie and the game's
+                        distance attenuation (the cells' falloff)
   the lane's row of the uniforms: x the suns, y the changing lights' slots in
   use (the highest plus 1), z the still lights, w 1 where the cookie is there
+  (and the falloff: both are the dynamic lights' cells')
 Both images are kept between frames; each frame uploads the lights' rows in
 use and the grid's entries that changed.
 
@@ -88,6 +90,7 @@ _Static_assert(sizeof(struct xgpu_vulkan_lt2_light) == 4 * 4 * sizeof(float), "a
 _Static_assert(LT2_SHAPE_POINT == LT2_LIGHT_POINT && LT2_SHAPE_SPOT == LT2_LIGHT_SPOT &&
 	LT2_SHAPE_PANEL == LT2_LIGHT_PANEL && LT2_SHAPE_SUN == LT2_LIGHT_SUN, "the shapes");
 _Static_assert(LT2_COOKIE_SIZE == XGPU_DYNAMIC_LIGHTS_FLASHLIGHT_COOKIE_SIZE, "the cookie's size");
+_Static_assert(LT2_FALLOFF_VALUES == XGPU_DYNAMIC_LIGHTS_FLASHLIGHT_FALLOFF, "the falloff's values");
 _Static_assert(LT2_LIGHTS_MOST >= XGPU_DYNAMIC_LIGHTS_MAXIMUM, "a slot for every block row");
 _Static_assert(XGPU_LT_GRID_WIDTH == 160 && XGPU_LT_GRID_HEIGHT == 90 && XGPU_LT_GRID_DEPTH == 64,
 	"lt/lt2_lights_air.comp's AIR_*");
@@ -382,6 +385,7 @@ void xgpu_vulkan_lt2_lights_begin(struct xgpu_vulkan_lt2_frame *frame)
 	{
 		input.panels = (const uint32_t *)(const void *)lt2d_texel(frame->cells, XGPU_DYNAMIC_LIGHTS_PANELS);
 		input.cookie = lt2d_texel(frame->cells, XGPU_DYNAMIC_LIGHTS_FLASHLIGHT_COOKIE);
+		input.falloff = (const float *)(const void *)lt2d_texel(frame->cells, XGPU_DYNAMIC_LIGHTS_ATTENUATION);
 	}
 	lt2d.cookie = input.cookie != NULL;
 	memcpy(input.camera, frame->pass->camera[0], sizeof(input.camera));
