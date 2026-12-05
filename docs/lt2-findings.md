@@ -1091,3 +1091,44 @@ The full set (`measure` of all thirteen scenes, master against this branch; the 
 | c10_swamp | +1.46 | +1.46 | +0.72 | +0.72 | 0.88 | 0.88 | x2.46 | x2.46 |
 | c10_facility | +0.68 | +0.68 | +0.26 | +0.25 | 0.38 | 0.37 | x1.26 | x1.26 |
 | d40_dark | +0.14 | +0.12 | -0.67 | -0.72 | 1.04 | 1.11 | x1.06 | x0.99 |
+
+## The water's refraction (lane H, 2026-12-04)
+
+b30's beach showed hard-edged black blotches in the wave troughs, black speckles toward the horizon (behind the
+objects of b30_obj_warthog too), and its surf drawn near the horizon. Both were the refraction pass that lt2 draws
+before the water's own passes (`rasterizer_xbox_water.c`'s `rasterizer_water_refraction`, its shader
+`xgpu_spirv.c`'s `water_refraction`); classic draws none.
+
+- **The blotches.** It took the eye to be under the water where the ripple's normal faced away from it
+  (`dot(n, v) > 0`), and refracted the eye's ray from water into air there: past the critical angle at those slopes,
+  total internal reflection, no light, black. A ripple turned away from the eye is a wave's far slope, and near the
+  horizon most of them. The side is now the surface's (the plane of the screen's derivatives, turned to the ripples'
+  side); from above the water `refract` never has total internal reflection.
+- **The surf near the horizon.** The bent ray went as far as the straight ray went to the surface behind it. At a
+  grazing view over a shallow floor the straight ray runs a long way under the surface and the bent one dives, so its
+  end lay far under the floor and the screen was read many pixels nearer the eye. It now goes as deep under the
+  water's plane as the straight ray's surface lies (never farther than the straight ray).
+
+The water's own passes are not the rest: on b30 its base map's multiply is 1 (a run with the refraction white gave
+exactly 1 plus the run with it black), and its reflection adds 0.02 to 0.08 of the framebuffer near the shore.
+
+Measured with `lt2_classic_drift.py measure` replays (bake cache 297b6c24c70246a3), master c5cad51a6 against the fix,
+the raw light at exposure 1 against classic (stops: luminance of the region's mean; black: the 0.5th percentile's
+luminance, linear, classic / lt2):
+
+| b30_beach region (1280x720) | before | after | black before | after |
+|---|---|---|---|---|
+| near water, 950-1280 x 600-720 | -0.96 | -0.73 | 0.095 / 0.0003 | 0.095 / 0.046 |
+| mid water, 900-1280 x 420-540 | -0.68 | -0.64 | 0.058 / 0.0012 | 0.058 / 0.019 |
+| far water, 700-1280 x 300-360 | +0.58 | -0.16 | 0.215 / 0.193 | 0.215 / 0.118 |
+| the dark band, 700-1000 x 470-560 | -1.66 | -1.32 | 0.049 / 0.0002 | 0.049 / 0.013 |
+| sand, 100-500 x 500-700 | -0.04 | -0.04 | | |
+
+The scene's table: black level 31/1 -> 31/35, bake rms 1.05 -> 0.58, contrast +0.19 -> -0.13. The quick set and
+b30's object scenes are unchanged (no water but b30's).
+
+What is left: the near water is still 0.6 to 0.7 stops under classic and less blue-green, and that is what is under
+the water, not the water. With the fog's volume unlit (`HALO_LT2_VOLUME_LIT=0`) the near water is -0.45 stops and the
+band -0.78, so about half of it is the lit fog's light under the surface (lane V: e0 there against e0_sky). With the
+refraction read straight (classic's geometry), the near water is -0.57 and the band -0.93: the bend shows other floor
+than classic does. The rest (about 0.3 to 0.5 stops) is the floor's own light or the fog's linear blend, not traced.
