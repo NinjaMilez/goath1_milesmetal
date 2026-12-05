@@ -1314,7 +1314,21 @@ static void stream_lt_prepare(void)
 
 	xgpu_vulkan_lt_prepare();
 	if (color && color->image && !(stream.samples > 1 && color->multisampled))
+	{
+		/* (and into each other colour a window's view is drawn into, which
+		the preparation's draws may not go to: the compose must draw in
+		every frame of play, so one not made was made then and there, on
+		the render thread, a large shader whose compile stopped the game
+		for seconds) */
+		static const uint8_t windows[] = { XGPU_VULKAN_FORMAT_BGRA8, XGPU_VULKAN_FORMAT_RGBA8,
+			XGPU_VULKAN_FORMAT_RGB10A2, XGPU_VULKAN_FORMAT_RGBA16F };
+		size_t index;
+
+		for (index = 0; index < sizeof(windows); index++)
+			if (windows[index] != color->format)
+				xgpu_vulkan_lt_compose_prepare(windows[index]);
 		xgpu_vulkan_lt_compose_prepare(color->format);
+	}
 }
 
 static void stream_set_targets(void *context, const struct xgpu_stream_set_targets *record)
@@ -5736,7 +5750,9 @@ static void stream_dynamic_lights_halos(void *context, const struct xgpu_stream_
 		return;
 	}
 	memset(&draw, 0, sizeof(draw));
-	draw.pipeline = xgpu_vulkan_pipeline(&pipeline);
+	/* (one the map's preparation missed: made on the compilers, this pass
+	left out until it is, never made on the render thread in play) */
+	draw.pipeline = stream.prepared ? xgpu_vulkan_pipeline_ready(&pipeline) : xgpu_vulkan_pipeline(&pipeline);
 	if (stream.prepared && xgpu_vulkan_pipeline_count() != before)
 	{
 		stream.pipeline_misses++;
@@ -6098,7 +6114,9 @@ static void stream_rt_shadows(void *context, const struct xgpu_stream_rt_shadows
 		return;
 	before = xgpu_vulkan_pipeline_count();
 	memset(&draw, 0, sizeof(draw));
-	draw.pipeline = xgpu_vulkan_pipeline(&pipeline);
+	/* (one the map's preparation missed: made on the compilers, this pass
+	left out until it is, never made on the render thread in play) */
+	draw.pipeline = stream.prepared ? xgpu_vulkan_pipeline_ready(&pipeline) : xgpu_vulkan_pipeline(&pipeline);
 	if (stream.prepared && xgpu_vulkan_pipeline_count() != before)
 	{
 		stream.pipeline_misses++;
@@ -6292,7 +6310,9 @@ static void stream_contact_shadows(void *context, const struct xgpu_stream_rt_sh
 	contact_shadows.light_target = 0;
 	before = xgpu_vulkan_pipeline_count();
 	memset(&draw, 0, sizeof(draw));
-	draw.pipeline = xgpu_vulkan_pipeline(&pipeline);
+	/* (one the map's preparation missed: made on the compilers, this pass
+	left out until it is, never made on the render thread in play) */
+	draw.pipeline = stream.prepared ? xgpu_vulkan_pipeline_ready(&pipeline) : xgpu_vulkan_pipeline(&pipeline);
 	if (stream.prepared && xgpu_vulkan_pipeline_count() != before)
 	{
 		stream.pipeline_misses++;
@@ -8725,6 +8745,7 @@ static uint32_t stream_prepared(void *context)
 		(unsigned long long)xgpu_vulkan_pipeline_count());
 	stream.preparing = 0;
 	stream.prepared = 1;
+	xgpu_vulkan_pipelines_in_play(1);
 	xgpu_vulkan_pipeline_watch(stream_pipeline_watched);
 	prepass.twins = 0;
 	motion.preparing = 0;
