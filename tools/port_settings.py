@@ -10798,9 +10798,8 @@ def _model_goat() -> list:
             inner += _model_element("section", [("key", f"section_{index}"), ("title", title),
                                                 ("page", "true" if title in GOAT_SECTION_PAGES else None),
                                                 ("inside", "true" if page else None)])
-            inner += [f"\t\t<row{attributes([('key', key), ('kind', 'ref'), ('open', screen),
-                                                ('label', label),
-                                                ('help', goat_help(folders[screen], key))])}/>"
+            inner += ["\t\t<row" + attributes([('key', key), ('kind', 'ref'), ('open', screen), ('label', label),
+                                                 ('help', goat_help(folders[screen], key))]) + "/>"
                       for screen, key, label in rows]
             if title in binds:
                 key, label, (folder, screen) = binds[title]
