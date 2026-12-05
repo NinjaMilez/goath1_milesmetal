@@ -117,6 +117,13 @@ bool lt2_vis_corners(Lt2Vis v, out uvec3 index, out uint attributes, out uint po
     return true;
 }
 
+// a corner's place in the instance's space (index and positions: lt2_vis_corners')
+vec3 lt2_vis_position(Lt2Vis v, uint positions, uint index)
+{
+    uint where = positions + index * 3u;
+    return uintBitsToFloat(uvec3(table.words[where], table.words[where + 1u], table.words[where + 2u]));
+}
+
 // the instance's object-to-world transform this frame (the scene copy's, row-major 3x4)
 mat4x3 lt2_vis_to_world(uint instance)
 {
@@ -142,9 +149,7 @@ bool lt2_vis_world(Lt2Vis v, out vec3 p, out vec3 n)
     vec3 local = vec3(0.0), normal = vec3(0.0);
     for (int corner = 0; corner < 3; corner++)
     {
-        uint where = positions + index[corner] * 3u;
-        local += v.bary[corner] * uintBitsToFloat(uvec3(table.words[where], table.words[where + 1u],
-            table.words[where + 2u]));
+        local += v.bary[corner] * lt2_vis_position(v, positions, index[corner]);
         normal += v.bary[corner] * lt2_unfold(unpackSnorm2x16(table.words[attributes + index[corner] * 6u + 2u]));
     }
     p = to_world * vec4(local, 1.0);

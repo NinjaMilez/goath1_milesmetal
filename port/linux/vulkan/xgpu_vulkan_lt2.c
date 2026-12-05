@@ -164,7 +164,7 @@ int xgpu_vulkan_lt2_on(void)
 	{
 		const char *view = getenv("HALO_LT2_VIEW");
 		static const char *const views[] = { "none", "vis", "still", "direct", "movers", "reflect", "lights", "volume",
-			"upsample" };
+			"upsample", "pose" };
 		int k;
 
 		lt2.on = on;

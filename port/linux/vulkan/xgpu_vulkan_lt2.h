@@ -80,8 +80,12 @@ enum
 	LT2_VIEW_REFLECT,  /* reflect's rgb */
 	LT2_VIEW_LIGHTS,   /* the count of the tile's changing lights, as a heat map (lane F draws it into direct) */
 	LT2_VIEW_VOLUME,   /* the lit air: the fog's in-scattered light at the pixel, its coverage (1 - transmittance) added as grey */
-	LT2_VIEW_UPSAMPLE  /* the light as drawn, each output pixel tinted by how the readers' upsample found its light
+	LT2_VIEW_UPSAMPLE, /* the light as drawn, each output pixel tinted by how the readers' upsample found its light
 	                      (lt/lt2_light_read.glsl's LT2_READ_CLASS_*); not in cycle's turn */
+	LT2_VIEW_POSE      /* whether the traced objects are the drawn ones: at an object's pixel, the drawn point's
+	                      distance from the vis's triangle as the lanes read it (r) and from the traced scene's own
+	                      surface (g), and the normals' angle (b) or no vis triangle (b 2): lt/lt2_final.comp's
+	                      lt2_final_pose; not in cycle's turn */
 };
 int xgpu_vulkan_lt2_view(void);
 /* whether the HALO_LT2_* settings may have changed since *seen: 1 at the
