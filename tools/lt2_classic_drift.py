@@ -1080,6 +1080,10 @@ def measure_replay(args):
             check["game"] = picture_match(game_png, lt2_png)
             whole = planned.get("game_bakes_whole")
             check["game"]["game_bake_whole"] = whole[j] if whole else None
+            if not check["game"]["game_bake_whole"]:
+                say(f"lt2_classic_drift: {name}: the game's bake was not whole at its shot (the recording run baked "
+                    "it as it played): its own picture is no reference for the replay's; record the level again now "
+                    "that the measure has baked it")
         result = scene_numbers(name, classic_png, lt2_png, found, out, check, local / level / f"ui_{j}.png")
         if not args.keep_halves:
             for path in found.values():
