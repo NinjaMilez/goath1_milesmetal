@@ -583,9 +583,14 @@ whether an lt2 frame was drawn in this submission; and a glass draw's layer
 (RGBA32_UINT, xgpu_spirv.c's glass layer words, the window's size) traced over
 rectangle (the window's corners) with that frame's slots and uniforms into the
 lane's own light (RGBA16F, the layer's size: rgb the radiance, a 1 where the
-ray met the scene or a sky not black), returned; NULL where it cannot be */
+ray met the scene or a sky not black), returned; NULL where it cannot be.
+anchored (a glass's or a model's blended pass's, whose cube map is classic's
+reflection: not a mirror's): its ratio to classic's cube texel at each pixel
+instead (rgb, a 2: lt/lt2_reflect_glass_anchor.comp), which the draw
+multiplies its cube texel by (xgpu_spirv.c's lt_reflection_texel) */
 int xgpu_vulkan_lt2_reflect_glass_ready(void);
-struct xgpu_vulkan_image *xgpu_vulkan_lt2_reflect_glass(struct xgpu_vulkan_image *layer, const int32_t rectangle[4]);
+struct xgpu_vulkan_image *xgpu_vulkan_lt2_reflect_glass(struct xgpu_vulkan_image *layer, const int32_t rectangle[4],
+	int anchored);
 /* water: the same layer, one reflection ray a block of the lighting's pixel's
 side, the block's ripples' spread as the lobe, no reflection scale (its cube
 map is the game's sky as it is) */
