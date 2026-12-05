@@ -8213,10 +8213,15 @@ static BOOL prepare_draw(BOOL immediate, unsigned long primitive)
 	memset(&facts, 0, sizeof(facts));
 	facts.blend = pipeline_key.blend;
 	/* (the ray-traced lighting's light grid: a transparent of the 3D view
-	that reflects light, xgpu_draw_lt_grid; the manifest's derive alike) */
-	facts.lt_grid = lt_lights_pass_on() && xgpu_draw_lt_grid(pipeline_key.blend, pipeline_key.blend_source,
+	that reflects light, xgpu_draw_lt_grid; the manifest's derive alike. Its
+	answer as it is, not as a truth value: XGPU_LT_GRID_LIT, a draw the game
+	left unlit for the grid (a detail object, a lit particle), taken as 1
+	was derived as a transparent's grid light, which its program has no
+	light input for, and drawn unlit: grass as bright in shadow as in the
+	sun) */
+	facts.lt_grid = lt_lights_pass_on() ? xgpu_draw_lt_grid(pipeline_key.blend, pipeline_key.blend_source,
 		pipeline_key.blend_destination, pipeline_key.blend_operation, inputs.hdr_category, inputs.hdr_view,
-		inputs.hdr_kind);
+		inputs.hdr_kind) : 0;
 	facts.color = target_has_color;
 	facts.immediate = immediate != 0;
 	facts.packed_attributes = (uint32_t)pipeline_key.packed_attributes;
