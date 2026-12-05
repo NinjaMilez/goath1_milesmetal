@@ -917,10 +917,19 @@ static VkDescriptorSet lt2_set(struct xgpu_vulkan_lt2_frame *frame)
 		if (lt2.kept[k].key == key && lt2.kept[k].set)
 		{
 			/* (a set written for a structure let go of since, whose handle
-			another has now (the key holds handles): said) */
-			if (memcmp(lt2.kept[k].addresses, addresses, sizeof(addresses)) && lt2.stale_sets++ < 8)
-				host_logf(HOST_LOG_WARN, "vulkan: lt2: a kept set names a structure let go of, its handle another's "
-					"now (#1765): %u so far", lt2.stale_sets);
+			another has now: the key holds handles, and a scene's top level
+			made again (rt_scene_room) may come back with one let go of. Its
+			descriptor holds the old structure's address, which its walk read
+			freed: #1765's page fault. Forgotten, freed once the GPU is done
+			with it, and one written for the structure now) */
+			if (memcmp(lt2.kept[k].addresses, addresses, sizeof(addresses)))
+			{
+				if (lt2.stale_sets++ < 8)
+					host_logf(HOST_LOG_INFO, "vulkan: lt2: a kept set named a structure let go of, its handle "
+						"another's now: written again (%u so far)", lt2.stale_sets);
+				lt2.kept[k].key = 0;
+				break;
+			}
 			lt2.kept[k].used = xgpu_vulkan_serial();
 			return lt2.kept[k].set;
 		}

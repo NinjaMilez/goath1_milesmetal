@@ -221,8 +221,9 @@ _Static_assert(XGPU_VULKAN_RT_FOG_SCREEN_SLOT == XGPU_WORLD_RT_TEXTURES, "the fo
 #define RT_LOGGED_TRIANGLES 2048u
 /* an acceleration structure's offset in its buffer (the specification's) */
 #define RT_STRUCTURE_ALIGNMENT 256u
-/* the structures let go of kept for rt_released_check at most */
-#define RT_RELEASED 1024u
+/* the submissions a structure the current scene may name is kept past its
+own at most (rt_garbage_collect) */
+#define RT_NAMED_HELD 64u
 
 /* ---------- structures */
 
@@ -377,6 +378,10 @@ struct rt_garbage
 	struct rt_buffer buffer;
 	VkAccelerationStructureKHR structure;
 	VkMicromapEXT micromap;
+	/* (a mesh's or skinned object's structure: the scene current as it was
+	let go of (its index plus one, 0 none) and its generation then) */
+	uint32_t scene;
+	uint64_t generation;
 };
 
 /* ---------- globals */
@@ -674,14 +679,10 @@ static struct
 	uint64_t instances_serial, instances_seen, meshes_seen, colours_version;
 	struct rt_garbage *garbage;
 	uint32_t garbage_count, garbage_capacity;
-	/* (the meshes' and skinned objects' structures let go of since the
-	current scene was built, their addresses and submissions: a scene handed
-	out in a later submission that still names one is said, rt_released_check;
-	whether more came than are kept, and the submission last checked) */
-	struct { VkDeviceAddress address; uint64_t serial; } released[RT_RELEASED];
-	uint32_t released_count, released_said;
-	int released_more;
-	uint64_t released_checked;
+	/* (the current scene's changes counted: a mesh's or skinned object's
+	structure let go of is kept while the scene current then is, which may
+	name it, rt_garbage_add_named) */
+	uint64_t scene_generation;
 	/* (#1765's stress, debug only: HALO_RT_STRICT_MEMORY=1 gives every
 	buffer memory of its own, never a block's range, so a buffer let go of is
 	unmapped at once and any later read of it faults; HALO_RT_SCENE_REMAKE=N
@@ -1030,7 +1031,21 @@ static void rt_garbage_collect(void)
 	{
 		struct rt_garbage *item = &rt.garbage[index];
 
-		if (item->serial > done)
+		/* (a structure the scene current as it was let go of may name: kept
+		while that scene is still the current one, which the passes read
+		until the next build, and then until the GPU is past its last
+		reader (#1765). A scene not built again for RT_NAMED_HELD
+		submissions (no pass that traces drawn) is no longer handed out, the
+		empty one in its place until the next build, so nothing is held for
+		long) */
+		if (item->scene && item->generation == rt.scene_generation && done >= item->serial + RT_NAMED_HELD)
+		{
+			rt.current = -1;
+			rt.scene_generation++;
+			rt.given_new = 1;
+		}
+		if (item->serial > done || (item->scene && (item->generation == rt.scene_generation ||
+			rt.scenes[item->scene - 1].used > done)))
 		{
 			index++;
 			continue;
@@ -1078,52 +1093,21 @@ static void rt_garbage_add(const struct rt_buffer *buffer, VkAccelerationStructu
 	item->structure = structure;
 }
 
-/* a mesh's or skinned object's structure let go of (its address), for
-rt_released_check */
-static void rt_released_note(VkDeviceAddress address)
+/* a mesh's or skinned object's structure let go of: as rt_garbage_add, and
+kept past its submission while the current scene, which may name it, is
+current (the scene is built again only at the next xgpu_vulkan_rt_build,
+and is handed out until then, in later submissions too), then until the
+GPU is past that scene's last reader. Let go of by the serial alone, a
+structure the current scene names was read freed: a page fault (#1765) */
+static void rt_garbage_add_named(const struct rt_buffer *buffer, VkAccelerationStructureKHR structure)
 {
-	if (!address)
-		return;
-	if (rt.released_count == RT_RELEASED)
-	{
-		rt.released_more = 1;
-		return;
-	}
-	rt.released[rt.released_count].address = address;
-	rt.released[rt.released_count].serial = xgpu_vulkan_serial();
-	rt.released_count++;
-}
+	uint32_t at = rt.garbage_count;
 
-/* (the current scene handed out, in a submission after one that let go of
-a structure it names: a read of freed memory once the GPU is past that
-submission (#1765). Looked at once a submission, only while structures let
-go of since its build are noted; said, with how many it names) */
-static void rt_released_check(void)
-{
-	uint64_t serial = xgpu_vulkan_serial();
-	uint32_t index, each, named = 0;
-
-	if (!rt.released_count || rt.current < 0 || rt.released_checked == serial)
-		return;
-	rt.released_checked = serial;
-	for (each = 0; each < rt.released_count; each++)
+	rt_garbage_add(buffer, structure);
+	if (rt.garbage_count == at + 1 && rt.current >= 0)
 	{
-		if (rt.released[each].serial >= serial)
-			continue;
-		for (index = 0; index < rt.instances_last_count; index++)
-		{
-			if (rt.instances_last[index].accelerationStructureReference == rt.released[each].address)
-			{
-				named++;
-				break;
-			}
-		}
-	}
-	if (named && rt.released_said < 8)
-	{
-		rt.released_said++;
-		host_logf(HOST_LOG_WARN, "vulkan: the ray-traced scene handed out names %u structures let go of in an earlier "
-			"submission (#1765)", named);
+		rt.garbage[at].scene = (uint32_t)rt.current + 1u;
+		rt.garbage[at].generation = rt.scene_generation;
 	}
 }
 
@@ -1187,10 +1171,7 @@ static void rt_meshes_release(void)
 		if (!mesh)
 			continue;
 		if (mesh->structure)
-		{
-			rt_garbage_add(mesh->own.buffer ? &mesh->own : NULL, mesh->structure);
-			rt_released_note(mesh->address);
-		}
+			rt_garbage_add_named(mesh->own.buffer ? &mesh->own : NULL, mesh->structure);
 		if (mesh->corners.buffer)
 			rt_garbage_add(&mesh->corners, VK_NULL_HANDLE);
 		rt_omm_free(mesh);
@@ -1288,8 +1269,7 @@ void xgpu_vulkan_rt_mesh_release(uint32_t id)
 	mesh = rt.meshes[id];
 	if (mesh->structure)
 	{
-		rt_garbage_add(mesh->own.buffer ? &mesh->own : NULL, mesh->structure);
-		rt_released_note(mesh->address);
+		rt_garbage_add_named(mesh->own.buffer ? &mesh->own : NULL, mesh->structure);
 		rt_live_bytes(0, mesh->bytes);
 		/* (the scene built again: the instances may still name it) */
 		rt.given_new = 1;
@@ -4486,10 +4466,7 @@ static void rt_skinned_release(uint32_t index)
 	rt.instances_serial++;
 
 	if (object->structure)
-	{
-		rt_garbage_add(&object->own, object->structure);
-		rt_released_note(object->address);
-	}
+		rt_garbage_add_named(&object->own, object->structure);
 	else if (object->own.buffer)
 		rt_garbage_add(&object->own, VK_NULL_HANDLE);
 	rt_live_bytes(0, object->bytes);
@@ -5247,8 +5224,7 @@ static void rt_meshes_compact(VkCommandBuffer commands)
 		copy.dst = compact;
 		copy.mode = VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR;
 		rt.copy(commands, &copy);
-		rt_garbage_add(&mesh->own, mesh->structure);
-		rt_released_note(mesh->address);
+		rt_garbage_add_named(&mesh->own, mesh->structure);
 		mesh->own = buffer;
 		mesh->structure = compact;
 		memset(&address, 0, sizeof(address));
@@ -7310,9 +7286,7 @@ static int rt_scene_make(VkCommandBuffer commands, uint64_t serial, uint32_t cou
 	}
 	rt.refit_scene = rt.current + 1;
 	rt.instances_at = RT_HIT_INSTANCES + (uint32_t)rt.current * RT_INSTANCE_WORDS;
-	/* (the structures let go of before this build: none of them in it) */
-	rt.released_count = 0;
-	rt.released_more = 0;
+	rt.scene_generation++;
 	return 1;
 }
 
@@ -7472,6 +7446,7 @@ int xgpu_vulkan_rt_build(void)
 	xgpu_vulkan_work_timed(commands, NULL, 1);
 	rt.given_new = 0;
 	rt.current = -1;
+	rt.scene_generation++;
 	xgpu_vulkan_world_ao_touch();
 	if (!rt.given_count)
 	{
@@ -7564,7 +7539,6 @@ VkAccelerationStructureKHR xgpu_vulkan_rt_scene(void)
 	scene = rt.current >= 0 ? &rt.scenes[rt.current] : &rt.empty;
 	if (scene == &rt.empty && !rt_empty_scene())
 		return VK_NULL_HANDLE;
-	rt_released_check();
 	scene->used = xgpu_vulkan_serial();
 	return scene->structure;
 }
