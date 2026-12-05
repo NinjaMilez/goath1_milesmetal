@@ -4177,6 +4177,20 @@ real_matrix4x3 *ragdolls_drawn_pose(
 	return ragdoll->pose;
 }
 
+boolean ragdolls_body_center(
+	long object_index,
+	real_point3d *center)
+{
+	struct ragdoll const *ragdoll = ragdoll_of_object(object_index);
+	struct object_datum const *object;
+
+	if (!ragdoll || ragdoll->node_count < 1 || !(object = object_try_and_get(object_index)))
+		return FALSE;
+	matrix4x3_transform_point(&ragdoll->pose[0],
+		&object_definition_get(object->definition_index)->object.bounding_offset, center);
+	return TRUE;
+}
+
 boolean ragdolls_frame_begin(
 	void)
 {
