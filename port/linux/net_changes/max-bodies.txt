@@ -1,3 +1,0 @@
-a multiplayer host collects the dead bodies past game.max_bodies (12), the
-oldest no person sees first (garbage_bodies.c); its game state differs from an
-older host's
