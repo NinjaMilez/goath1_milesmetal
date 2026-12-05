@@ -56,6 +56,7 @@ host tells its OpenH1 clients which players are OpenCE's
 #include "demo.h"
 #include "network_hijack.h"
 #include "mcc_campaign.h"
+#include "garbage_bodies.h"
 
 #include <stdlib.h>
 
@@ -167,6 +168,9 @@ static struct
 	/* ... and whether its players swap weapons with their allies
 	(game.ally_weapon_swap) */
 	boolean local_ally_weapon_swap;
+	/* ... and the dead bodies a multiplayer game of it keeps
+	(game.max_bodies: garbage_bodies.c) */
+	long local_max_bodies;
 	/* the rules a matchmaking playlist asks of the next server made
 	(network_standard_set_hosting_rules): an OpenH1 game at this rate (0:
 	the settings' kind and rate), and its players' views as with
@@ -608,6 +612,7 @@ void network_standard_new_game(
 	network_standard_globals.local_vehicle_hijack = config_boolean("game.vehicle_hijack") != 0;
 	network_standard_globals.vehicle_hijack_heard = NONE;
 	network_standard_globals.local_ally_weapon_swap = config_boolean("game.ally_weapon_swap") != 0;
+	network_standard_globals.local_max_bodies = garbage_bodies_setting();
 	csmemset(network_standard_globals.opence_players, 0, sizeof(network_standard_globals.opence_players));
 	network_standard_globals.opence_players_time = NONE;
 	csmemset(network_standard_globals.opence_players_heard, 0, sizeof(network_standard_globals.opence_players_heard));
@@ -935,6 +940,18 @@ boolean network_standard_ally_weapon_swap(
 	default:
 		return network_standard_globals.local_ally_weapon_swap;
 	}
+}
+
+long network_standard_max_bodies(
+	void)
+{
+	long bodies;
+
+	/* (a demo's playback: its recording's) */
+	if (demo_playback_max_bodies(&bodies))
+		return bodies;
+	/* (a client collects none: the host's word deletes its objects) */
+	return game_connection() == _game_connection_network_client ? 0 : network_standard_globals.local_max_bodies;
 }
 
 boolean network_standard_vehicle_hijack(

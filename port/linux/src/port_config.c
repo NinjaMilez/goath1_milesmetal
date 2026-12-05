@@ -1939,6 +1939,13 @@ static const struct config_setting config_settings[] =
 		"this computer's reads it as its map begins; in a co-op game the host's\n"
 		"decides, read in the lobby; a Legacy game never swaps (OpenCE's way).\n"
 		"false turns it off." },
+	{ "game.max_bodies", _config_integer, "12", "HALO_MAX_BODIES", _environment_value, _platform_all,
+		"The most dead bodies a multiplayer game keeps on the ground: past it,\n"
+		"the oldest that no person sees goes (a bot's view does not count, nor\n"
+		"does anyone see one go). 12, the ragdolls' budget, so every body is drawn\n"
+		"as it fell. 0: the game's own garbage collection (50 per 16 players).\n"
+		"The campaign keeps the game's own. Hosting: the host's decides, read as\n"
+		"the map begins." },
 	{ "game.royale", _config_boolean, "false", "HALO_ROYALE", _environment_value, _platform_all,
 		"Experimental and unfinished, for testing: an extra game type in the\n"
 		"menus. Leave it false." },
