@@ -1289,7 +1289,7 @@ PAGES = {
              "by).|Off keeps their pitch.", None),
             ("AUDIO BUFFER", "audio.buffer_frames", AUDIO_BUFFERS,
              "How much sound the device takes at a time. Smaller is heard sooner; larger rides out stalls that "
-             "would cut the sound out.|Auto starts small and grows each time the sound runs dry.", "desktop"),
+             "would cut the sound out. From the next start.|Auto starts small and grows each time the sound runs dry.", "desktop"),
             # (audio.menu_sounds: source/interface/ui_widget.c's ui_play_audio_feedback_sound; the VOLUME
             # page has no room left)
             ("MENU SOUNDS", "audio.menu_sounds", ON_OFF,
@@ -1571,7 +1571,7 @@ PAGES = {
             # SETTINGS_ROW_WHEN)
             ("CUSTOM EDITION MAPS", "game.custom_edition", ON_OFF,
              "Loads Halo Custom Edition maps from the custom_maps folder, checked as the game's own are. The map "
-             "lists show them as Custom Singleplayer and Custom Multiplayer.|Off refuses them.", None),
+             "lists show them as Custom Singleplayer and Custom Multiplayer. From the next start.|Off refuses them.", None),
             # (the caches cleared at the next start: their size its value,
             # menu_functions.c's clear_caches_show; port/linux/src/game_caches.c)
             ("CLEAR CACHES", None, None,
@@ -3314,8 +3314,8 @@ SETTINGS_NOT_IN_VR = {"menu_cursor", "gamma"}
 # one has restart="true", and GOAT Settings shows RESTART by a change waiting
 # to it (goat_settings.inc). By setting, as one key may be two settings'.
 # (The headset's screens are not model rows: their labels say RESTART.)
-SETTINGS_RESTART = {"audio.speaker_render", "audio.crossover_hz", "audio.channels", "display.gpu",
-                    "input.playstation_kernel_driver", "vr.enabled", "vr.height", "vr.resolution_scale",
+SETTINGS_RESTART = {"audio.speaker_render", "audio.crossover_hz", "audio.channels", "audio.buffer_frames",
+                    "display.gpu", "game.custom_edition", "input.playstation_kernel_driver", "vr.enabled", "vr.height", "vr.resolution_scale",
                     "vr.refresh_rate", "vr.foveation", "vr.foveation_inset"}
 
 

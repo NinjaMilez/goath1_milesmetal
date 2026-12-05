@@ -369,7 +369,7 @@
 		<string text="The letters of the on-screen keyboard that names and chat are typed with. Auto follows your system's language.|Where a text can't take a letter with a mark (the chat), it types the plain letter."/>
 		<string text=""/>
 		<string text="Instant Loading keeps every map unpacked, about 3.0 GB, so loads never wait. Disk Space Saver keeps at most 730 MB, saving 2.3 GB or more, little on most drives. A map it has not kept loads a second or more slower.|Switching back unpacks them in the background."/>
-		<string text="Loads Halo Custom Edition maps from the custom_maps folder, checked as the game's own are. The map lists show them as Custom Singleplayer and Custom Multiplayer.|Off refuses them."/>
+		<string text="Loads Halo Custom Edition maps from the custom_maps folder, checked as the game's own are. The map lists show them as Custom Singleplayer and Custom Multiplayer. From the next start.|Off refuses them."/>
 		<string text="Deletes what the game keeps only to start and load faster: the unpacked maps, their prepared draws, the menus' pictures, the ambient occlusion's volumes and the GPU's pipelines, made again as you play.|Select it twice: the first asks, the second clears."/>
 		<string text=""/>
 		<string text="Saves a report (the log, your settings and GPU, the frame rate and a screenshot) and opens a GitHub issue filled in with it: say what happened, drag in the report's file, submit. F8 does the same in a game, its screenshot that moment."/>
