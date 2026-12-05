@@ -9027,8 +9027,6 @@ boolean ui_widget_port_pointer_place(
 	return ui_widget_port_pointer_active;
 }
 
-/* the latest click on an item, once, if it was at most a quarter of a
-second ago (the press it made is being handled) */
 /* port: whether the middle button was pressed this frame, taken once (a
 table's autoscroll, menu_screen_tall.inc) */
 boolean ui_widget_port_take_middle(void)
@@ -9039,6 +9037,9 @@ boolean ui_widget_port_take_middle(void)
 	ui_widget_port_middle_taken = TRUE;
 	return TRUE;
 }
+
+/* the latest click on an item, once, if it was at most a quarter of a
+second ago (the press it made is being handled) */
 
 boolean ui_widget_port_take_click(
 	short *x,
@@ -9146,6 +9147,7 @@ static void ui_widgets_process_mouse(
 	keyboard_pointer(&pointer, pointer_active);
 	/* port: (ui_widget_port_pointer) */
 	ui_widget_port_pointer_active = pointer_active;
+	/* port: (the middle button's press, ui_widget_port_take_middle) */
 	if (pointer_active && pointer.middle_clicks)
 	{
 		ui_widget_port_middle_time = widget_globals.current_system_milliseconds;
