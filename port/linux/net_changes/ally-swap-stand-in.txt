@@ -1,5 +1,0 @@
-an ally holds a swap's weapon its animations have none for where it is (a
-marine's plasma pistol, its plasma rifle crouching) with a stand-in's
-(ally_weapon_swap.c); a host's inventory marks the swap's weapons
-(distributed_inventory's swap_given, network_objects.c), which an older
-client's ally never readies
