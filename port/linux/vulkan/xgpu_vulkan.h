@@ -1039,8 +1039,9 @@ VkDescriptorSetLayout xgpu_vulkan_rt_hit_layout(void);
 /* (the backend's own instance mask bit beside xgpu_stream.h's XGPU_WORLD_AO_
 INSTANCE_*, never sent: here, not there, so the recordings' key stands) an
 object instance whose facts class it still (XGPU_WORLD_RT_FACT_STILL:
-scenery that can never move) and that has not been seen to move, with its
-OBJECT bit: lt2's bake's rays take it as the still world (lt/lt2_bake.glsl's
+scenery that can never move) and that has not been seen to move, or a
+placed object's instance (XGPU_WORLD_RT_FACT_PLACED, held: xgpu_vulkan_rt.c's
+rt_held), with its OBJECT bit: lt2's bake's rays take it as the still world (lt/lt2_bake.glsl's
 LT2_BAKE_MASK_STILL), every other ray as the object it is (xgpu_vulkan_rt.c's
 rt_instance_of) */
 #define XGPU_VULKAN_INSTANCE_STILL 64u

@@ -8,8 +8,15 @@ THE STILL WORLD: the structure (the BSP, and the scenery placed as its
 instances: world_rt.c's lightmapped placements, which a level's scenery
 mostly is with the pass on) and the objects classed still
 (XGPU_VULKAN_INSTANCE_STILL: scenery that can never move, by the game's
-world_rt_source_still, not yet seen to move). Their set (the placements
-and those objects, xgpu_vulkan_rt_store_still) is kept with the bake. A
+world_rt_source_still, not yet seen to move), and the objects the level's
+lightmaps were made with that may move (the scenery and devices standing
+at their scenario placements, the game's world_rt_source_placed: a door,
+a tree that sways), counted in the set where they first stood
+(xgpu_vulkan_rt.c's rt_held), so that the
+bake sees the world the lightmaps saw and its ratio to its own low-pass
+(lt2_still.comp's anchor) holds no light the lightmap lacks. Their set
+(the placements and those objects, xgpu_vulkan_rt_store_still) is kept
+with the bake. A
 bake begins at once, with the set as it is; once the set has stayed the
 same a second (the scene's lists filling in as the map loads), what
 differs from the one it began with is baked again in its boxes, and one
