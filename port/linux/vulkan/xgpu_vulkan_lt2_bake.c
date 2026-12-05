@@ -120,7 +120,6 @@ meanwhile; a full bake when there are too many.
 #include "xgpu_vulkan_lt.h"
 #include "xgpu_vulkan_lt_lights.h"
 #include "host.h"
-#include "host_render_stream.h"
 #include "../game/lt_sky_fill.h"
 
 #include <errno.h>
@@ -342,7 +341,7 @@ static struct
 	int holding, hold_scene_waits;
 	uint64_t hold_began, hold_moved;
 	double hold_done;
-	uint64_t hold_dropped, hold_said;
+	uint64_t hold_dropped, hold_said, hold_asked;
 } bake;
 
 static uint32_t lamp_words[LT2_BAKE_LAMP_WORDS];
@@ -1375,7 +1374,7 @@ static void lt2_bake_slice(struct xgpu_vulkan_lt2_frame *frame)
 
 		/* (the loading screen holding for it: its frames unseen, the
 		bake takes the hold's time) */
-		if (bake.holding && host_render_stream_loading_holds())
+		if (xgpu_vulkan_lt2_bake_holding())
 			room = bake.hold_ms;
 		else if (bake.frame_gpu_ms > 0.0)
 		{
@@ -1829,17 +1828,20 @@ int xgpu_vulkan_lt2_bake_settled(void)
 	return bake.state == LT2_BAKE_WHOLE && !bake.list_mode && !bake.loading;
 }
 
-int xgpu_vulkan_lt2_bake_holding(void)
-{
-	return bake.holding && host_render_stream_loading_holds();
-}
-
 static uint64_t lt2_bake_now(void)
 {
 	struct timespec now;
 
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	return (uint64_t)now.tv_sec * 1000000000ull + (uint64_t)now.tv_nsec;
+}
+
+/* (a hold the game still asks after: each picture it draws while it holds
+asks, so one not asked after for a quarter of a second has ended, whatever
+the loading screen; the frames of a hold are never shown) */
+int xgpu_vulkan_lt2_bake_holding(void)
+{
+	return bake.holding && bake.hold_asked && lt2_bake_now() - bake.hold_asked < 250000000ull;
 }
 
 /* the share of the bake under way made (0 to 1; 1 whole, though it may not
@@ -1883,7 +1885,10 @@ uint32_t xgpu_vulkan_lt2_bake_hold(void)
 		return 0u;
 	/* (settled: whole, its file unpacked, the still set compared with its
 	own, and its lights and set steady a while: nothing more to bake) */
-	if (xgpu_vulkan_lt2_bake_settled() && !bake.differ && bake.steady >= LT2_BAKE_STEADY_SECONDS)
+	/* (and its file written: a game that quits then, debug.lt2_bake_maps's,
+	keeps it) */
+	if (xgpu_vulkan_lt2_bake_settled() && !bake.differ && bake.steady >= LT2_BAKE_STEADY_SECONDS &&
+		!bake.save_pending && lt2_bake_writer_free())
 	{
 		if (bake.holding)
 			host_logf(HOST_LOG_INFO, "vulkan: lt2 bake: settled after %.1f s of the loading screen: let go",
@@ -1893,6 +1898,7 @@ uint32_t xgpu_vulkan_lt2_bake_hold(void)
 		return 0u;
 	}
 	now = lt2_bake_now();
+	bake.hold_asked = now;
 	done = lt2_bake_done();
 	if (!bake.holding)
 	{
