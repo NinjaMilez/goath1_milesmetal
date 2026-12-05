@@ -3859,20 +3859,21 @@ static short settings_text_wrap(wchar_t const *text, wchar_t *wrapped, short siz
 	{
 		short word = 0, mark = length;
 
-		/* (a line break in the text: a line of its own begun) */
-		if (*text == '\n')
+		/* (a line break in the text, \n or the game's \r\n as one: a line
+		of its own begun) */
+		if (*text == '\n' || *text == '\r')
 		{
 			wrapped[length++] = '\r';
 			wrapped[length++] = '\n';
 			wrapped[length] = 0;
 			line_start = length;
 			lines++;
-			text++;
+			text += text[0] == '\r' && text[1] == '\n' ? 2 : 1;
 			continue;
 		}
 		while (text[word] == ' ')
 			word++;
-		while (text[word] && text[word] != ' ' && text[word] != '\n')
+		while (text[word] && text[word] != ' ' && text[word] != '\n' && text[word] != '\r')
 			word++;
 		/* (the rest of a word too wide for a line: the next word) */
 		word = settings_word_fit(text, word, font, width);

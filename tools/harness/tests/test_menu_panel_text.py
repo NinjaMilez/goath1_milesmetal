@@ -23,7 +23,9 @@ NEGATIVE_CONTROLS = {
     # a break taken as a character of its word
     "break-in-word": ("text[word] != ' ' && text[word] != '\\n'", "text[word] != ' '", "breaks"),
     # a break's line not counted
-    "break-uncounted": ("\t\t\tlines++;\n\t\t\ttext++;", "\t\t\ttext++;", "breaks"),
+    "break-uncounted": ("\t\t\tlines++;\n\t\t\ttext += ", "\t\t\ttext += ", "breaks"),
+    # the game's \r\n two breaks
+    "crlf-twice": ("text[0] == '\\r' && text[1] == '\\n' ? 2 : 1", "1", "breaks"),
     # a help's '|' left as it is
     "bar-kept": ("if (*text == '|')", "if (0)", "bars"),
     # a binding's '|' a line break too
