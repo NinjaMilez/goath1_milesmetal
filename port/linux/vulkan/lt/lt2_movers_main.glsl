@@ -31,10 +31,12 @@ vec3 lt2_owner_offset_ray(vec3 p, vec3 n)
 // a model's pixel's sun rays' start, on the side of its surface toward d: on the ray-traced scene's own triangle (the
 // vis's: the drawn depth's point is not on it, by the raster's and the BLAS's precision), lifted onto the curved surface
 // its corners' normals make (Hanika's shadow terminator: lt/lt2_direct.glsl's lt2_receiver_smooth, the same rule), then
-// off it by its floating-point error (lt2_owner_offset_ray). False where the vis has no triangle there: p then
-bool lt2_owner_ray_start(ivec2 pixel, vec3 p, vec3 d, out vec3 start)
+// off it by its floating-point error (lt2_owner_offset_ray); and facing, the cosine between d and the triangle's own
+// face on the side the eye sees. False where the vis has no triangle there: p then
+bool lt2_owner_ray_start(ivec2 pixel, vec3 p, vec3 d, out vec3 start, out float facing)
 {
     start = p;
+    facing = 0.0;
     Lt2Vis v = lt2_vis_read(pixel);
     uvec3 index;
     uint attributes, positions, skinned;
@@ -53,6 +55,7 @@ bool lt2_owner_ray_start(ivec2 pixel, vec3 p, vec3 d, out vec3 start)
     if (!(area > 1.0e-12))
         return false;
     vec3 out_ = (dot(face, d) < 0.0 ? -face : face) * inversesqrt(area);
+    facing = dot(face, pass.camera[0].xyz - p) < 0.0 ? -dot(face, d) * inversesqrt(area) : dot(face, d) * inversesqrt(area);
     // (p onto the triangle's plane, its barycentrics clamped to it)
     vec3 on = p - dot(p - c[0], out_) * out_, w = on - c[0];
     float d11 = dot(e1, e1), d12 = dot(e1, e2), d22 = dot(e2, e2), dw1 = dot(w, e1), dw2 = dot(w, e2);
@@ -81,6 +84,9 @@ bool lt2_owner_ray_start(ivec2 pixel, vec3 p, vec3 d, out vec3 start)
 // crowns' boxes, which stand for solid shapes)
 #define LT2_FOLIAGE_OCCLUSION 0
 #define LT2_INPUT_CARDS 0x800u
+// the cosine to the sun of a model's face past which its own body shades it whole (below it, blended toward leaving
+// the body out, down to 0)
+#define LT2_OWN_SHADOW_FADE 0.25
 
 shared uint tile_low[3], tile_high[3];
 shared uint tile_count, tile_directed;
@@ -447,11 +453,14 @@ void main()
 #endif
     // (a model's pixel whose draw gave its material, which classic's v0 lights (lt2_final.comp's classic_still): rgb
     // R, its light over its lighting points' (lt2_movers_shapes.glsl), a as above. Its rays start on the ray-traced
-    // scene's own triangle there (lt2_owner_ray_start). Its own body is left out of them: on b30's beach the drawn
-    // point of a biped or a Warthog lies 0.05 units and more off its instance's triangle under the pixel (the posed
-    // instance is not the pose drawn), and with its own body in, the player and a landed Pelican met their own
-    // instances from their sunlit sides (R 0); so a model does not shade itself here. The weapon in hand: the
-    // player's lighting, 1)
+    // scene's own triangle there (lt2_owner_ray_start), a skinned object's as posed. On the side of the model that
+    // faces the sun its own body is in them (an arm's shadow on its torso), past its own surface about the start
+    // (0.005 + 0.002 x the distance along the ray: the triangle the ray leaves and its neighbours, met again by the
+    // ray's float error). On the side away from it its body is left out: v0's own term turns that side from the sun,
+    // and the body would shade it again from inside. Between them, where the triangle's own face turns from the sun
+    // while its smooth normals still face it (a low model's terminator: whole facets shadowed by their neighbours), the
+    // two are blended over the face's cosine 0 to LT2_OWN_SHADOW_FADE. Where the vis has no triangle the start is off
+    // the drawn point and the body is left out too. The weapon in hand: the player's lighting, 1)
     if (inside && kind != LT2_VIS_KIND_STRUCTURE && kind != LT2_VIS_KIND_NONE &&
         (lt2_fetch_uint(LT2_IMAGE_GUIDES, pixel).z & 0x8000u) != 0u)
     {
@@ -462,10 +471,17 @@ void main()
             vec3 toward = lt2_sun_count() > 0 ? normalize(lt2_sun(0).axis.xyz) : vec3(0.0, 0.0, 1.0);
             float distance = length(p - pass.camera[0].xyz);
             vec3 start;
-            if (!lt2_owner_ray_start(pixel, p, toward, start))
+            float facing;
+            bool on = lt2_owner_ray_start(pixel, p, toward, start, facing);
+            if (!on)
                 start = p + (dot(n, toward) >= 0.0 ? n : -n) * (0.01 + 0.002 * distance);
-            ratio = lt2_owner_light_ratio(lt2_owner_light_measure(p, start - p, LT2_LIGHT_MASK_SUN, owner, 0u, 0.0),
-                there);
+            float own_share = on ? smoothstep(0.0, LT2_OWN_SHADOW_FADE, min(facing, dot(n, toward))) : 0.0;
+            float here = own_share < 1.0 ?
+                lt2_owner_light_measure(p, start - p, LT2_LIGHT_MASK_SUN, owner, 0u, 0.0) : 0.0;
+            if (own_share > 0.0)
+                here = mix(here, lt2_owner_light_measure(p, start - p, LT2_LIGHT_MASK_SUN, 0u, owner,
+                    0.005 + 0.002 * distance), own_share);
+            ratio = lt2_owner_light_ratio(here, there);
         }
         result.rgb = vec3(ratio);
     }
