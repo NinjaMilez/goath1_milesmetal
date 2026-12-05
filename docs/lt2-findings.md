@@ -1132,3 +1132,45 @@ the water, not the water. With the fog's volume unlit (`HALO_LT2_VOLUME_LIT=0`) 
 band -0.78, so about half of it is the lit fog's light under the surface (lane V: e0 there against e0_sky). With the
 refraction read straight (classic's geometry), the near water is -0.57 and the band -0.93: the bend shows other floor
 than classic does. The rest (about 0.3 to 0.5 stops) is the floor's own light or the fog's linear blend, not traced.
+
+### The rocks' bands (2026-12-05)
+
+b30's beach rocks repeated as horizontal bands into the water behind them, scoped and unscoped (F8 reports
+2026-12-03_23.14.24, 23.15.15, 2026-12-04_23.06.32; reproduced at the report's camera, `debug_camera_set
+"-61.311 -22.567 3.166 260.7 -2.9 0"`). The refraction put its bent point by the straight ray's length or depth and
+read the screen there if the surface drawn at that pixel was under the water's plane at all. b30's floor rises
+toward the beach, so the straight ray toward a deep, far point meets the shallows and the rocks much nearer the eye:
+the far water was read from the shallows (the surf streaked through it), and where the point fell on a rock the bend
+was stepped back to 3/4, 1/2 or 1/4 of itself, the rock's outline drawn again at each step. The bent ray is now
+marched against the depth copy (8 doubling steps, 5 halvings) and the screen read where it first goes behind the
+copy's surface; where that surface stands out of the water, or nothing is behind the pixel, the pixel's own texel.
+The quick set and b30_beach are unchanged to 0.01 stops.
+
+That left a pale column over each rock, its outline rising up the water: where the march met the rock the pixel's own
+texel was read, and beside it the bent read, and the two carried different fog. The screen's texels are the compose's,
+each surface seen through the fog along its own pixel's straight ray (T L + S): the pixel's own texel is the far floor
+through a long path under the water, the bent read the floor just under the surface through a short one. Under lane
+V's lit fog those differ (lavender toward the horizon, teal near): experiment builds at the spot took the contrast
+between a column and the water beside it (8-bit sRGB) from 15/7/10 to 2/2/9 without the air's sun, 4/3/3 without its
+probes, 6/4/8 with the sun unshadowed, and with the fog unlit (`HALO_LT2_VOLUME_LIT=0`) the columns vanish: the lit
+air's light varies along a path under the water, which is lane V's design. What was wrong is the refraction showing
+fogs of two paths side by side.
+
+What the bend moves is the floor seen through the fog, T L, not the fog. So the bent read is now taken by the share the
+pixel's own fog lets through, T at its straight surface (Halo's fog read exactly, as `lt/fog.glsl` and the compose
+have it), and the pixel's own texel for the rest. Where that fog hides the floor (deep water) the pixel shows what
+classic's does, and a fallback beside it is the same; in the shallows the floor bends. The column against the water
+beside it: 15/7/10 -> 1/1/1; b30_beach's water within 0.15 stops of master's (its dark band 0.3 lighter), its
+surf where classic draws it.
+
+Tried and dropped, at the spot and on b30_beach:
+- the fog taken out of the texels and put back as the pixel's own (S + T_s / T_b (c - S_b), the light grid's S and T):
+  the columns went, but the grid's transmittance is its cells' middles', which parts in steps at its slices where a
+  ray crosses the fog's plane (the surf in horizontal bands), and with the exact transmittance the surf vanished: the
+  screen over the floor is not all at the floor's depth (the surf is drawn at the surface, before the water);
+- the fallback through the bent path's fog: 15/7/10 -> 10/4/6, the bent reads also hold the floor's light;
+- the march's last point under the water in place of the pixel's own texel: the boxes about the rocks in the shallows
+  fainter, but each column above a rock read the same few texels by its edge, pale streaks.
+
+The debug camera refuses a field of view of 90 degrees or more (`camera_pose.c`): the report's 35 is Halo's own
+scoped field of view (the port widens Halo's 70 to `display.fov`), so the unscoped view is 70, not 100.
