@@ -769,3 +769,74 @@ What is left:
   classic's tint is half perpendicular, lt2's a quarter. Not changed here (it moves every reflecting surface and
   rebakes: the bake kernels include material.glsl); on these Covenant shaders the perpendicular brightness is the
   greater (0.65 against 0.46), so it would brighten lt2's reflection a little.
+
+## The bake sees the world the lightmaps were made with (lane C, 2026-12-04)
+
+The anchor (#1735) takes the still light as the lightmap times the bake over its own low-pass, so the bake has to
+see what the lightmap saw. a50's left pillar's left half was -1.49 stops under classic (master 4ac24dd12, the raw
+light at exposure 1): 84% of the bake's light there was a50's moon, through the antechamber's door, which neither
+the lightmap nor lane F's traced moon has.
+
+**What the lightmaps were made with.**
+
+- The structure and the scenery: Bungie's HEK tutorial ("Radiosity (Lighting)": static models such as `.scenery`
+  objects cast shadows and block light in the radiosity; vehicles and characters cast dynamic shadows), c20
+  (scenery, "because these objects are non-moving, they cast shadows in lightmaps", with their collision model).
+- The doors, as placed (shut): a50's antechamber has a small door (a machine, `levels\a50\devices\small door`) 4
+  world units from the camera, at position 0. Traced against the structure and the still placements alone the moon
+  reaches the pillar's left half (lane F's moon 0.0003 to 0.0097 linear there), the lightmap holds none of it (its
+  texels as orange as the rest), and with the door in the bake's world the pillar comes to classic (below): the
+  door shut out the moon in the lightmap's world too. Vehicles, characters and items are not in it (the HEK
+  tutorial), so the bake leaves them out.
+
+**"0 objects classed still" was a count, not a fault.** `world_rt_source_still` answers as designed. The static
+placements (unnamed scenery and devices with no animations and no body, `world_sdf.c`'s `sdf_scenery_static`)
+are sent as the structure's own instances since #1350 (`world_rt.c`, `world_proxies_source_lightmapped`), so
+they were in the bake all along (b30: 577 scenery placements, the boulders among them; a50: 638 scenery and 132
+light fixtures), and the backend's log counted object instances only. What was left out are the placements that
+are named, animated or have a body: b30's 85 leafy trees (one looping animation each), its doors and holo
+controls; a50's 124 small doors, 32 prison doors, its mustering and shuttle bay doors (a run's every object and
+why, from a debug build's log, not kept).
+
+**The rule** (`world_rt_source_placed`, `XGPU_WORLD_RT_FACT_PLACED`): scenery, a machine, a control or a light
+fixture on no other object, standing at one of the scenario's placements of its definition when first asked,
+whatever its name or animations. The backend keeps such an instance in the still world (the bake's mask bit) as it
+moves, never demoted, and counts it in the still world's set where it first stood (`xgpu_vulkan_rt.c`'s
+`rt_held`), so a door that opens or a tree that sways asks for no bake again. The bake is made as a level starts,
+with its doors as placed, as the lightmaps hold them; lane F's rays see a door open. The movers' shapes are as
+they were: taking the placed objects out of them took their bounce off b30_gate_out's shaded structure (0.11
+stops darker than classic there, with the bake unchanged), so which shapes shade the still light stays lane G's.
+
+| Region (raw light at exposure 1 against classic) | before: stops, hue, chroma, blue's share | after |
+|---|---|---|
+| a50_base_in, left pillar | -0.88, -14, x0.92, +26% | -0.13, -1, x0.96, +1% |
+| its left half | -1.49, -25, x1.07, +78% | -0.15, -1, x0.98, +3% |
+| its right half | -0.11, +2, x0.89, -3% | -0.10, +1, x0.89, -1% |
+| right pillar | -0.12, +0, x0.97, -0% | -0.12, -1, x0.98, +1% |
+| floor | +0.16, +5, x1.02, -9% | +0.16, +4, x1.02, -9% |
+| b30_gate_out, shade (direct under a quarter of the still light) | -0.18, +17, x0.61, -1% | -0.21, -29, x0.35, -4% |
+| b30_gate_out, sunlit | +0.40, +1, x1.42, -2% | +0.40, +1, x1.44, -3% |
+| b30_beach, frame | +0.01, -2, x0.86, -2% | +0.02, -2, x0.86, -2% |
+
+(Region means as in "Classic adds its passes in its gamma"; the blue's share is the channel's part of the mean
+colour's luminance against classic's.) b30_beach does not change: its boulders were in the bake already and no
+tree is in view. The teal cast in shade (checkpoint 2, against a one-bounce reference) does not show against
+classic in these scenes: b30_gate_out's shade is 1 to 4% less blue than classic's, before and after.
+
+The full set (`measure` of all thirteen scenes, master against this branch; the picture's stops, the bake's (the raw light) stops and rms against classic, the chroma). The quick set is b30_gate_out, a50_base_in, c10_facility and a50_lamps_night. The bake's rms is lower or the same in 11 of 13 scenes; d40_dark's is 0.07 higher (1.04 to 1.11, its chroma x1.06 to x0.99), a10_corridor's 0.01; a10_launch_bay's numbers are not lt2's (its lattice is never made in the replay, above).
+
+| Scene | picture before | after | bake before | after | bake rms before | after | chroma before | after |
+|---|---|---|---|---|---|---|---|---|
+| b30_gate_out | -0.62 | -0.63 | +0.22 | +0.19 | 0.53 | 0.52 | x0.99 | x0.98 |
+| b30_gate_in | +1.12 | +1.11 | +0.25 | +0.24 | 0.37 | 0.36 | x1.34 | x1.24 |
+| b30_beach | -0.89 | -0.90 | +0.11 | +0.10 | 1.04 | 1.04 | x0.90 | x0.90 |
+| a50_lift_night | +1.02 | +1.02 | +0.20 | +0.20 | 0.71 | 0.71 | x1.29 | x1.29 |
+| a50_lamps_night | +0.97 | +0.97 | +0.05 | +0.05 | 0.40 | 0.40 | x1.28 | x1.28 |
+| a50_base_in | +0.36 | +0.38 | +0.06 | +0.10 | 0.57 | 0.47 | x1.12 | x1.09 |
+| a50_hangar | +0.63 | +0.61 | +0.17 | +0.14 | 0.53 | 0.49 | x1.14 | x1.13 |
+| a10_cryo | +0.11 | +0.10 | +0.34 | +0.31 | 1.19 | 1.15 | x1.20 | x1.21 |
+| a10_corridor | -0.09 | -0.09 | +0.37 | +0.39 | 0.87 | 0.88 | x0.94 | x0.95 |
+| a10_launch_bay | +1.35 | +1.29 | +0.38 | +0.28 | 1.94 | 1.92 | x0.86 | x0.85 |
+| c10_swamp | +1.46 | +1.46 | +0.72 | +0.72 | 0.88 | 0.88 | x2.46 | x2.46 |
+| c10_facility | +0.68 | +0.68 | +0.26 | +0.25 | 0.38 | 0.37 | x1.26 | x1.26 |
+| d40_dark | +0.14 | +0.12 | -0.67 | -0.72 | 1.04 | 1.11 | x1.06 | x0.99 |
