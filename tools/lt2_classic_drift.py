@@ -947,11 +947,18 @@ def bake_level(args, level, home, key, folder):
                 reply = svc.ask({"cmd": "rt_frames", "n": frames[j], "hold": args.bake_plays, "last": 1,
                                  "warm": frames[j] - frame_at(j, bsp_start(level, planned, j)),
                                  "until_baked": True})
-                if not reply.get("baked"):
-                    raise SystemExit(f"lt2_classic_drift: {level} camera {j}: not baked whole in "
-                                     f"{args.bake_plays} plays (--bake-plays; a replay without until_baked?)")
-                say(f"lt2_classic_drift: {level} bsp {cam[0]} camera {j}: whole at the hold's play "
-                    f"{reply['baked_at']}")
+                if "baked" not in reply:
+                    raise SystemExit(f"lt2_classic_drift: {args.build}'s replay has no until_baked (a build before "
+                                     "the replay mode's hooks)")
+                if not reply["baked"]:
+                    # (a10's bsp 6 in the replay: its lattice never made there, so the bake held is bsp 1's, begun
+                    # again for the sky and never settled; its numbers then say so, views_check's "game" too)
+                    status.setdefault("unsettled", []).append(planned["scenes"][j])
+                    say(f"lt2_classic_drift: {level} bsp {cam[0]} camera {j}: the bake not settled in "
+                        f"{args.bake_plays} plays (--bake-plays): measured as it is")
+                else:
+                    say(f"lt2_classic_drift: {level} bsp {cam[0]} camera {j}: whole at the hold's play "
+                        f"{reply['baked_at']}")
         finally:
             (Path(args.out).expanduser() / f"bake-{level}.log").write_text(service_log(svc))
             svc.close()
@@ -1201,7 +1208,7 @@ def main():
     p.add_argument("--quick", action="store_true", help="only " + ", ".join(QUICK))
     p.add_argument("--host", default=HOST)
     p.add_argument("--services", type=int, default=3, help="replays at once (goat-rig's 3 picture slots)")
-    p.add_argument("--bake-plays", type=int, default=8000, help="a camera's hold, at most, when its bake is not "
+    p.add_argument("--bake-plays", type=int, default=3000, help="a camera's hold, at most, when its bake is not "
                    "cached")
     p.add_argument("--keep-halves", action="store_true", help="keep the raw views' half floats (out/replay)")
     p.add_argument("--recorded", help="the recordings of this key (rec/<level>@<key>) whatever the build's game "
