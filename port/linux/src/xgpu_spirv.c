@@ -11276,22 +11276,31 @@ the reflection's own (texture 3's DOT_REFLECT_SPECULAR lookup: the bump
 map's ripples in the world, refract_normal), the surface point the water's
 vertex position in the world, the eye and the view's transforms the
 window's (the uniforms' effect_unproject[0], [1] and effect_eye[0]:
-refraction_uniforms). How far under the surface the ray goes is how far the
-straight ray went to the surface behind it, from the depth's copy (texture
-2): the bent ray's point at that distance, projected, is where the screen
-is read. The base map's multiply and the reflection, Halo's own, are drawn
+refraction_uniforms). How deep under the surface the bent ray goes is how
+deep the straight ray's surface behind it lies under the water's plane,
+from the depth's copy (texture 2): the bent ray's point at that depth,
+projected, is where the screen is read. (It went as far along the bent ray
+as the straight ray went: at a grazing view, where the straight ray runs a
+long way under a shallow surface and the bent one dives, that point lay far
+under the floor, and the screen was read many pixels nearer the eye, b30's
+surf drawn toward the horizon; the floor there, fogged for a path much
+shorter than the light's, lost the water's colour.) Where the bent ray is
+the steeper (always, from above the water), the depth's point is no farther
+than the straight one's. The base map's multiply and the reflection, Halo's own, are drawn
 over it after. As GLSL:
 
 vec3 v = normalize(xWorldPosition - eye[0].xyz), n = normalize(refract_normal);
-bool below = dot(n, v) > 0.0;      (the eye under the water: out of it into the air)
+vec3 plane = cross(dFdx(xWorldPosition), dFdy(xWorldPosition));
+bool below = dot(v, plane) * dot(n, plane) > 0.0;      (the eye under the water's surface: out of it into the air)
 n = below ? -n : n;
 vec3 t = refract(v, n, below ? WATER_REFRACTIVE_INDEX : 1.0 / WATER_REFRACTIVE_INDEX);
 vec4 f = unproject[0] * gl_FragCoord.x + unproject[1] * gl_FragCoord.y + unproject[2] * depth(pixel) + unproject[3];
 bool open = depth(pixel) >= 1.0 || f.w <= 0.0;      (nothing under it: the ray's direction, a point at infinity)
-vec4 q = open ? vec4(t, 0.0) : vec4(xWorldPosition + t * length(f.xyz / f.w - xWorldPosition), 1.0);
+float straight = length(f.xyz / f.w - xWorldPosition);
+float deep = abs(dot(f.xyz / f.w - xWorldPosition, plane)) / max(abs(dot(t, plane)), 1.0e-30);
+vec4 q = open ? vec4(t, 0.0) : vec4(xWorldPosition + t * min(straight, deep), 1.0);
 vec4 w = vec4(dot(project[0], q), dot(project[1], q), dot(project[2], q), dot(project[3], q));
 vec2 bent = w.xy / w.w;
-vec3 plane = cross(dFdx(xWorldPosition), dFdy(xWorldPosition));
 vec4 g = unproject[0] * bent.x + unproject[1] * bent.y + unproject[2] * depth(bent) + unproject[3];
 bool under = w.w > 0.0 && (depth(bent) >= 1.0 || g.w <= 0.0 ||
 	sign(dot(g.xyz / g.w - xWorldPosition, plane)) != sign(dot(eye[0].xyz - xWorldPosition, plane)));
@@ -11360,10 +11369,18 @@ static unsigned int water_refraction(struct module *m, struct pixel_state *state
 	frag = load(m, m->t_v4, state->frag_coord);
 	p = pixel_input(m, state, state->in_world_position, m->t_v3);
 	eye = xyz(m, uniform(m, U_EFFECT_EYE, 0));
-	/* Snell's law at the rippled surface */
+	/* Snell's law at the rippled surface. Which side of the water the eye
+	is on is the surface's, not a ripple's: the plane through the pixel's
+	surface point (its geometric normal, the screen's derivatives' cross,
+	turned to the ripples' side). A ripple's normal turned from the eye (a
+	wave's far slope, any view near grazing) was taken for the eye under
+	the water: refracted from water into air at past the critical angle,
+	total internal reflection, no light, black blotches in the troughs and
+	speckles toward the horizon */
 	v = ext1(m, GLSL_NORMALIZE, m->t_v3, fsub(m, 3, p, eye));
 	n = ext1(m, GLSL_NORMALIZE, m->t_v3, state->refract_normal);
-	below = compare(m, OP_F_ORD_GREATER_THAN, fdot(m, n, v), zero);
+	plane = ext2(m, GLSL_CROSS, m->t_v3, op1(m, OP_DPDX, m->t_v3, p), op1(m, OP_DPDY, m->t_v3, p));
+	below = compare(m, OP_F_ORD_GREATER_THAN, fmul(m, 1, fdot(m, v, plane), fdot(m, n, plane)), zero);
 	n = select_n(m, 3, below, fneg(m, 3, n), n);
 	t = ext3(m, GLSL_REFRACT, m->t_v3, v, n, op3(m, OP_SELECT, m->t_float, below,
 		constant_float(m, WATER_REFRACTIVE_INDEX), constant_float(m, 1.0f / WATER_REFRACTIVE_INDEX)));
@@ -11381,14 +11398,21 @@ static unsigned int water_refraction(struct module *m, struct pixel_state *state
 		extract(m, frag, 1))), fscale(m, 4, columns[2], here)), columns[3]);
 	open = op2(m, OP_LOGICAL_OR, m->t_bool, compare(m, OP_F_ORD_GREATER_THAN_EQUAL, here, one),
 		compare(m, OP_F_ORD_LESS_THAN_EQUAL, extract(m, f, 3), zero));
-	under_length = ext1(m, GLSL_LENGTH, m->t_float, fsub(m, 3, effect_point(m, f), p));
+	/* (as deep under the plane as the straight ray's surface: no farther
+	along the bent ray than along the straight one) */
+	{
+		unsigned int behind = fsub(m, 3, effect_point(m, f), p);
+		unsigned int deep = fdiv(m, 1, ext1(m, GLSL_F_ABS, m->t_float, fdot(m, behind, plane)),
+			fmax_scalar(m, 1, ext1(m, GLSL_F_ABS, m->t_float, fdot(m, t, plane)), 1.0e-30f));
+
+		under_length = ext2(m, GLSL_F_MIN, m->t_float, ext1(m, GLSL_LENGTH, m->t_float, behind), deep);
+	}
 	q = select_n(m, 4, open, vec4_of(m, t, zero), vec4_of(m, fadd(m, 3, p, fscale(m, 3, t, under_length)), one));
 	/* the bent point on the screen */
 	w = vec4_parts(m, fdot(m, rows[0], q), fdot(m, rows[1], q), fdot(m, rows[2], q), fdot(m, rows[3], q));
 	bent = fdiv(m, 2, xy(m, w), splat(m, 2, extract(m, w, 3)));
 	/* (what the screen shows there under the water's plane, beyond it from
 	the eye) */
-	plane = ext2(m, GLSL_CROSS, m->t_v3, op1(m, OP_DPDX, m->t_v3, p), op1(m, OP_DPDY, m->t_v3, p));
 	side_eye = compare(m, OP_F_ORD_GREATER_THAN, fdot(m, fsub(m, 3, eye, p), plane), zero);
 	under = refraction_under(m, state, depth_image, last, columns, bent, p, plane, side_eye);
 	under = op2(m, OP_LOGICAL_AND, m->t_bool, compare(m, OP_F_ORD_GREATER_THAN, extract(m, w, 3), zero), under);
