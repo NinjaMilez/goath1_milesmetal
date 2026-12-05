@@ -791,6 +791,51 @@ def test_goat_menu_scroll_speed():
     assert keys.index("menu_scroll_speed") == keys.index("menu_cursor") + 1
 
 
+def _goat_hdr_calibration_problems(tabs, pages_sections, model_sections):
+    """what keeps DISPLAY's HDR rows from pre-PR's HDR CALIBRATION sub-page: right after PICTURE (its last row HDR),
+    before FRAME RATE, holding DISPLAY PEAK and HDR MODE to HIGHLIGHT BOOST, a page in GOAT_SECTION_PAGES and in
+    the model (page="true") the only one"""
+    problems = []
+    display = port_settings.goat_tab_rows(next(sections for tab, sections, _ in tabs if tab == "DISPLAY"))
+    titles = [title for title, _ in display]
+    if "HDR CALIBRATION" not in titles:
+        return ["no HDR CALIBRATION section"]
+    at = titles.index("HDR CALIBRATION")
+    if titles[at - 1:at + 2] != ["PICTURE", "HDR CALIBRATION", "FRAME RATE"]:
+        problems.append("not between PICTURE and FRAME RATE")
+    if dict(display).get("PICTURE", [(None, None, None)])[-1][1] != "hdr":
+        problems.append("PICTURE does not end on HDR")
+    wanted = ["hdr_display", "hdr_mode", "hdr_paper_white_nits", "hdr_ui_nits", "hdr_sdr_curve", "hdr_peak_nits",
+              "hdr_gamut", "hdr_highlight_boost"]
+    if [key for _, key, _ in display[at][1]] != wanted:
+        problems.append("not the HDR calibration rows")
+    if "HDR CALIBRATION" not in pages_sections:
+        problems.append("not a page")
+    if any(title != "HDR CALIBRATION" and page == "true" for title, page in model_sections):
+        problems.append("another section is a page")
+    return problems
+
+
+def test_goat_hdr_calibration():
+    """HDR CALIBRATION is a sub-page row under PICTURE as pre-PR's; negative controls: the old HDR heading, the
+    section after FRAME RATE, a plain heading, and another section made a page"""
+    model = ElementTree.fromstring("".join(port_settings._model_goat()[1:]))
+    sections = [(element.get("title"), element.get("page")) for element in model.iter("section")]
+    assert ("HDR CALIBRATION", "true") in sections
+    assert _goat_hdr_calibration_problems(port_settings.GOAT_TABS, port_settings.GOAT_SECTION_PAGES, sections) == []
+    renamed = [(tab, [("HDR", section[1]) if section[0] == "HDR CALIBRATION" else section for section in sections_],
+                links) for tab, sections_, links in port_settings.GOAT_TABS]
+    assert _goat_hdr_calibration_problems(renamed, {"HDR"}, sections) == ["no HDR CALIBRATION section"]
+    display = next(entry for entry in port_settings.GOAT_TABS if entry[0] == "DISPLAY")
+    moved = [entry for entry in display[1] if entry[0] != "HDR CALIBRATION"] +         [entry for entry in display[1] if entry[0] == "HDR CALIBRATION"]
+    tabs = [(tab, moved, links) if tab == "DISPLAY" else (tab, s, links) for tab, s, links in port_settings.GOAT_TABS]
+    assert _goat_hdr_calibration_problems(tabs, port_settings.GOAT_SECTION_PAGES, sections) == [
+        "not between PICTURE and FRAME RATE"]
+    assert _goat_hdr_calibration_problems(port_settings.GOAT_TABS, set(), sections) == ["not a page"]
+    assert _goat_hdr_calibration_problems(port_settings.GOAT_TABS, port_settings.GOAT_SECTION_PAGES,
+                                          sections + [("FRAME RATE", "true")]) == ["another section is a page"]
+
+
 def test_goat_tabs():
     """GOAT Settings' tabs (display.goat_menus, GOAT_TABS): each tab's rows a
     row of Settings' model by its page's screen and key, none twice, every tab

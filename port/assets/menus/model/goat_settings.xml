@@ -17,7 +17,7 @@
 		<row key="gamma" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/brightness/brightness_screen" label="BRIGHTNESS"/>
 		<row key="output_depth" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/brightness/brightness_screen"/>
 		<row key="hdr" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/brightness/brightness_screen"/>
-		<section key="section_2" title="HDR"/>
+		<section key="section_2" title="HDR CALIBRATION" page="true"/>
 		<row key="hdr_display" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/brightness/brightness_screen"/>
 		<row key="hdr_mode" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/brightness/brightness_screen"/>
 		<row key="hdr_paper_white_nits" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/brightness/brightness_screen"/>
@@ -293,6 +293,7 @@
 		<section key="section_1" title="MENUS"/>
 		<row key="menu_cursor" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
 		<row key="menu_scroll_speed" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
+		<row key="menu_smooth_scroll" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/mouse_settings/mouse_settings_screen"/>
 		<row key="movies" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/video_settings/frame_rate/frame_rate_screen"/>
 		<section key="section_2" title="MAPS AND MODS"/>
 		<row key="workshop_maps" kind="ref" open="main_menu/settings_select/player_setup/player_profile_edit/network_setup/mcc_packages/mcc_packages_screen" label="STEAM WORKSHOP MAPS"/>

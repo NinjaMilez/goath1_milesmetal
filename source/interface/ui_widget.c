@@ -1461,8 +1461,11 @@ struct bitmap_data const *hud_hires_sprite_bitmap(
 	struct bitmap_data const *sheet,
 	short sequence_index);
 /* port: the keyboard and mouse's keys in the prompts (port/linux/game/hud_key_prompts.c),
-and whether a server browser's are the menus' (port/linux/src/xinput_sdl.c) */
+and whether a server browser's are the menus', or a screen of the keyboard's own keys'
+(port/linux/src/xinput_sdl.c) */
 int halo_keyboard_browser_keys_active(
+	void);
+int halo_keyboard_menu_keys_active(
 	void);
 boolean hud_key_prompt_draw(
 	short local_player_index,
@@ -4771,7 +4774,9 @@ static void render_state_bitmap(
 with (port/linux/src/xinput_sdl.c's keyboard_gamepad, the controller the
 keyboard is in the menus): A as Enter (or Space), B as Esc (or Backspace),
 X as E (the delete of Load Game, Profiles and the gametypes), or in a server
-browser as Tab (its sort: halo_keyboard_browser_keys_active), Y as F (their
+browser as Tab (its sort: halo_keyboard_browser_keys_active), or on a screen
+of the keyboard's own keys, whose E is its next tab, as Del (Delete:
+halo_keyboard_menu_keys_active), Y as F (their
 favorite), LB and RB (the white and black buttons, Settings' and the
 browsers' tabs) as Q and E, the right trigger (Multiplayer's and the
 browsers' refresh) as R, the left trigger (the browsers' Filters) as L, back
@@ -4789,7 +4794,7 @@ static char const *ui_widget_port_menu_key(
 	case _icon_b_button:
 		return "Esc";
 	case _icon_x_button:
-		return halo_keyboard_browser_keys_active() ? "Tab" : "E";
+		return halo_keyboard_browser_keys_active() ? "Tab" : halo_keyboard_menu_keys_active() ? "Del" : "E";
 	case _icon_black_button:
 		return "E";
 	case _icon_right_trigger:
@@ -9135,6 +9140,10 @@ static void ui_widgets_process_mouse(
 	}
 	else
 	{
+		/* port: (a resting pointer's jitter, or one not yet moved over a
+		screen come on top, gives no focus: menu_screen_pointer_rests) */
+		if (menu_screen_pointer_rests(ui_mouse_menu(), pointer.x, pointer.y, pointer.moved != 0))
+			pointer.moved = FALSE;
 		if (pointer.moved)
 		{
 			ui_mouse_hover_pending = TRUE;
@@ -9358,7 +9367,14 @@ static void ui_widgets_process_mouse(
 					if (ui_mouse_targets[index].kind != _ui_mouse_target_button)
 						break;
 				}
-				if (index == ui_mouse_target_count)
+				/* port: (a click outside a list pop-up's box is its B:
+				menu_screen_click_outside) */
+				if (!ui_mouse_pointer_is_touch &&
+					menu_screen_click_outside(ui_mouse_menu(), ui_mouse_click_x, ui_mouse_click_y))
+				{
+					ui_mouse_press(_gamepad_analog_button_b);
+				}
+				else if (index == ui_mouse_target_count)
 					ui_mouse_press(_gamepad_analog_button_a);
 			}
 		}

@@ -712,7 +712,9 @@ STICK_OUTER_DEAD_ZONES = [("NONE", "0")] + [(f"{percent}%", str(percent)) for pe
 FIELDS_OF_VIEW = Slider(80, 160, 5, 20, 160,
                         stops=(("DEFAULT", "0"),) + tuple((str(n), str(n)) for n in range(80, 161, 5)))
 # display.safe_area's: 85% to 100% of the screen, a monitor's whole screen and a TV's usual 90% named
-SAFE_AREAS = [(f"{n}%" + {90: " TV", 100: " MONITOR"}.get(n, ""), str(n)) for n in range(85, 101)]
+# (CE-STYLE C30); a slider along them (user 2026-11-24 item 6), 85 to 100 typed
+SAFE_AREAS = Slider(85, 100, 1, 85, 100, whole=True,
+                    stops=tuple((f"{n}%" + {90: " TV", 100: " MONITOR"}.get(n, ""), str(n)) for n in range(85, 101)))
 # display.viewmodel_fov's: to 150, the widest rectilinear view (menu_functions.c's
 # settings_viewmodel_fov_stops)
 WEAPON_FIELDS_OF_VIEW = Slider(80, 150, 5, 20, 150, stops=FIELDS_OF_VIEW.stops[:-2])
@@ -1220,6 +1222,9 @@ PAGES = {
             # goat.menu.wheel binding; GOAT H1's menus' alone: SETTINGS_ROW_WHEN)
             ("MENU SCROLL SPEED", "display.menu_scroll_speed", Slider(1, 5, 1, 1, 5, whole=True),
              "How many rows the list moves for each notch of the mouse wheel.", "computer"),
+            # (display.menu_smooth_scroll: GOAT H1's menus' lists and tabs glide; theirs alone: SETTINGS_ROW_WHEN)
+            ("SMOOTH SCROLLING", "display.menu_smooth_scroll", [("ON", "true"), ("OFF", "false")],
+             "The lists and tabs glide as they scroll.|Off moves them at once, for less motion.", "computer"),
             ("KEY BINDINGS ›", None, _page_screen(*KEY_BINDINGS),
              "The keys and mouse buttons for each action, two for each.", None),
             ("BUTTON PROMPTS", "input.button_prompts",
@@ -1610,8 +1615,7 @@ PAGES = {
             # name, and display.monitor's while it names one not connected)
             ("DISPLAY", "display.monitor", [("MAIN DISPLAY", "main")],
              "Which display the game opens on, centered. Main display is the system's own main one. A display "
-             "unplugged stays chosen; until it is back, the game opens on the main one.|Dimmed while only one "
-             "display is connected.", "computer"),
+             "unplugged stays chosen; until it is back, the game opens on the main one.", "computer"),
             ("VSYNC", "display.vsync", ON_OFF,
              "Shows each frame at a refresh of the display: even motion that never tears. With Low Latency it adds "
              "almost no input lag. It is on in the Steam Deck's Game Mode.", None),
@@ -3131,6 +3135,7 @@ SETTINGS_ROW_WHEN = {
     "propagation": "goat_menus",
     # (the speakers' and the menus' language's rows: settings GOAT Settings shows, on stock pages)
     "channels": "goat_menus", "menu_language": "goat_menus", "menu_scroll_speed": "goat_menus",
+    "menu_smooth_scroll": "goat_menus",
     # (the panned render's rows: GOAT features on a stock page)
     "speaker_render": "goat_menus", "crossover_hz": "goat_menus",
     # (the headset's menus have no desktop pointer; the VR build never curves
@@ -10151,7 +10156,7 @@ GOAT_TABS = [
                              ("video_settings/screen_layout", "frame_style"), ("video_settings", "safe_area")]),
                  ("PICTURE", [("video_settings/brightness", "gamma", "BRIGHTNESS"),
                               ("video_settings/brightness", "output_depth"), ("video_settings/brightness", "hdr")]),
-                 ("HDR", [("video_settings/brightness", "hdr_display"), ("video_settings/brightness", "hdr_mode"),
+                 ("HDR CALIBRATION", [("video_settings/brightness", "hdr_display"), ("video_settings/brightness", "hdr_mode"),
                           ("video_settings/brightness", "hdr_paper_white_nits"),
                           ("video_settings/brightness", "hdr_ui_nits"), ("video_settings/brightness", "hdr_sdr_curve"),
                           ("video_settings/brightness", "hdr_peak_nits"), ("video_settings/brightness", "hdr_gamut"),
@@ -10330,6 +10335,7 @@ GOAT_TABS = [
                             ("audio_settings/advanced_audio", "color_filter_strength")])], []),
     ("SYSTEM", [("LANGUAGE", [("profile_settings", "menu_language"), ("profile_settings", "keyboard_layout")]),
                 ("MENUS", [("mouse_settings", "menu_cursor"), ("mouse_settings", "menu_scroll_speed"),
+                           ("mouse_settings", "menu_smooth_scroll"),
                            ("video_settings/frame_rate", "movies")]),
                 ("MAPS AND MODS", [("network_setup/mcc_packages", "workshop_maps", "STEAM WORKSHOP MAPS"),
                                    ("network_setup/mcc_packages", "mcc_campaigns", "MCC CAMPAIGNS"),
@@ -10365,6 +10371,11 @@ GOAT_HELP = {
     ("video_settings/advanced", "anti_aliasing_android"):
         "Smooths jagged edges. FXAA and SMAA cost little; MSAA is sharper and costs more of the graphics card.",
 }
+
+
+# (a section a GOAT tab shows as one row opening a page of its rows, as pre-PR Settings' HDR CALIBRATION
+# sub-page under PICTURE: page="true" on its model section, which menu_model.c's model_row must know)
+GOAT_SECTION_PAGES = {"HDR CALIBRATION"}
 
 
 def goat_help(folder: str, key: str):
@@ -10491,7 +10502,8 @@ def _model_goat() -> list:
         inner = []
         binds = GOAT_BINDS.get(tab, {})
         for index, (title, rows) in enumerate(goat_tab_rows(sections)):
-            inner += _model_element("section", [("key", f"section_{index}"), ("title", title)])
+            inner += _model_element("section", [("key", f"section_{index}"), ("title", title),
+                                                ("page", "true" if title in GOAT_SECTION_PAGES else None)])
             inner += [f"\t\t<row{attributes([('key', key), ('kind', 'ref'), ('open', screen),
                                                 ('label', label),
                                                 ('help', goat_help(folders[screen], key))])}/>"

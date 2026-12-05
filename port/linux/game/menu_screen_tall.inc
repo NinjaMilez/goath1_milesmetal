@@ -699,6 +699,9 @@ struct screen_tall
 	/* (<buttons style="frame">'s, not on a touchscreen) */
 	boolean framed;
 	short list_x, list_width, list_top, list_rows_height, list_bar_y;
+	/* (a pop-up's buttons' width in all, side by side in the middle:
+	tall_bar_lay_out; 0 for none) */
+	short list_buttons;
 	struct widget_instance *table_bar;
 	struct screen_prompt table_button;
 	struct menu_table_view view;
@@ -711,6 +714,11 @@ struct screen_tall
 	unsigned long frame_at;
 	boolean thumb_held, pointer_was_held;
 	short thumb_y0;
+	/* (a control bar pressed (tall_slider_drag): its row (the source's, NONE
+	none), the column, the pointer's x at the press, whether it has moved
+	past the slop, and whether the pointer was held last frame) */
+	short drag_index, drag_column, drag_x0;
+	boolean drag_moved, drag_was_held;
 	real thumb_top0;
 	/* (how wide its thumb is grown: 0 its own width, 1 TALL_THUMB_WIDE) */
 	real thumb_wide;
@@ -1687,6 +1695,8 @@ static void tall_build_table(struct screen_tall *tall, struct menu_screen const 
 	tall->frame_at = 0;
 	tall->thumb_held = FALSE;
 	tall->thumb_wide = 0.0f;
+	tall->drag_index = NONE;
+	tall->drag_was_held = FALSE;
 	if (tall->scrolls)
 		tall->row_count = (short)MIN(TALL_MAXIMUM_ROWS, tall->row_count + 1);
 	/* (a pop-up's: its most rows, in the middle; tall_list_frame moves them
@@ -2450,6 +2460,7 @@ static void tall_bar_lay_out(struct screen_tall *tall, unsigned long shown)
 
 		for (index = 0; index < count; index++)
 			total = (short)(total + (index ? TALL_PROMPT_GAP : 0) + widths[index]);
+		tall->list_buttons = total;
 		place = (short)(320 - total / 2);
 		for (index = 0; index < count; index++)
 		{
@@ -3037,7 +3048,8 @@ static void tall_folders_layout(struct screen_tall *tall, short keep)
 	{
 		unsigned long now = ui_widget_port_milliseconds();
 
-		tall->tab_glide = tall_tabs_glide(tall->tab_glide, (real)start, tall->tab_glide_at ?
+		tall->tab_glide = tall_tabs_glide(tall->tab_glide, (real)start,
+			tall->tab_glide_at && config_boolean("display.menu_smooth_scroll") ?
 			(long)MIN(now - tall->tab_glide_at, 1000UL) : -1);
 		tall->tab_glide_at = now;
 		offset = tall->tab_glide;
@@ -3605,6 +3617,25 @@ static short tall_control_at(struct screen_row_widgets const *row, short column_
 	return tall_control_thousandths(x, left, width);
 }
 
+/* where along a control bar (left, width: between its arrows) a press
+from x0 now at x drags its value, in thousandths: NONE until it has moved
+MENU_SLIDER_DOUBLE_SLOP from x0 (moved: it has), then held to the bar's ends
+past them (a click that wavers a little is the click's, not a drag) */
+static short tall_drag_along(short x, short x0, boolean moved, short left, short width)
+{
+	if (width <= 0 || (!moved && (real)ABS(x - x0) < MENU_SLIDER_DOUBLE_SLOP))
+		return NONE;
+	return (short)PIN((long)(x - left) * 1000 / width, 0, 999);
+}
+
+/* whether a click on a row with a control cell only focuses the row, its
+action not run: a bar's (a slider's, or a choice's of numbers) off the bar
+and its arrows (side 0, pick NONE), as on its label */
+static boolean tall_control_click_focuses(short control, short side, short pick)
+{
+	return control == MENU_TABLE_CONTROL_BAR && !side && pick == NONE;
+}
+
 /* which of a row's control cell's bar's arrows x (the screen's) is on: -1
 its left, 1 its right, 0 neither (or no bar); each as wide as the room the
 bar keeps for it at its end. A value between its column's arrows
@@ -3998,6 +4029,67 @@ static void tall_thumb_frame(struct screen_tall *tall, struct menu_table_view co
 			(view->content - view->window));
 }
 
+/* a table of scroll="pixel"'s control bar (a slider's, a choice's of
+numbers) pressed on the bar and held: its value follows the pointer along
+the bar, past its ends too, until the button is let go (its source's drag);
+a press anywhere else, or on the thumb, drags nothing */
+static void tall_slider_drag(struct screen_tall *tall, struct menu_table_view const *view)
+{
+	short x, y, slot, left, width, pick;
+	boolean held = FALSE;
+	boolean read = ui_widget_port_pointer_place(&x, &y, &held);
+	boolean pressed = read && held && !tall->drag_was_held;
+
+	tall->drag_was_held = read && held;
+	if (!read || !held || tall->thumb_held)
+	{
+		tall->drag_index = NONE;
+		return;
+	}
+	if (pressed)
+	{
+		tall->drag_index = NONE;
+		tall->drag_x0 = x;
+		tall->drag_moved = FALSE;
+		for (slot = 0; tall_rows_over(tall, x, y) && slot < tall->row_count; slot++)
+		{
+			struct screen_row_widgets const *row = &tall->rows[slot];
+			struct screen_box *box = row->row ? tall_box_of(tall, row->row) : NULL;
+			short column_index;
+
+			if (!box || !row->row->visible || y < box->at_y - tall->shift ||
+				y >= box->at_y - tall->shift + tall->row_height)
+			{
+				continue;
+			}
+			for (column_index = 0; column_index < tall->column_count; column_index++)
+			{
+				if (row->control[column_index] == MENU_TABLE_CONTROL_BAR &&
+					tall_control_at(row, column_index, x) != NONE)
+				{
+					tall->drag_index = (short)(view->first + slot);
+					tall->drag_column = column_index;
+				}
+			}
+			break;
+		}
+	}
+	slot = (short)(tall->drag_index - view->first);
+	if (tall->drag_index == NONE || slot < 0 || slot >= tall->row_count)
+		return;
+	{
+		struct screen_row_widgets const *row = &tall->rows[slot];
+		short room = (short)(row->control_spin[tall->drag_column] ? TALL_ARROWS_ROOM : TALL_CONTROL_ARROW);
+
+		tall_control_span(row, tall->drag_column, &left, &width);
+		pick = tall_drag_along(x, tall->drag_x0, tall->drag_moved, (short)(left + room), (short)(width - 2 * room));
+	}
+	if (pick == NONE)
+		return;
+	tall->drag_moved = TRUE;
+	tall->source->drag(tall->drag_index, pick);
+}
+
 /* a table of scroll="pixel"'s thumb, drawn with its body, under its rows */
 static void tall_thumb_draw(struct screen_tall *tall, struct widget_instance const *body, point2d offset)
 {
@@ -4200,6 +4292,8 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		tall->source->update(view);
 	if (tall->scrolls && tall->source->scroll_to)
 		tall_thumb_frame(tall, view);
+	if (tall->scrolls && tall->source->drag)
+		tall_slider_drag(tall, view);
 	if (view->focus != NONE && view->focus >= 0 && view->focus < tall->row_count && tall->rows[view->focus].row)
 	{
 		tall->rows[view->focus].row->visible = TRUE;
@@ -5336,15 +5430,65 @@ static void tall_frame_draw(struct screen_tall *tall, struct widget_instance con
 		menu_shape_band(left, (real)offset.y + top[index], right, (real)offset.y + bottom[index], from[index], to[index]);
 }
 
+/* a pop-up's box across: its rows (from x0 to x1, placed at list_x of the
+640 wide screen) and its buttons (buttons wide in all, about the screen's
+middle), whichever is wider at each side */
+static void tall_list_across(real x0, real x1, short list_x, short buttons, real *left, real *right)
+{
+	real middle = x0 - (real)list_x + 320.0f;
+
+	*left = MIN(x0, middle - (real)(buttons / 2));
+	*right = MAX(x1, middle + (real)((buttons + 1) / 2));
+}
+
+/* a pop-up's box (left, top, right, foot): round its rows (from x0 to x1,
+its first's top y0, rows_height tall), its bar's room under them while it
+shows a prompt (bar) and its buttons (buttons wide), a pad past each side */
+static void tall_list_box_place(real x0, real y0, real x1, short list_x, short buttons, real rows_height,
+	boolean bar, real box[4])
+{
+	real foot = y0 + rows_height + (bar ? (real)(TALL_LIST_BAR_GAP + PROMPT_TOP + TALL_PROMPT_HEIGHT) : 0.0f);
+
+	tall_list_across(x0, x1, list_x, (short)(bar ? buttons : 0), &x0, &x1);
+	box[0] = x0 - TALL_LIST_PAD;
+	box[1] = y0 - TALL_LIST_PAD;
+	box[2] = x1 + TALL_LIST_PAD;
+	box[3] = foot + TALL_LIST_PAD;
+}
+
+/* whether a place is outside a box (left, top, right, foot) */
+static boolean tall_place_outside(real x, real y, real const box[4])
+{
+	return x < box[0] || x >= box[2] || y < box[1] || y >= box[3];
+}
+
 /* a pop-up's box behind its rows (from x0 to x1, its first's top y0) and
-its bar's room under them while it shows a prompt: one shaded box */
+its bar's room under them while it shows a prompt, across its buttons too:
+one shaded box */
 static void tall_list_box_draw(struct screen_tall const *tall, real x0, real y0, real x1)
 {
-	real foot = y0 + (real)tall->list_rows_height + (tall->bar && tall->bar_shown ?
-		(real)(TALL_LIST_BAR_GAP + PROMPT_TOP + TALL_PROMPT_HEIGHT) : 0.0f);
+	real box[4];
 
-	menu_shape_shaded_box(x0 - TALL_LIST_PAD, y0 - TALL_LIST_PAD, x1 + TALL_LIST_PAD, foot + TALL_LIST_PAD,
-		TALL_LIST_RADIUS, TALL_PLATE_EDGE, TALL_LIST_TOP, TALL_LIST_FOOT, TALL_PLATE_RING);
+	tall_list_box_place(x0, y0, x1, tall->list_x, tall->list_buttons, (real)tall->list_rows_height,
+		tall->bar && tall->bar_shown, box);
+	menu_shape_shaded_box(box[0], box[1], box[2], box[3], TALL_LIST_RADIUS, TALL_PLATE_EDGE, TALL_LIST_TOP,
+		TALL_LIST_FOOT, TALL_PLATE_RING);
+}
+
+/* whether a place (the pointer's) is outside a pop-up's box as it is drawn
+(FALSE on a screen with none) */
+static boolean tall_list_outside(struct screen_tall *tall, short x, short y)
+{
+	struct widget_instance *first = tall->row_count && tall->rows[0].row && tall->rows[0].row->visible ?
+		tall->rows[0].row : tall->empty;
+	struct screen_box *at = tall->listing && first ? tall_box_of(tall, first) : NULL;
+	real box[4];
+
+	if (!at)
+		return FALSE;
+	tall_list_box_place((real)at->at_x, (real)at->at_y, (real)(at->at_x + tall_width(tall, first)), tall->list_x,
+		tall->list_buttons, (real)tall->list_rows_height, tall->bar && tall->bar_shown, box);
+	return tall_place_outside((real)x, (real)y, box);
 }
 
 /* a table of plates' plates, each drawn as its row's widget is, under its
@@ -6372,6 +6516,10 @@ static boolean tall_do(struct screen_open *open, struct widget_instance *widget,
 					if (menu_table_control_pick != NONE && tall->columns[column_index].block->action)
 						action = tall->columns[column_index].block->action;
 				}
+				/* (a click off a bar and its arrows: the row focused, its
+				value as it was) */
+				if (tall_control_click_focuses(row->control[column_index], side, menu_table_control_pick))
+					return TRUE;
 				if (!action)
 				{
 					menu_table_control_pick = NONE;

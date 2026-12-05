@@ -6,7 +6,7 @@ The generated under_test.inc supplies tall_control_span,
 tall_control_segments_fit, tall_control_thousandths, tall_control_at,
 tall_control_arrow, tall_control_spins, tall_arrows_look (a control
 column's arrows="..."), tall_mark_box (a mark in their place, a cell's
-opens) and tall_plate_dimmed. tall_wide is the layout's move at
+opens), tall_control_click_focuses and tall_plate_dimmed. tall_wide is the layout's move at
 16:9; here it is the move as given, times wide (0 at 4:3).
 */
 
@@ -282,6 +282,18 @@ static void dimmed(void)
 		tall_plate_dimmed(0xCCCCCCFFUL));
 }
 
+static void click_focuses(void)
+{
+	CHECK(tall_control_click_focuses(MENU_TABLE_CONTROL_BAR, 0, NONE),
+		"a click on a bar row's label sets its value (P27)");
+	CHECK(!tall_control_click_focuses(MENU_TABLE_CONTROL_BAR, 0, 500), "a click along a bar only focuses its row");
+	CHECK(!tall_control_click_focuses(MENU_TABLE_CONTROL_BAR, -1, NONE), "a click on a bar's left arrow only focuses");
+	CHECK(!tall_control_click_focuses(MENU_TABLE_CONTROL_BAR, 1, NONE), "a click on a bar's right arrow only focuses");
+	CHECK(!tall_control_click_focuses(MENU_TABLE_CONTROL_SEGMENTS, 0, NONE),
+		"a click on a segments row's label no longer runs its action");
+	CHECK(!tall_control_click_focuses(MENU_TABLE_CONTROL_NONE, 0, NONE), "a click on a plain row only focuses it");
+}
+
 int main(int argc, char **argv)
 {
 	char const *name = argc > 1 ? argv[1] : "";
@@ -306,6 +318,8 @@ int main(int argc, char **argv)
 		fit();
 	else if (!strcmp(name, "dimmed"))
 		dimmed();
+	else if (!strcmp(name, "click-focuses"))
+		click_focuses();
 	else
 		return 2;
 	return 0;

@@ -13,9 +13,10 @@ from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E
 
 TALL = "port/linux/game/menu_screen_tall.inc"
 HELPERS = ("tall_control_span", "tall_control_segments_fit", "tall_control_thousandths", "tall_control_at",
-           "tall_control_arrow", "tall_control_spins", "tall_spin_words_room", "tall_arrows_look", "tall_mark_box", "tall_plate_dimmed")
+           "tall_control_arrow", "tall_control_spins", "tall_spin_words_room", "tall_arrows_look", "tall_mark_box", "tall_control_click_focuses",
+           "tall_plate_dimmed")
 
-CASES = ["thousandths", "span", "at", "arrow", "spin", "spins", "look", "marks", "fit", "dimmed"]
+CASES = ["thousandths", "span", "at", "arrow", "spin", "spins", "look", "marks", "fit", "dimmed", "click-focuses"]
 
 # a fault in the code and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -88,6 +89,16 @@ NEGATIVE_CONTROLS = {
     "tap-unchecked": ("return !touch || whole / count >= TALL_CONTROL_TAP;", "return TRUE;", "fit"),
     # dimmed a third of the way, not two thirds
     "dim-third": ("+ 2 * ((TALL_PLATE_SEEN", "* 2 + ((TALL_PLATE_SEEN", "dimmed"),
+    # a click off a bar runs the row's A, as before (P27)
+    "label-steps": ("return control == MENU_TABLE_CONTROL_BAR && !side && pick == NONE;", "return FALSE;",
+                    "click-focuses"),
+    # a click along the bar only focuses
+    "bar-unpicked": ("&& !side && pick == NONE;", "&& !side;", "click-focuses"),
+    # a click on an arrow only focuses
+    "arrows-dead": ("&& !side && pick == NONE;", "&& pick == NONE;", "click-focuses"),
+    # every control's label click only focuses
+    "any-control": ("return control == MENU_TABLE_CONTROL_BAR && !side", "return control != MENU_TABLE_CONTROL_NONE && !side",
+                    "click-focuses"),
 }
 
 def generated(control=None):

@@ -37,6 +37,7 @@ kept on the item of the same id.
 #include "menu_screens.h"
 #include "menu_table.h"
 #include "menu_nav.h" /* port: port/linux/game/menu_nav.c */
+#include "menu_scroll.h" /* port: port/linux/game/menu_scroll.c */
 #include "menu_widget.h"
 #include "menu_spartan.h"
 #include "galaxy_sky.h"
@@ -566,6 +567,7 @@ static struct screen_action const screen_actions[] =
 	{ "goat tab gameplay", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat tab access", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat tab system", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
+	{ "goat tab help", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat row", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat left", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
 	{ "goat right", NULL, NULL, NULL, NULL, NULL, NULL, screen_call_goat },
@@ -643,7 +645,7 @@ static char const *const screen_action_names[] =
 	"layout color right", "layout bindings use", "dlss accept", "dlss remove", "dlss restart", "dlss page up",
 	"dlss page down", "data add", "data open folder",
 	"goat tab display", "goat tab graphics", "goat tab audio", "goat tab controls", "goat tab gameplay",
-	"goat tab access", "goat tab system", "goat row", "goat left", "goat right", "goat apply", "goat cancel",
+	"goat tab access", "goat tab system", "goat tab help", "goat row", "goat left", "goat right", "goat apply", "goat cancel",
 	"goat keep", "goat keep revert", "checkpoints play", "checkpoints pin",
 	"licenses open", "licenses page up", "licenses page down",
 	"goat reset", "goat pick",
@@ -2789,6 +2791,80 @@ boolean menu_screen_pointer_keeps_cue(struct widget_instance *widget)
 	struct screen_tall *tall = open ? tall_of(open) : NULL;
 
 	return tall && tall_pointer_keeps_cue(widget, tall->detail, tall->detail_bar);
+}
+
+boolean menu_screen_click_outside(struct widget_instance *screen, short x, short y)
+{
+	struct screen_open *open = screen ? screen_open_of(widget_instance_get_topmost_parent(screen)) : NULL;
+	struct screen_tall *tall = open ? tall_of(open) : NULL;
+
+	return tall && tall_list_outside(tall, x, y);
+}
+
+/* where the pointer was, for whether its move is the player's: as last
+read; the screen on top as it last saw it, where it was when that came on
+top, and whether it has moved 4 units from there since; where it was when
+the keys or a controller took the focus over (rest_known: since they did) */
+struct menu_pointer_rest
+{
+	void const *top;
+	boolean known, moved_since_top, rest_known;
+	short x, y, top_x, top_y, rest_x, rest_y;
+};
+
+/* (4 units or more apart) */
+static boolean menu_pointer_far(short x0, short y0, short x1, short y1)
+{
+	long dx = x1 - x0, dy = y1 - y0;
+
+	return dx * dx + dy * dy >= 16;
+}
+
+/* whether a read of the pointer at x, y (moved: it moved) is to give no
+focus, on the screen top (a table of scroll="pixel" on it: scrolling; the
+pointer moved the focus last: pointer_focused). B4: a screen come on top
+where the pointer was when last read takes no row from it until it has
+moved 4 units from there, so the click that opened or closed a screen is
+not also a hover on the one under it. BN01: while the keys or a controller
+moved the focus last, a move under 4 units from where the pointer was as
+they took it over is a resting pointer's jitter, not the player's */
+static boolean menu_pointer_rests(struct menu_pointer_rest *rest, void const *top, boolean scrolling,
+	boolean pointer_focused, short x, short y, boolean moved)
+{
+	if (top != rest->top)
+	{
+		rest->top = top;
+		rest->moved_since_top = FALSE;
+		rest->top_x = rest->known ? rest->x : x;
+		rest->top_y = rest->known ? rest->y : y;
+	}
+	rest->known = TRUE;
+	rest->x = x;
+	rest->y = y;
+	if (menu_pointer_far(rest->top_x, rest->top_y, x, y))
+		rest->moved_since_top = TRUE;
+	if (scrolling && !rest->moved_since_top)
+		return TRUE;
+	if (pointer_focused || !scrolling)
+	{
+		rest->rest_known = FALSE;
+		return FALSE;
+	}
+	if (!rest->rest_known)
+	{
+		rest->rest_known = TRUE;
+		rest->rest_x = x;
+		rest->rest_y = y;
+	}
+	return moved && !menu_pointer_far(rest->rest_x, rest->rest_y, x, y);
+}
+
+boolean menu_screen_pointer_rests(struct widget_instance *screen, short x, short y, boolean moved)
+{
+	static struct menu_pointer_rest rest;
+
+	return menu_pointer_rests(&rest, screen ? widget_instance_get_topmost_parent(screen) : NULL,
+		menu_screen_scrolling(screen) != NULL, ui_widget_port_pointer_focused(), x, y, moved);
 }
 
 boolean menu_screen_wheel(struct widget_instance *screen, long notches, short x, short y)
