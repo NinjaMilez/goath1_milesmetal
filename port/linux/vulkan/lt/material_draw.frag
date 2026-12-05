@@ -178,6 +178,11 @@ vec4 klass;
 #define INPUT_PRESENT 0x400u
 #define INPUT_CARDS 0x800u
 #define GUIDES_ROUGHNESS_NONE 255u
+// (a model's draw: its material in the guides' third word's low bits, as lt/lt2_reflect.glsl's lt2_guide_material
+// reads it: the material plus 1 below GUIDES_MATERIAL_AUTHORED, its roughness its .orm.png's there, and the mark. A
+// model writes no bump variance there, which the structure's draws do)
+#define GUIDES_MATERIAL_MARK 0x8000u
+#define GUIDES_MATERIAL_AUTHORED 0x4000u
 #define GUIDES_MOTION_FLIP 0x80008000u
 #define GUIDES_MOTION_RANGE 0.25
 
@@ -341,6 +346,12 @@ void main()
         if ((flags & MATERIAL_FLAG_ORM_MAP) != 0u)
             roughness = texture(orm_map, uv).g;
         guides = guide_words(shaded, (flags & MATERIAL_FLAG_PER_PIXEL) != 0u, roughness, -1.0);
+        // (its material, the draw's own: the light pass's vis finds a moving object's instance as last drawn, and
+        // the first-person weapon's not at all, so its reflection's material comes from here: lt2_reflect_pixel.glsl)
+        if (index != 0u && index < GUIDES_MATERIAL_AUTHORED &&
+            (table.words[HIT_EVALS + (index - 1u) * 32u + 1u] & 15u) == EVAL_CLASS_MODEL)
+            guides.z |= GUIDES_MATERIAL_MARK | index |
+                ((flags & MATERIAL_FLAG_ORM_MAP) != 0u ? GUIDES_MATERIAL_AUTHORED : 0u);
     }
     if (index == 0u)
         return;
@@ -355,19 +366,12 @@ void main()
     Material m = material_model_at(bits, b0, b1, b2, cube, clamp(d0, 0.0, 1.0), clamp(d1, 0.0, 1.0),
         draw.ps_c0[1].rgb, draw.ps_c0[2].rgb, draw.ps_c0[5].rgb, draw.ps_c1[5].rgb, draw.ps_final_c0, model_fog(),
         classic, fogged);
-    // (the specular albedo the record's v1, as a ray's hit has it (material_model), not the draw's: the draw's v1 is
-    // the record's by the object's reflection tint (object_lights.c: from the lightmap under the object and its
-    // ambient, a stand-in for the light the cube map would show), light the traced reflection already carries)
-    {
-        uint at = HIT_EVALS + (index - 1u) * 32u;
-        float f = reg(dot(interpolated_normal(), normalize(world_block.grid0.xyz - world_position)));
-        vec4 perpendicular = vec4(eval_color(table.words[at + 22u]).rgb, uintBitsToFloat(table.words[at + 24u]));
-        vec4 parallel = vec4(eval_color(table.words[at + 23u]).rgb, uintBitsToFloat(table.words[at + 25u]));
-        vec4 unlit, unused_fog;
-        m.specular = material_model_at(bits, b0, b1, b2, cube, clamp(d0, 0.0, 1.0),
-            clamp(mix(parallel, perpendicular, f), 0.0, 1.0), draw.ps_c0[1].rgb, draw.ps_c0[2].rgb, draw.ps_c0[5].rgb,
-            draw.ps_c1[5].rgb, draw.ps_final_c0, model_fog(), unlit, unused_fog).specular;
-    }
+    // (the specular albedo the draw's own v1, classic's exactly: its vertex program's lerp(parallel, perpendicular,
+    // N.V) of the shader's tints and brightnesses by the object's reflection tint (object_lights.c's
+    // build_distant_lights: the ground's diffuse texel and the lightmap's under the object, averaged over its
+    // samples and eased) and its distance fade (reflection_fraction), rasterizer_xbox_models.c's constants. The
+    // reflection it multiplies is classic's cube term (the anchor, lt2_reflect_pixel.glsl), so the tint is classic's
+    // stand-in for the light no more than classic's own is)
     diffuse_albedo = vec4(m.diffuse, 1.0);
     specular_albedo = vec4(m.specular, m.mask);
     emission = vec4(m.emission, 1.0);
@@ -375,7 +379,8 @@ void main()
     check = classic;
     // (HALO_LT_MATERIAL_CHECK: the reflection's tint and strength a ray's hit derives from the record, material_model's
     // v1, lerp(parallel, perpendicular, f) with f = N.V by the eye's direction, against the draw's own v1 (its
-    // vertex program's): their largest channel's difference in the class's green, xgpu_vulkan_stream.c's report)
+    // vertex program's, which also holds the object's reflection tint and distance fade, a hit's not): their largest
+    // channel's difference in the class's green, xgpu_vulkan_stream.c's report)
     if ((flags & MATERIAL_FLAG_CUBE) != 0u)
     {
         uint at = HIT_EVALS + (index - 1u) * 32u;

@@ -569,13 +569,15 @@ void rasterizer_model_ambient_reflection_tint(
 }
 
 /* port: the reflection tint a model's reflection is scaled by: the
-object's (object_lights.c's, from the lightmap under it, a stand-in for the
-light the cube map would show); with the ray-traced lighting none (white),
-the traced reflection carrying its own light */
+object's (object_lights.c's, from the ground's diffuse texture and the
+lightmap under it, a stand-in for the light the cube map would show), with
+the ray-traced lighting too: its reflection is classic's cube term anchored
+(port/linux/vulkan/lt/lt2_reflect_pixel.glsl), which the tint scales as it
+does here */
 static real_argb_color const *rasterizer_model_reflection_tint(
 	void)
 {
-	return lt_lights_pass_on() ? global_real_argb_white : &local_parameters->lighting.reflection_tint_color;
+	return &local_parameters->lighting.reflection_tint_color;
 }
 
 /* ---------- private code */

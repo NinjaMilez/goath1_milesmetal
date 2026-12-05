@@ -1174,3 +1174,49 @@ Tried and dropped, at the spot and on b30_beach:
 
 The debug camera refuses a field of view of 90 degrees or more (`camera_pose.c`): the report's 35 is Halo's own
 scoped field of view (the port widens Halo's 70 to `display.fov`), so the unscoped view is 70, not 100.
+
+## Models' reflections drawn as classic's model pass (2026-12-04)
+
+This follows "Objects against classic" above, items 2 to 4 of its derivation. Item 1 (the view factor) is #1752's.
+
+- **The tint and fade are the draw's own.** The game no longer whitens a model's reflection tint with lt2
+  (rasterizer_xbox_models.c's `rasterizer_model_reflection_tint`). The material pass takes the draw's own v1 as the
+  specular albedo. That v1 is classic's exactly: the vertex program's lerp by N.V, times object_lights.c's tint (the
+  ground's diffuse texel and the lightmap under the object, its samples averaged and eased) and the distance fade.
+  `lt2_reflect_model_tint`, the stand-in taken from the pixel's own still light, is gone.
+- **The cube's blur reaches drawn pixels.** The guides' roughness wins only where it is authored (an ORM map). A
+  model's draw writes its material into the guides' low bits (material_draw.frag's `GUIDES_MATERIAL_*`), so its
+  roughness, scale and anchor are its draw's, not the vis's. Environment shaders on screen had the same problem: the
+  drawn roughness never held the cube's blur. They now take the wider of the two.
+- **The first-person weapon is anchored**, its material from its draw.
+- **The reflect view is no bug.** It shows the reflected radiance over the specular albedo's luminance
+  (lt2_reflect_trace.comp), so it never read as the reflections' part of the picture: 1.3 to 4.5 times that part at
+  objects. `lt2_classic_drift.py` now draws the picture with the reflections at a ten-thousandth ("noreflect") and
+  reports the reflections' part (the whole less it, as the compose sums in gamma).
+
+Measured on master c5cad51a66, before and after, raw light at exposure 1 against classic. Each cell gives stops,
+contrast, chroma and the reflections' part of the picture:
+
+| Scene | Class | before | after |
+|---|---|---|---|
+| b30_obj_fp | first-person rifle | -1.08, -0.02, x1.20, 62% | -1.72, -0.37, x0.75, 30% |
+| b30_obj_fp | bipeds | -0.23, +0.05, x2.04, 27% | -0.24, +0.06, x2.00, 27% |
+| b30_obj_beach | biped (the player's model) | -1.81, +0.23, x0.77, 72% | -1.59, +0.43, x0.72, 81% |
+| b30_obj_beach | vehicles | -0.86, +0.45, x1.63, 28% | -0.67, +0.54, x1.27, 37% |
+| b30_obj_warthog | vehicles | -0.51, -0.02, x1.61, 42% | -0.46, +0.07, x1.53, 52% |
+| a10_obj_crew | crewman | +1.06, +0.37, x1.58, 2% | +1.06, +0.38, x1.58, 1% |
+| a10_obj_pod | pods | +1.53, +0.35, x1.34, 15% | +1.53, +0.36, x1.35, 15% |
+| a50_base_in | objects | +0.08, -0.08, x2.06, 20% | -0.13, +0.00, x2.11, 21% |
+| c10_facility | objects | +0.26, -0.07, x0.85, 14% | +0.36, -0.10, x0.95, 16% |
+
+The structure moved by 0.02 stops at most in every scene.
+
+**The rifle.** The blue mirror streak is gone (`b30_obj_fp_first_person.png` in
+`~/dev/lt2-baselines/2026-12-04-objects-final-after/` on the maintainer's Mac). It is darker, though, not silver:
+- Its anchored reflection is classic's own term, about 5/255 in Halo's gamma. The cube's texel is 0.09 to 0.2 and v1
+  R_mp v1.a about 0.18 (`HALO_LT2_REFLECT_DEBUG` 12 and 7). Classic's own reflection on it is that small too.
+- Classic's silver is the lit texture, base x v0, the player's lighting in full sun: 56/255. lt2's diffuse light on
+  the weapon (the probes at the eye, the traced sun from the eye) gives about half that.
+
+So most of the objects' drift is their diffuse light, not their reflection: a10's objects +1 to +2.7 stops, b30's
+-0.2 to -1.8. That is the next change: the objects' still light as classic's v0.

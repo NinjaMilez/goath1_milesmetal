@@ -89,8 +89,8 @@ float lt2_reflect_surroundings(vec3 p, vec3 n)
 // the pixel's vis as the reflection takes it: the first-person weapon's not (as none found): its vis is found
 // against the weapon's instances as last drawn, which a weapon that sways or bobs (the player moving) misses and one
 // held still finds, so its material, and with it its reflection's scale and roughness, came and went with the
-// camera's motion (the pistol dark while still, bright while moving). The weapon's reflection takes the level's scale
-// and a mirror's roughness (an ORM map's from the guides as ever), the same every frame
+// camera's motion (the pistol dark while still, bright while moving). Its reflection's material, scale and
+// roughness are its draw's, from the guides (lt2_reflect_material), the same every frame
 Lt2Vis lt2_reflect_vis(Lt2ReflectPixel r)
 {
     Lt2Vis v = r.seen;
@@ -137,8 +137,9 @@ float lt2_reflect_alpha2(Lt2ReflectPixel r, vec3 normal)
 // the measure of what its reflections see on average, were tried first: both are another quantity than the traced
 // reflection, and a50's far door, whose lightmap is dark and which reflects the lit antechamber, came out 3 stops over
 // classic at the ratio's most.) Not anchored: a material with no cube map (a dynamic mirror: its traced reflection is
-// classic's own second view), one the vis does not know (the first-person weapon), one the material table gives a
-// scale (the maintainer's, as it is).
+// classic's own second view), one whose material is not known (no vis, no draw's: lt2_reflect_material), one the
+// material table gives a scale (the maintainer's, as it is). A model's material is its draw's, the first-person
+// weapon's too.
 // The trace writes classic's term to the reflect image and the traced radiance and the material to the lane's traced
 // image (LT2_REFLECT_TRACED); the anchor kernel takes the mean there and multiplies the reflect image by the ratio, and
 // keeps the mean (LT2_REFLECT_AROUND), which the mirrors at the output's resolution take their ratio against.
@@ -170,35 +171,11 @@ vec3 lt2_reflect_anchor_traced = vec3(0.0);
 uint lt2_reflect_anchor_material = LT2_SCALE_NONE;
 bool lt2_reflect_full = false;
 
-// A model's reflection in classic (rasterizer_xbox_models.c, its v1) is scaled by two things the material pass's albedo
-// does not hold (it takes the record's v1 alone: material_draw.frag): the object's reflection tint (object_lights.c's
-// build_distant_lights: from the lightmap's colour under the object, L, and its diffuse colour, D, in Halo's gamma,
-// rgb clamp(3 D + 0.5) clamp(2 L + 0.25), brightness clamp(1.5 brightness(L) + 0.25): in a dark place a fraction of
-// the cube's light, the cube being no level's light) and its distance fade (reflection_fraction: 1 nearer than the
-// shader's falloff distance, 0 past its cutoff, by the camera's forward distance). Here L and D are the object's
-// still light at the pixel, lane G's (its probes held to the lightmaps under them), in Halo's gamma; the distance
-// the pixel's, not the object's centroid's. The factor, linear: (tint.rgb tint.a fade)^2.2
-#define LT2_EVAL_ENVIRONMENT_ON_MODEL (1u << 14)
-#define LT2_EVAL_MODEL_FALLOFF 16u
-#define LT2_EVAL_MODEL_CUTOFF 17u
-
-vec3 lt2_reflect_model_tint(uint at, Lt2Vis seen, ivec2 light_pixel, vec3 p, vec3 view)
-{
-    float fade = 1.0, cutoff = uintBitsToFloat(table.words[at + LT2_EVAL_MODEL_CUTOFF]);
-    float falloff = uintBitsToFloat(table.words[at + LT2_EVAL_MODEL_FALLOFF]);
-    if (cutoff != 0.0 && abs(falloff - cutoff) > 1.0e-6)
-        fade = clamp((dot(p - pass.camera[0].xyz, view) - cutoff) / (falloff - cutoff), 0.0, 1.0);
-    vec3 tint = vec3(1.0);
-    float brightness = 1.0;
-    if (seen.kind != LT2_VIS_KIND_NONE && seen.kind != LT2_VIS_KIND_STRUCTURE)
-    {
-        vec3 light = pow(clamp(lt2_fetch(LT2_IMAGE_MOVERS, light_pixel).rgb, 0.0, 1.0), vec3(1.0 / 2.2));
-        tint = clamp(3.0 * light + 0.5, 0.0, 1.0) * clamp(2.0 * light + 0.25, 0.0, 1.0);
-        brightness = clamp(1.5 * dot(light, vec3(0.299, 0.587, 0.114)) + 0.25, 0.0, 1.0);
-    }
-    vec3 factor = pow(clamp(tint * brightness * fade, 0.0, 1.0), vec3(2.2));
-    return any(isnan(factor)) ? vec3(1.0) : factor;
-}
+// A model's reflection in classic (rasterizer_xbox_models.c, its v1) is scaled by the object's reflection tint
+// (object_lights.c's build_distant_lights: the ground's diffuse texel and the lightmap's under the object, averaged
+// over its samples and eased) and its distance fade (reflection_fraction). Both are in the draw's own v1, which the
+// material pass takes as the specular albedo (material_draw.frag), as classic's combiners take it: the anchored term
+// here is the cube's texel alone, as classic's stage 4 has it.
 
 // The structure's reflection in classic is darkened in its lightmap's shade, which the material pass's albedo does not
 // hold either (the light's, not the material's: lt/material.glsl): before the reflection pass, which blends by the
@@ -235,13 +212,10 @@ bool lt2_reflect_anchored(uint material, Lt2Vis seen, ivec2 light_pixel, vec3 p,
     vec3 classic;
     if (!lt2_scale_classic_at(material, l, normal, view, classic))
         return false;
-    // (a model's: classic scaled its reflection's tint and brightness, the draw's v1, by what the material pass's albedo
-    // leaves out (the record's v1 alone: material_draw.frag), the object's reflection tint and the distance fade)
+    // (the structure's: the reflection lightmap mask, classic's darkening of it in the lightmap's shade; a model's
+    // tint and fade are its albedo's, above)
     uint at = LT2_EVAL_WORDS(material), bits = table.words[at + 1u];
-    if ((bits & 15u) == LT2_EVAL_CLASS_MODEL && (bits & LT2_EVAL_ENVIRONMENT_ON_MODEL) == 0u)
-        classic *= lt2_reflect_model_tint(at, seen, light_pixel, p, view);
-    // (the structure's: the reflection lightmap mask, classic's darkening of it in the lightmap's shade)
-    else if ((bits & 15u) == LT2_EVAL_CLASS_ENVIRONMENT)
+    if ((bits & 15u) == LT2_EVAL_CLASS_ENVIRONMENT)
         classic *= lt2_reflect_lightmap_mask(at, seen);
     lt2_reflect_anchor_classic = classic;
     lt2_reflect_anchor_traced = max(traced, vec3(0.0));
@@ -284,8 +258,9 @@ vec3 lt2_reflect_pixel(Lt2ReflectPixel r, out float scale, out float shine)
     // pixel's material from the vis's triangle. Not the suns' shine below: classic's highlight is its specular
     // passes', not the cube map's)
     // (the material table's in its place where it sets one: lane I's lt2_material.glsl)
+    // (a model's material its draw's, the first-person weapon's too: lt2_reflect_material)
     Lt2Vis seen = lt2_reflect_vis(r);
-    uint material = seen.kind == LT2_VIS_KIND_NONE ? LT2_SCALE_NONE : lt2_scale_material(seen.mesh, seen.triangle);
+    uint material = lt2_reflect_material(r.guide, seen);
     uint bits = material < LT2_SCALE_MATERIALS ? table.words[LT2_EVAL_WORDS(material) + 1u] : 0u;
     bool object = r.owner != 0u;
     vec3 traced = lt2_reflect_ray(r.p + n * lt2_ray_lift(wide), l, mask, cone, flags, met);
@@ -312,7 +287,7 @@ vec3 lt2_reflect_pixel(Lt2ReflectPixel r, out float scale, out float shine)
     // (the derived scale lifts no higher than classic's brightest (lt2_reflect_scale_ceiling); the material table's,
     // where it sets one, is the maintainer's and taken as it is. scale out: the lift taken, for the views)
     vec3 radiance;
-    if (scale == derived && (flags & LT2_REFLECT_ANCHOR) != 0u && seen.kind != LT2_VIS_KIND_NONE &&
+    if (scale == derived && (flags & LT2_REFLECT_ANCHOR) != 0u && material < LT2_SCALE_MATERIALS &&
         lt2_reflect_anchored(material, seen, r.light_pixel, r.p, normal, l, traced, radiance))
         lt2_reflect_scale_kind = LT2_REFLECT_SCALE_ANCHORED;
     else

@@ -882,7 +882,9 @@ float lt2_shine_alpha(ivec2 pixel, Lt2Receiver r, out vec3 normal, out vec3 v)
     uvec4 guide = lt2_fetch_uint(LT2_IMAGE_GUIDES, pixel);
     float exponent = (bits & LT2_EVAL_SPECULAR_EXTRA_SHINY) != 0u ? 32.0 : 8.0;
     float phong = sqrt(2.0 / (4.0 * exponent + 2.0));
-    float variance = (bits & LT2_EVAL_BUMP_IS_SPECULAR_MASK) != 0u ? 0.0 : float(guide.z & 255u) / 255.0;
+    // (a model's draw holds its material there, not a variance: lt/material_draw.frag's GUIDES_MATERIAL_MARK)
+    float variance = (bits & LT2_EVAL_BUMP_IS_SPECULAR_MASK) != 0u || (guide.z & 0x8000u) != 0u ? 0.0 :
+        float(guide.z & 255u) / 255.0;
     // (lt/material.glsl's roughness_of: the linear roughness, alpha its square)
     float roughness = clamp(sqrt(sqrt(phong * phong + 2.0 * variance)), 0.0, 1.0);
     roughness = clamp(lt2_material_roughness(material, roughness), 0.0, 1.0);
