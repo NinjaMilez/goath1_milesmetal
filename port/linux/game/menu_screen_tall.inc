@@ -4173,8 +4173,10 @@ static void tall_thumb_frame(struct screen_tall *tall, struct menu_table_view co
 /* a table of scroll="pixel"'s control bar (a slider's, a choice's of
 numbers) pressed on the bar and held: its value follows the pointer along
 the bar, past its ends too, until the button is let go (its source's drag);
-a press anywhere else, or on the thumb, drags nothing */
-static void tall_slider_drag(struct screen_tall *tall, struct menu_table_view const *view)
+a press anywhere else, or on the thumb, drags nothing; nor while a pop-up
+is over the screen (on_top FALSE: the bar under it is not the player's to
+see) */
+static void tall_slider_drag(struct screen_tall *tall, struct menu_table_view const *view, boolean on_top)
 {
 	short x, y, slot, left, width, pick;
 	boolean held = FALSE;
@@ -4182,7 +4184,7 @@ static void tall_slider_drag(struct screen_tall *tall, struct menu_table_view co
 	boolean pressed = read && held && !tall->drag_was_held;
 
 	tall->drag_was_held = read && held;
-	if (!read || !held || tall->thumb_held)
+	if (!read || !held || tall->thumb_held || !on_top)
 	{
 		tall->drag_index = NONE;
 		return;
@@ -4444,7 +4446,7 @@ static void tall_rows_frame(struct screen_tall *tall, struct widget_instance *sc
 		tall_thumb_frame(tall, view);
 	}
 	if (tall->scrolls && tall->source->drag)
-		tall_slider_drag(tall, view);
+		tall_slider_drag(tall, view, ui_widget_port_active_screen(screen->local_player_index) == screen);
 	if (view->focus != NONE && view->focus >= 0 && view->focus < tall->row_count && tall->rows[view->focus].row)
 	{
 		tall->rows[view->focus].row->visible = TRUE;
