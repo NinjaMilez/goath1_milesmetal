@@ -81,8 +81,9 @@ void main()
             continue;
         vec3 to;
         float short_by;
-        vec3 e = lt2_light_at(light, lt2_light_more(row), r, to, short_by);
-        float w = lt2_luminance(e);
+        Lt2LightMore more = lt2_light_more(row);
+        vec3 e = lt2_light_at(light, more, r, to, short_by);
+        float w = lt2_luminance(lt2_light_added(row, light, more, r, e));
         if (w > strongest && !isinf(w))
             strongest = w;
     }
@@ -105,8 +106,18 @@ void main()
         vec3 to;
         float short_by;
         vec3 e = lt2_light_at(light, more, r, to, short_by);
-        float w = lt2_luminance(e);
-        if (!(w > 0.0) || any(isinf(e)) || any(isnan(e)))
+        bool lightmap = (more.flags & LT2_LIGHT_FLAG_LIGHTMAP) != 0u;
+        // (a changing light's term in Halo's gamma: the game's own, its distance attenuation's shape and its gel
+        // (lt/lt2_direct_classic.glsl), where its row has the colour the game draws it with; that light, linear (q),
+        // weighs its ray, where the game draws it, the flashlight's gel past its tag's cone among it; e, the physical
+        // light, gives its highlight)
+        float classic = lightmap ? 0.0 : lt2_light_classic_scale(row);
+        bool drawn = lt2_light_classic_on(classic);
+        vec3 g = lightmap ? vec3(0.0) : drawn ?
+            lt2_light_classic(light, more, classic, r.p, r.n, r.shaded, r.owner == 0u) : lt2_direct_gamma(e);
+        vec3 q = drawn ? pow(g, vec3(2.2)) : e;
+        float w = lt2_luminance(q);
+        if (!(w > 0.0) || any(isinf(q)) || any(isnan(q)) || any(isinf(e)) || any(isnan(e)))
             continue;
         float t = smoothstep(LT2_DIRECT_TRACE_LOW, LT2_DIRECT_TRACE_HIGH, w / strongest);
         if (traced >= LT2_DIRECT_TRACED_MOST)
@@ -122,13 +133,6 @@ void main()
 #endif
             lobe = lt2_shine_lobe(normal, v, normalize(to - r.p), alpha);
         }
-        bool lightmap = (more.flags & LT2_LIGHT_FLAG_LIGHTMAP) != 0u;
-        // (a changing light's term in Halo's gamma: the game's own, its distance attenuation's shape
-        // (lt/lt2_direct_classic.glsl), where its row has the colour the game draws it with; e, the physical light,
-        // weighs its ray and gives its highlight)
-        float classic = lightmap ? 0.0 : lt2_light_classic_scale(row);
-        vec3 g = lightmap ? vec3(0.0) : lt2_light_classic_on(classic) ?
-            lt2_light_classic(light, more, classic, r.p, r.n, r.shaded, r.owner == 0u) : lt2_direct_gamma(e);
         if (lightmap)
             held_rest += e * (1.0 - t);
         else
@@ -136,7 +140,7 @@ void main()
         rest_shine += e * (lobe * (1.0 - t));
         if (t > 0.0)
         {
-            vec3 lit = e * t;
+            vec3 lit = q * t;
             traced_weight += lit;
             vec3 seen = lt2_light_shadow(more, r, to, short_by);
             traced++;
@@ -145,7 +149,7 @@ void main()
                 held_traced += lit * seen;
             else
                 gamma_traced += g * t * lt2_direct_gamma(seen);
-            traced_shine += lit * (lobe * seen);
+            traced_shine += e * (t * lobe * seen);
         }
     }
     // (the traced lights' mean visibility, each channel's: their light seen over their light)

@@ -170,6 +170,9 @@ struct lt2_lights_input
 	const float (*position)[4], (*color)[4], (*cone)[4];
 	const uint32_t *panels;
 	const unsigned char *cookie;
+	/* the cookie's half width in the gel's projection (tan; the cells'
+	XGPU_DYNAMIC_LIGHTS_FLASHLIGHT + 1's second word), 0 none */
+	float cookie_width;
 	/* the game's distance attenuation (LT2_FALLOFF_VALUES floats, gamma;
 	NULL none) */
 	const float *falloff;

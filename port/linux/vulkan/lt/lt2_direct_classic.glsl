@@ -76,4 +76,13 @@ vec3 lt2_light_classic(Lt2Light l, Lt2LightMore m, float scale, vec3 p, vec3 n, 
     return colour * (max(1.0 - x * x, 0.0) * clamp(dot(shaded, dir), 0.0, 1.0) * spot);
 }
 
+// the light a changing light adds at the receiver, linear, unshadowed: the game's term to linear (its ^2.2) where the
+// game draws it (lt2_light_classic_on), else e, the physical light (lt2_light_at's); the pixel's lights' ray weights
+vec3 lt2_light_added(uint row, Lt2Light l, Lt2LightMore m, Lt2Receiver r, vec3 e)
+{
+    float scale = (m.flags & LT2_LIGHT_FLAG_LIGHTMAP) != 0u ? 0.0 : lt2_light_classic_scale(row);
+    return lt2_light_classic_on(scale) ?
+        pow(lt2_light_classic(l, m, scale, r.p, r.n, r.shaded, r.owner == 0u), vec3(2.2)) : e;
+}
+
 #endif
