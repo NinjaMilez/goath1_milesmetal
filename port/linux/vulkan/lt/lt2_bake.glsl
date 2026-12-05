@@ -620,9 +620,14 @@ vec3 lt2_bake_lamps(vec3 p, vec3 origin, vec3 n, vec3 flat_n, vec2 cone, inout u
 #define LT2_BAKE_SUN_SHARP_COS 0.99939083
 #define LT2_BAKE_SUN_DOME_DIAMETER 3.2
 
-// the suns' visibility from origin (flat: the surface's own normal), one ray a sun: the share of light the still world
-// lets through along its axis (a sharp sun) or a point of its disk (lt2_sun_direction), 0 below the surface
-vec4 lt2_bake_suns_seen(vec3 origin, vec3 flat_n, vec2 cone, inout uint h)
+// the suns' visibility from origin, one ray a sun: the share of light the still world lets through along its axis (a
+// sharp sun) or a point of its disk (lt2_sun_direction), 0 below the surface. Below by the normal n the suns are
+// judged by: at a texel the triangle's interpolated normal, lane F's rule (lt/lt2_direct.glsl's lt2_suns_shine: none
+// where the whole disk is below n's horizon, a ray only where it is above it), so that the bake's sun and lane F's
+// traced sun, which the anchor holds in a ratio, answer one question (with the flat normal the bake left a facet
+// facing away from a high sun dark while lane F lit it by its vertex normals, and the ratio lit b40's overhangs under a
+// 69 degree moon 6 stops over the lightmap); at a hit of the bake's or the reference's rays, the surface's flat normal
+vec4 lt2_bake_suns_seen(vec3 origin, vec3 n, vec2 cone, inout uint h)
 {
     vec4 seen = vec4(0.0);
     int suns = min(lt2_sun_count(), LT2_BAKE_SUNS_HELD);
@@ -631,10 +636,10 @@ vec4 lt2_bake_suns_seen(vec3 origin, vec3 flat_n, vec2 cone, inout uint h)
         Lt2Light sun = lt2_sun(s);
         if (!(lt2_luminance(sun.colour.rgb) > 0.0) || sun.extent.x > LT2_BAKE_SUN_DOME_DIAMETER)
             continue;
-        float half_cos = cos(0.5 * max(sun.extent.x, 0.0));
+        float half_cos = cos(0.5 * max(sun.extent.x, 0.0)), half_sin = sqrt(max(1.0 - half_cos * half_cos, 0.0));
         vec2 xi = vec2(lt2_bake_random(h), lt2_bake_random(h));
         vec3 d = half_cos >= LT2_BAKE_SUN_SHARP_COS ? normalize(sun.axis.xyz) : lt2_sun_direction(s, xi);
-        if (dot(flat_n, d) > 0.0)
+        if (dot(n, normalize(sun.axis.xyz)) > -half_sin && dot(n, d) > 0.0)
             seen[s] = dot(lt2_bake_visible(origin, d, LT2_BAKE_REACH, cone), vec3(1.0 / 3.0));
     }
     return seen;
