@@ -359,26 +359,51 @@ struct Lt2Receiver
     bool weapon;
     // a leaf card's pixel (the pre-pass's inputs' XGPU_WORLD_AO_INPUT_CARDS): its far side's sun let through
     bool card;
+    // the shadow terminator's lift (lt2_receiver_smooth): the point on the smooth surface less the point, and the
+    // vis's triangle's own normal on the side the eye sees; a ray that leaves below that triangle's plane starts
+    // lifted (lt2_receiver_lift). Zero where there is none
+    vec3 lift, face;
 #ifndef LT_RQ_PROCEED_FIRST
     // (kept, the plain form's: NVIDIA's; the RADV form makes them where used, fewer registers across the walks)
     vec3 origin, weapon_start;
 #endif
 };
 
-// where its rays start (the eye at the weapon's pixels, else its point off its surface by its position's error) and
-// where the weapon's own walk starts: made where a ray needs them, not kept (AMD's registers across the walks)
+// where its rays start (the eye at the weapon's pixels, else its point off its surface by its position's error; a ray
+// toward d lifted as lt2_receiver_lift says) and where the weapon's own walk starts: made where a ray needs them, not
+// kept (AMD's registers across the walks)
 vec3 lt2_receiver_facing(Lt2Receiver r)
 {
     return dot(r.n, pass.camera[0].xyz - r.p) < 0.0 ? -r.n : r.n;
 }
 
-vec3 lt2_receiver_origin(Lt2Receiver r)
+// the lift of a ray along d (lt2_receiver_smooth's): all of it where the ray leaves below the plane of the receiver's
+// own triangle, none where it leaves above it. Hanika's lift is for the first: a facet's ray below its own plane meets
+// the facet and the ring about it at once, which the smooth surface the shading draws would not. A ray above its own
+// plane meets no part of a convex ring (the facet's plane bounds it), so what it meets is real: a facet of the mesh
+// that rises above the plane, as the flat mesh is (and as the level's lightmap shades it). Lifted, such a ray started
+// 0.2 to 0.3 m above the facets that block it, and cleared them: a30's big rock's top facets were lit in
+// a hard-edged, speckled triangle at a grazing sun (cosine 0.05 to 0.13) where the facets beside them block it
+vec3 lt2_receiver_lift(Lt2Receiver r, vec3 d)
+{
+    return dot(r.face, d) < 0.0 ? r.lift : vec3(0.0);
+}
+
+vec3 lt2_receiver_origin(Lt2Receiver r, vec3 d)
 {
 #ifdef LT_RQ_PROCEED_FIRST
-    return r.weapon ? pass.camera[0].xyz : lt2_offset_ray(r.p, lt2_receiver_facing(r));
+    return r.weapon ? pass.camera[0].xyz : lt2_offset_ray(r.p, lt2_receiver_facing(r)) + lt2_receiver_lift(r, d);
 #else
-    return r.origin;
+    return r.origin + lt2_receiver_lift(r, d);
 #endif
+}
+
+// the start of the rays toward a point (target): lifted where the ray from the lifted start leaves below the
+// triangle's plane (so that the ray's direction from the start it is given says the same, lt2_receiver_origin)
+vec3 lt2_receiver_origin_toward(Lt2Receiver r, vec3 target)
+{
+    vec3 lifted = lt2_receiver_origin(r, -r.face);
+    return dot(r.face, target - lifted) < 0.0 ? lifted : lt2_receiver_origin(r, r.face);
 }
 
 vec3 lt2_receiver_weapon_start(Lt2Receiver r)
@@ -393,6 +418,7 @@ vec3 lt2_receiver_weapon_start(Lt2Receiver r)
 void lt2_receiver_origins(inout Lt2Receiver r)
 {
     r.weapon = lt2_first_person(r.owner);
+    r.lift = r.face = vec3(0.0);
 #ifndef LT_RQ_PROCEED_FIRST
     vec3 facing = dot(r.n, pass.camera[0].xyz - r.p) < 0.0 ? -r.n : r.n;
     r.origin = r.weapon ? pass.camera[0].xyz : lt2_offset_ray(r.p, facing);
@@ -460,7 +486,7 @@ vec3 lt2_receiver_ray(Lt2Receiver r, vec3 d, float t_max, uint mask, uvec3 skip,
     LT2_DONT_UNROLL for (uint step = 0u; step < 3u; step++)
     {
         bool own = walk == 2u;
-        vec3 origin = own ? lt2_receiver_weapon_start(r) : lt2_receiver_origin(r), along = d;
+        vec3 origin = own ? lt2_receiver_weapon_start(r) : lt2_receiver_origin(r, d), along = d;
         float reach = t_max;
         if (own)
         {
@@ -507,7 +533,7 @@ vec3 lt2_receiver_ray(Lt2Receiver r, vec3 d, float t_max, uint mask, uvec3 skip,
 // target (an emitter's own body)
 vec3 lt2_receiver_through(Lt2Receiver r, vec3 target, float short_by, uint mask, uvec3 skip)
 {
-    vec3 ray = target - lt2_receiver_origin(r);
+    vec3 ray = target - lt2_receiver_origin_toward(r, target);
     float length_to = length(ray);
     if (!(length_to > short_by))
         return vec3(1.0);
@@ -525,12 +551,12 @@ vec3 lt2_receiver_through_sun(Lt2Receiver r, vec3 d)
 // receiver's origin; short ends the segment that far before the target (an emitter's own body)
 vec3 lt2_receiver_through(Lt2Receiver r, vec3 target, float short_by, uint mask, uvec3 skip)
 {
-    vec3 ray = target - r.origin;
+    vec3 origin = lt2_receiver_origin_toward(r, target), ray = target - origin;
     float length_to = length(ray);
     if (!(length_to > short_by))
         return vec3(1.0);
     vec3 d = ray / length_to;
-    vec3 through = lt2_through(r.origin, d, length_to - short_by, mask, skip);
+    vec3 through = lt2_through(origin, d, length_to - short_by, mask, skip);
     if (r.weapon && any(greaterThan(through, vec3(0.0))) && !lt2_weapon_clear(r.weapon_start, target))
         through = vec3(0.0);
     return through;
@@ -538,7 +564,8 @@ vec3 lt2_receiver_through(Lt2Receiver r, vec3 target, float short_by, uint mask,
 
 vec3 lt2_receiver_through_sun(Lt2Receiver r, vec3 d)
 {
-    vec3 through = lt2_through(r.origin, d, LT2_SUN_REACH, lt2_receiver_mask(r, LT2_MASK_SUN), uvec3(LT2_SKIP_NONE));
+    vec3 through = lt2_through(lt2_receiver_origin(r, d), d, LT2_SUN_REACH, lt2_receiver_mask(r, LT2_MASK_SUN),
+        uvec3(LT2_SKIP_NONE));
     if (r.weapon && any(greaterThan(through, vec3(0.0))) &&
         !lt2_weapon_clear(r.weapon_start, r.weapon_start + d * LT2_SUN_REACH))
         through = vec3(0.0);
@@ -556,12 +583,14 @@ vec3 lt2_receiver_through_sun(Lt2Receiver r, vec3 d)
 // smooth surface the vertex normals describe: at the point p, each corner's tangent plane (its position, its vertex
 // normal) gives p projected onto it, and those three, by p's barycentrics, are the curved surface's point above p.
 // Never inward (only where it lies outside the facet), zero where the corners' normals are the face's (flat ground:
-// no offset, contact shadows stay attached), as much as the curvature where the facets would shadow themselves.
+// no offset, contact shadows stay attached), as much as the curvature where the facets would shadow themselves. Only
+// the rays that leave below the facet's own plane start there (lt2_receiver_lift): the others meet no part of the
+// facet's own surface, and what they meet shades the point.
 
-// the receiver's point moved onto the smooth surface of the vis's triangle (the lighting texel's, texel), its origins
-// with it; unchanged where the vis has no triangle, the point is not on it (another triangle's, at the output's
-// resolution), or a corner's normal faces away from the side the eye sees. Not at the weapon's pixels (their rays start
-// at the eye)
+// the receiver's lift onto the smooth surface of the vis's triangle (the lighting texel's, texel), and that triangle's
+// normal on the side the eye sees; none where the vis has no triangle, the point is not on it (another triangle's, at
+// the output's resolution), or the smooth surface is not above it. Not at the weapon's pixels (their rays start at the
+// eye)
 void lt2_receiver_smooth(ivec2 texel, inout Lt2Receiver r)
 {
     if (r.weapon)
@@ -607,8 +636,8 @@ void lt2_receiver_smooth(ivec2 texel, inout Lt2Receiver r)
     // (only outward: the curved surface's point above the facet)
     if (dot(smooth_ - r.p, out_) > 0.0 && !any(isnan(smooth_)))
     {
-        r.p = smooth_;
-        lt2_receiver_origins(r);
+        r.lift = smooth_ - r.p;
+        r.face = out_;
     }
 }
 

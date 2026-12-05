@@ -99,7 +99,7 @@ vec3 lt2_reference_direct(vec3 p, vec3 origin, vec3 n, vec3 flat_n, vec2 cone, u
 {
     vec3 toward;
     vec3 e = lt2_bake_lamps(p, origin, n, flat_n, cone, h, toward);
-    e += lt2_still_sun_light(lt2_bake_suns_seen(origin, flat_n, cone, h), flat_n, n);
+    e += lt2_still_sun_light(lt2_bake_suns_seen(origin, vec3(0.0), flat_n, flat_n, cone, h), flat_n, n);
     e += lt2_reference_changing(p, origin, n, flat_n, cone, owner, h);
     return e;
 }

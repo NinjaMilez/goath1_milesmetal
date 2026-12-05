@@ -178,8 +178,10 @@ the sky and the bounce by one cosine ray more, not its direct light alone
 triangles' edges (lt/lt2_bake_stitch.comp). 9: a texel's suns judged by lane
 F's rule (lt/lt2_bake.glsl's lt2_bake_suns_seen: the interpolated normal's
 horizon, the smoothed origin only outward), so the anchor's ratio holds two
-answers to one question */
-#define LT2_BAKE_VERSION 9u
+answers to one question. 10: only a ray that leaves below its triangle's
+plane starts on the smoothed origin, lane F's rule (lt/lt2_direct.glsl's
+lt2_receiver_lift); the others from the flat point */
+#define LT2_BAKE_VERSION 10u
 /* (lt/lt2_still.glsl's, lt/lt2_bake.glsl's) */
 #define LT2_BAKE_TEXEL_BYTES 96u
 #define LT2_BAKE_SUNS 8

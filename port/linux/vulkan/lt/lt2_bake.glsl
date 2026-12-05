@@ -626,8 +626,11 @@ vec3 lt2_bake_lamps(vec3 p, vec3 origin, vec3 n, vec3 flat_n, vec2 cone, inout u
 // where the whole disk is below n's horizon, a ray only where it is above it), so that the bake's sun and lane F's
 // traced sun, which the anchor holds in a ratio, answer one question (with the flat normal the bake left a facet
 // facing away from a high sun dark while lane F lit it by its vertex normals, and the ratio lit b40's overhangs under a
-// 69 degree moon 6 stops over the lightmap); at a hit of the bake's or the reference's rays, the surface's flat normal
-vec4 lt2_bake_suns_seen(vec3 origin, vec3 n, vec2 cone, inout uint h)
+// 69 degree moon 6 stops over the lightmap); at a hit of the bake's or the reference's rays, the surface's flat normal.
+// A ray that leaves below the plane of the texel's triangle (face, its flat normal) starts lifted onto the smooth
+// surface (origin + lift), lane F's rule (lt/lt2_direct.glsl's lt2_receiver_lift); the others from origin (a hit's lift
+// none)
+vec4 lt2_bake_suns_seen(vec3 origin, vec3 lift, vec3 face, vec3 n, vec2 cone, inout uint h)
 {
     vec4 seen = vec4(0.0);
     int suns = min(lt2_sun_count(), LT2_BAKE_SUNS_HELD);
@@ -640,7 +643,8 @@ vec4 lt2_bake_suns_seen(vec3 origin, vec3 n, vec2 cone, inout uint h)
         vec2 xi = vec2(lt2_bake_random(h), lt2_bake_random(h));
         vec3 d = half_cos >= LT2_BAKE_SUN_SHARP_COS ? normalize(sun.axis.xyz) : lt2_sun_direction(s, xi);
         if (dot(n, normalize(sun.axis.xyz)) > -half_sin && dot(n, d) > 0.0)
-            seen[s] = dot(lt2_bake_visible(origin, d, LT2_BAKE_REACH, cone), vec3(1.0 / 3.0));
+            seen[s] = dot(lt2_bake_visible(origin + (dot(face, d) < 0.0 ? lift : vec3(0.0)), d, LT2_BAKE_REACH, cone),
+                vec3(1.0 / 3.0));
     }
     return seen;
 }
