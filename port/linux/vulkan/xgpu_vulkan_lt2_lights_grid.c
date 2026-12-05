@@ -34,6 +34,8 @@ _Static_assert(LT2_GRID_X == 64 && LT2_GRID_Y == 64 && LT2_GRID_Z == 32 && LT2_C
 	LT2_CELL_CAP == 24, "lt/lt2_lights.glsl's grid");
 _Static_assert(LT2_LIGHTS_MOST <= 256, "a slot a byte");
 _Static_assert(LT2_COOKIE_ROWS * LT2_GRID_WIDTH * 16 >= LT2_COOKIE_SIZE * LT2_COOKIE_SIZE, "the cookie's rows");
+_Static_assert(LT2_COOKIE_SIZE * LT2_COOKIE_SIZE % 16 == 0 && LT2_FALLOFF_TEXEL / LT2_GRID_WIDTH < LT2_COOKIE_ROWS &&
+	LT2_FALLOFF_TEXEL % LT2_GRID_WIDTH + LT2_FALLOFF_VALUES / 4 <= LT2_GRID_WIDTH, "the falloff after the cookie, in a row");
 
 /* the cookie's and the block's places (xgpu.h's, which this file does not
 include: the old pass's lt_record and lt_table's disk) */
@@ -234,6 +236,21 @@ static uint32_t lt2_flags(const struct xgpu_stream_lt_light *light)
 	return flags;
 }
 
+/* the scale that takes a record's power back to the colour the game draws it
+with (texel 7's z): a point's or spot's power is that colour's, c^2.2, by its
+power_scale (lt_lights_build.c's lt_power_scale: r^2 J / w, a spot's by its
+cone's ratio), so 1 over it. None (0) where the power is not the drawn
+colour's: a panel's (its radiance), a fixture's (its tag's radiosity
+intensity), a sun's */
+static float lt2_classic_scale(const struct xgpu_stream_lt_light *light)
+{
+	if ((light->kind != XGPU_LT_LIGHT_POINT && light->kind != XGPU_LT_LIGHT_SPOT) ||
+		(light->id[1] >> 24) == XGPU_LT_LIGHT_SOURCE_FIXTURE || !(light->power_scale > 0.0f) ||
+		!(light->power_scale < 1.0e30f))
+		return 0.0f;
+	return 1.0f / light->power_scale;
+}
+
 /* a point, spot or panel record's texels (gel: its gel cube's entry plus 1,
 0 none); as lt_table's row */
 static void lt2_from_record(const struct xgpu_stream_lt_light *light, int gel, uint32_t extra, float t[8][4])
@@ -265,7 +282,7 @@ static void lt2_from_record(const struct xgpu_stream_lt_light *light, int gel, u
 		(float)(light->owner ? light->owner : (light->object & 0xFFFFu) + 1u) : 0.0f);
 	lt2_set(t[6], light->position[0], light->position[1], light->position[2], (float)light->owner);
 	lt2_set(t[7], light->object != 0xffffffffu ? (float)((light->object & 0xFFFFu) + 1u) : 0.0f,
-		(float)((light->id[0] ^ light->id[1] * 0x9e3779b9u) & 0xFFFFFu), 0.0f, 0.0f);
+		(float)((light->id[0] ^ light->id[1] * 0x9e3779b9u) & 0xFFFFFu), lt2_classic_scale(light), 0.0f);
 }
 
 /* a block row without a record: its position and 1 / radius, colour (w a
@@ -294,7 +311,8 @@ static void lt2_from_block(const float position[4], const float color[4], const 
 		lt2_bits_float(LT2_LIGHT_BLOCK_ONLY));
 	lt2_set(t[5], lx, ly, lz, 0.0f);
 	lt2_set(t[6], position[0], position[1], position[2], 0.0f);
-	lt2_set(t[7], 0.0f, (float)(0x80000u | (unsigned)row), 0.0f, 0.0f);
+	/* (its colour the game's as drawn: a point's or spot's power is it, -1) */
+	lt2_set(t[7], 0.0f, (float)(0x80000u | (unsigned)row), shape == LT2_SHAPE_PANEL ? 0.0f : -1.0f, 0.0f);
 }
 
 /* the list's record of the block's light at position (its 1 / radius in w):
@@ -1072,6 +1090,19 @@ void lt2_lights_frame(struct lt2_lights *lights, const struct lt2_lights_input *
 		memcpy(lights->grid[LT2_COOKIE_ROW], input->cookie, LT2_COOKIE_SIZE * LT2_COOKIE_SIZE);
 		for (index = 0; index < LT2_COOKIE_ROWS; index++)
 			lt2_dirty(lights, LT2_COOKIE_ROW + index, 0, LT2_GRID_WIDTH);
+	}
+	/* (the falloff, after it) */
+	if (input->falloff)
+	{
+		uint32_t (*texels)[4] = &lights->grid[LT2_COOKIE_ROW + LT2_FALLOFF_TEXEL / LT2_GRID_WIDTH]
+			[LT2_FALLOFF_TEXEL % LT2_GRID_WIDTH];
+
+		if (memcmp(texels, input->falloff, LT2_FALLOFF_VALUES * sizeof(float)))
+		{
+			memcpy(texels, input->falloff, LT2_FALLOFF_VALUES * sizeof(float));
+			lt2_dirty(lights, LT2_COOKIE_ROW + LT2_FALLOFF_TEXEL / LT2_GRID_WIDTH, LT2_FALLOFF_TEXEL % LT2_GRID_WIDTH,
+				LT2_FALLOFF_TEXEL % LT2_GRID_WIDTH + LT2_FALLOFF_VALUES / 4);
+		}
 	}
 
 	/* (the lights' rows the GPU reads this frame: the suns', the slots', the

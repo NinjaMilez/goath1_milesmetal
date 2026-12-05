@@ -27,6 +27,7 @@
 #include "lt2_common.glsl"
 #include "lt2_lights.glsl"
 #include "lt2_direct.glsl"
+#include "lt2_direct_classic.glsl"
 
 layout(local_size_x = LT2_TILE, local_size_y = LT2_TILE) in;
 
@@ -111,7 +112,9 @@ void main()
         if (traced >= LT2_DIRECT_TRACED_MOST)
             t = 0.0;
         float lobe = 0.0;
-        if (alpha > 0.0)
+        // (no highlight from a light whose tag says none: classic's specular pass leaves it out, object_lights.c's
+        // _light_definition_no_specular_bit, as a50's door lights are)
+        if (alpha > 0.0 && (more.flags & LT2_LIGHT_FLAG_NO_SPECULAR) == 0u)
         {
 #ifdef LT_RQ_PROCEED_FIRST
             vec3 normal, v;
@@ -120,7 +123,12 @@ void main()
             lobe = lt2_shine_lobe(normal, v, normalize(to - r.p), alpha);
         }
         bool lightmap = (more.flags & LT2_LIGHT_FLAG_LIGHTMAP) != 0u;
-        vec3 g = lightmap ? vec3(0.0) : lt2_direct_gamma(e);
+        // (a changing light's term in Halo's gamma: the game's own, its distance attenuation's shape
+        // (lt/lt2_direct_classic.glsl), where its row has the colour the game draws it with; e, the physical light,
+        // weighs its ray and gives its highlight)
+        float classic = lightmap ? 0.0 : lt2_light_classic_scale(row);
+        vec3 g = lightmap ? vec3(0.0) : lt2_light_classic_on(classic) ?
+            lt2_light_classic(light, more, classic, r.p, r.n, r.shaded, r.owner == 0u) : lt2_direct_gamma(e);
         if (lightmap)
             held_rest += e * (1.0 - t);
         else
