@@ -143,7 +143,7 @@ void main()
         {
             vec3 lit = q * t;
             traced_weight += lit;
-            vec3 seen = lt2_light_shadow(more, r, lt2_light_sphere_aim(light, more, r, pixel, to), short_by);
+            vec3 seen = lt2_light_seen(light, more, r, to, short_by);
             traced++;
             traced_light += lit * seen;
             if (lightmap)

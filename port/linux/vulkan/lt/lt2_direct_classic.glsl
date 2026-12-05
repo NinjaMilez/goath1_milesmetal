@@ -69,8 +69,8 @@ float lt2_falloff(float x)
 // (cosine^2 above sin^2 sigma, sigma its angular radius): far from surfaces the game's term exactly. Below that, the
 // sphere clipped by the horizon (the irradiance of a uniform sphere partly below the plane: Snyder's, as Lagarde and de
 // Rousiers give it, "Moving Frostbite to PBR" 2014, 4.7.2), in the place of the cosine. Its colour, power and falloff
-// (T(d / r) at its middle's distance) the game's; its shadow ray at a point across its disk, a fixed dither a pixel
-// (lt2_light_sphere_aim), which the upscaler resolves as it does the wide suns' disks
+// (T(d / r) at its middle's distance) the game's; its shadow the share of its part above the horizon seen
+// (lt2_light_seen, below)
 
 #define LT2_PI 3.14159265358979
 // (xgpu_vulkan_lt2_lights_grid.h's LT2_LIGHT_GLOWING)
@@ -99,21 +99,69 @@ float lt2_sphere_cosine(float c, float s2)
     return max(e, 0.0) / (LT2_PI * s2);
 }
 
-// the shadow ray's end on a sphere light's disk facing the receiver (to unchanged for a point): the pixel's point of
-// the fixed pattern the wide suns' disks use (lt2_sun_pattern), a light's own of its two
-vec3 lt2_light_sphere_aim(Lt2Light l, Lt2LightMore m, Lt2Receiver r, ivec2 pixel, vec3 to)
+// ---------- a sphere light's shadow: what share of its visible part the receiver sees
+//
+// Its light is the clipped sphere's (lt2_sphere_cosine), so its shadow is the share of that part of it the receiver
+// sees past what stands between: rays to points of its disk (facing the receiver) above the receiver's horizon, never
+// below it, where the surface itself would block them and take the horizon off a second time. A pixel's single ray
+// to a point a pixel dithered over the whole disk did both: next to a grenade on the floor the wall's rays to the
+// disk's lower half met the floor, a dotted band of them, and every real penumbra came out stippled, there being no
+// pass that resolves it (lt2 has no denoiser and no history: docs/lt2.md). The points here are the same for every
+// pixel: a grid of LT2_SPHERE_GRID x LT2_SPHERE_GRID over the disk's part above the horizon (the chord the plane
+// cuts it at, the disk's frame turned so that the chord is square to it), each weighed by the share of the area it
+// stands for; first LT2_SPHERE_FIRST of them spread over the grid, the rest only where those disagree (a penumbra):
+// a receiver wholly lit or wholly shadowed pays four rays, one in a penumbra sixteen, and the shadow's edge is
+// smooth, without noise, in sixteenths
+
+#define LT2_SPHERE_GRID 4
+#define LT2_SPHERE_FIRST 4
+
+// the k-th point of the grid, (0, 1)^2: the first LT2_SPHERE_FIRST one in each row and column, then the rest
+vec2 lt2_sphere_cell(int k)
+{
+    const int order[16] = int[16](1, 7, 8, 14, 0, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 15);
+    int c = order[k];
+    return (vec2(float(c & 3), float(c >> 2)) + 0.5) / float(LT2_SPHERE_GRID);
+}
+
+// the light seen at the receiver: its shadow ray's toward to (lt2_light_at's), a sphere light's the share of its
+// part above the horizon seen (above). The view's weapon's pixels and a receiver inside the sphere as a point's
+vec3 lt2_light_seen(Lt2Light l, Lt2LightMore m, Lt2Receiver r, vec3 to, float short_by)
 {
     float radius = lt2_light_sphere(l, m);
-    if (!(radius > 0.0) || r.weapon)
-        return to;
     vec3 middle = l.position.xyz, w = r.p - middle;
     float d = length(w);
-    if (!(d > radius))
-        return to;
+    if (!(radius > 0.0) || r.weapon || !(d > radius))
+        return lt2_light_shadow(m, r, to, short_by);
     w /= d;
-    vec3 a = normalize(abs(w.z) < 0.9 ? cross(w, vec3(0.0, 0.0, 1.0)) : cross(w, vec3(1.0, 0.0, 0.0)));
-    vec2 disk = lt2_concentric(lt2_sun_pattern(pixel, int(m.id % uint(LT2_SUN_FILL_RAYS)))) * radius;
-    return middle + a * disk.x + cross(w, a) * disk.y;
+    // (a: in the disk, toward the side of the receiver's normal; the chord at x0 along it: a point q = middle +
+    // radius (x a + y b) is above the plane through p where dot(middle - p, n) + radius x s > 0, s = a . n)
+    vec3 up = r.n - w * dot(r.n, w);
+    float s = length(up), h = dot(middle - r.p, r.n);
+    vec3 a = s > 1.0e-4 ? up / s :
+        normalize(abs(w.z) < 0.9 ? cross(w, vec3(0.0, 0.0, 1.0)) : cross(w, vec3(1.0, 0.0, 0.0)));
+    vec3 b = cross(w, a);
+    float x0 = s > 1.0e-4 ? clamp(-h / (radius * s), -1.0, 1.0) : (h > 0.0 ? -1.0 : 1.0);
+    if (x0 >= 1.0)
+        return lt2_light_shadow(m, r, to, short_by);
+    vec3 sum = vec3(0.0), first = vec3(0.0);
+    float weight = 0.0;
+    bool alike = true;
+    LT2_DONT_UNROLL for (int k = 0; k < LT2_SPHERE_GRID * LT2_SPHERE_GRID; k++)
+    {
+        if (k == LT2_SPHERE_FIRST && alike)
+            break;
+        vec2 u = lt2_sphere_cell(k);
+        float x = mix(x0, 1.0, u.x), chord = sqrt(max(1.0 - x * x, 0.0));
+        vec3 seen = lt2_light_shadow(m, r, middle + radius * (x * a + (2.0 * u.y - 1.0) * chord * b), short_by);
+        if (k == 0)
+            first = seen;
+        else if (any(notEqual(seen, first)))
+            alike = false;
+        sum += seen * chord;
+        weight += chord;
+    }
+    return weight > 0.0 ? sum / weight : first;
 }
 
 // the light's term at p as the game draws it, in its gamma (0 none: past its reach, facing away); structure: a point of
