@@ -175,8 +175,11 @@ set's signatures alone (a mesh's counts) need not tell two variants apart.
 7: a gather ray's hit on a surface of no texels (a still object's) takes
 the sky and the bounce by one cosine ray more, not its direct light alone
 (lt/lt2_bake.comp's lt2_bake_hit_light). 8: the bake stitched across its
-triangles' edges (lt/lt2_bake_stitch.comp) */
-#define LT2_BAKE_VERSION 8u
+triangles' edges (lt/lt2_bake_stitch.comp). 9: a texel's suns judged by lane
+F's rule (lt/lt2_bake.glsl's lt2_bake_suns_seen: the interpolated normal's
+horizon, the smoothed origin only outward), so the anchor's ratio holds two
+answers to one question */
+#define LT2_BAKE_VERSION 9u
 /* (lt/lt2_still.glsl's, lt/lt2_bake.glsl's) */
 #define LT2_BAKE_TEXEL_BYTES 96u
 #define LT2_BAKE_SUNS 8

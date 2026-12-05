@@ -201,14 +201,18 @@ void main()
     if (dot(flat_n, n) < 0.0)
         flat_n = -flat_n;
     // (the shadow terminator's offset: p projected onto each corner's tangent plane where it lies below it, blended by
-    // the barycentrics, Hanika 2021)
+    // the barycentrics, Hanika 2021; as lane F's lt2_receiver_smooth makes it, whose traced suns the anchor holds the
+    // bake's in a ratio: each corner's normal on the triangle's side, and only outward, never into the facet)
     vec3 lifted = vec3(0.0);
     for (int c = 0; c < 3; c++)
     {
+        vec3 corner_n = dot(normal[c], flat_n) < 0.0 ? -normal[c] : normal[c];
         vec3 to = p - corner[c];
-        to -= min(dot(to, normal[c]), 0.0) * normal[c];
+        to -= min(dot(to, corner_n), 0.0) * corner_n;
         lifted += bw[c] * (corner[c] + to);
     }
+    if (!(dot(lifted - p, flat_n) > 0.0) || any(isnan(lifted)))
+        lifted = p;
     vec3 origin = lifted + flat_n * lt2_bake_lift(lifted);
     // (the texel's footprint: its sub-triangles' side, the triangle's longest over R)
     float wide = max(max(distance(corner[0], corner[1]), distance(corner[1], corner[2])),
@@ -218,7 +222,7 @@ void main()
     // the still lamps and the suns' visibility
     vec3 toward;
     vec3 lamps = lt2_bake_lamps(lifted, origin, n, flat_n, cone, h, toward);
-    vec4 seen = lt2_bake_suns_seen(origin, flat_n, cone, h);
+    vec4 seen = lt2_bake_suns_seen(origin, n, cone, h);
 
     // the gather: a cosine ray and a sky ray, the balance heuristic between them
     vec3 gathered = vec3(0.0), moment = vec3(0.0);
