@@ -50,7 +50,7 @@ vec3 lt2_hue(uint h)
 // (HALO_LT2_VIEW=pose) whether the traced scene is the drawn one, at the pixel of an object (the pre-pass's owner
 // neither the structure nor the weapon in hand), in world units: r the drawn point's (the pre-pass's distance along
 // the pixel's ray) distance from the plane of the vis's triangle as the lanes read its corners (lt2_vis_corners and
-// lt2_vis_position), g its distance along the ray from the nearest of the owner's triangles in the traced scene
+// lt2_vis_position: a skinned object's posed), g its distance along the ray from the nearest of the owner's triangles in the traced scene
 // itself (a ray query of the structures as built: 1 none within 0.5), b the angle between the pre-pass's normal and
 // the triangle's interpolated vertex normal as the lanes read it (lt2_vis_world), in degrees over 180, plus 0.001,
 // or 2 where the vis has no triangle; 0 elsewhere. Both distances about 0 where the traced pose and level of detail
@@ -87,12 +87,12 @@ vec3 lt2_final_pose(ivec2 pixel, Lt2Vis v)
     if (lt2_vis_world(v, p, n))
     {
         uvec3 index;
-        uint attributes, positions;
-        lt2_vis_corners(v, index, attributes, positions);
+        uint attributes, positions, skinned;
+        lt2_vis_corners(v, index, attributes, positions, skinned);
         mat4x3 to_world = lt2_vis_to_world(v.instance);
         vec3 c[3];
         for (int k = 0; k < 3; k++)
-            c[k] = to_world * vec4(lt2_vis_position(v, positions, index[k]), 1.0);
+            c[k] = to_world * vec4(lt2_vis_position(skinned, positions, index[k]), 1.0);
         vec3 face = cross(c[1] - c[0], c[2] - c[0]);
         float size = length(face);
         shown.r = size > 0.0 ? abs(dot(drawn - c[0], face)) / size : 1.0;
